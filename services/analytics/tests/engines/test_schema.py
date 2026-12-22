@@ -15,9 +15,9 @@ def test_test_events_table_exists(backend_and_conn):
     assert "test_events" in lower_tables
 
 
-def test_get_columns_for_browse(backend_and_conn):
+def test_get_columns_for_browse(backend_and_conn, stored):
     backend, conn = backend_and_conn
-    cols = backend.get_columns_for_browse(conn, "test_events")
+    cols = backend.get_columns_for_browse(conn, stored("test_events"))
     assert isinstance(cols, list)
     lower = [c.lower() for c in cols]
     assert "user_id" in lower
@@ -25,9 +25,9 @@ def test_get_columns_for_browse(backend_and_conn):
     assert "event_name" in lower
 
 
-def test_table_exists_true(backend_and_conn):
+def test_table_exists_true(backend_and_conn, stored):
     backend, conn = backend_and_conn
-    assert backend.table_exists(conn, "test_events") is True
+    assert backend.table_exists(conn, stored("test_events")) is True
 
 
 def test_table_exists_false(backend_and_conn):

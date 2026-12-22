@@ -4,7 +4,7 @@ Plain functions, not `async`: FastAPI runs them in threads, so a warehouse that 
 slow to answer does not stop everyone else.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 from fastapi import APIRouter, HTTPException
@@ -17,7 +17,7 @@ router = APIRouter()
 
 
 @contextmanager
-def _explained(what: str) -> Iterator[None]:
+def _explained(what: str) -> Generator[None]:
     try:
         yield
     except Exception as error:
@@ -51,7 +51,7 @@ def list_tables(warehouse: WarehouseDep):
 
 def _tables(
     backend, conn, catalog: str | None = None, schema: str | None = None
-) -> Iterator[dict]:
+) -> Generator[dict]:
     for item in backend.browse(conn, catalog=catalog, schema=schema):
         name = item.get("name", "")
         if item.get("kind") == "table":

@@ -30,7 +30,7 @@
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.26",
-    "knip": "^6.57.0",
+    "knip": "^6.50.0",
     "lefthook": "^2.3.3",
     "prettier": "^3.8.1",
     "typescript": "^5.9.3",

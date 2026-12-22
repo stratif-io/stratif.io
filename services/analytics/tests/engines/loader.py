@@ -17,7 +17,7 @@ Insertion policy
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Iterator
+from collections.abc import Generator
 from typing import Any
 
 from services.analytics.backends import get_backend
@@ -92,7 +92,7 @@ _ROWS = {
 
 
 @contextlib.contextmanager
-def dataset_loaded(engine: str, credentials: dict) -> Iterator[None]:
+def dataset_loaded(engine: str, credentials: dict) -> Generator[None]:
     """The dataset, in a table of its own, for the time of the block."""
     backend = get_backend(engine)
 

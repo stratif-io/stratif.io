@@ -182,10 +182,7 @@ export function PathsExplorerPage() {
     ? parseInt(searchParams.get('maxTime')!)
     : null
   const timeUnit = (searchParams.get('timeUnit') ?? 'minutes') as
-    | 'seconds'
-    | 'minutes'
-    | 'hours'
-    | 'days'
+    'seconds' | 'minutes' | 'hours' | 'days'
   const groupBy = (searchParams.get('groupBy') ?? 'user_id') as 'user_id' | 'session_id'
   const topN = searchParams.has('top')
     ? Math.min(100, Math.max(1, parseInt(searchParams.get('top')!) || 20))

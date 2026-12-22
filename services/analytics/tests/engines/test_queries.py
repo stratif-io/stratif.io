@@ -15,13 +15,13 @@ def test_select_with_where(backend_and_conn):
     assert rows[0][0] == 2
 
 
-def test_events_cte_builds_and_executes(backend_and_conn):
+def test_events_cte_builds_and_executes(backend_and_conn, stored):
     backend, conn = backend_and_conn
     cte_body = backend.build_events_cte(
-        source_table="test_events",
-        uid_field="user_id",
-        ts_field="timestamp",
-        en_field="event_name",
+        source_table=stored("test_events"),
+        uid_field=stored("user_id"),
+        ts_field=stored("timestamp"),
+        en_field=stored("event_name"),
         custom_props=[],
     )
     query = backend.prepend_events_cte(cte_body, "SELECT COUNT(*) FROM events")
@@ -29,12 +29,11 @@ def test_events_cte_builds_and_executes(backend_and_conn):
     assert rows[0][0] == 3
 
 
-def test_trend_shape(backend_and_conn):
+def test_trend_shape(backend_and_conn, stored):
     """Simulates a daily trend query using CTE + date_trunc."""
     backend, conn = backend_and_conn
-    cte_body = backend.build_events_cte(
-        "test_events", "user_id", "timestamp", "event_name", []
-    )
+    names = map(stored, ("test_events", "user_id", "timestamp", "event_name"))
+    cte_body = backend.build_events_cte(*names, [])
     date_bucket = backend.date_trunc("day", "timestamp")
     inner = f"SELECT {date_bucket} AS day, COUNT(*) AS cnt FROM events GROUP BY 1 ORDER BY 1"
     query = backend.prepend_events_cte(cte_body, inner)

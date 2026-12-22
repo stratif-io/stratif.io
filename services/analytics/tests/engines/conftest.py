@@ -6,7 +6,7 @@ Snowflake a simulator. README.md says how to use a real account.
 
 import asyncio
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from starlette.testclient import TestClient
@@ -62,7 +62,7 @@ def sqlite_credentials(tmp_path_factory: pytest.TempPathFactory) -> dict:
 
 @pytest.fixture(scope="session")
 def postgresql_credentials() -> Iterator[dict]:
-    from testcontainers.postgres import PostgresContainer
+    from testcontainers.community.postgres import PostgresContainer
 
     _need_docker()
     with PostgresContainer("postgres:16-alpine") as server:
@@ -77,7 +77,7 @@ def postgresql_credentials() -> Iterator[dict]:
 
 @pytest.fixture(scope="session")
 def clickhouse_credentials() -> Iterator[dict]:
-    from testcontainers.clickhouse import ClickHouseContainer
+    from testcontainers.community.clickhouse import ClickHouseContainer
 
     _need_docker()
     with ClickHouseContainer("clickhouse/clickhouse-server:24-alpine") as server:
@@ -166,14 +166,16 @@ def connection(api: TestClient, engine: str, credentials: dict) -> Iterator[str]
         )
         assert created.status_code == 201, created.text
         connection = created.json()["id"]
+        url = f"/api/connections/{connection}/schema"
+        found = api.get(f"{url}/detect", params={"events_table": TABLE_NAME})
+        assert found.status_code == 200, found.text
+        detected = found.json()
         configured = api.put(
-            f"/api/connections/{connection}/schema",
+            url,
             json={
-                "events_table": TABLE_NAME,
-                "custom_properties": [
-                    {"name": name, "path": f"properties.{name}", "type": "string"}
-                    for name in ("country", "city", "device_type")
-                ],
+                "events_table": detected["events_table"],
+                "custom_properties": detected["proposed_custom_properties"],
+                **detected["suggestions"],
             },
         )
         assert configured.status_code == 200, configured.text
@@ -188,6 +190,12 @@ def connection(api: TestClient, engine: str, credentials: dict) -> Iterator[str]
 def backend_and_conn(request: pytest.FixtureRequest) -> tuple:
     """A backend and an open connection to three rows in ``test_events``."""
     return get_backend(request.param), request.getfixturevalue(f"{request.param}_conn")
+
+
+@pytest.fixture
+def stored(backend_and_conn: tuple) -> Callable[[str], str]:
+    """A name as the engine keeps it: Snowflake turns it into capitals."""
+    return str.upper if backend_and_conn[0].dialect_name == "snowflake" else str
 
 
 THREE_EVENTS = """

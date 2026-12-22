@@ -1,6 +1,6 @@
 """The warehouse behind a connection, for the routes that look inside it."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -24,7 +24,7 @@ class Warehouse:
     credentials: BaseModel
 
     @contextmanager
-    def connect(self) -> Iterator[Any]:
+    def connect(self) -> Generator[Any]:
         """The shared connection, on engines that keep one, or a new one."""
         if self.backend.use_pool:
             key = self.backend.pool_key(self.connection_id, self.credentials)
@@ -34,7 +34,7 @@ class Warehouse:
                 yield conn
 
     @contextmanager
-    def connect_alone(self) -> Iterator[Any]:
+    def connect_alone(self) -> Generator[Any]:
         conn = self.backend.open(self.credentials, read_only=True)
         try:
             yield conn

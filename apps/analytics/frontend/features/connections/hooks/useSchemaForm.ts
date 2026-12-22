@@ -19,11 +19,7 @@ import {
 } from './useConnectionsData'
 
 export type UserIdentityKey =
-  | 'email_field'
-  | 'first_name_field'
-  | 'last_name_field'
-  | 'date_of_birth_field'
-  | 'phone_field'
+  'email_field' | 'first_name_field' | 'last_name_field' | 'date_of_birth_field' | 'phone_field'
 
 export type SchemaFormState = {
   userIdField: string

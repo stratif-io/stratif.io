@@ -73,9 +73,11 @@ export function PathFunnelDialog({ path, dateRange, open, onOpenChange }: PathFu
   const lastStep = steps[steps.length - 1]
   const worstStep = steps
     .slice(1)
-    .reduce<
-      (typeof steps)[0] | null
-    >((worst, s) => (worst === null || s.step_conversion_rate < worst.step_conversion_rate ? s : worst), null)
+    .reduce<(typeof steps)[0] | null>(
+      (worst, s) =>
+        worst === null || s.step_conversion_rate < worst.step_conversion_rate ? s : worst,
+      null
+    )
 
   const openFullPage = () => {
     const params = new URLSearchParams({

@@ -1,5 +1,10 @@
 """Tests for stratifio.services.sql_builder dialect outputs."""
 
+from datetime import date, datetime
+
+import duckdb
+import pytest
+
 from services.analytics.services.sql_builder import (
     cast_to_text,
     date_diff_days,
@@ -20,11 +25,25 @@ from services.analytics.services.sql_builder import (
 
 
 class TestDateTrunc:
-    def test_duckdb_day(self):
-        assert date_trunc("day", "ts", "duckdb") == "DATE_TRUNC('day', ts)"
+    @pytest.mark.parametrize(
+        ("unit", "start"),
+        [
+            ("day", date(2024, 5, 15)),
+            ("week", date(2024, 5, 13)),
+            ("month", date(2024, 5, 1)),
+            ("quarter", date(2024, 4, 1)),
+            ("year", date(2024, 1, 1)),
+        ],
+    )
+    def test_duckdb_answers_a_date_from_the_day_up(self, unit, start):
+        bucket = date_trunc(unit, "TIMESTAMP '2024-05-15 10:30:00'", "duckdb")
+        assert repr(duckdb.execute(f"SELECT {bucket}").fetchone()) == repr((start,))
 
-    def test_duckdb_month(self):
-        assert date_trunc("month", "ts", "duckdb") == "DATE_TRUNC('month', ts)"
+    def test_duckdb_answers_a_timestamp_for_an_hour(self):
+        bucket = date_trunc("hour", "TIMESTAMP '2024-05-15 10:30:00'", "duckdb")
+        assert duckdb.execute(f"SELECT {bucket}").fetchone() == (
+            datetime(2024, 5, 15, 10),
+        )
 
     def test_postgres_week(self):
         assert date_trunc("week", "ts", "postgres") == "DATE_TRUNC('week', ts)"
@@ -50,7 +69,7 @@ class TestDateTrunc:
         assert result == "DATE_TRUNC(ts, MONTH)"
 
     def test_default_dialect_is_duckdb(self):
-        assert date_trunc("day", "ts") == "DATE_TRUNC('day', ts)"
+        assert date_trunc("day", "ts") == date_trunc("day", "ts", "duckdb")
 
 
 # ---------------------------------------------------------------------------
@@ -278,10 +297,6 @@ class TestEpochDiffSeconds:
 
 
 class TestDateTruncQuarter:
-    def test_duckdb(self):
-        result = date_trunc("quarter", "timestamp", "duckdb")
-        assert result == "DATE_TRUNC('quarter', timestamp)"
-
     def test_postgres(self):
         result = date_trunc("quarter", "ts", "postgres")
         assert result == "DATE_TRUNC('quarter', ts)"

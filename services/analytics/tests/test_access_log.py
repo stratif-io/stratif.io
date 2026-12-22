@@ -10,8 +10,8 @@ from services.analytics.core.middleware import AccessLogMiddleware, RequestIdMid
 
 def _make_app() -> FastAPI:
     app = FastAPI()
-    app.add_middleware(AccessLogMiddleware)  # type: ignore[arg-type]
-    app.add_middleware(RequestIdMiddleware)  # type: ignore[arg-type]
+    app.add_middleware(AccessLogMiddleware)
+    app.add_middleware(RequestIdMiddleware)
 
     @app.get("/ping")
     async def ping():
@@ -56,7 +56,7 @@ def test_access_log_records_non_200(caplog):
 def test_access_log_emits_on_exception():
     """AccessLogMiddleware must log even when the handler raises."""
     app = FastAPI()
-    app.add_middleware(AccessLogMiddleware)  # type: ignore[arg-type]
+    app.add_middleware(AccessLogMiddleware)
 
     @app.get("/boom")
     async def boom():
@@ -84,7 +84,7 @@ def test_health_checks_are_not_logged():
 def test_a_request_to_a_mounted_app_is_logged_once():
     """The hosted version mounts this app inside its own."""
     outer = FastAPI()
-    outer.add_middleware(AccessLogMiddleware)  # type: ignore[arg-type]
+    outer.add_middleware(AccessLogMiddleware)
     outer.mount("/", _make_app())
 
     with patch("services.analytics.core.middleware.log") as mock_log:

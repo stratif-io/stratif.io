@@ -695,7 +695,7 @@ def get_pivot_grid(
         )
 
     # Custom property columns
-    already_added: set[str] = {c["field"] for c in other_cols}
+    already_added: set[str] = {str(c["field"]) for c in other_cols}
     for field, label in custom_dim_meta.items():
         if field in already_added:
             continue

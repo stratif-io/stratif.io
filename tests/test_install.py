@@ -12,7 +12,7 @@ import subprocess
 import tarfile
 import time
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -84,7 +84,7 @@ def machine(tmp_path: Path, hub: Path) -> dict[str, str]:
 
 
 @contextmanager
-def installed(machine: dict[str, str], version: str, port: str) -> Iterator[str]:
+def installed(machine: dict[str, str], version: str, port: str) -> Generator[str]:
     """Pipe install.sh into sh, wait for the server, and stop it at the end."""
     with SCRIPT.open() as script:
         process = subprocess.Popen(
@@ -197,3 +197,24 @@ def test_a_download_cut_halfway_changes_nothing(machine, tmp_path):
     )
     assert script.returncode != 0
     assert not (tmp_path / ".stratifio").exists()
+
+
+@pytest.mark.parametrize(
+    "platform",
+    [
+        "x86_64-apple-darwin",
+        "aarch64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+        "aarch64-unknown-linux-gnu",
+    ],
+)
+def test_no_package_needs_a_compiler(platform, tmp_path):
+    options = "--frozen --no-dev --no-install-project --no-build --dry-run"
+    sync = subprocess.run(
+        ["uv", "sync", *options.split(), "--python-platform", platform],
+        cwd=ROOT,
+        env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(tmp_path / "empty")},
+        capture_output=True,
+        text=True,
+    )
+    assert sync.returncode == 0, sync.stderr

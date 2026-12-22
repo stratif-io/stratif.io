@@ -809,7 +809,9 @@ class BaseSeeder(ABC):
         if legacy_override:
             cfg = cfg.model_copy(
                 update={
-                    "scale_config": ScaleOverride(**{**existing, **legacy_override})  # type: ignore[arg-type]
+                    "scale_config": ScaleOverride.model_validate(
+                        {**existing, **legacy_override}
+                    )
                 }
             )
         return cfg

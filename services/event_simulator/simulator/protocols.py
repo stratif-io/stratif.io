@@ -15,7 +15,7 @@ class SimulationState:
     """Mutable state threaded through axis callbacks."""
 
     random_seed: int
-    total_users: int
+    total_users: int | None  # None: a rate decides instead
     window_days: int
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
 

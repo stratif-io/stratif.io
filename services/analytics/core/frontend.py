@@ -41,5 +41,5 @@ def serve_frontend(app: FastAPI, dist: Path) -> None:
     """
     if not dist.exists():
         return
-    app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)  # type: ignore[arg-type]
+    app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
     app.mount("/", SinglePageApp(directory=dist, html=True), name="frontend")

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-import httpx
+import httpx2
 import pytest
 
 from services.analytics.config import Settings
@@ -70,12 +70,12 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-def wait_for(url: str, process: subprocess.Popen) -> httpx.Response:
+def wait_for(url: str, process: subprocess.Popen) -> httpx2.Response:
     for _ in range(150):
         assert process.poll() is None, "the server stopped"
         try:
-            return httpx.get(url)
-        except httpx.TransportError:
+            return httpx2.get(url)
+        except httpx2.TransportError:
             time.sleep(0.2)
     raise TimeoutError(url)
 
@@ -93,7 +93,7 @@ def test_the_server_starts_with_no_configuration(tmp_path):
     process = subprocess.Popen(command, cwd=tmp_path, env=env)
     try:
         response = wait_for(f"http://127.0.0.1:{port}/api/health", process)
-        connections = httpx.get(f"http://127.0.0.1:{port}/api/connections")
+        connections = httpx2.get(f"http://127.0.0.1:{port}/api/connections")
     finally:
         process.terminate()
         process.wait(timeout=10)
