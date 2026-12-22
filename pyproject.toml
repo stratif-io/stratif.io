@@ -34,6 +34,7 @@ clickhouse = ["clickhouse-connect>=0.7.0"]
 
 [project.scripts]
 serve = "services.analytics.main:main"
+sample-db = "services.event_simulator.sample_db:main"
 seed-duckdb = "services.event_simulator.seeder_duckdb:main"
 seed-duckdb-fr = "services.event_simulator.seeder_duckdb_fr:main"
 seed-sqlite = "services.event_simulator.seeder_sqlite:main"

@@ -15,6 +15,7 @@ import pandas as pd
 import structlog
 
 from services.event_simulator.connections_config import (
+    DEFAULT_TABLE,
     get_duckdb_credentials,
     load_connections_yaml,
 )
@@ -28,13 +29,20 @@ class DuckDBSeeder(BaseSeeder):
 
     _db_path: str
 
-    def __init__(self):
-        config = SeedConfig()
-        super().__init__(config=config)
-
-        creds = get_duckdb_credentials(load_connections_yaml())
-        self._db_path: str = creds["file_path"]
-        self._table_name: str = creds["table_name"]
+    def __init__(
+        self,
+        config: SeedConfig | None = None,
+        *,
+        db_path: str | None = None,
+        table_name: str = DEFAULT_TABLE,
+    ):
+        """Without ``db_path``, the target comes from connections.yaml."""
+        super().__init__(config=config or SeedConfig())
+        if db_path is None:
+            creds = get_duckdb_credentials(load_connections_yaml())
+            db_path, table_name = creds["file_path"], creds["table_name"]
+        self._db_path = str(db_path)
+        self._table_name = table_name
         self._conn: duckdb.DuckDBPyConnection
 
     # ------------------------------------------------------------------
