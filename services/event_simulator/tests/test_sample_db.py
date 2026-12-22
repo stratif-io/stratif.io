@@ -90,11 +90,9 @@ def test_an_interrupted_seed_leaves_no_sample_behind(tmp_path, monkeypatch):
 
 @pytest.fixture
 def first_start(tmp_path, monkeypatch):
-    """An empty product database, and a sample small enough for a test."""
+    """An empty product database."""
     url = f"sqlite+aiosqlite:///{tmp_path}/dbs/product.db"
     monkeypatch.setattr(settings, "product_db_url", url)
-    monkeypatch.setattr(sample_db, "USERS", 5)
-    monkeypatch.setattr(sample_db, "DAYS", 2)
     reset_engine()
     yield tmp_path / "sample.duckdb"
     reset_engine()
@@ -111,24 +109,24 @@ def connections() -> list[tuple]:
 
 
 def test_first_start_offers_the_sample(first_start):
-    sample_db.ensure_sample(first_start)
+    sample_db.ensure_sample(first_start, users=5, days=2)
     assert connections() == [("Sample DuckDB", {"file_path": str(first_start)})]
 
 
 def test_later_starts_do_not_bring_the_sample_back(first_start):
-    sample_db.ensure_sample(first_start)
+    sample_db.ensure_sample(first_start, users=5, days=2)
     asyncio.run(delete_all_connections())
 
-    sample_db.ensure_sample(first_start)
+    sample_db.ensure_sample(first_start, users=5, days=2)
 
     assert connections() == []
 
 
 def test_no_sample_next_to_the_users_own_connection(first_start):
-    sample_db.ensure_sample(first_start)
+    sample_db.ensure_sample(first_start, users=5, days=2)
     first_start.unlink()
 
-    sample_db.ensure_sample(first_start)
+    sample_db.ensure_sample(first_start, users=5, days=2)
 
     assert not first_start.exists()
 

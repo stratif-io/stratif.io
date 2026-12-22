@@ -32,11 +32,15 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
 
 
 class AccessLogMiddleware(BaseHTTPMiddleware):
-    """Log method, path, status code, and duration, except for health checks."""
+    """Log method, path, status code, and duration, except for health checks.
+
+    When an app is mounted in another one, the app that answers logs the request.
+    """
 
     async def dispatch(self, request: Request, call_next) -> Response:
         if request.url.path == "/api/health":
             return await call_next(request)
+        app = request.scope["app"]
         start = time.perf_counter()
         status_code = 500
         try:
@@ -45,12 +49,12 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
         except Exception:
             raise
         finally:
-            duration_ms = round((time.perf_counter() - start) * 1000, 2)
-            log.info(
-                "request",
-                method=request.method,
-                path=request.url.path,
-                status_code=status_code,
-                duration_ms=duration_ms,
-            )
+            if request.scope["app"] is app:
+                log.info(
+                    "request",
+                    method=request.method,
+                    path=request.url.path,
+                    status_code=status_code,
+                    duration_ms=round((time.perf_counter() - start) * 1000, 2),
+                )
         return response

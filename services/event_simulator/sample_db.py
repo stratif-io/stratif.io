@@ -79,7 +79,7 @@ def build(path: Path, users: int, days: int) -> None:
     os.replace(partial, path)
 
 
-def ensure_sample(path: Path) -> None:
+def ensure_sample(path: Path, users: int = USERS, days: int = DAYS) -> None:
     """On the very first start, offer something to look at.
 
     Later starts change nothing: deleting the sample, or its connection, is final.
@@ -87,7 +87,7 @@ def ensure_sample(path: Path) -> None:
     if path.exists() or asyncio.run(_has_connections()):
         return
     print("First start: preparing sample data (about 10 seconds)...", flush=True)
-    build(path, USERS, DAYS)
+    build(path, users, days)
     asyncio.run(_connect(path.resolve()))
 
 
