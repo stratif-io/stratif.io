@@ -113,15 +113,6 @@ def _suggest_fields(columns: list[dict]) -> dict[str, str]:
     return suggestions
 
 
-def _pick_events_table(tables: list[str], hint: str | None) -> str | None:
-    if hint and hint in tables:
-        return hint
-    return next(
-        (t for t in tables if t.lower() in ("events", "event", "analytics")),
-        tables[0] if tables else None,
-    )
-
-
 def _infer_type(sql_type: str) -> str:
     t = sql_type.upper()
     if any(

@@ -31,29 +31,6 @@ def _resolve_path_to_sql(path: str, dialect: str = "duckdb") -> str:
     return json_extract_string(f'"{col}"', nested_key, dialect)
 
 
-def _remap_exprs_for_available_cols(
-    custom_props: list[dict],
-    custom_prop_exprs: dict[str, str],
-    available_columns: frozenset[str],
-    dialect: str,
-) -> dict[str, str]:
-    if not available_columns:
-        return custom_prop_exprs
-    path_by_name = {p["name"]: p.get("path", "") for p in custom_props if "name" in p}
-    result: dict[str, str] = {}
-    for name, expr in custom_prop_exprs.items():
-        path = path_by_name.get(name, "")
-        parts = path.split(".")
-        if len(parts) >= 2:
-            root = parts[0]
-            leaf = parts[-1]
-            if root not in available_columns and leaf in available_columns:
-                result[name] = _resolve_path_to_sql(leaf, dialect)
-                continue
-        result[name] = expr
-    return result
-
-
 class AnalyticsDatabase:
     """Wraps a database connection and provides a uniform execute() interface."""
 

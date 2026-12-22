@@ -4,7 +4,6 @@ import json
 import re
 import traceback as _traceback
 from datetime import date, datetime
-from enum import Enum
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
@@ -29,16 +28,6 @@ from services.analytics.services.validators import (
 router = APIRouter(
     prefix="/api", tags=["pivot"], dependencies=[Depends(get_current_user)]
 )
-
-
-class MeasureType(Enum):
-    COUNT_EVENTS = "count_events"
-    UNIQUE_USERS = "unique_users"
-
-
-class Measure(BaseModel):
-    type: MeasureType
-    alias: str
 
 
 # ---------------------------------------------------------------------------
@@ -79,14 +68,6 @@ AVAILABLE_DIMENSIONS = {
 # Fields whose values are integers (needed for groupKey casting)
 INTEGER_FIELDS = {"ts_year", "ts_quarter", "ts_week", "ts_hour", "day_of_week"}
 
-MEASURE_AGGS: dict[str, str] = {
-    "count_events": "COUNT(DISTINCT user_id)",
-    "unique_users": "COUNT(DISTINCT user_id)",
-}
-MEASURE_LABELS: dict[str, str] = {
-    "count_events": "Event Count",
-    "unique_users": "Unique Users",
-}
 
 MONTH_NAMES = [
     "Jan",
