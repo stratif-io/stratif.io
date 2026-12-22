@@ -79,10 +79,6 @@ class SnowflakeSeeder(BaseSeeder):
         snowflake-connector-python rewrite the batch into a multi-row insert.
         PARSE_JSON would break that rewrite (error 252001), hence the staging
         detour.
-
-        fakesnow fast path: fakesnow's SQL translation layer makes INSERTs
-        ~20× slower than the DuckDB engine underneath. When running under
-        fakesnow we grab the raw DuckDB connection and bulk-insert directly.
         """
         assert self._conn is not None, "_conn not initialized — call seed() first"
         if not events:
@@ -100,17 +96,7 @@ class SnowflakeSeeder(BaseSeeder):
             for e in events
         ]
 
-        duck = getattr(self._conn, "_duck_conn", None)
-        if duck is not None:
-            duck.executemany(
-                f"INSERT INTO {self._STAGING_TABLE} "
-                "(USER_ID, EVENT_NAME, TIMESTAMP, PROPERTIES, SERVER, TRAITS, CONTEXT) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                rows,
-            )
-            return
-
-        # Real Snowflake: single multi-row INSERT per batch.
+        # A single multi-row INSERT per batch.
         placeholders = ",".join(["(%s,%s,%s,%s,%s,%s,%s)"] * len(rows))
         flat: list = []
         for row in rows:

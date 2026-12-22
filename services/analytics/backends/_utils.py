@@ -61,6 +61,10 @@ def pick_events_table(tables: list[str], hint: str | None) -> str | None:
         last = hint.rsplit(".", 1)[-1]
         if last in tables:
             return last
+        # Someone who types "events" means the EVENTS that Snowflake stores.
+        for table in tables:
+            if table.lower() == last.lower():
+                return table
     return next(
         (t for t in tables if t.lower() in ("events", "event", "analytics")),
         tables[0] if tables else None,

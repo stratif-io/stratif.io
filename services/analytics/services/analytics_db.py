@@ -190,7 +190,9 @@ class AnalyticsDatabase:
             if col in ("user_id", "timestamp", "event_name"):
                 return True
             root_cols = {
-                p["path"].split(".")[0] for p in self._custom_props if "path" in p
+                p["path"].split(".")[0].lower()
+                for p in self._custom_props
+                if "path" in p
             }
             return col in root_cols
         if self._available_columns is not None:
