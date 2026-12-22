@@ -5,14 +5,12 @@ Uses TestClient with a seeded in-memory DuckDB so the real SQL runs.
 
 import duckdb
 import pytest
-from starlette.testclient import TestClient
 
 from services.analytics.backends.duckdb import DuckDBBackend
-from services.analytics.main import app
 from services.analytics.services.connection_executor import (
     AnalyticsDatabase,
-    get_analytics_db,
 )
+from services.analytics.tests.api_over import api_over
 
 
 def _make_funnel_db() -> AnalyticsDatabase:
@@ -46,17 +44,8 @@ def _make_funnel_db() -> AnalyticsDatabase:
 
 @pytest.fixture()
 def funnel_client():
-    test_db = _make_funnel_db()
-
-    async def override_db():
-        yield test_db
-
-    app.dependency_overrides[get_analytics_db] = override_db
-
-    with TestClient(app) as c:
-        yield c
-
-    app.dependency_overrides.clear()
+    with api_over(_make_funnel_db()) as client:
+        yield client
 
 
 def test_funnel_user_counts_are_correct(funnel_client):

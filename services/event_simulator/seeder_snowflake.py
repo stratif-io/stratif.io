@@ -1,13 +1,10 @@
 """Snowflake seeder — writes analytics events to a Snowflake database.
 
 Usage:
-    uv run seed-snowflake
-
-Install the optional snowflake dep if needed:
-    uv pip install ".[snowflake]"
+    uv run python -m services.event_simulator.seeder_snowflake
 
 Connection config is read from connections.yaml at the project root.
-Seeding parameters (users, days) are read from seeders/.env or environment variables.
+Seeding parameters (users, days) are read from environment variables.
 """
 
 from __future__ import annotations
@@ -33,6 +30,7 @@ class SnowflakeSeeder(BaseSeeder):
         config = SeedConfig()
         super().__init__(config=config)
         self._sf_creds = get_snowflake_credentials(load_connections_yaml())
+        self._table_name: str = self._sf_creds["table_name"]
         self._conn: Any = None
 
     # ------------------------------------------------------------------
@@ -45,9 +43,9 @@ class SnowflakeSeeder(BaseSeeder):
         assert self._conn is not None, "_conn not initialized — call seed() first"
         cur = self._conn.cursor()
         try:
-            cur.execute("DROP TABLE IF EXISTS events")
-            cur.execute("""
-                CREATE TABLE events (
+            self._drop_own_table(cur.execute)
+            cur.execute(f"""
+                CREATE TABLE {self._table_name} (
                     user_id     STRING       NOT NULL,
                     event_name  STRING       NOT NULL,
                     timestamp   TIMESTAMP_NTZ NOT NULL,
@@ -81,10 +79,6 @@ class SnowflakeSeeder(BaseSeeder):
         snowflake-connector-python rewrite the batch into a multi-row insert.
         PARSE_JSON would break that rewrite (error 252001), hence the staging
         detour.
-
-        fakesnow fast path: fakesnow's SQL translation layer makes INSERTs
-        ~20× slower than the DuckDB engine underneath. When running under
-        fakesnow we grab the raw DuckDB connection and bulk-insert directly.
         """
         assert self._conn is not None, "_conn not initialized — call seed() first"
         if not events:
@@ -102,17 +96,7 @@ class SnowflakeSeeder(BaseSeeder):
             for e in events
         ]
 
-        duck = getattr(self._conn, "_duck_conn", None)
-        if duck is not None:
-            duck.executemany(
-                f"INSERT INTO {self._STAGING_TABLE} "
-                "(USER_ID, EVENT_NAME, TIMESTAMP, PROPERTIES, SERVER, TRAITS, CONTEXT) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                rows,
-            )
-            return
-
-        # Real Snowflake: single multi-row INSERT per batch.
+        # A single multi-row INSERT per batch.
         placeholders = ",".join(["(%s,%s,%s,%s,%s,%s,%s)"] * len(rows))
         flat: list = []
         for row in rows:
@@ -134,7 +118,7 @@ class SnowflakeSeeder(BaseSeeder):
         cur = self._conn.cursor()
         try:
             cur.execute(f"""
-                INSERT INTO events
+                INSERT INTO {self._table_name}
                     (user_id, event_name, timestamp, properties, server, traits, context)
                 SELECT
                     USER_ID, EVENT_NAME, TIMESTAMP,

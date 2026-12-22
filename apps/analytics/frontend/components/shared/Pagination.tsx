@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@stratif-io/design-system'
 
 interface PaginationProps {
   page: number

@@ -97,6 +97,13 @@ export interface DimCol {
   getValue: (props: Record<string, unknown>) => unknown
 }
 
+/** Filters name a custom property by id or, in older configs, by path or name. */
+function columnOf(filter: FilterField, custom: CustomProperty[]): string {
+  const { ref, field } = filter
+  const property = custom.find((p) => (ref ? p.id === ref : p.path === field || p.name === field))
+  return property?.name ?? field
+}
+
 // eslint-disable-next-line react-refresh/only-export-components
 export function buildDimCols(fields: FilterField[], custom: CustomProperty[]): DimCol[] {
   const seen = new Set<string>()
@@ -111,9 +118,10 @@ export function buildDimCols(fields: FilterField[], custom: CustomProperty[]): D
     })
   }
   for (const ff of fields) {
-    if (!seen.has(ff.field) && !STANDARD.has(ff.field)) {
-      seen.add(ff.field)
-      result.push({ id: ff.field, label: ff.label, getValue: (p) => extractFromPath(p, ff.field) })
+    const id = columnOf(ff, custom)
+    if (id && !seen.has(id) && !STANDARD.has(id)) {
+      seen.add(id)
+      result.push({ id, label: ff.label, getValue: (p) => extractFromPath(p, ff.field) })
     }
   }
   return result
@@ -121,8 +129,12 @@ export function buildDimCols(fields: FilterField[], custom: CustomProperty[]): D
 
 /** Default visibility: show core cols + filter fields; hide custom properties. */
 // eslint-disable-next-line react-refresh/only-export-components
-export function defaultVisibility(dimCols: DimCol[], filterFields: FilterField[]): VisibilityState {
-  const filterFieldIds = new Set(filterFields.map((f) => f.field))
+export function defaultVisibility(
+  dimCols: DimCol[],
+  filterFields: FilterField[],
+  custom: CustomProperty[]
+): VisibilityState {
+  const filterFieldIds = new Set(filterFields.map((f) => columnOf(f, custom)))
   const state: VisibilityState = {}
   for (const col of dimCols) {
     state[col.id] = filterFieldIds.has(col.id)
@@ -189,7 +201,8 @@ export function EventsTable({
     [filterFields, customProperties]
   )
   const [colVisibilityInternal, setColVisibilityInternal] = useState<VisibilityState>(
-    () => loadColVisibility(storageKey) ?? defaultVisibility(dimCols, filterFields)
+    () =>
+      loadColVisibility(storageKey) ?? defaultVisibility(dimCols, filterFields, customProperties)
   )
   const colVisibility = colVisibilityProp ?? colVisibilityInternal
 
@@ -201,8 +214,8 @@ export function EventsTable({
     if (dimCols.length === dimColsLengthRef.current && dimColsLengthRef.current !== 0) return
     dimColsLengthRef.current = dimCols.length
     const saved = loadColVisibility(storageKey)
-    setColVisibilityInternal(saved ?? defaultVisibility(dimCols, filterFields))
-  }, [storageKey, dimCols, filterFields, colVisibilityProp])
+    setColVisibilityInternal(saved ?? defaultVisibility(dimCols, filterFields, customProperties))
+  }, [storageKey, dimCols, filterFields, customProperties, colVisibilityProp])
 
   const rowData = useMemo(
     () =>

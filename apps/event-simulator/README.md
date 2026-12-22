@@ -1,37 +1,15 @@
-# @stratif-io/event-simulator
+# Event Simulator Studio
 
-Interactive preset authoring tool for the `services/event_simulator/` simulator. Loads the
-existing presets, lets you tune axes and anomalies, previews the four KPIs
-live via a TypeScript axis-math twin, and emits copy-paste YAML.
-
-## Dev
+An editor for the scenarios of `uv run seed`: load one, change it, see its
+effect on the main metrics, and copy the YAML it shows into
+`services/event_simulator/presets/<name>.yaml`. It never writes to the disk.
 
 ```bash
-# backend (presets come from /api/simulator/presets)
-uv run serve
-
-# studio frontend
-bun run dev:studio   # http://localhost:5180
+bun run dev:simulator  # http://localhost:5180
 ```
 
-## Tests
+It is a tool for contributors, and is not part of the releases.
 
-```bash
-bun run --filter @stratif-io/event-simulator test:run
-bun run --filter @stratif-io/event-simulator test:contract  # requires fixtures
-```
-
-See `tests/contract/README.md` for the cross-language harness.
-
-## Output
-
-The right-rail panel renders the current config as YAML. Copy it into
-`services/event_simulator/presets/<name>.yaml` and run `uv run seed --preset <name>`. The
-studio never writes to the presets directory itself.
-
-## Twin fidelity
-
-The TS twin is intentionally coarse — it powers the live preview, not the
-actual data generation. The contract tests keep it directionally aligned
-with `services/event_simulator/simulator/`. If you change an axis's Python parameters,
-update `src/lib/twin/axisSpec.ts` alongside.
+The preview comes from `services/event_simulator/simulator/preview.py`, which
+estimates the curves with formulas so that they follow the sliders. `uv run seed`
+draws every user one by one, so its numbers are different.

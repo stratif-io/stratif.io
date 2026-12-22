@@ -1,39 +1,36 @@
 ---
-title: Sample Data — Learn Product Analytics with ~5000 Realistic Events
-description: stratif.io ships with a realistic synthetic event dataset (~5000 events, 250 users). Explore funnels, retention, and user journeys without connecting your own warehouse.
+title: Sample Data — Learn Product Analytics on a Realistic Store
+description: stratif.io ships with a synthetic e-commerce dataset — about 12,000 users and 250,000 events over 90 days, always up to date. Explore funnels, retention, and user journeys without connecting your own warehouse.
 ---
 
-The live demo at [demo.stratif.io](https://demo.stratif.io) and the default local installation come pre-loaded with a sample e-commerce dataset.
+The first time it starts, stratif.io creates a small online store to explore: about 12,000 users and 250,000 events over the last 90 days. It is a DuckDB file on your computer, connected under the name **Sample DuckDB**.
+
+The data never gets old. Events move forward with the calendar, so "the last 7 days" always has something to show.
 
 ## What's in it
 
-- **5,000 users** with randomised traits (country, device, plan)
-- **90 days** of event history
-- **E-commerce funnel** with these events:
+| Event               | The user                                    |
+| ------------------- | ------------------------------------------- |
+| `PageView`          | visits a page. Every session starts with it |
+| `ProductViewed`     | looks at a product                          |
+| `AddToCart`         | adds it to the cart                         |
+| `CheckoutStarted`   | starts to pay                               |
+| `PurchaseCompleted` | has paid                                    |
 
-| Event         | Description                     |
-| ------------- | ------------------------------- |
-| `Home`        | User visits the homepage        |
-| `Search`      | User searches for a product     |
-| `ProductView` | User views a product page       |
-| `AddToCart`   | User adds an item to their cart |
-| `Purchase`    | User completes a purchase       |
+Each event also has a country, a city, a device, a browser, an operating system and a referrer. Users have a name, an email, a phone number and a date of birth, all invented.
 
 ## Suggested exploration
 
-1. **Trends** — plot `Purchase` over time to see daily conversion volume
-2. **Funnel** — build `Home → Search → ProductView → AddToCart → Purchase` to measure conversion rates
-3. **Retention** — set `Home` as the first action; see how many users return week-over-week
+1. **Trends** — plot `PurchaseCompleted` over time to see daily conversion volume
+2. **Funnel** — build `PageView → ProductViewed → AddToCart → CheckoutStarted → PurchaseCompleted` to see where shoppers leave
+3. **Retention** — set `PageView` as the first action; see how many users come back week after week
 4. **Paths** — start from `AddToCart` to explore what users do before and after
 5. **People** — browse individual user profiles and their full event history
 
 ## Connecting your own data
 
-To replace the sample data:
+[Connect your warehouse](/analytics/connecting-a-warehouse/) from **Connections → New Connection**, then choose it at the top of the page. Both connections can stay side by side.
 
-1. Go to **Connections → New Connection**
-2. Select your warehouse type and fill in credentials
-3. In the **Schema** tab, map your columns to `user_id`, `event_name`, and `timestamp`
-4. Save the connection and set it as active
+To remove the sample, delete the **Sample DuckDB** connection, then the file `sample.duckdb` in the [data directory](/analytics/configuration/#data). It does not come back as long as you have another connection. To never create it, set `STRATIFIO_SAMPLE_DATA=false` before the first start.
 
-The sample DuckDB file is at `~/.stratifio/data/sample.duckdb` (or `$STRATIFIO_DATA_DIR/sample.duckdb` if you customised the install path) and can be deleted once you've connected your own warehouse.
+If you installed stratif.io before v0.42, your sample stops at the day you installed it. Delete the connection and the file, then restart to get the new one.

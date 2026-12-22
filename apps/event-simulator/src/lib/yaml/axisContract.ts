@@ -1,10 +1,6 @@
 /**
- * Single source of truth for valid axis values.
- *
- * The Python equivalent lives at:
- *   seeders/simulator/axes/contract.py
- *
- * When adding or removing values here, update that file too.
+ * Valid axis values in the editor. The simulator defines its own in
+ * services/event_simulator/simulator/axes/: change both.
  */
 
 export const GROWTH_VALUES = [

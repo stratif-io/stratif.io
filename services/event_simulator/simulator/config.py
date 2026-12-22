@@ -1,4 +1,3 @@
-# seeders/simulator/config.py
 """Configuration models for the simulation engine."""
 
 from __future__ import annotations

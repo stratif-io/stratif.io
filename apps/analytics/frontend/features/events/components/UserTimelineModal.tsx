@@ -2,10 +2,15 @@ import { QUERY_STALE_TIME } from '@/lib/constants'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Activity } from 'lucide-react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { ScrollArea } from '@/components/ui/scroll-area'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  ScrollArea,
+  UserTimeline,
+} from '@stratif-io/design-system'
 import { fetchUserEvents } from '@/lib/api'
-import { UserTimeline } from '@/components/ui/user-timeline'
 
 const LIMIT_OPTIONS = [50, 100, 200, 500]
 

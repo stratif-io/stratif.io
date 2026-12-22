@@ -1,6 +1,5 @@
 import { RotateCcw, Download, Plus } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
+import { Button, Spinner } from '@stratif-io/design-system'
 
 interface PivotToolbarProps {
   isQuerying: boolean

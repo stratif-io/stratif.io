@@ -12,8 +12,10 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "strict": true,
+    "noImplicitAny": false,
     "baseUrl": ".",
-    "paths": { "@/*": ["./src/*"] }
+    "types": ["vite/client"],
+    "paths": { "@/*": ["../analytics/frontend/*"] }
   },
   "include": ["src"],
   "references": [{ "path": "./tsconfig.node.json" }]

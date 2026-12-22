@@ -1228,7 +1228,8 @@ def get_mission_control_trend(
                 SELECT DISTINCT d FROM user_days
                 WHERE d >= ? AND d <= ?
             ) t
-            JOIN user_days w ON {diff_expr} BETWEEN 0 AND 29
+            JOIN user_days w ON 1 = 1 -- ClickHouse cannot join on an inequality
+            WHERE {diff_expr} BETWEEN 0 AND 29
             GROUP BY t.d
             ORDER BY t.d
             """

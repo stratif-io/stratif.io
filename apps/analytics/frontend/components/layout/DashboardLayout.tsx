@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useAppStore } from '@/stores'
-import { Sidebar } from './Sidebar'
+import { Sidebar, type SidebarProps } from './Sidebar'
 import { Header } from './Header'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 import { useUrlSync } from '@/hooks'
 import { useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
@@ -18,7 +18,11 @@ function isFullBleed(pathname: string, activeConnectionId: string | null): boole
   return false
 }
 
-export function DashboardLayout() {
+/**
+ * The frame around every page. The demo reuses it: its props are what the demo
+ * adds to stratif.io, or leaves out.
+ */
+export function DashboardLayout(sidebar: SidebarProps) {
   useUrlSync()
   const activeConnectionId = useAppStore((state) => state.activeConnectionId)
   const { data: schemaConfig } = useSchemaConfig(activeConnectionId ?? '')
@@ -36,7 +40,7 @@ export function DashboardLayout() {
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex h-screen overflow-hidden bg-background">
-        <Sidebar />
+        <Sidebar {...sidebar} />
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
           <Header />
           <main

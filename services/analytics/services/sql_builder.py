@@ -31,7 +31,9 @@ def date_trunc(unit: str, col_expr: str, dialect: str = "duckdb") -> str:
         dialect:  Target SQL dialect
 
     Dialect rendering:
-        DuckDB / Postgres / Snowflake / Redshift:
+        DuckDB:
+            CAST(DATE_TRUNC('day', timestamp) AS DATE)
+        Postgres / Snowflake / Redshift:
             DATE_TRUNC('day', timestamp)
         BigQuery:
             DATE_TRUNC(timestamp, DAY)
@@ -101,8 +103,12 @@ def date_trunc(unit: str, col_expr: str, dialect: str = "duckdb") -> str:
         }
         return _ch_map.get(unit, f"toStartOfDay({col_expr})")
 
-    # DuckDB, Postgres, Snowflake, Redshift
-    return f"DATE_TRUNC('{unit}', {col_expr})"
+    truncated = f"DATE_TRUNC('{unit}', {col_expr})"
+    if dialect == "duckdb" and unit != "hour":
+        # Alone, DATE_TRUNC answers a date before DuckDB 1.5 and a timestamp since.
+        return f"CAST({truncated} AS DATE)"
+    # Postgres, Snowflake, Redshift
+    return truncated
 
 
 # ---------------------------------------------------------------------------

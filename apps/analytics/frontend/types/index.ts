@@ -106,25 +106,6 @@ export interface RetentionResponse {
   data: RetentionCohort[]
 }
 
-export interface PathData {
-  path: string[]
-  step_3: string
-  step_2: string
-  step_1: string
-  target: string
-  device_type: string
-  count: number
-  percentage: number
-}
-
-export interface PathsResponse {
-  sql?: string | string[]
-  target_event: string
-  device_type: string | null
-  total_occurrences: number
-  data: PathData[]
-}
-
 export interface PathAnalysisData {
   path: string
   path_length: number

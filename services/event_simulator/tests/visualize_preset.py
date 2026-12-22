@@ -1,8 +1,8 @@
 """Human-eyeball acceptance — print aggregate stats for a preset.
 
 Usage:
-    uv run python seeders/tests/visualize_preset.py retail_declining
-    uv run python seeders/tests/visualize_preset.py ecommerce_explosive --total-users 2000 --window-days 90
+    uv run python services/event_simulator/tests/visualize_preset.py retail_declining
+    uv run python services/event_simulator/tests/visualize_preset.py ecommerce_explosive --total-users 2000 --window-days 90
 """
 
 from __future__ import annotations

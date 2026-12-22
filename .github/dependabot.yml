@@ -1,0 +1,41 @@
+# One pull request a month and per tool, with every minor and patch update.
+# Major versions are a decision: `bun outdated` and `uv tree --outdated` list them.
+version: 2
+
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule: { interval: monthly }
+    commit-message: { prefix: chore, include: scope }
+    groups:
+      web: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      - { dependency-name: "*", update-types: [version-update:semver-major] }
+
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: monthly }
+    commit-message: { prefix: chore, include: scope }
+    groups:
+      api: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      - { dependency-name: "*", update-types: [version-update:semver-major] }
+
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: monthly }
+    commit-message: { prefix: chore, include: scope }
+    groups:
+      docker: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      - { dependency-name: "*", update-types: [version-update:semver-major] }
+      # So is the version of Python. The one of bun follows package.json.
+      - { dependency-name: python, update-types: [version-update:semver-minor] }
+      - { dependency-name: oven/bun }
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    commit-message: { prefix: ci, include: scope }
+    groups:
+      actions: { patterns: ["*"] }

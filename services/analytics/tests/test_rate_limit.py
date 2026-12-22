@@ -13,8 +13,8 @@ def _make_limited_app() -> FastAPI:
     _limiter = Limiter(key_func=get_remote_address, headers_enabled=True)
     app = FastAPI()
     app.state.limiter = _limiter
-    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
-    app.add_middleware(SlowAPIMiddleware)  # type: ignore[arg-type]
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # ty: ignore[invalid-argument-type]
+    app.add_middleware(SlowAPIMiddleware)
 
     @app.get("/limited")
     @_limiter.limit("2/minute")

@@ -1,46 +1,43 @@
 [project]
 name = "stratifio-core"
-version = "0.41.2"
-description = "stratif.io Analytics — open source self-hostable analytics dashboard backend"
+# Never published as a package: the git tag is the version (see promote.yml).
+version = "0.0.0"
+description = "stratif.io — self-hosted, warehouse-native product analytics"
 readme = "README.md"
-requires-python = ">=3.12"
-license = { text = "MIT" }
+requires-python = ">=3.12,<3.15"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = [
+    "anyio>=4.0.0",
     "fastapi>=0.104.0",
-    "duckdb>=0.9.0",
+    # 2.0 dies without a word on a processor without AVX2: before 2013, and in many
+    # virtual machines. https://github.com/duckdb/duckdb/issues/27691
+    "duckdb>=1.5,<2",
     "uvicorn[standard]>=0.24.0",
     "sqlglot>=28.0.0",
     "pydantic-settings>=2.0.0",
     "cryptography>=41.0.0",
-    "httpx>=0.27.0",
+    # The last versions that need no compiler on an Intel Mac.
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
     "structlog>=24.0.0",
     "starlette>=0.52.1",
     "pydantic>=2.12.5",
     "databricks-sql-connector>=4.2.5",
     "psycopg2-binary>=2.9.11",
     "clickhouse-connect>=0.14.1",
+    # 5 needs a fakesnow that needs DuckDB 2.
+    "snowflake-connector-python>=4,<5",
     "scalar-fastapi>=1.8.1",
     "slowapi>=0.1.9",
     "sqlalchemy[asyncio]>=2.0.0",
     "aiosqlite>=0.20.0",
     "asyncpg>=0.29.0",
-    "holidays>=0.50",
+    "pandas>=2.2.0",
     "pyyaml>=6.0",
 ]
 
-[project.optional-dependencies]
-snowflake = ["snowflake-connector-python>=3.0.0"]
-clickhouse = ["clickhouse-connect>=0.7.0"]
-
 [project.scripts]
-serve = "services.analytics.main:main"
-seed-duckdb = "services.event_simulator.seeder_duckdb:main"
-seed-duckdb-fr = "services.event_simulator.seeder_duckdb_fr:main"
-seed-sqlite = "services.event_simulator.seeder_sqlite:main"
-seed-postgres = "services.event_simulator.seeder_postgresql:main"
-seed-clickhouse = "services.event_simulator.seeder_clickhouse:main"
-seed-snowflake = "services.event_simulator.seeder_snowflake:main"
-seed-databricks = "services.event_simulator.seeder_databricks:main"
+serve = "services.analytics.__main__:main"
 bootstrap-all-connections = "services.event_simulator.bootstrap_all_connections:main"
 seed = "services.event_simulator.cli:main"
 simulator-serve = "services.event_simulator.server:main"
@@ -52,28 +49,23 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["services"]
 
-[tool.hatch.build.targets.sdist]
-exclude = ["db/"]
+# Wait before trusting a new version of a package, as Dependabot does.
+[tool.uv]
+exclude-newer = "3 days"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-markers = [
-    "integration: marks tests that require a real external database connection (deselect with '-m not integration')",
-    "e2e: marks self-bootstrapping end-to-end tests — credentials come from services/analytics/tests/e2e/connections.yaml (deselect with '-m not e2e')",
-    "deterministic: marks all deterministic golden-file tests (deselect with '-m not deterministic')",
-    "deterministic_duckdb: deterministic tests for the DuckDB backend",
-    "deterministic_sqlite: deterministic tests for the SQLite backend",
-    "deterministic_pg: deterministic tests for the PostgreSQL backend",
-    "deterministic_ch: deterministic tests for the ClickHouse backend",
-    "deterministic_sf: deterministic tests for the Snowflake backend",
-    "deterministic_db: deterministic tests for the Databricks backend",
-]
+testpaths = ["services", "apps/demo/test_server.py"]
+# With -n, keep the tests of one database engine on one worker.
+addopts = "--dist loadgroup"
 
 [dependency-groups]
 dev = [
-    "pre-commit>=4.3.0",
+    "docker>=7.0.0",
+    "httpx2>=2.0.0",
+    "pyarrow>=16.0.0",
     "pytest>=8.4.2",
-    "pyyaml>=6.0",
+    "pytest-xdist>=3.6.0",
     "ruff>=0.15.2",
     "ty>=0.0.17",
     "testcontainers[clickhouse,postgres]>=4.8",
@@ -82,13 +74,12 @@ dev = [
 ]
 
 [tool.ruff]
-target-version = "py311"  # Your Python version
 line-length = 88
 
 [tool.ruff.lint]
 select = [
     "E",   # pycodestyle errors
-    "W",   # pycodestyle warnings  
+    "W",   # pycodestyle warnings
     "F",   # Pyflakes (unused imports, undefined names)
     "I",   # isort (import sorting)
     "UP",  # pyupgrade (modern Python syntax)
@@ -100,8 +91,4 @@ ignore = ["E501"]  # Line too long (handled by formatter)
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
-
-[tool.ruff.format]
-quote-style = "double"
-indent-style = "space"
 

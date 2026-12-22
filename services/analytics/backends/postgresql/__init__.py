@@ -22,6 +22,10 @@ _PG_NUMERIC_CAST = (
 )
 
 
+# How long to wait for a server that does not answer.
+CONNECT_SECONDS = 10
+
+
 class PostgreSQLBackend:
     @property
     def dialect_name(self) -> str:
@@ -53,6 +57,7 @@ class PostgreSQLBackend:
             "dbname": creds.database,
             "user": creds.user,
             "password": creds.password,
+            "connect_timeout": CONNECT_SECONDS,
         }
         if creds.sslmode:
             kwargs["sslmode"] = creds.sslmode

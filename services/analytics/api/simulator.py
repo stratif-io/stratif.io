@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/simulator", tags=["simulator"])
 
 @router.get("/presets")
 def get_presets() -> dict[str, Any]:
-    """Return every shipped YAML preset in seeders/presets/ parsed into JSON."""
+    """Return every shipped YAML preset, parsed into JSON."""
     if not PRESETS_DIR.is_dir():
         raise HTTPException(
             status_code=500, detail=f"presets dir missing: {PRESETS_DIR}"

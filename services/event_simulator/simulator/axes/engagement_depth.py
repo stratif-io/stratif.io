@@ -1,4 +1,3 @@
-# seeders/simulator/axes/engagement_depth.py
 """Engagement depth axis — scales daily session frequency."""
 
 from __future__ import annotations

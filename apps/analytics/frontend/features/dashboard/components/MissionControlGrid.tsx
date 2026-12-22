@@ -1,8 +1,13 @@
 import { memo, useRef, useEffect } from 'react'
 import { HeroMetricCard } from './HeroMetricCard'
 import { MiniMetricCard } from './MiniMetricCard'
-import { HeroMetricCardSkeleton, MiniMetricCardSkeleton } from '@/components/ui/loading-state'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  HeroMetricCardSkeleton,
+  MiniMetricCardSkeleton,
+} from '@stratif-io/design-system'
 import { Settings2 } from 'lucide-react'
 import { formatMetricValue, computePctChange, formatPeriodRange } from '@/lib/format-metric'
 import { cn } from '@/lib/utils'

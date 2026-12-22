@@ -5,8 +5,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@stratif-io/design-system'
 import { useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import type { RetentionCohort } from '@/types'

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@stratif-io/design-system'
 import { MiniMetricCard } from '../MiniMetricCard'
 
 const renderWithTooltip = (ui: React.ReactElement) =>

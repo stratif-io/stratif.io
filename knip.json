@@ -1,0 +1,33 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "include": ["files", "dependencies", "unlisted"],
+  "workspaces": {
+    ".": {
+      "entry": []
+    },
+    "apps/analytics": {
+      "entry": ["frontend/main.tsx!"],
+      "project": ["frontend/**/*.{ts,tsx,css}!", "!frontend/**/__tests__/**!"]
+    },
+    "apps/demo": {
+      "entry": ["src/main.tsx!"],
+      "project": ["src/**/*.{ts,tsx,css}!", "!src/**/__tests__/**!"]
+    },
+    "apps/event-simulator": {
+      "entry": ["src/main.tsx!"],
+      "project": [
+        "src/**/*.{ts,tsx,css}!",
+        "!src/**/__tests__/**!",
+        "!src/test/**!"
+      ]
+    },
+    "apps/design-docs": {
+      "entry": ["src/main.tsx!"],
+      "project": ["src/**/*.{ts,tsx,css}!"]
+    },
+    "packages/design-system": {
+      "project": ["**/*.{ts,tsx,css}!", "!**/__tests__/**!", "!test/**!"]
+    }
+  },
+  "ignoreDependencies": ["@types/katex"]
+}

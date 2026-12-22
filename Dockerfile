@@ -1,65 +1,45 @@
-# ── Stage 1: Install JS dependencies (shared) ─────────────────────────────────
-FROM oven/bun:1 AS deps
-WORKDIR /app
-COPY package.json bun.lock ./
-COPY apps/analytics/package.json ./apps/analytics/package.json
-COPY packages/design-system/package.json ./packages/design-system/package.json
-RUN bun install
+# syntax=docker/dockerfile:1
+# One image, one process: the API, which also serves the UI.
+# Both build stages run on the builder's own platform: arm64 needs no emulation.
 
-# ── Stage 2: Build frontend ───────────────────────────────────────────────────
-FROM deps AS frontend
-RUN ARCH=$(uname -m) && \
-    if [ "$ARCH" = "aarch64" ]; then \
-      bun add --no-save \
-        @rollup/rollup-linux-arm64-gnu \
-        lightningcss-linux-arm64-gnu \
-        "@tailwindcss/oxide-linux-arm64-gnu"; \
-    else \
-      bun add --no-save \
-        @rollup/rollup-linux-x64-gnu \
-        lightningcss-linux-x64-gnu \
-        "@tailwindcss/oxide-linux-x64-gnu"; \
-    fi
-COPY apps/analytics/index.html apps/analytics/tsconfig.json apps/analytics/tsconfig.node.json \
-     apps/analytics/vite.config.ts apps/analytics/postcss.config.js ./apps/analytics/
-COPY apps/analytics/public ./apps/analytics/public
-COPY apps/analytics/frontend ./apps/analytics/frontend
-COPY packages/design-system ./packages/design-system
-RUN bun run build:lib
+FROM --platform=$BUILDPLATFORM oven/bun:1.3.11-slim AS frontend
+WORKDIR /src
+COPY package.json bun.lock bunfig.toml ./
+COPY --parents apps/*/package.json packages/*/package.json ./
+RUN bun install --frozen-lockfile --ignore-scripts --filter @stratif-io/analytics
+COPY packages/design-system packages/design-system
+COPY apps/analytics apps/analytics
 RUN bun run build
 
-# ── Stage 3: Install Python dependencies ──────────────────────────────────────
-FROM python:3.12-slim AS python-deps
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+FROM --platform=$BUILDPLATFORM ghcr.io/astral-sh/uv:0.13.7 AS uv
+
+FROM --platform=$BUILDPLATFORM python:3.13-slim-trixie AS backend
+COPY --from=uv /uv /bin/uv
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev
-
-# ── Stage 4: Final image ──────────────────────────────────────────────────────
-FROM python:3.12-slim AS app
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
-WORKDIR /app
-
-# Copy virtualenv from deps stage
-COPY --from=python-deps /app/.venv ./.venv
-
-# Copy built frontend
-COPY --from=frontend /app/apps/analytics/dist ./dist
-
-# Copy application code
-COPY services/analytics ./services/analytics
-COPY services/event_simulator ./services/event_simulator
-COPY services/__init__.py ./services/__init__.py
 COPY pyproject.toml uv.lock ./
-COPY entrypoint.sh ./entrypoint.sh
+ARG TARGETARCH
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project --python-platform \
+    "$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64)-manylinux_2_28"
 
-ENV PATH="/app/.venv/bin:$PATH"
-ENV PYTHONUNBUFFERED=1
-ENV PYTHONPATH=/app
-
+FROM python:3.13-slim-trixie
+WORKDIR /app
+COPY --from=backend /app/.venv .venv
+COPY --from=frontend /src/apps/analytics/dist dist
+COPY services services
+COPY --chmod=755 scripts/entrypoint.sh /entrypoint
+ARG VERSION=dev
+ENV PATH=/app/.venv/bin:$PATH \
+    HOME=/tmp \
+    PYTHONUNBUFFERED=1 \
+    STRATIFIO_VERSION=$VERSION \
+    STRATIFIO_HOST=0.0.0.0 \
+    STRATIFIO_DATA_DIR=/data \
+    STRATIFIO_PRODUCT_DB_URL=sqlite+aiosqlite:////data/stratifio_product.db
+VOLUME /data
 EXPOSE 8000
-ENTRYPOINT ["./entrypoint.sh"]
-
-# ── Stage 5: Caddy (reverse proxy) ────────────────────────────────────────────
-FROM caddy:2-alpine AS caddy-server
-COPY Caddyfile /etc/caddy/Caddyfile
+HEALTHCHECK --interval=15s --timeout=5s --start-period=2m --start-interval=2s \
+    CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+ENTRYPOINT ["/entrypoint"]
+CMD ["python", "-m", "services.analytics"]

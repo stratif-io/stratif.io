@@ -1,5 +1,4 @@
-import { CardLoadingBar } from '@/components/ui/card-loading-bar'
-import { Skeleton } from '@/components/ui/skeleton'
+import { CardLoadingBar, Skeleton } from '@stratif-io/design-system'
 import { TYPOGRAPHY } from '@/lib/constants'
 
 export interface TopEvent {

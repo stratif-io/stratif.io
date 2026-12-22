@@ -1,11 +1,17 @@
-"""Root conftest — registers CLI options used by deterministic E2E tests."""
+"""Every test starts from the default settings, on every computer."""
 
 import os
 
-# Ensure crypto has a valid test key before any test imports services.analytics.services.crypto.
-os.environ.setdefault(
-    "STRATIFIO_ENCRYPTION_KEY", "test-encryption-key-for-unit-tests-only-xxx"
-)
+# `bun run` puts the .env of the computer in the environment, and the app also
+# reads that file itself.
+for name in [name for name in os.environ if name.startswith(("STRATIFIO_", "SEED_"))]:
+    del os.environ[name]
+os.environ["STRATIFIO_ENCRYPTION_KEY"] = "a-key-used-only-by-the-tests-32-chars"
+
+from services.analytics.config import Settings, settings  # noqa: E402
+
+Settings.model_config["env_file"] = None
+settings.__init__()
 
 
 def pytest_addoption(parser):

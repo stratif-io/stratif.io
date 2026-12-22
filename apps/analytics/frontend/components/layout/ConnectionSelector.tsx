@@ -1,15 +1,15 @@
 import { useEffect } from 'react'
 import { ChevronDown, AlertCircle } from 'lucide-react'
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
+  Skeleton,
+} from '@stratif-io/design-system'
 import { useAppStore } from '@/stores'
 import { useConnections } from '@/features/connections/hooks/useConnectionsData'
 import { DbLogo } from '@/components/DbLogo'

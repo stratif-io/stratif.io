@@ -1,5 +1,0 @@
-:80 {
-	handle {
-		reverse_proxy app:8000
-	}
-}

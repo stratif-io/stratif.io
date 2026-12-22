@@ -29,34 +29,28 @@ export function TrendMetricPicker({
 }: TrendMetricPickerProps) {
   const leafCols: LeafMeta[] = useMemo(
     () => [
-      ...standardMeasures.map(
-        (m): LeafMeta => ({
-          colId: m.value,
-          label: m.label,
-          enableValue: true,
-          enableRowGroup: false,
-          enablePivot: false,
-        })
-      ),
-      ...numericDimensions.map(
-        (d): LeafMeta => ({
-          colId: d.value,
-          label: d.label,
-          enableValue: true,
-          enableRowGroup: false,
-          enablePivot: false,
-        })
-      ),
-      ...dimensions.map(
-        (d): LeafMeta => ({
-          colId: d.value,
-          label: d.label,
-          enableValue: true,
-          enableRowGroup: false,
-          enablePivot: false,
-          allowedAggFuncs: CATEGORICAL_AGG_FUNCS,
-        })
-      ),
+      ...standardMeasures.map((m): LeafMeta => ({
+        colId: m.value,
+        label: m.label,
+        enableValue: true,
+        enableRowGroup: false,
+        enablePivot: false,
+      })),
+      ...numericDimensions.map((d): LeafMeta => ({
+        colId: d.value,
+        label: d.label,
+        enableValue: true,
+        enableRowGroup: false,
+        enablePivot: false,
+      })),
+      ...dimensions.map((d): LeafMeta => ({
+        colId: d.value,
+        label: d.label,
+        enableValue: true,
+        enableRowGroup: false,
+        enablePivot: false,
+        allowedAggFuncs: CATEGORICAL_AGG_FUNCS,
+      })),
     ],
     [standardMeasures, numericDimensions, dimensions]
   )

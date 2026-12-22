@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react'
 import { useBlocker } from 'react-router-dom'
 import { ScanSearch, Plus, Sparkles } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { SaveStatus } from '@/components/ui/save-status'
 import {
+  Button,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
+  randomId,
+  SaveStatus,
+} from '@stratif-io/design-system'
 import { useSchemaForm, type UserIdentityKey } from '../../hooks/useSchemaForm'
 import { cn } from '@/lib/utils'
 import type { CustomProperty } from '@/types'
@@ -131,7 +132,7 @@ export function FieldMapStep({ connId }: Props) {
       ...prev,
       customProps: [
         ...prev.customProps,
-        { id: crypto.randomUUID(), name: '', path: '', type: 'string', category: undefined },
+        { id: randomId(), name: '', path: '', type: 'string', category: undefined },
       ],
     }))
   }
@@ -414,7 +415,7 @@ export function FieldMapStep({ connId }: Props) {
                     ...prev,
                     customProps: [
                       ...prev.customProps,
-                      { id: crypto.randomUUID(), name: '', path: '', type: 'string', category },
+                      { id: randomId(), name: '', path: '', type: 'string', category },
                     ],
                   }))
                 }}

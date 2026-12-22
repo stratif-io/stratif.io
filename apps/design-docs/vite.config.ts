@@ -10,18 +10,8 @@ export default defineConfig({
     alias: [
       {
         find: /^@\//,
-        replacement: path.resolve(__dirname, "../analytics/frontend") + "/",
-      },
-      {
-        find: /^@stratif-io\/design-system$/,
-        replacement: path.resolve(__dirname, "../../packages/design-system"),
-      },
-      {
-        find: /^@stratif-io\/design-system\/index\.css$/,
-        replacement: path.resolve(
-          __dirname,
-          "../../packages/design-system/index.css",
-        ),
+        replacement:
+          path.resolve(import.meta.dirname, "../analytics/frontend") + "/",
       },
     ],
   },

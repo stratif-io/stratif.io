@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import * as XLSX from 'xlsx'
+import { downloadXlsx } from '@/lib/download-xlsx'
 import { Download, Columns3, Activity } from 'lucide-react'
 import { useAppStore } from '@/stores'
 import { formatDateParam } from '@/lib/utils'
@@ -10,11 +10,14 @@ import {
   useFilterOptions,
   useSchemaConfig,
 } from '@/features/connections/hooks/useConnectionsData'
-import { CardLoadingBar } from '@/components/ui/card-loading-bar'
-import { toast } from '@/components/ui/toast-provider'
-import { Button } from '@/components/ui/button'
-import { QueryError } from '@/components/ui/query-error'
-import { EmptyState } from '@/components/ui/empty-state'
+import {
+  Button,
+  CardLoadingBar,
+  EmptyState,
+  PageHeader,
+  QueryError,
+  toast,
+} from '@stratif-io/design-system'
 import { PageTransition } from '@/components/layout/PageTransition'
 import { NoConnectionGuard } from '@/components/ui/no-connection-guard'
 import { QUERY_STALE_TIME } from '@/lib/constants'
@@ -22,7 +25,6 @@ import { DevCard } from '@/components/dev'
 import { EventsTable, buildDimCols, defaultVisibility } from '@/components/events-table/EventsTable'
 import { FilterSelect } from '@/components/FilterSelect'
 import { UserTimelineModal } from './components/UserTimelineModal'
-import { PageHeader } from '@/components/ui/page-header'
 import type { RawEvent } from '@/components/events-table/types'
 import type { VisibilityState } from '@tanstack/react-table'
 
@@ -54,9 +56,11 @@ export function EventsPage() {
   const endDate = dateRange.to ? formatDateParam(dateRange.to) : undefined
 
   // Filter config, schema config, and filter options for dynamic dimension columns
-  const { data: filterConfig } = useFilterConfig(activeConnectionId ?? '')
+  const { data: filterConfig, isPending: filtersPending } = useFilterConfig(
+    activeConnectionId ?? ''
+  )
   const { data: filterOptions } = useFilterOptions(activeConnectionId ?? '')
-  const { data: schemaConfig } = useSchemaConfig(activeConnectionId ?? '')
+  const { data: schemaConfig, isPending: schemaPending } = useSchemaConfig(activeConnectionId ?? '')
   const filterFields = useMemo(
     () => filterConfig?.filter_fields ?? [],
     [filterConfig?.filter_fields]
@@ -212,11 +216,11 @@ export function EventsPage() {
     [allColOptions, colVisibility]
   )
 
-  // Sync initial colVisibility once dimCols are loaded (per connection).
+  // Sync initial colVisibility once the schema and the filters are loaded (per connection).
   // Keying on connection ID so the guard resets when the active connection changes.
   const dimColsLoadedForRef = useRef<string | null>(null)
   useEffect(() => {
-    if (dimCols.length === 0) return
+    if (schemaPending || filtersPending || dimCols.length === 0) return
     if (dimColsLoadedForRef.current === (activeConnectionId ?? null)) return
     dimColsLoadedForRef.current = activeConnectionId ?? null
     const storageKey = `of_events_colstate_v2_${activeConnectionId ?? 'default'}`
@@ -233,8 +237,8 @@ export function EventsPage() {
     } catch {
       /* ignore */
     }
-    setColVisibility(defaultVisibility(dimCols, filterFields))
-  }, [dimCols, filterFields, activeConnectionId])
+    setColVisibility(defaultVisibility(dimCols, filterFields, customProperties))
+  }, [dimCols, filterFields, customProperties, schemaPending, filtersPending, activeConnectionId])
 
   const handleColVisibilityFromSelect = useCallback(
     (ids: string | string[]) => {
@@ -281,13 +285,10 @@ export function EventsPage() {
     }
   }, [getExportRows])
 
-  const handleExportXLSX = useCallback(() => {
+  const handleExportXLSX = useCallback(async () => {
     try {
       const { headers, rows } = getExportRows()
-      const ws = XLSX.utils.aoa_to_sheet([headers, ...rows])
-      const wb = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(wb, ws, 'Events')
-      XLSX.writeFile(wb, 'events.xlsx')
+      await downloadXlsx('events.xlsx', 'Events', [headers, ...rows])
     } catch {
       toast.error('Failed to export XLSX')
     }

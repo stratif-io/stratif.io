@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/stores'
 import { IDLE_DISMISS_DELAY_MS } from '@/lib/api/semaphore'
 import { cn } from '@/lib/utils'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@stratif-io/design-system'
 import { QueryHistoryPanel } from '@/features/dashboard/components/QueryHistoryPanel'
 
 export function QueryStatusIndicator() {

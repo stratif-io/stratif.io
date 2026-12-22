@@ -1,10 +1,10 @@
 """Databricks seeder — writes analytics events to a Databricks SQL warehouse.
 
 Usage:
-    uv run seed-databricks
+    uv run seed --only databricks
 
 Connection config is read from connections.yaml at the project root.
-Seeding parameters (users, days) are read from seeders/.env or environment variables.
+Seeding parameters (users, days) are read from environment variables.
 
 Fast path (recommended): set staging_volume in connections.yaml under the databricks
 credentials block. The seeder will write a Parquet file locally, PUT it to the UC
@@ -41,6 +41,7 @@ class DatabricksSeeder(BaseSeeder):
     ) -> None:
         super().__init__(config=config or SeedConfig())
         self._db_creds = get_databricks_credentials(load_connections_yaml())
+        self._table_name: str = self._db_creds["table_name"]
         self._conn: Any = None
         self._overwrite_schema = overwrite_schema
 
@@ -51,9 +52,9 @@ class DatabricksSeeder(BaseSeeder):
     def _create_events_table(self) -> None:
         assert self._conn is not None, "_conn not initialized — call seed() first"
         with self._conn.cursor() as cur:
-            cur.execute("DROP TABLE IF EXISTS events")
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS events (
+            self._drop_own_table(cur.execute)
+            cur.execute(f"""
+                CREATE TABLE {self._table_name} (
                     user_id     STRING      NOT NULL,
                     event_name  STRING      NOT NULL,
                     timestamp   TIMESTAMP   NOT NULL,
@@ -141,7 +142,7 @@ class DatabricksSeeder(BaseSeeder):
                 cur.execute(f"PUT '{local_file}' INTO '{remote_file}' OVERWRITE")
                 log.info("parquet_staged", remote=remote_file)
                 cur.execute(f"""
-                    COPY INTO events
+                    COPY INTO {self._table_name}
                     FROM (
                         SELECT
                             user_id,
@@ -231,7 +232,7 @@ class DatabricksSeeder(BaseSeeder):
         placeholders = ", ".join(self._ROW_PLACEHOLDER for _ in events)
         with self._conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO events "
+                f"INSERT INTO {self._table_name} "
                 "(user_id, event_name, timestamp, properties, server, traits, context) "
                 f"VALUES {placeholders}",
                 params,

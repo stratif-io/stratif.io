@@ -206,12 +206,10 @@ export function KpiCardExpanded({
   const params: { sym: string; name: string; value: string }[] = useMemo(() => {
     const k =
       (getAxisValue("virality", resolvedAxes.virality)?.params.k as
-        | number
-        | undefined) ?? 0;
+        number | undefined) ?? 0;
     const sigma =
       (getAxisValue("noise", resolvedAxes.noise)?.params.sigma as
-        | number
-        | undefined) ?? 0;
+        number | undefined) ?? 0;
     switch (metricKey) {
       case "events":
         return [{ sym: "d", name: "events / user / day", value: `${depth}` }];

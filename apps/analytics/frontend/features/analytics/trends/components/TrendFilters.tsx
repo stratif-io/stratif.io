@@ -2,8 +2,12 @@ import { QUERY_STALE_TIME } from '@/lib/constants'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, X, Plus, Filter } from 'lucide-react'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Badge } from '@/components/ui/badge'
+import {
+  Badge,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@stratif-io/design-system'
 import { fetchPivotGridFilterValues } from '@/lib/api'
 import { FilterSelect } from '@/components/FilterSelect'
 

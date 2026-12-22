@@ -15,7 +15,7 @@ import { PivotTable } from '@/components/pivot-table/PivotTable'
 import type { PivotRowsRequest, PivotRowsResponse } from '@/components/pivot-table/types'
 import { parseTrendParams } from './parseTrendParams'
 import { useAnalytics } from '@/lib/analytics'
-import { PageHeader } from '@/components/ui/page-header'
+import { PageHeader } from '@stratif-io/design-system'
 
 // ── Helper: map PivotRowsRequest ZoneCol → fetchPivotGridRows shape ─────────
 

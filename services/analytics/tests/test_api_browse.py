@@ -36,11 +36,9 @@ def _make_encrypted_creds(file_path: str) -> str:
 
 
 @pytest.fixture()
-def browse_client(duckdb_file):
+def browse_client(duckdb_file, tmp_path):
     """TestClient with a product DB seeded with a DuckDB file connection."""
     import asyncio
-    import os
-    import tempfile
     from datetime import UTC, datetime
 
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -50,7 +48,7 @@ def browse_client(duckdb_file):
     from services.analytics.product_db.models import Connection
 
     encrypted = _make_encrypted_creds(duckdb_file)
-    tmp = tempfile.mktemp(suffix=".db")
+    tmp = tmp_path / "product.db"
 
     async def setup():
         engine = create_async_engine(f"sqlite+aiosqlite:///{tmp}")
@@ -85,10 +83,6 @@ def browse_client(duckdb_file):
     with TestClient(app) as client:
         yield client
     app.dependency_overrides.clear()
-    import contextlib
-
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(tmp)
 
 
 class TestListTables:

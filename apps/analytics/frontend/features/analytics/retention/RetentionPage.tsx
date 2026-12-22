@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react'
 import type { Granularity } from '@/types'
-import { Card, CardContent } from '@/components/ui/card'
-import { CardLoadingBar } from '@/components/ui/card-loading-bar'
-import { Slider } from '@/components/ui/slider'
+import {
+  Card,
+  CardContent,
+  CardLoadingBar,
+  EmptyState,
+  QueryError,
+  Slider,
+  TableSkeleton,
+} from '@stratif-io/design-system'
 import { PageTransition } from '@/components/layout/PageTransition'
-import { TableSkeleton } from '@/components/ui/loading-state'
-import { QueryError } from '@/components/ui/query-error'
-import { EmptyState } from '@/components/ui/empty-state'
 import { BookOpen, Users } from 'lucide-react'
 import { useAppStore } from '@/stores'
 import { useRetentionData, type RetentionGranularity } from './hooks/useRetentionData'

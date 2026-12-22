@@ -1,190 +1,124 @@
 ---
 title: Generating Sample Data
-description: Use the stratif.io seeder to generate realistic synthetic analytics events for any warehouse. Choose a preset scenario, tune axes, and seed your database in one command.
+description: Use the stratif.io seeder to generate realistic synthetic analytics events for DuckDB, SQLite, PostgreSQL, ClickHouse, or Databricks. Choose a scenario, tune it, and seed your database in one command.
 ---
 
-The stratif.io seeder generates realistic synthetic analytics events and loads them
-directly into your configured warehouse. It is useful for demos, local development,
-and testing analytics queries before your real data arrives.
+The seeder writes realistic synthetic events to your own database. It is useful for demos, for load tests, and to try stratif.io on your warehouse before your real data arrives.
+
+If you only want something to explore, you do not need it: stratif.io [comes with a sample](/event-simulator/sample-data/).
 
 ## Quick start
 
+You need `git` and [`uv`](https://docs.astral.sh/uv/):
+
 ```bash
-uv run seed                             # default scenario (ecommerce_steady)
-uv run seed --preset saas_pmf           # specific scenario
-uv run seed --preset ecommerce_steady --scale tiny   # fast, ~1 000 users
-uv run seed --list                      # list all scenarios
-uv run seed --describe saas_pmf         # inspect resolved config
+git clone https://github.com/stratif-io/stratif.io.git
+cd stratif.io
+cp connections.yaml.example connections.yaml
 ```
 
-## Scenarios (presets)
-
-Each preset is a named scenario: a business domain, a growth shape, a churn rate,
-and a monetization model. Pick the one that most resembles the product you want
-to demo.
-
-| Preset                         | Domain      | What it looks like                             |
-| ------------------------------ | ----------- | ---------------------------------------------- |
-| `ecommerce_steady`             | E-commerce  | Stable store, no growth trend — **default**    |
-| `ecommerce_explosive`          | E-commerce  | Viral launch, rapid user growth                |
-| `retail_declining`             | Retail      | Losing market share, arrivals drop over time   |
-| `casual_game_addictive`        | Casual game | Whale-heavy IAP, very high retention           |
-| `casual_game_flash_in_the_pan` | Casual game | Big spike then sharp drop-off                  |
-| `saas_pmf`                     | SaaS        | Steady growth, low churn, subscription revenue |
-| `streaming_mature`             | Streaming   | Binge sessions, strong retention               |
-| `marketplace_scaling`          | Marketplace | GMV growth, rising listings                    |
-| `dating_app_churn`             | Dating app  | Quick activation, high churn                   |
-
-## Data volume
-
-Control how much data is generated with the `--scale` flag:
-
-| Scale    | Users     | Days | Typical use                  |
-| -------- | --------- | ---- | ---------------------------- |
-| `tiny`   | 1 000     | 30   | Local dev, fast iteration    |
-| `small`  | 10 000    | 90   | Default for most presets     |
-| `medium` | 100 000   | 180  | Load testing, perf demos     |
-| `large`  | 1 000 000 | 365  | Full-scale warehouse testing |
+In `connections.yaml`, fill in the credentials of your database and set `enabled: true`. Then:
 
 ```bash
-uv run seed --preset ecommerce_steady --scale tiny    # fast
-uv run seed --preset saas_pmf --scale medium          # more data
+uv run seed                                 # an online store, about 10,000 users
+uv run seed --preset saas_pmf --scale tiny  # another scenario, smaller
+uv run seed --list                          # every scenario
+uv run seed --describe saas_pmf             # one scenario in detail
+uv run seed --only postgresql               # a single database
 ```
 
-## Tweaking a scenario
+Each scenario gets its own table, named after your choices: `stratifio_saas_pmf_scale_tiny`. The seeder may replace the tables whose name starts with `stratifio_`, and **never touches any other table**.
 
-Every aspect of a preset can be overridden on the command line without editing
-any files.
+It also adds a connection to the stratif.io of this folder: run `bun install && bun run dev` to look at the result.
 
-### Growth shape
+DuckDB, SQLite, PostgreSQL, ClickHouse and Databricks are supported. Snowflake is not yet.
 
-How new users arrive over time:
+## Scenarios
+
+Each scenario imitates how a real product grew, and has its own events.
+
+| Preset                         | Inspired by                | Events                                                                                                           |
+| ------------------------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `ecommerce_steady` (default)   | Amazon Prime, 2010 to 2015 | `PageView`, `ProductViewed`, `AddToCart`, `CheckoutStarted`, `PurchaseCompleted`                                 |
+| `ecommerce_explosive`          | Shopify                    | the same                                                                                                         |
+| `retail_declining`             | Sears                      | the same                                                                                                         |
+| `marketplace_scaling`          | Airbnb                     | the same                                                                                                         |
+| `saas_pmf`                     | Slack                      | `Login`, `ChannelViewed`, `MessageSent`, `FileSent`, `Logout`                                                    |
+| `streaming_mature`             | Netflix                    | `AppOpen`, `ContentBrowsed`, `PlaybackStarted`, `PlaybackCompleted`, `EpisodeContinued`                          |
+| `casual_game_addictive`        | Candy Crush Saga           | `AppOpen`, `ContentViewed`, `ActionTaken`, `SessionEnd`                                                          |
+| `casual_game_flash_in_the_pan` | Flappy Bird                | the same                                                                                                         |
+| `casual_game_viral_blowup`     | Wordle                     | the same                                                                                                         |
+| `dating_app_churn`             | Tinder                     | the same                                                                                                         |
+| `portable_north_pole`          | Portable North Pole        | `AppOpen`, `VideoPersonalized`, `VideoPlayed`, `VideoShared`, `PurchaseStarted`, `PurchaseCompleted`, `AppRated` |
+
+## How much data
+
+| `--scale`         | New users, about | Days |
+| ----------------- | ---------------- | ---- |
+| `tiny`            | 1,000            | 30   |
+| `small` (default) | 10,000           | 90   |
+| `medium`          | 100,000          | 180  |
+| `large`           | 1,000,000        | 365  |
+
+Expect a few minutes and several gigabytes above `small`. To choose your own numbers, set `SEED_USERS` and `SEED_DAYS`:
 
 ```bash
---growth explosive    # users cluster at the end of the window
---growth declining    # arrivals dry up over time
---growth steady       # flat constant rate (default for most presets)
---growth hockey_stick # flat then exponential
---growth seasonal     # sine-wave seasonality
+SEED_USERS=2000 SEED_DAYS=60 uv run seed
 ```
 
-### User stickiness
+## Changing a scenario
 
-How long users stay active after they sign up:
-
-```bash
---stickiness addictive    # long-lived, fat-tail — median ~60 days
---stickiness sticky       # healthy — median ~125 days
---stickiness normal       # average — median ~62 days
---stickiness churn_heavy  # most users leave quickly — median ~14 days
---stickiness one_shot     # each user appears exactly once
-```
-
-### Session depth
-
-How deeply users engage within a session:
+| Option               | Values                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| `--growth`           | `explosive`, `strong`, `steady`, `flat`, `declining`, `hockey_stick`, `seasonal`    |
+| `--stickiness`       | `no_one_churns`, `addictive`, `sticky`, `normal`, `churn_heavy`, `one_shot`         |
+| `--engagement_depth` | `shallow`, `medium`, `deep`                                                         |
+| `--geography`        | `global`, `us_only`, `eu_only`, `apac_only`                                         |
+| `--virality`         | `none`, `weak`, `moderate`, `strong_viral`                                          |
+| `--noise`            | `none`, `clean`, `moderate`, `campaigns`, `outages`, `ab_tests`, `full`, `explicit` |
+| `--seed`             | any number: the same number gives the same users and events                         |
 
 ```bash
---engagement_depth deep      # more researcher / converter sessions
---engagement_depth moderate  # baseline (default)
---engagement_depth shallow   # mostly bounce / browser sessions
-```
-
-### Geography
-
-Which countries users come from:
-
-```bash
---geography global    # US, UK, DE, FR, JP, BR, IN, AU (default)
---geography us_only
---geography eu_only
---geography apac_only
-```
-
-### Combining overrides
-
-Flags compose freely:
-
-```bash
-# E-commerce with heavy churn — good for retention chart demos
+# A store that loses its customers, good to show retention
 uv run seed --preset ecommerce_steady --stickiness churn_heavy
-
-# Viral SaaS launch on a medium dataset, pinned seed for reproducibility
-uv run seed --preset saas_pmf --growth explosive --scale medium --seed 42
 ```
 
-## Reproducible runs
+## Your own scenario
 
-Pass `--seed <N>` to pin the random seed. The same seed + same preset + same
-axis values always produces the exact same dataset:
-
-```bash
-uv run seed --preset ecommerce_steady --seed 42
-```
-
-## Seeding a specific backend
-
-If you have multiple warehouses configured, you can target just one:
-
-```bash
-uv run seed --only duckdb
-uv run seed --only snowflake
-uv run seed --only databricks
-```
-
-## Authoring a custom scenario
-
-For use cases not covered by the built-in presets, drop a YAML file into
-`services/event_simulator/presets/`:
+Write a YAML file: how the product grows, its events, and the chances to go from one to the next.
 
 ```yaml
-name: my_scenario
-description: My custom scenario.
-domain: saas # ecommerce | retail | saas | streaming | casual_game | …
+name: My app
+description: A todo app that grows slowly and keeps its users.
 
 axes:
-  growth: strong
-  stickiness: normal
-  engagement_depth: deep
-  monetization: subscription
-  virality: weak
-  scale: small
-  geography: us_only
-  anomalies: clean
-```
+  growth: steady
+  stickiness: sticky
+  engagement_depth: medium
+  weekly_pattern: weekdays_only
 
-Then run it:
+markov:
+  events:
+    - name: AppOpened
+    - name: TaskCreated
+    - name: TaskCompleted
+  start:
+    AppOpened: 1.0
+  transitions:
+    AppOpened:
+      TaskCreated: 0.6
+      TaskCompleted: 0.2
+      "[end]": 0.2
+    TaskCreated:
+      TaskCreated: 0.3
+      "[end]": 0.7
+    TaskCompleted:
+      TaskCompleted: 0.4
+      "[end]": 0.6
+```
 
 ```bash
-uv run seed --preset my_scenario
+uv run seed --preset ./my_app.yaml
 ```
 
-To preview what the dataset will look like before seeding:
-
-```bash
-uv run python services/event_simulator/tests/visualize_preset.py my_scenario
-```
-
-This prints total event counts, the event vocabulary, and a daily-arrivals
-histogram — useful for checking that the growth curve looks right.
-
-## Event Simulator Studio
-
-Event Simulator Studio is a browser-based editor that lets you build and preview a
-scenario visually before running the seeder.
-
-```bash
-uv run serve              # backend API (port 8000)
-bun run dev:studio        # studio UI at http://localhost:5180
-```
-
-The Studio lets you:
-
-- Load any built-in preset as a starting point
-- Tune all axes with dropdowns and sparkline previews
-- Add dated anomalies (spikes and dips) on a timeline
-- Preview estimated users, events, sessions, and conversions live
-- Copy the generated YAML for use as a custom preset
-
-The Studio never writes to disk — copy the YAML from the right-rail panel into
-`services/event_simulator/presets/<name>.yaml`, then run `uv run seed --preset <name>`.
+The Event Simulator Studio is an editor for these files, with a preview. Run `bun install && bun run dev:simulator`, then open [http://localhost:5180](http://localhost:5180). It never writes to your disk: copy the YAML it shows.

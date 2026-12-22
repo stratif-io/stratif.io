@@ -27,13 +27,21 @@ export function CardLoadingBar({ loading }: { loading?: boolean }) {
 
   if (prefersReducedMotion) {
     return (
-      <div className="absolute top-0 left-0 right-0 h-[2px] bg-primary/50" />
+      <div
+        role="progressbar"
+        aria-label="Loading"
+        className="absolute top-0 left-0 right-0 h-[2px] bg-primary/50"
+      />
     );
   }
 
   if (phase === "loading") {
     return (
-      <div className="absolute top-0 left-0 right-0 h-[2px] overflow-hidden">
+      <div
+        role="progressbar"
+        aria-label="Loading"
+        className="absolute top-0 left-0 right-0 h-[2px] overflow-hidden"
+      >
         <motion.div
           className="absolute h-full bg-primary/60"
           style={{ width: "45%" }}

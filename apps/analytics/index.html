@@ -11,15 +11,15 @@
       // thin SPA-shell dashboard pages. Runs synchronously before React mounts,
       // so the tag is present by the time Googlebot parses the DOM.
       if (window.location.pathname !== '/' && window.location.pathname !== '') {
-        var meta = document.createElement('meta');
-        meta.name = 'robots';
-        meta.content = 'noindex,follow';
-        document.head.appendChild(meta);
+        var meta = document.createElement('meta')
+        meta.name = 'robots'
+        meta.content = 'noindex,follow'
+        document.head.appendChild(meta)
       }
     </script>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/frontend/main.jsx"></script>
+    <script type="module" src="/frontend/main.tsx"></script>
   </body>
 </html>

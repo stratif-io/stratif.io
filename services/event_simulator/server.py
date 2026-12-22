@@ -17,7 +17,7 @@ from services.event_simulator.simulator.preview import PreviewResult, run_previe
 app = FastAPI(title="Stratif.io Seeder Server", version="1.0.0")
 
 app.add_middleware(
-    CORSMiddleware,  # type: ignore[arg-type]
+    CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
@@ -49,5 +49,5 @@ def simulate(config: SimulationConfig) -> PreviewResult:
 
 def main() -> None:
     uvicorn.run(
-        "services.event_simulator.server:app", host="0.0.0.0", port=8001, reload=True
+        "services.event_simulator.server:app", host="127.0.0.1", port=8001, reload=True
     )

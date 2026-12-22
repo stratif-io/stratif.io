@@ -5,8 +5,6 @@ from __future__ import annotations
 import math
 import random
 
-USER_ARCHETYPES: tuple[str, ...] = ("power", "regular", "casual")
-
 # User archetype distribution — 5% power, 25% regular, 70% casual.
 _USER_ARCHETYPE_WEIGHTS: dict[str, float] = {
     "power": 0.05,

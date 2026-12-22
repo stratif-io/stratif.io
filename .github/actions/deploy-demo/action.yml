@@ -1,0 +1,26 @@
+name: Deploy the demo
+description: Asks the server to put online the demo that main built for a commit
+
+inputs:
+  commit: { required: true, description: The commit }
+  version: { required: true, description: What /api/health answers }
+  key: { required: true, description: The secret DEPLOY_KEY of the environment }
+
+runs:
+  using: composite
+  steps:
+    # The key opens nothing else, and says which environment. The server starts
+    # the new version next to the old one, which leaves once the new one is
+    # healthy. If that never happens, the old one stays and this step fails.
+    - shell: bash
+      env:
+        COMMIT: ${{ inputs.commit }}
+        DEPLOY_KEY: ${{ inputs.key }}
+        GITHUB_TOKEN: ${{ github.token }}
+        STRATIFIO_VERSION: ${{ inputs.version }}
+      run: |
+        mkdir -p ~/.ssh
+        cp "$GITHUB_ACTION_PATH/known_hosts" ~/.ssh/
+        (umask 077 && echo "$DEPLOY_KEY" > ~/.ssh/id_ed25519)
+        printenv | grep -E '^(GITHUB_TOKEN|STRATIFIO_)' |
+          ssh -o ServerAliveInterval=30 ubuntu@ns3150446.ip-51-83-100.eu "$COMMIT"

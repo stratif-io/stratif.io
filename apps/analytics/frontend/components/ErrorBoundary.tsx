@@ -1,8 +1,15 @@
 import { Component, ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  toast,
+  copyText,
+} from '@stratif-io/design-system'
 import { AlertTriangle, RefreshCw, Home, Copy } from 'lucide-react'
-import { toast } from '@/components/ui/toast-provider'
 
 interface Props {
   children: ReactNode
@@ -49,7 +56,7 @@ export class ErrorBoundary extends Component<Props, State> {
 Error: ${this.state.error?.message}
 Stack: ${this.state.error?.stack}`
 
-    navigator.clipboard.writeText(errorDetails)
+    copyText(errorDetails)
     toast.success('Error details copied to clipboard')
   }
 

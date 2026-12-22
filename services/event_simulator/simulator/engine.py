@@ -13,7 +13,6 @@ Flow per ``run()``:
 
 from __future__ import annotations
 
-import logging
 import math
 import random
 import uuid
@@ -43,8 +42,6 @@ from services.event_simulator.simulator.realism.timezones import build_session_s
 
 if TYPE_CHECKING:
     from services.event_simulator.seeder import BaseSeeder
-
-_logger = logging.getLogger(__name__)
 
 
 def _weighted_choice(
@@ -103,7 +100,7 @@ class Engine:
         scale = self.config.resolved_scale()
         state = SimulationState(
             random_seed=self.config.random_seed or 0,
-            total_users=scale.total_users,  # type: ignore[arg-type]
+            total_users=scale.total_users,
             window_days=scale.window_days,
             now=datetime.now(UTC),
         )

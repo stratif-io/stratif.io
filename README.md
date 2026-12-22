@@ -30,7 +30,7 @@
 
 **Open source and self-hosted.** No vendor lock-in, no surprise invoices. One install script and you own your analytics stack completely.
 
-**Learn product analytics hands-on.** stratif.io ships with ~5,000 realistic sample events. Explore funnels, retention, and user journeys without needing your own data — no account, no credit card.
+**Learn product analytics hands-on.** stratif.io ships with a sample online store: 12,000 users and 250,000 realistic events, always up to date. Explore funnels, retention, and user journeys without needing your own data — no account, no credit card.
 
 ### What is warehouse-native analytics?
 
@@ -50,7 +50,13 @@ Warehouse-native analytics is a category of tools that run product analysis — 
 curl -fsSL https://stratif.io/install.sh | sh
 ```
 
-Open **http://localhost:6870** when it's done. For Docker Compose and advanced setup, see [docs.stratif.io](https://docs.stratif.io).
+Or with Docker:
+
+```bash
+docker run -p 127.0.0.1:6870:8000 -v stratifio:/data ghcr.io/stratif-io/stratif.io
+```
+
+Open **http://localhost:6870**. There is nothing to configure. To update, back up or share it with a team, see [the installation guide](https://docs.stratif.io/analytics/installation/).
 
 ---
 

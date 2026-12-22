@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button, Input, Label, Textarea } from "@stratif-io/design-system";
+import {
+  Button,
+  Input,
+  Label,
+  Textarea,
+  copyText,
+} from "@stratif-io/design-system";
 import { useSeederStore } from "@/stores/seederStore";
 
 interface SavePanelProps {
@@ -21,7 +27,7 @@ export function SavePanel({ yaml, defaultOpen = false }: SavePanelProps) {
   const [copyState, setCopyState] = useState<CopyState>("idle");
 
   function handleCopy() {
-    navigator.clipboard.writeText(yaml).then(
+    copyText(yaml).then(
       () => {
         setCopyState("copied");
         setTimeout(() => setCopyState("idle"), 1500);

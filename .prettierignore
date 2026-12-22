@@ -1,0 +1,10 @@
+.claude
+.claude-flow
+.venv
+.worktrees
+**/.astro
+**/dist
+bun.lock
+CHANGELOG.md
+# Fixtures compared byte for byte with the backend's output
+apps/event-simulator/src/lib/yaml/__tests__/fixtures
