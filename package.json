@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "bun run --parallel dev:api dev:web",
-    "dev:api": "uv run serve",
+    "dev:api": "STRATIFIO_LOG_FORMAT=console uv run serve --reload",
     "dev:web": "bun run --cwd apps/analytics dev",
     "dev:simulator": "bun run --cwd apps/event-simulator dev",
     "dev:design": "bun run --cwd apps/design-docs dev",
