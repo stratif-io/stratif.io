@@ -1,32 +1,26 @@
 name: Deploy the demo
-description: Puts the demo that main built for a commit online
+description: Asks the server to put online the demo that main built for a commit
 
 inputs:
-  environment: { required: true, description: staging or production }
   commit: { required: true, description: The commit }
   version: { required: true, description: What /api/health answers }
-  ssh-key: { required: true, description: Opens the server }
+  key: { required: true, description: The secret DEPLOY_KEY of the environment }
 
 runs:
   using: composite
   steps:
-    - name: Sign in
-      shell: bash
+    # The key opens nothing else, and says which environment. The server starts
+    # the new version next to the old one, which leaves once the new one is
+    # healthy. If that never happens, the old one stays and this step fails.
+    - shell: bash
       env:
-        SSH_KEY: ${{ inputs.ssh-key }}
+        COMMIT: ${{ inputs.commit }}
+        DEPLOY_KEY: ${{ inputs.key }}
+        GITHUB_TOKEN: ${{ github.token }}
+        STRATIFIO_VERSION: ${{ inputs.version }}
       run: |
-        docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "${{ github.token }}"
         mkdir -p ~/.ssh
-        cp apps/demo/deploy/known_hosts ~/.ssh/
-        (umask 077 && echo "$SSH_KEY" > ~/.ssh/id_ed25519)
-        # Every docker command opens a connection: they share a single one.
-        printf 'ControlMaster auto\nControlPath ~/.ssh/%%C\nControlPersist 1m\n' > ~/.ssh/config
-
-    - name: Deploy
-      shell: bash
-      env:
-        DOCKER_HOST: ssh://ubuntu@ns3150446.ip-51-83-100.eu
-        ENVIRONMENT: ${{ inputs.environment }}
-        IMAGE: ghcr.io/stratif-io/stratif.io/demo:${{ inputs.commit }}
-        VERSION: ${{ inputs.version }}
-      run: apps/demo/deploy/deploy.sh "$ENVIRONMENT"
+        cp "$GITHUB_ACTION_PATH/known_hosts" ~/.ssh/
+        (umask 077 && echo "$DEPLOY_KEY" > ~/.ssh/id_ed25519)
+        printenv | grep -E '^(GITHUB_TOKEN|STRATIFIO_)' |
+          ssh -o ServerAliveInterval=30 ubuntu@ns3150446.ip-51-83-100.eu "$COMMIT"
