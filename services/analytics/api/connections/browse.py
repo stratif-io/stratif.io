@@ -190,7 +190,7 @@ async def list_columns(conn_id: str, session: DBSession, table: str):
     try:
         if backend.use_pool:
             pool_key = backend.pool_key(conn_id, credentials)
-            db_conn = _pool_get(
+            db_conn, _meta = _pool_get(
                 pool_key, lambda: backend.open(credentials, read_only=False)
             )
             columns = backend.get_columns_for_browse(db_conn, table)

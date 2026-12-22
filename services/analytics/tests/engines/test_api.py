@@ -43,6 +43,16 @@ def test_the_schema_is_detected(api, connection):
     }
 
 
+def test_the_catalogue_lists_tables_and_columns(api, connection):
+    tables = api.get(f"/api/connections/{connection}/tables").json()["tables"]
+    table = next(t["full_name"] for t in tables if t["name"].lower() == TABLE_NAME)
+    response = api.get(
+        f"/api/connections/{connection}/columns", params={"table": table}
+    )
+    columns = {column.lower() for column in response.json()["columns"]}
+    assert columns == {"user_id", "timestamp", "event_name", "properties"}
+
+
 @pytest.mark.parametrize(
     ("path", "params"),
     [
