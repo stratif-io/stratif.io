@@ -63,7 +63,7 @@ jobs:
       - run: docker build --tag "$BUILD-amd64" .
       - run: scripts/smoke-image.sh "$BUILD-amd64"
       - run: docker build --tag "$DEMO" --build-arg "IMAGE=$BUILD-amd64" --file apps/demo/Dockerfile .
-      - run: IMAGE=$DEMO uv run --locked pytest apps/demo/deploy -q
+      - run: IMAGE=$DEMO uv run --locked pytest apps/demo/test_image.py -q
 
       - name: Push what was just tried
         if: github.event_name == 'push' && github.repository == 'stratif-io/stratif.io'
@@ -82,7 +82,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: shellcheck install.sh scripts/*.sh apps/demo/deploy/deploy.sh
+      - run: shellcheck install.sh scripts/*.sh
       - run: uv run --locked pytest tests -q -n auto
 
   # The one check that main requires.
@@ -112,7 +112,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/deploy-demo
         with:
-          environment: staging
           commit: ${{ github.sha }}
           version: ${{ github.sha }}
-          ssh-key: ${{ secrets.OVH_SSH_PRIVATE_KEY }}
+          key: ${{ secrets.DEPLOY_KEY }}

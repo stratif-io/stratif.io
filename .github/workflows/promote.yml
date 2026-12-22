@@ -72,14 +72,11 @@ jobs:
       url: https://demo.stratif.io
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.plan.outputs.commit }}
       - uses: ./.github/actions/deploy-demo
         with:
-          environment: production
           commit: ${{ needs.plan.outputs.commit }}
           version: ${{ needs.plan.outputs.version }}
-          ssh-key: ${{ secrets.OVH_SSH_PRIVATE_KEY }}
+          key: ${{ secrets.DEPLOY_KEY }}
 
   release:
     name: Release

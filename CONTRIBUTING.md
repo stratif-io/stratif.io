@@ -30,7 +30,7 @@ It runs what CI runs: linters, types and tests, for the interface and the API. T
 | The tests of one database   | `uv run pytest -k clickhouse`                                     |
 | The tests of the installer  | `uv run pytest tests`                                             |
 | The Docker image, as a user | `docker build -t stratifio . && scripts/smoke-image.sh stratifio` |
-| The deployment of the demo  | See `apps/demo/deploy/test_deploy.py`                             |
+| The image of the demo       | See `apps/demo/test_image.py`                                     |
 
 - Branch from `main`, and open the pull request against `main`.
 - Write the test first. A bug fix starts with a test that shows the bug.
