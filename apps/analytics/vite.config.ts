@@ -28,7 +28,7 @@ export default defineConfig(({ mode }) => {
       },
     ],
     resolve: {
-      alias: { '@': path.resolve(__dirname, './frontend') },
+      alias: { '@': path.resolve(import.meta.dirname, './frontend') },
     },
     define: {
       'import.meta.env.VITE_API_URL': JSON.stringify(env.VITE_API_URL || ''),
@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => {
       proxy: { '/api': 'http://127.0.0.1:8000' },
       fs: {
         allow: [
-          path.resolve(__dirname, '../..'), // monorepo root — allows root node_modules
+          path.resolve(import.meta.dirname, '../..'), // monorepo root — allows root node_modules
         ],
       },
     },

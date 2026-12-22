@@ -13,9 +13,13 @@ export default defineConfig({
       },
       favicon: "/favicon.svg",
       customCss: ["./src/styles/custom.css"],
-      social: {
-        github: "https://github.com/stratif-io/stratif.io",
-      },
+      social: [
+        {
+          icon: "github",
+          label: "GitHub",
+          href: "https://github.com/stratif-io/stratif.io",
+        },
+      ],
       sidebar: [
         { label: "Introduction", slug: "" },
         {

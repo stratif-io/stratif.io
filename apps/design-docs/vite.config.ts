@@ -10,7 +10,8 @@ export default defineConfig({
     alias: [
       {
         find: /^@\//,
-        replacement: path.resolve(__dirname, "../analytics/frontend") + "/",
+        replacement:
+          path.resolve(import.meta.dirname, "../analytics/frontend") + "/",
       },
     ],
   },
