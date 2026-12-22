@@ -8,6 +8,8 @@ import pytest
 from services.analytics.api.connections import crud
 from services.analytics.backends import postgresql
 
+pytestmark = pytest.mark.xdist_group("postgresql")  # one worker, one product database
+
 
 @pytest.fixture()
 def threads():

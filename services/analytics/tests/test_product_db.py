@@ -184,13 +184,10 @@ async def test_close_product_db_clears_globals_even_if_dispose_raises():
 
     mock_engine = AsyncMock()
     mock_engine.dispose.side_effect = RuntimeError("connection already closed")
-    with (
-        patch("services.analytics.product_db.database._engine", mock_engine),
-        pytest.raises(RuntimeError),
-    ):
-        await close_product_db()
-    assert db_module._engine is None
-    assert db_module._session_factory is None
+    with patch.multiple(db_module, _engine=mock_engine, _session_factory=object()):
+        with pytest.raises(RuntimeError):
+            await close_product_db()
+        assert (db_module._engine, db_module._session_factory) == (None, None)
 
 
 @pytest.mark.asyncio
