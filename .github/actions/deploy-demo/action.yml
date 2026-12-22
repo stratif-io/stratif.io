@@ -1,0 +1,32 @@
+name: Deploy the demo
+description: Puts the demo that main built for a commit online
+
+inputs:
+  environment: { required: true, description: staging or production }
+  commit: { required: true, description: The commit }
+  version: { required: true, description: What /api/health answers }
+  ssh-key: { required: true, description: Opens the server }
+
+runs:
+  using: composite
+  steps:
+    - name: Sign in
+      shell: bash
+      env:
+        SSH_KEY: ${{ inputs.ssh-key }}
+      run: |
+        docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "${{ github.token }}"
+        mkdir -p ~/.ssh
+        cp apps/demo/deploy/known_hosts ~/.ssh/
+        (umask 077 && echo "$SSH_KEY" > ~/.ssh/id_ed25519)
+        # Every docker command opens a connection: they share a single one.
+        printf 'ControlMaster auto\nControlPath ~/.ssh/%%C\nControlPersist 1m\n' > ~/.ssh/config
+
+    - name: Deploy
+      shell: bash
+      env:
+        DOCKER_HOST: ssh://ubuntu@ns3150446.ip-51-83-100.eu
+        ENVIRONMENT: ${{ inputs.environment }}
+        IMAGE: ghcr.io/stratif-io/stratif.io/demo:${{ inputs.commit }}
+        VERSION: ${{ inputs.version }}
+      run: apps/demo/deploy/deploy.sh "$ENVIRONMENT"

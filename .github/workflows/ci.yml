@@ -1,20 +1,23 @@
 name: CI
 
 # Every step runs the command you run locally: `bun run check` does it all,
-# except the image and the installer.
+# except the images and the installer.
+#
+# On main, the result then goes to staging: https://demo.stg.stratif.io. From
+# there, promote.yml puts it in production.
 
 on:
   pull_request:
   push:
-    branches: [develop]
-  workflow_call: # by release.yml
+    branches: [main]
 
 permissions:
   contents: read
 
+# A deployment is never interrupted.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   web:
@@ -45,13 +48,32 @@ jobs:
       - run: uv run pytest -q -n auto
 
   image:
-    name: Docker image
+    name: Docker images
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      BUILD: ghcr.io/stratif-io/stratif.io/build:${{ github.sha }}
+      DEMO: ghcr.io/stratif-io/stratif.io/demo:${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build --tag stratifio .
-      - run: scripts/smoke-image.sh stratifio
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: docker build --tag "$BUILD-amd64" .
+      - run: scripts/smoke-image.sh "$BUILD-amd64"
+      - run: docker build --tag "$DEMO" --build-arg "IMAGE=$BUILD-amd64" --file apps/demo/Dockerfile .
+      - run: IMAGE=$DEMO uv run --locked pytest apps/demo/deploy -q
+
+      - name: Push what was just tried
+        if: github.event_name == 'push' && github.repository == 'stratif-io/stratif.io'
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "${{ github.token }}"
+          docker build --platform linux/arm64 --tag "$BUILD-arm64" .
+          docker push --quiet "$BUILD-amd64"
+          docker push --quiet "$BUILD-arm64"
+          docker buildx imagetools create --tag "$BUILD" "$BUILD-amd64" "$BUILD-arm64"
+          docker push --quiet "$DEMO"
 
   install:
     name: install.sh
@@ -60,10 +82,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: shellcheck install.sh scripts/*.sh
+      - run: shellcheck install.sh scripts/*.sh apps/demo/deploy/deploy.sh
       - run: uv run --locked pytest tests -q -n auto
 
-  # The one check that main and develop require.
+  # The one check that main requires.
   ci:
     name: CI
     if: always()
@@ -73,3 +95,24 @@ jobs:
     steps:
       - if: join(needs.*.result, ' ') != 'success success success success'
         run: exit 1
+
+  staging:
+    name: Staging
+    if: github.event_name == 'push' && github.repository == 'stratif-io/stratif.io'
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: staging
+      url: https://demo.stg.stratif.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/deploy-demo
+        with:
+          environment: staging
+          commit: ${{ github.sha }}
+          version: ${{ github.sha }}
+          ssh-key: ${{ secrets.OVH_SSH_PRIVATE_KEY }}

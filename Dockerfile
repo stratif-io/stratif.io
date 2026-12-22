@@ -5,11 +5,7 @@
 FROM --platform=$BUILDPLATFORM oven/bun:1.3.11-slim AS frontend
 WORKDIR /src
 COPY package.json bun.lock bunfig.toml ./
-COPY apps/analytics/package.json apps/analytics/
-COPY apps/design-docs/package.json apps/design-docs/
-COPY apps/docs/package.json apps/docs/
-COPY apps/event-simulator/package.json apps/event-simulator/
-COPY packages/design-system/package.json packages/design-system/
+COPY --parents apps/*/package.json packages/*/package.json ./
 RUN bun install --frozen-lockfile --ignore-scripts --filter @stratif-io/analytics
 COPY packages/design-system packages/design-system
 COPY apps/analytics apps/analytics

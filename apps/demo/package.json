@@ -1,0 +1,36 @@
+{
+  "name": "@stratif-io/demo",
+  "private": true,
+  "description": "demo.stratif.io: stratif.io on sample data that nobody can change",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --parallel dev:api dev:web",
+    "dev:api": "export STRATIFIO_DATA_DIR=../../data/demo STRATIFIO_LOG_FORMAT=console; uv run python server.py 1000 90 && uv run uvicorn server:app --port 8020 --no-access-log --reload --reload-dir . --reload-dir ../../services",
+    "dev:web": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest",
+    "test:run": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.60.0",
+    "lucide-react": "^0.469.0",
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0",
+    "react-router-dom": "^6.28.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.0.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.14",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^6.0.0",
+    "jsdom": "^31.0.0",
+    "vite": "^8.0.0",
+    "vite-plugin-svgr": "^5.0.0",
+    "vitest": "^5.0.0"
+  }
+}

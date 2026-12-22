@@ -30,8 +30,9 @@ It runs what CI runs: linters, types and tests, for the interface and the API. T
 | The tests of one database   | `uv run pytest -k clickhouse`                                     |
 | The tests of the installer  | `uv run pytest tests`                                             |
 | The Docker image, as a user | `docker build -t stratifio . && scripts/smoke-image.sh stratifio` |
+| The deployment of the demo  | See `apps/demo/deploy/test_deploy.py`                             |
 
-- Branch from `develop`, and open the pull request against `develop`.
+- Branch from `main`, and open the pull request against `main`.
 - Write the test first. A bug fix starts with a test that shows the bug.
 - Start commit messages with a type: `feat(paths): …`, `fix(clickhouse): …`, `docs: …`. The next version and its release notes come from them, so write them for the people who will read these notes. Add `!` when users have to do something: `feat(install)!: …`.
 
@@ -44,16 +45,19 @@ Git hooks check the files you commit and format them.
 | `apps/analytics/`           | The interface: React, TypeScript, Vite                                    |
 | `services/analytics/`       | The API: FastAPI. It also serves the interface once built                 |
 | `services/event_simulator/` | The sample data and `uv run seed`                                         |
+| `apps/demo/`                | [demo.stratif.io](https://demo.stratif.io): `bun run dev:demo`            |
 | `packages/design-system/`   | Components shared by every app. `bun run dev:design` shows them           |
 | `apps/docs/`                | [docs.stratif.io](https://docs.stratif.io). `bun run dev:docs` to preview |
 | `apps/event-simulator/`     | An editor of simulator scenarios. `bun run dev:simulator`                 |
 
 ## Releases
 
-Merging `develop` into `main` publishes a version: a Docker image, and what `install.sh` downloads. The number and the notes are computed from the commits, see `cliff.toml`. To see them before:
+Merging into `main` puts the demo on staging, https://demo.stg.stratif.io. Nothing changes for users.
+
+[Promote](https://github.com/stratif-io/stratif.io/actions/workflows/promote.yml) puts in production what staging runs: the demo, a new version of stratif.io and its documentation. Press "Run workflow", or run `gh workflow run promote.yml`. The number and the notes of the version are computed from the commits, see `cliff.toml`. To see them before:
 
 ```bash
 uvx git-cliff@2.14.2 --unreleased --bump
 ```
 
-If a release fails, nothing is public yet: fix the cause and run it again.
+If a step fails, fix the cause and promote again. To go back, promote with the version to bring back, such as `v0.42.0`.

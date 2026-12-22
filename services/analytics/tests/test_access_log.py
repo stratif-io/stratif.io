@@ -79,14 +79,3 @@ def test_health_checks_are_not_logged():
     with patch("services.analytics.core.middleware.log") as mock_log:
         TestClient(app).get("/api/health")
     assert mock_log.info.call_args_list == []
-
-
-def test_a_request_to_a_mounted_app_is_logged_once():
-    """The hosted version mounts this app inside its own."""
-    outer = FastAPI()
-    outer.add_middleware(AccessLogMiddleware)
-    outer.mount("/", _make_app())
-
-    with patch("services.analytics.core.middleware.log") as mock_log:
-        TestClient(outer).get("/ping")
-    assert mock_log.info.call_count == 1

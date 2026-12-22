@@ -14,7 +14,6 @@ def client(tmp_path):
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<title>app</title>")
-    (dist / "privacy.html").write_text("<title>privacy</title>")
     (dist / "favicon.svg").write_text("<svg/>")
     (dist / "assets" / "index-abc123.js").write_text(SCRIPT)
     (tmp_path / "secret.txt").write_text("secret")
@@ -33,10 +32,6 @@ def test_every_page_is_the_single_page_app(client, path):
     response = client.get(path)
     assert response.text == "<title>app</title>"
     assert response.headers["cache-control"] == "no-cache"
-
-
-def test_a_prerendered_page_wins_over_the_app(client):
-    assert client.get("/privacy").text == "<title>privacy</title>"
 
 
 def test_files_at_the_root_are_served(client):

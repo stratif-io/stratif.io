@@ -7,6 +7,7 @@
 !uv.lock
 !apps/*/package.json
 !apps/analytics
+!apps/demo
 !packages/design-system
 !services
 !scripts/entrypoint.sh

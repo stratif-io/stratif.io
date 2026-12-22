@@ -16,18 +16,13 @@ function renderLayout(props: ComponentProps<typeof DashboardLayout>) {
   )
 }
 
-it('shows the links that the host app adds under the pages', () => {
+it('shows the links that the demo adds under the pages', () => {
   const docs = { key: 'docs', label: 'Docs', icon: null, onClick: () => {} }
   renderLayout({ footerSections: [{ label: '', items: [docs] }] })
   expect(screen.getByRole('button', { name: 'Docs' })).toBeInTheDocument()
 })
 
-it('leaves out the pages that the host app does not offer', () => {
+it('leaves out the pages that the demo does not offer', () => {
   renderLayout({ hidden: ['/connections'] })
   expect(screen.queryByRole('button', { name: 'Connections' })).not.toBeInTheDocument()
-})
-
-it('shows the account menu of the host app', () => {
-  renderLayout({ account: <button>Ada Lovelace</button> })
-  expect(screen.getByRole('button', { name: 'Ada Lovelace' })).toBeInTheDocument()
 })

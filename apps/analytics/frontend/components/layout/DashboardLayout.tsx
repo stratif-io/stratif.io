@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useAppStore } from '@/stores'
 import { Sidebar, type SidebarProps } from './Sidebar'
@@ -18,16 +18,11 @@ function isFullBleed(pathname: string, activeConnectionId: string | null): boole
   return false
 }
 
-interface DashboardLayoutProps extends SidebarProps {
-  /** Shown at the end of the header. */
-  account?: ReactNode
-}
-
 /**
- * The frame around every page. The hosted version and the public demo reuse it:
- * its props are what they add to stratif.io, or leave out.
+ * The frame around every page. The demo reuses it: its props are what the demo
+ * adds to stratif.io, or leaves out.
  */
-export function DashboardLayout({ account, ...sidebar }: DashboardLayoutProps) {
+export function DashboardLayout(sidebar: SidebarProps) {
   useUrlSync()
   const activeConnectionId = useAppStore((state) => state.activeConnectionId)
   const { data: schemaConfig } = useSchemaConfig(activeConnectionId ?? '')
@@ -47,7 +42,7 @@ export function DashboardLayout({ account, ...sidebar }: DashboardLayoutProps) {
       <div className="flex h-screen overflow-hidden bg-background">
         <Sidebar {...sidebar} />
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <Header account={account} />
+          <Header />
           <main
             id="main-content"
             className={cn(

@@ -9,6 +9,10 @@
       "entry": ["frontend/main.tsx!"],
       "project": ["frontend/**/*.{ts,tsx,css}!", "!frontend/**/__tests__/**!"]
     },
+    "apps/demo": {
+      "entry": ["src/main.tsx!"],
+      "project": ["src/**/*.{ts,tsx,css}!", "!src/**/__tests__/**!"]
+    },
     "apps/event-simulator": {
       "entry": ["src/main.tsx!"],
       "project": [

@@ -15,23 +15,18 @@ FOREVER = "public, max-age=31536000, immutable"
 
 
 class SinglePageApp(StaticFiles):
-    """Static files, then prerendered pages, then the app for any other URL."""
+    """Static files, and the app for any other URL."""
 
     async def get_response(self, path: str, scope: Scope) -> Response:
-        response = await self._find(path, scope)
+        try:
+            response = await super().get_response(path, scope)
+        except HTTPException as exc:
+            if exc.status_code != 404 or path.startswith((HASHED, "api/")):
+                raise
+            response = await super().get_response("index.html", scope)
         cache = FOREVER if path.startswith(HASHED) else "no-cache"
         response.headers["Cache-Control"] = cache
         return response
-
-    async def _find(self, path: str, scope: Scope) -> Response:
-        is_page = not path.startswith((HASHED, "api/"))
-        for candidate in (path, f"{path}.html"):
-            try:
-                return await super().get_response(candidate, scope)
-            except HTTPException as exc:
-                if exc.status_code != 404 or not is_page:
-                    raise
-        return await super().get_response("index.html", scope)
 
 
 def serve_frontend(app: FastAPI, dist: Path) -> None:
