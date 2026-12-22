@@ -11,7 +11,7 @@ COPY packages/design-system packages/design-system
 COPY apps/analytics apps/analytics
 RUN bun run build
 
-FROM --platform=$BUILDPLATFORM ghcr.io/astral-sh/uv:0.13.7 AS uv
+FROM --platform=$BUILDPLATFORM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM --platform=$BUILDPLATFORM python:3.13-slim-trixie AS backend
 COPY --from=uv /uv /bin/uv
