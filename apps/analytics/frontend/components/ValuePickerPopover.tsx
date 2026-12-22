@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react'
 import { Plus, ChevronLeft, Search, X } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Button } from '@/components/ui/button'
+import { Button, Popover, PopoverContent, PopoverTrigger } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 import { groupDimensionsByCategory } from '@/lib/utils/dimensionCategories'
 import { CategoryIcon } from '@/lib/utils/categoryIcon'

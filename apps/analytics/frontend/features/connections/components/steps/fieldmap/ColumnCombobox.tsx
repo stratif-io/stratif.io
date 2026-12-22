@@ -1,15 +1,17 @@
 // apps/analytics/frontend/features/connections/components/steps/fieldmap/ColumnCombobox.tsx
 import { useState } from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Command,
-  CommandInput,
-  CommandList,
   CommandEmpty,
   CommandGroup,
+  CommandInput,
   CommandItem,
-} from '@/components/ui/command'
+  CommandList,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 
 interface Props {

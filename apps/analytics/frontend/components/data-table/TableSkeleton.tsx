@@ -1,5 +1,4 @@
-import { TableBody, TableCell, TableRow } from '@/components/ui/table'
-import { Skeleton } from '@/components/ui/skeleton'
+import { Skeleton, TableBody, TableCell, TableRow } from '@stratif-io/design-system'
 
 interface TableSkeletonProps {
   rows?: number

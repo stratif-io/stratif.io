@@ -1,13 +1,14 @@
 import {
+  Badge,
+  Card,
+  CardContent,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent } from '@/components/ui/card'
+} from '@stratif-io/design-system'
 import { ArrowRight, Smartphone, Monitor } from 'lucide-react'
 import type { PathData } from '@/types'
 

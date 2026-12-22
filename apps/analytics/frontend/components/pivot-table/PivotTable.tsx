@@ -1,12 +1,14 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
+  Button,
+  EmptyState,
+  QueryError,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
-import { Button } from '@/components/ui/button'
+} from '@stratif-io/design-system'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { PivotToolbar } from './PivotToolbar'
 import { ZoneBar } from './ZoneBar'
@@ -16,8 +18,6 @@ import { rowsToCsv, downloadCsv } from './csvExport'
 import type { ZoneCol, FilterEntry, PivotTableProps, SortItem } from './types'
 import { buildLeafMeta } from './types'
 import { DevCard } from '@/components/dev'
-import { EmptyState } from '@/components/ui/empty-state'
-import { QueryError } from '@/components/ui/query-error'
 import { ArrowDown, ArrowUp, BarChart2, ChevronsUpDown } from 'lucide-react'
 import { useAppStore } from '@/stores'
 import type { Granularity } from '@/types'

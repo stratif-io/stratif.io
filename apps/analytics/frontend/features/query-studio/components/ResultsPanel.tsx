@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { QueryStudioResponse } from '@/types'
-import { EmptyState } from '@/components/ui/empty-state'
+import { EmptyState } from '@stratif-io/design-system'
 import { Terminal, Search } from 'lucide-react'
 
 function JsonCell({ value }: { value: object }) {

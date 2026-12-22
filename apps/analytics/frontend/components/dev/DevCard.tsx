@@ -6,7 +6,7 @@ import { useAppStore } from '@/stores'
 import { cn } from '@/lib/utils'
 import { executeQueryStudio } from '@/lib/api/queries'
 import { prettySql } from '@/lib/format-sql'
-import { SqlViewer } from '@/components/ui/sql-viewer'
+import { SqlViewer } from '@stratif-io/design-system'
 import type { QueryStudioResponse } from '@/types'
 
 function sqlLabel(q: string): string {

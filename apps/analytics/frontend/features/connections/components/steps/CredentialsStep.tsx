@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { SaveStatus } from '@/components/ui/save-status'
+import { Button, SaveStatus } from '@stratif-io/design-system'
 import { CheckCircle, XCircle, Loader2 } from 'lucide-react'
 import {
   useTestConnection,

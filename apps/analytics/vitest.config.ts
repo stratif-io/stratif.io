@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
+    pool: 'threads',
     environment: 'jsdom',
     setupFiles: ['./frontend/test/setup.ts'],
     include: ['frontend/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],

@@ -1,3 +1,4 @@
+import { randomId } from '@stratif-io/design-system'
 import {
   EventsResponse,
   TopEventsResponse,
@@ -47,7 +48,7 @@ async function fetchApi<T>(
   taskOpts?: TaskOpts
 ): Promise<T> {
   // Pre-generate a stable task ID so we can attach the API-returned SQL to the history entry.
-  const taskId = taskOpts?.meta ? crypto.randomUUID() : undefined
+  const taskId = taskOpts?.meta ? randomId() : undefined
   const opts: TaskOpts | undefined = taskId
     ? { ...taskOpts, meta: { ...taskOpts!.meta!, id: taskId } }
     : taskOpts

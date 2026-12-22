@@ -1,7 +1,11 @@
 import { memo, useMemo } from 'react'
 import { AreaChart, Area, XAxis, Tooltip, ResponsiveContainer } from 'recharts'
-import { CardLoadingBar } from '@/components/ui/card-loading-bar'
-import { Tooltip as UITooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  CardLoadingBar,
+  Tooltip as UITooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 import { useReducedMotion } from '@/hooks'
 import { formatMetricValue } from '@/lib/format-metric'

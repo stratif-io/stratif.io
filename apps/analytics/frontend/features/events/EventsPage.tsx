@@ -10,11 +10,14 @@ import {
   useFilterOptions,
   useSchemaConfig,
 } from '@/features/connections/hooks/useConnectionsData'
-import { CardLoadingBar } from '@/components/ui/card-loading-bar'
-import { toast } from '@/components/ui/toast-provider'
-import { Button } from '@/components/ui/button'
-import { QueryError } from '@/components/ui/query-error'
-import { EmptyState } from '@/components/ui/empty-state'
+import {
+  Button,
+  CardLoadingBar,
+  EmptyState,
+  PageHeader,
+  QueryError,
+  toast,
+} from '@stratif-io/design-system'
 import { PageTransition } from '@/components/layout/PageTransition'
 import { NoConnectionGuard } from '@/components/ui/no-connection-guard'
 import { QUERY_STALE_TIME } from '@/lib/constants'
@@ -22,7 +25,6 @@ import { DevCard } from '@/components/dev'
 import { EventsTable, buildDimCols, defaultVisibility } from '@/components/events-table/EventsTable'
 import { FilterSelect } from '@/components/FilterSelect'
 import { UserTimelineModal } from './components/UserTimelineModal'
-import { PageHeader } from '@/components/ui/page-header'
 import type { RawEvent } from '@/components/events-table/types'
 import type { VisibilityState } from '@tanstack/react-table'
 
@@ -233,8 +235,8 @@ export function EventsPage() {
     } catch {
       /* ignore */
     }
-    setColVisibility(defaultVisibility(dimCols, filterFields))
-  }, [dimCols, filterFields, activeConnectionId])
+    setColVisibility(defaultVisibility(dimCols, filterFields, customProperties))
+  }, [dimCols, filterFields, customProperties, activeConnectionId])
 
   const handleColVisibilityFromSelect = useCallback(
     (ids: string | string[]) => {

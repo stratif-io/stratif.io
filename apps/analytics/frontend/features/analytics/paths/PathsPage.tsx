@@ -1,21 +1,24 @@
 import { useState, useEffect } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  LoadingState,
+  QueryError,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
+} from '@stratif-io/design-system'
 import { Route } from 'lucide-react'
 import { useAppStore } from '@/stores'
 import { usePathsData } from './hooks/usePathsData'
 import { PathsChart } from './components/PathsChart'
 import { PathsTable } from './components/PathsTable'
 import { PageTransition } from '@/components/layout/PageTransition'
-import { LoadingState } from '@/components/ui/loading-state'
-import { QueryError } from '@/components/ui/query-error'
-import { EmptyState } from '@/components/ui/empty-state'
 import { SPACING, TYPOGRAPHY } from '@/lib/constants'
 import { NoConnectionGuard } from '@/components/ui/no-connection-guard'
 import { DevCard } from '@/components/dev'

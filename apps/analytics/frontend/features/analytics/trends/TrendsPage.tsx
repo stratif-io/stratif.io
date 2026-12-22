@@ -1,17 +1,21 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { CardLoadingBar } from '@/components/ui/card-loading-bar'
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardLoadingBar,
+  ChartSkeleton,
+  EmptyState,
+  QueryError,
+} from '@stratif-io/design-system'
 import { PageTransition } from '@/components/layout/PageTransition'
-import { ChartSkeleton } from '@/components/ui/loading-state'
-import { QueryError } from '@/components/ui/query-error'
-import { EmptyState } from '@/components/ui/empty-state'
 import { TrendingUp } from 'lucide-react'
 import { useAppStore } from '@/stores'
 import { fetchPivotOptions } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import { useTrendData } from './hooks/useTrendData'
 import { TrendMetricPicker } from './components/TrendMetricPicker'
 import { TrendChart } from './components/TrendChart'

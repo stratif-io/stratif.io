@@ -3,14 +3,17 @@ import { formatDistanceToNow, format } from 'date-fns'
 import { Users, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { PageTransition } from '@/components/layout/PageTransition'
 import { NoConnectionGuard } from '@/components/ui/no-connection-guard'
-import { EmptyState } from '@/components/ui/empty-state'
-import { QueryError } from '@/components/ui/query-error'
-import { LoadingState } from '@/components/ui/loading-state'
-import { Input } from '@/components/ui/input'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { UserTimeline, EventPropertiesPanel } from '@/components/ui/user-timeline'
+import {
+  EmptyState,
+  EventPropertiesPanel,
+  Input,
+  LoadingState,
+  PageHeader,
+  QueryError,
+  ScrollArea,
+  UserTimeline,
+} from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
-import { PageHeader } from '@/components/ui/page-header'
 import { TYPOGRAPHY } from '@/lib/constants'
 import { usePeopleList } from './hooks/usePeopleList'
 import { useUserTimeline } from './hooks/useUserTimeline'

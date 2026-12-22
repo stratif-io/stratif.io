@@ -6,6 +6,7 @@ import { queryClient } from '@/lib/api'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { ToastProvider } from '@/components/ui/toast-provider'
 import { AnalyticsProvider, loggingAdapter } from '@/lib/analytics'
+import { reloadOnNewVersion } from '@/lib/new-version'
 import { DashboardLayout } from '@/components/layout'
 import { RootLayout } from './App'
 import './index.css'
@@ -79,6 +80,8 @@ const router = createBrowserRouter([
     ],
   },
 ])
+
+reloadOnNewVersion()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

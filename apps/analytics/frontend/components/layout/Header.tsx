@@ -1,14 +1,14 @@
-import { AppHeader } from '@stratif-io/design-system'
-
-import { useLocation } from 'react-router-dom'
-import { ConnectionSelector } from './ConnectionSelector'
-import { Button } from '@/components/ui/button'
 import {
+  AppHeader,
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@stratif-io/design-system'
+
+import { useLocation } from 'react-router-dom'
+import { ConnectionSelector } from './ConnectionSelector'
 import { Moon, Sun, Monitor } from 'lucide-react'
 import { useTheme } from '@/hooks'
 import { GlobalFilters } from '@/components/GlobalFilters'

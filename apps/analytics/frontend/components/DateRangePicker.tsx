@@ -18,8 +18,7 @@ import {
   startOfYear,
 } from 'date-fns'
 import { CalendarIcon, ChevronDown } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Button } from '@/components/ui/button'
+import { Button, Popover, PopoverContent, PopoverTrigger } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/stores'
 import type { DateRange } from '@/types'

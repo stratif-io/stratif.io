@@ -1,19 +1,13 @@
+import type { CustomProperty, FilterField } from '@/types'
+
+export type { CustomProperty, FilterField }
+
 export interface RawEvent {
   event_id: string
   user_id: string
   event_name: string
   timestamp: string
   properties?: Record<string, unknown>
-}
-
-export interface FilterField {
-  field: string
-  label: string
-}
-
-export interface CustomProperty {
-  name: string
-  path: string
 }
 
 export interface EventsTableProps {

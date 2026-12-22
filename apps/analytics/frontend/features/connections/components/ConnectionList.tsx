@@ -1,22 +1,22 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Trash2, Database } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { LoadingState } from '@/components/ui/loading-state'
-import { EmptyState } from '@/components/ui/empty-state'
 import {
+  Button,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
+  EmptyState,
+  LoadingState,
+  SectionHeader,
+} from '@stratif-io/design-system'
 import { useConnections, useDeleteConnection, useTestConnection } from '../hooks/useConnectionsData'
 import { DbLogo } from '@/components/DbLogo'
 import type { Connection } from '@/types'
 import { cn } from '@/lib/utils'
-import { SectionHeader } from '@/components/ui/section-header'
 
 const DB_TYPE_LABELS: Record<string, string> = {
   duckdb: 'DuckDB',

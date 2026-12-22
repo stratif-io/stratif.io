@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@stratif-io/design-system'
 import { FilterSelect } from '@/components/FilterSelect'
 import { AggBadge } from '@/components/AggBadge'
 import { DEFAULT_AGG_FUNCS } from '@/components/agg-badge-config'

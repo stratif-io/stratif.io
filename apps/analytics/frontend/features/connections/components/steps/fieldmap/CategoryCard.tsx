@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Plus, ChevronDown, ChevronRight, X } from 'lucide-react'
-import { Input } from '@/components/ui/input'
+import { Input } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 import type { CustomProperty, PropertyType } from '@/types'
 import { ColumnCombobox } from './ColumnCombobox'

@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
-    "./index.css": "./index.css"
+    "./index.css": "./index.css",
+    "./hooks/*": "./hooks/*.ts",
+    "./lib/*": "./lib/*.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -1,3 +1,4 @@
+import { randomId } from '@stratif-io/design-system'
 import { useEffect, useRef, useState } from 'react'
 import type {
   CustomProperty,
@@ -219,7 +220,7 @@ export function useSchemaForm(connId: string) {
           }
           const propsWithCategory: CustomProperty[] = proposals.map((p) => ({
             ...p,
-            id: crypto.randomUUID(),
+            id: randomId(),
             category: categoryMap.get(p.name),
           }))
           setForm((prev) => {

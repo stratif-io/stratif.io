@@ -11,8 +11,13 @@ import {
 } from 'lucide-react'
 import { useAppStore } from '@/stores'
 import { cn } from '@/lib/utils'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { SqlViewer } from '@/components/ui/sql-viewer'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  SqlViewer,
+} from '@stratif-io/design-system'
 import type { QueryHistoryEntry } from '@/stores/app-store'
 
 // ── Elapsed timer ─────────────────────────────────────────────────────────────
