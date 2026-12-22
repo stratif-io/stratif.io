@@ -56,9 +56,11 @@ export function EventsPage() {
   const endDate = dateRange.to ? formatDateParam(dateRange.to) : undefined
 
   // Filter config, schema config, and filter options for dynamic dimension columns
-  const { data: filterConfig } = useFilterConfig(activeConnectionId ?? '')
+  const { data: filterConfig, isPending: filtersPending } = useFilterConfig(
+    activeConnectionId ?? ''
+  )
   const { data: filterOptions } = useFilterOptions(activeConnectionId ?? '')
-  const { data: schemaConfig } = useSchemaConfig(activeConnectionId ?? '')
+  const { data: schemaConfig, isPending: schemaPending } = useSchemaConfig(activeConnectionId ?? '')
   const filterFields = useMemo(
     () => filterConfig?.filter_fields ?? [],
     [filterConfig?.filter_fields]
@@ -214,11 +216,11 @@ export function EventsPage() {
     [allColOptions, colVisibility]
   )
 
-  // Sync initial colVisibility once dimCols are loaded (per connection).
+  // Sync initial colVisibility once the schema and the filters are loaded (per connection).
   // Keying on connection ID so the guard resets when the active connection changes.
   const dimColsLoadedForRef = useRef<string | null>(null)
   useEffect(() => {
-    if (dimCols.length === 0) return
+    if (schemaPending || filtersPending || dimCols.length === 0) return
     if (dimColsLoadedForRef.current === (activeConnectionId ?? null)) return
     dimColsLoadedForRef.current = activeConnectionId ?? null
     const storageKey = `of_events_colstate_v2_${activeConnectionId ?? 'default'}`
@@ -236,7 +238,7 @@ export function EventsPage() {
       /* ignore */
     }
     setColVisibility(defaultVisibility(dimCols, filterFields, customProperties))
-  }, [dimCols, filterFields, customProperties, activeConnectionId])
+  }, [dimCols, filterFields, customProperties, schemaPending, filtersPending, activeConnectionId])
 
   const handleColVisibilityFromSelect = useCallback(
     (ids: string | string[]) => {
