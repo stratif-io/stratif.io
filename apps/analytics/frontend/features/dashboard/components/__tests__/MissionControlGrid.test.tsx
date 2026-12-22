@@ -10,10 +10,6 @@ vi.mock('@/components/dev', () => ({
   DevCard: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
 
-vi.mock('../MetricPopover', () => ({
-  MetricPopover: () => null,
-}))
-
 vi.mock('../MiniMetricCard', () => ({
   MiniMetricCard: ({
     label,

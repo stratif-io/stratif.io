@@ -17,10 +17,6 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
-      "@stratif-io/design-system": path.resolve(
-        __dirname,
-        "./src/test/webMock.tsx",
-      ),
     },
   },
 });
