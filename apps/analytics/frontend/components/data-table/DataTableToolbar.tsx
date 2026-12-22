@@ -1,15 +1,15 @@
 import { Table } from '@tanstack/react-table'
 import { X, Settings2, Search } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import {
+  Button,
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+  Input,
+} from '@stratif-io/design-system'
 
 interface DataTableToolbarProps<TData> {
   table: Table<TData>

@@ -12,16 +12,17 @@ For each backend with `enabled: true`:
 Idempotent — existing connections (matched by name) are updated in place.
 
 Usage:
-    python -m seeders.bootstrap_all_connections
-    python -m seeders.bootstrap_all_connections --yaml /path/to/connections.yaml
-    python -m seeders.bootstrap_all_connections --backend duckdb
-    python -m seeders.bootstrap_all_connections --skip-seed
+    uv run bootstrap-all-connections
+    uv run bootstrap-all-connections --yaml /path/to/connections.yaml
+    uv run bootstrap-all-connections --backend duckdb
+    uv run bootstrap-all-connections --skip-seed
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -92,7 +93,7 @@ def _detect(db_type: str, creds: dict) -> SchemaInfo:
     credentials = backend.parse_credentials(creds)
     conn = backend.open(credentials, read_only=True)
     try:
-        info = backend.detect_schema(conn, None)
+        info = backend.detect_schema(conn, creds.get("table_name"))
     finally:
         conn.close()
 
@@ -254,7 +255,8 @@ async def _bootstrap(
     yaml_path: Path | None,
     only: str | None = None,
     skip_seed: bool = False,
-) -> None:
+) -> list[str]:
+    failed: list[str] = []
     cfg = load_connections_yaml(yaml_path)
     backends_cfg: dict = cfg.get("backends", {}) or {}
 
@@ -291,32 +293,44 @@ async def _bootstrap(
             try:
                 _run_seeder(db_type)
             except Exception as exc:
-                print(f"[stratifio] Seeder failed for '{db_type}': {exc}")
+                print(
+                    f"[stratifio] Seeder failed for '{db_type}': {exc}", file=sys.stderr
+                )
+                failed.append(db_type)
                 continue
 
         try:
             info = _detect(db_type, creds)
         except Exception as exc:
-            print(f"[stratifio] Schema detection failed for '{db_type}': {exc}")
+            print(
+                f"[stratifio] Schema detection failed for '{db_type}': {exc}",
+                file=sys.stderr,
+            )
+            failed.append(db_type)
             continue
 
         async with factory() as session:
             await _upsert_one(session, db_type, creds, info)
+
+    return failed
 
 
 def bootstrap(
     yaml_path: Path | None = None,
     only: str | None = None,
     skip_seed: bool = False,
-) -> None:
+) -> list[str]:
     """Bootstrap enabled connections declared in connections.yaml.
 
     Args:
         yaml_path: Path to connections.yaml (default: project root).
         only: If set, only this backend is bootstrapped.
         skip_seed: If True, skip the seeder step and only run detection + persist.
+
+    Returns:
+        The backends that failed (empty when everything worked).
     """
-    asyncio.run(_bootstrap(yaml_path, only=only, skip_seed=skip_seed))
+    return asyncio.run(_bootstrap(yaml_path, only=only, skip_seed=skip_seed))
 
 
 def main() -> None:
@@ -340,7 +354,8 @@ def main() -> None:
         help="Skip running seeders; only detect schema and persist connection config",
     )
     args = parser.parse_args()
-    bootstrap(args.yaml, only=args.backend, skip_seed=args.skip_seed)
+    if bootstrap(args.yaml, only=args.backend, skip_seed=args.skip_seed):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -117,7 +117,7 @@ export const useAppStore = create<AppState>()(
           }
         }),
 
-      sidebarOpen: true,
+      sidebarOpen: window.innerWidth >= 1024,
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
 
       selectedEvent: null,

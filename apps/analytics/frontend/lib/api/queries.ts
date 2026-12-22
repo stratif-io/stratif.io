@@ -1,3 +1,4 @@
+import { randomId } from '@stratif-io/design-system'
 import {
   EventsResponse,
   TopEventsResponse,
@@ -7,7 +8,6 @@ import {
   SessionsResponse,
   SessionsSummaryResponse,
   RetentionResponse,
-  PathsResponse,
   PathAnalysisResponse,
   PathFunnelResponse,
   ConversionResponse,
@@ -47,7 +47,7 @@ async function fetchApi<T>(
   taskOpts?: TaskOpts
 ): Promise<T> {
   // Pre-generate a stable task ID so we can attach the API-returned SQL to the history entry.
-  const taskId = taskOpts?.meta ? crypto.randomUUID() : undefined
+  const taskId = taskOpts?.meta ? randomId() : undefined
   const opts: TaskOpts | undefined = taskId
     ? { ...taskOpts, meta: { ...taskOpts!.meta!, id: taskId } }
     : taskOpts
@@ -215,28 +215,6 @@ export const fetchRetention = (
   if (params.connection_id) searchParams.set('connection_id', params.connection_id)
 
   return fetchApi<RetentionResponse>(`/api/retention?${searchParams}`, undefined, opts)
-}
-
-export const fetchPaths = (
-  params: {
-    target_event: string
-    device_type?: string
-    limit?: number
-    start_date?: string
-    end_date?: string
-    connection_id?: string
-  },
-  opts?: TaskOpts
-) => {
-  const searchParams = new URLSearchParams()
-  searchParams.set('target_event', params.target_event)
-  if (params.device_type) searchParams.set('device_type', params.device_type)
-  if (params.limit) searchParams.set('limit', String(params.limit))
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-
-  return fetchApi<PathsResponse>(`/api/paths?${searchParams}`, undefined, opts)
 }
 
 export const fetchPathAnalysis = (

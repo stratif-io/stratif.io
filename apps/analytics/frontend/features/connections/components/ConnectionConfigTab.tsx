@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Button, Input, Label, SaveStatus, copyText } from '@stratif-io/design-system'
 import {
   useUpdateConnection,
   useTestConnection,
@@ -10,7 +8,6 @@ import {
 } from '../hooks/useConnectionsData'
 import type { Connection, DbType } from '@/types'
 import { CheckCircle, XCircle, Loader2, Copy, Check, Eye, EyeOff } from 'lucide-react'
-import { SaveStatus } from '@/components/ui/save-status'
 import { TYPOGRAPHY } from '@/lib/constants'
 import { buildCredentials } from './ConnectionConfigTab.helpers'
 
@@ -376,7 +373,7 @@ function ConnectionStringDisplay({ connId }: { connId: string }) {
   if (!value) return null
 
   function handleCopy() {
-    navigator.clipboard.writeText(value!)
+    copyText(value!)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }

@@ -10,6 +10,7 @@ SQL from an external source and need to convert it to the target dialect.
 
 import sqlglot
 import structlog
+from sqlglot import exp
 
 log = structlog.get_logger(__name__)
 
@@ -66,7 +67,7 @@ class Transpiler:
         except Exception:
             return False
 
-    def parse(self, query: str) -> sqlglot.Expression:
+    def parse(self, query: str) -> exp.Expr:
         """Parse *query* into a SQLGlot AST."""
         return sqlglot.parse_one(query, dialect=self.read_dialect)
 

@@ -1,0 +1,28 @@
+# Git hooks: only what is staged, only what is fast. CI runs everything.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: ruff
+      glob: "*.py"
+      stage_fixed: true
+      run: uv run --frozen ruff check --fix {staged_files} && uv run --frozen ruff format {staged_files}
+    - name: eslint
+      glob: "*.{ts,tsx}"
+      stage_fixed: true
+      run: bun run eslint --fix --max-warnings 0 {staged_files}
+    - name: prettier
+      glob: "*.{ts,tsx,js,mjs,css,json,md,mdx,yml,yaml,html}"
+      stage_fixed: true
+      run: bun run prettier --write --ignore-unknown {staged_files}
+    - name: uv.lock
+      glob: pyproject.toml
+      run: uv lock --check
+
+commit-msg:
+  jobs:
+    # The release version is computed from these prefixes (see cliff.toml).
+    - name: conventional commit
+      run: >-
+        head -1 {1} | grep -qE
+        '^(Merge |Revert |fixup! |squash! |(feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert)(\([^)]+\))?!?: .+)'
+        || { echo "Expected 'type(scope): description', e.g. 'fix(paths): count sessions once'"; exit 1; }

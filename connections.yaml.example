@@ -1,5 +1,5 @@
-# E2E test backend configuration — copy to connections.yaml and fill in your credentials.
-# connections.yaml is gitignored; this file is the committed template.
+# Databases for `uv run seed` and for the tests of Snowflake and Databricks.
+# Copy to connections.yaml, which git ignores, and fill in what you use.
 #
 # file_path values may be relative to the repo root or absolute.
 
@@ -8,17 +8,11 @@ backends:
     enabled: false
     credentials:
       file_path: db/my_user_seeded_event_dbs/stratifio_analytics.sqlite
-    expected_columns:
-      - city
-      - country
 
   duckdb:
     enabled: false
     credentials:
       file_path: db/my_user_seeded_event_dbs/stratifio_analytics.duckdb
-    expected_columns:
-      - city
-      - country
 
   postgresql:
     enabled: false
@@ -28,9 +22,6 @@ backends:
       database: ""
       user: ""
       password: ""
-    expected_columns:
-      - city
-      - country
 
   clickhouse:
     enabled: false
@@ -41,9 +32,6 @@ backends:
       user: ""
       password: ""
       secure: false
-    expected_columns:
-      - city
-      - country
 
   snowflake:
     enabled: false
@@ -58,9 +46,6 @@ backends:
       # host: localhost
       # port: 9001
       # protocol: http
-    expected_columns:
-      - city
-      - country
 
   databricks:
     enabled: false
@@ -74,6 +59,3 @@ backends:
       #   When set, the seeder writes a Parquet file, PUTs it to
       #   /Volumes/{catalog}/{schema}/{staging_volume}/, and uses COPY INTO.
       #   Much faster than parameterized INSERTs. Requires Unity Catalog.
-    expected_columns:
-      - city
-      - country

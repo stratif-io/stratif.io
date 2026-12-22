@@ -10,8 +10,8 @@ from services.analytics.core.middleware import AccessLogMiddleware, RequestIdMid
 
 def _make_app() -> FastAPI:
     app = FastAPI()
-    app.add_middleware(AccessLogMiddleware)  # type: ignore[arg-type]
-    app.add_middleware(RequestIdMiddleware)  # type: ignore[arg-type]
+    app.add_middleware(AccessLogMiddleware)
+    app.add_middleware(RequestIdMiddleware)
 
     @app.get("/ping")
     async def ping():
@@ -56,7 +56,7 @@ def test_access_log_records_non_200(caplog):
 def test_access_log_emits_on_exception():
     """AccessLogMiddleware must log even when the handler raises."""
     app = FastAPI()
-    app.add_middleware(AccessLogMiddleware)  # type: ignore[arg-type]
+    app.add_middleware(AccessLogMiddleware)
 
     @app.get("/boom")
     async def boom():
@@ -69,3 +69,24 @@ def test_access_log_emits_on_exception():
         kw = mock_log.info.call_args[1]
         assert kw["status_code"] == 500
         assert "duration_ms" in kw
+
+
+def test_health_checks_are_not_logged():
+    """A container is probed every few seconds, forever."""
+    app = _make_app()
+    app.get("/api/health")(lambda: "ok")
+
+    with patch("services.analytics.core.middleware.log") as mock_log:
+        TestClient(app).get("/api/health")
+    assert mock_log.info.call_args_list == []
+
+
+def test_a_request_to_a_mounted_app_is_logged_once():
+    """The hosted version mounts this app inside its own."""
+    outer = FastAPI()
+    outer.add_middleware(AccessLogMiddleware)
+    outer.mount("/", _make_app())
+
+    with patch("services.analytics.core.middleware.log") as mock_log:
+        TestClient(outer).get("/ping")
+    assert mock_log.info.call_count == 1

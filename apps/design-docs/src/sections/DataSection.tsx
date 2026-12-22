@@ -55,7 +55,9 @@ const eventsTableProps = {
   sortField: "timestamp",
   sortOrder: "desc" as const,
   onSortChange: () => {},
-  filterFields: [{ field: "event_name", label: "Event" }],
+  filterFields: [
+    { ref: "", field: "event_name", label: "Event", icon: "filter" },
+  ],
   customProperties: [],
   filterOptions: {},
   allEventNames: ["page_view", "click", "signup"],

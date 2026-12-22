@@ -28,17 +28,7 @@ export default defineConfig(({ mode }) => {
       },
     ],
     resolve: {
-      alias: [
-        { find: '@', replacement: path.resolve(__dirname, './frontend') },
-        {
-          find: '@stratif-io/design-system/index.css',
-          replacement: path.resolve(__dirname, '../../packages/design-system/index.css'),
-        },
-        {
-          find: '@stratif-io/design-system',
-          replacement: path.resolve(__dirname, '../../packages/design-system/index.ts'),
-        },
-      ],
+      alias: { '@': path.resolve(import.meta.dirname, './frontend') },
     },
     define: {
       'import.meta.env.VITE_API_URL': JSON.stringify(env.VITE_API_URL || ''),
@@ -46,36 +36,11 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5173,
-      host: true,
-      proxy: {
-        '/api': 'http://localhost:8000',
-      },
+      proxy: { '/api': 'http://127.0.0.1:8000' },
       fs: {
         allow: [
-          path.resolve(__dirname, '../..'), // monorepo root — allows root node_modules
+          path.resolve(import.meta.dirname, '../..'), // monorepo root — allows root node_modules
         ],
-      },
-    },
-    build: {
-      rollupOptions: {
-        output: {
-          manualChunks(id) {
-            if (id.includes('node_modules')) {
-              if (id.includes('recharts') || id.includes('d3-') || id.includes('victory')) {
-                return 'charts'
-              }
-              if (id.includes('ag-grid')) {
-                return 'ag-grid'
-              }
-              if (id.includes('@tanstack')) {
-                return 'query'
-              }
-              if (id.includes('framer-motion')) {
-                return 'motion'
-              }
-            }
-          },
-        },
       },
     },
   }

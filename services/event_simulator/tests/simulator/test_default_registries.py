@@ -1,4 +1,4 @@
-"""After Phase 2a lands, importing seeders.simulator.axes triggers
+"""After Phase 2a lands, importing the axes triggers
 registration of the built-in axes. This test guards that contract."""
 
 from __future__ import annotations

@@ -1,10 +1,10 @@
 """PostgreSQL seeder — writes analytics events to a PostgreSQL database.
 
 Usage:
-    uv run seed-postgres
+    uv run seed --only postgresql
 
 Connection config is read from connections.yaml at the project root.
-Seeding parameters (users, days) are read from seeders/.env or environment variables.
+Seeding parameters (users, days) are read from environment variables.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ class PostgreSQLSeeder(BaseSeeder):
         config = SeedConfig()
         super().__init__(config=config)
         self._pg_creds = get_postgresql_credentials(load_connections_yaml())
+        self._table_name: str = self._pg_creds["table_name"]
         self._conn: psycopg2.extensions.connection | None = None
 
     # ------------------------------------------------------------------
@@ -42,9 +43,9 @@ class PostgreSQLSeeder(BaseSeeder):
         assert self._conn is not None, "_conn not initialized — call seed() first"
         cur = self._conn.cursor()
         try:
-            cur.execute("DROP TABLE IF EXISTS events")
-            cur.execute("""
-                CREATE TABLE events (
+            self._drop_own_table(cur.execute)
+            cur.execute(f"""
+                CREATE TABLE {self._table_name} (
                     user_id     TEXT        NOT NULL,
                     event_name  TEXT        NOT NULL,
                     timestamp   TIMESTAMPTZ NOT NULL,
@@ -55,8 +56,8 @@ class PostgreSQLSeeder(BaseSeeder):
                 )
             """)
             cur.execute(
-                "CREATE INDEX IF NOT EXISTS idx_events_user_ts "
-                "ON events (user_id, timestamp)"
+                f"CREATE INDEX IF NOT EXISTS idx_{self._table_name}_user_ts "
+                f"ON {self._table_name} (user_id, timestamp)"
             )
         finally:
             cur.close()
@@ -82,7 +83,7 @@ class PostgreSQLSeeder(BaseSeeder):
         try:
             psycopg2.extras.execute_batch(
                 cur,
-                "INSERT INTO events (user_id, event_name, timestamp, properties, server, traits, context) "
+                f"INSERT INTO {self._table_name} (user_id, event_name, timestamp, properties, server, traits, context) "
                 "VALUES (%s, %s, %s, %s::jsonb, %s, %s::jsonb, %s::jsonb)",
                 rows,
                 page_size=1000,

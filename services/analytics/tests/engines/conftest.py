@@ -1,0 +1,262 @@
+"""One database per engine, shared by every test in this folder.
+
+DuckDB and SQLite are temporary files, PostgreSQL and ClickHouse containers,
+Snowflake a simulator. README.md says how to use a real account.
+"""
+
+import asyncio
+import os
+from collections.abc import Callable, Iterator
+
+import pytest
+from starlette.testclient import TestClient
+
+from services.analytics.backends import get_backend
+from services.analytics.config import settings
+from services.analytics.main import app
+from services.analytics.product_db.database import init_product_db, reset_engine
+from services.analytics.tests.engines.dataset import TABLE_NAME
+from services.analytics.tests.engines.loader import dataset_loaded
+from services.event_simulator.connections_config import load_connections_yaml
+
+# One xdist worker per engine, so that each database starts only once.
+ENGINES = [
+    pytest.param(name, marks=pytest.mark.xdist_group(name))
+    for name in (
+        "duckdb",
+        "sqlite",
+        "postgresql",
+        "clickhouse",
+        "snowflake",
+        "databricks",
+    )
+]
+
+# Where the socket is inside the Docker VM, for the container that cleans up.
+os.environ.setdefault("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
+
+
+@pytest.fixture(scope="session", params=ENGINES)
+def engine(request: pytest.FixtureRequest) -> str:
+    return request.param
+
+
+# ── Real databases ───────────────────────────────────────────────────────────
+
+
+@pytest.fixture(scope="session")
+def credentials(engine: str, request: pytest.FixtureRequest) -> dict:
+    """How to reach ``engine``, started the first time a test asks for it."""
+    return request.getfixturevalue(f"{engine}_credentials")
+
+
+@pytest.fixture(scope="session")
+def duckdb_credentials(tmp_path_factory: pytest.TempPathFactory) -> dict:
+    return {"file_path": str(tmp_path_factory.mktemp("duckdb") / "test.duckdb")}
+
+
+@pytest.fixture(scope="session")
+def sqlite_credentials(tmp_path_factory: pytest.TempPathFactory) -> dict:
+    return {"file_path": str(tmp_path_factory.mktemp("sqlite") / "test.sqlite")}
+
+
+@pytest.fixture(scope="session")
+def postgresql_credentials() -> Iterator[dict]:
+    from testcontainers.community.postgres import PostgresContainer
+
+    _need_docker()
+    with PostgresContainer("postgres:16-alpine") as server:
+        yield {
+            "host": server.get_container_host_ip(),
+            "port": int(server.get_exposed_port(5432)),
+            "database": server.dbname,
+            "user": server.username,
+            "password": server.password,
+        }
+
+
+@pytest.fixture(scope="session")
+def clickhouse_credentials() -> Iterator[dict]:
+    from testcontainers.community.clickhouse import ClickHouseContainer
+
+    _need_docker()
+    with ClickHouseContainer("clickhouse/clickhouse-server:24-alpine") as server:
+        yield {
+            "host": server.get_container_host_ip(),
+            "port": int(server.get_exposed_port(8123)),
+            "database": server.dbname,
+            "user": server.username,
+            "password": server.password,
+            "secure": False,
+        }
+
+
+@pytest.fixture(scope="session")
+def snowflake_credentials() -> Iterator[dict]:
+    """The account of connections.yaml if there is one, a simulator otherwise."""
+    if account := _from_connections_yaml("snowflake"):
+        yield account
+        return
+
+    import fakesnow
+
+    with fakesnow.patch():
+        yield {
+            "account": "fakesnow",
+            "user": "test",
+            "password": "test",
+            "warehouse": "WH",
+            "database": "DB",
+            "schema": "PUBLIC",
+        }
+
+
+@pytest.fixture(scope="session")
+def databricks_credentials() -> dict:
+    return _from_connections_yaml("databricks") or pytest.skip(
+        "databricks is not enabled in connections.yaml"
+    )
+
+
+def _need_docker() -> None:
+    """Without Docker, skip on a laptop but fail in CI."""
+    import docker
+    from docker.errors import DockerException
+
+    try:
+        docker.from_env().ping()
+    except DockerException:
+        if os.environ.get("CI"):
+            raise
+        pytest.skip("Docker is not running")
+
+
+def _from_connections_yaml(engine: str) -> dict | None:
+    try:
+        config = load_connections_yaml()["backends"][engine]
+    except (FileNotFoundError, KeyError):
+        return None
+    return config["credentials"] if config.get("enabled") else None
+
+
+# ── The API, connected to one of them ────────────────────────────────────────
+
+
+@pytest.fixture(scope="session")
+def api(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
+    """The whole API, with a product database of its own."""
+    database = tmp_path_factory.mktemp("product") / "product.db"
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(settings, "product_db_url", f"sqlite+aiosqlite:///{database}")
+        reset_engine()
+        asyncio.run(init_product_db())
+        reset_engine()
+        with TestClient(app) as client:
+            yield client
+        reset_engine()
+
+
+@pytest.fixture(scope="session")
+def connection(api: TestClient, engine: str, credentials: dict) -> Iterator[str]:
+    """A connection to the dataset, configured as the setup screen does it."""
+    with dataset_loaded(engine, credentials):
+        created = api.post(
+            "/api/connections/",
+            json={"name": engine, "db_type": engine, "credentials": credentials},
+        )
+        assert created.status_code == 201, created.text
+        connection = created.json()["id"]
+        url = f"/api/connections/{connection}/schema"
+        found = api.get(f"{url}/detect", params={"events_table": TABLE_NAME})
+        assert found.status_code == 200, found.text
+        detected = found.json()
+        configured = api.put(
+            url,
+            json={
+                "events_table": detected["events_table"],
+                "custom_properties": detected["proposed_custom_properties"],
+                **detected["suggestions"],
+            },
+        )
+        assert configured.status_code == 200, configured.text
+        yield connection
+        api.delete(f"/api/connections/{connection}")
+
+
+# ── Backends alone ───────────────────────────────────────────────────────────
+
+
+@pytest.fixture(scope="session", params=ENGINES)
+def backend_and_conn(request: pytest.FixtureRequest) -> tuple:
+    """A backend and an open connection to three rows in ``test_events``."""
+    return get_backend(request.param), request.getfixturevalue(f"{request.param}_conn")
+
+
+@pytest.fixture
+def stored(backend_and_conn: tuple) -> Callable[[str], str]:
+    """A name as the engine keeps it: Snowflake turns it into capitals."""
+    return str.upper if backend_and_conn[0].dialect_name == "snowflake" else str
+
+
+THREE_EVENTS = """
+    CREATE TABLE test_events (
+        user_id VARCHAR, timestamp {timestamp}, event_name VARCHAR, properties VARCHAR
+    ) {options};
+    INSERT INTO test_events VALUES
+        ('u1', '2024-01-01 10:00:00', 'page_view', '{{"page": "/home"}}'),
+        ('u1', '2024-01-01 10:05:00', 'click', '{{"element": "btn"}}'),
+        ('u2', '2024-01-02 09:00:00', 'page_view', '{{"page": "/about"}}')
+"""
+
+
+def _seeded(
+    engine: str, credentials: dict, timestamp: str = "TIMESTAMP", options: str = ""
+) -> Iterator:
+    backend = get_backend(engine)
+    conn = backend.open(backend.parse_credentials(credentials), read_only=False)
+    backend.execute(conn, "DROP TABLE IF EXISTS test_events", None)
+    for sql in THREE_EVENTS.format(timestamp=timestamp, options=options).split(";"):
+        backend.execute(conn, sql, None)
+    yield conn
+    backend.execute(conn, "DROP TABLE test_events", None)
+    conn.close()
+
+
+@pytest.fixture(scope="session")
+def duckdb_conn(tmp_path_factory: pytest.TempPathFactory) -> Iterator:
+    file = tmp_path_factory.mktemp("duckdb") / "backend.duckdb"
+    yield from _seeded("duckdb", {"file_path": str(file)})
+
+
+@pytest.fixture(scope="session")
+def sqlite_conn(tmp_path_factory: pytest.TempPathFactory) -> Iterator:
+    file = tmp_path_factory.mktemp("sqlite") / "backend.sqlite"
+    yield from _seeded("sqlite", {"file_path": str(file)}, timestamp="TEXT")
+
+
+@pytest.fixture(scope="session")
+def postgresql_conn(postgresql_credentials: dict) -> Iterator:
+    yield from _seeded("postgresql", postgresql_credentials)
+
+
+@pytest.fixture(scope="session")
+def clickhouse_conn(clickhouse_credentials: dict) -> Iterator:
+    options = "ENGINE = MergeTree() ORDER BY timestamp"
+    yield from _seeded("clickhouse", clickhouse_credentials, "DateTime", options)
+
+
+@pytest.fixture(scope="session")
+def snowflake_conn(snowflake_credentials: dict) -> Iterator:
+    yield from _seeded("snowflake", snowflake_credentials, "TIMESTAMP_NTZ")
+
+
+@pytest.fixture(scope="session")
+def databricks_conn() -> Iterator:
+    """An imitation that runs on DuckDB, see README.md."""
+    from services.analytics.tests.engines.databricks_stub import connect
+
+    conn = connect(server_hostname="stub", http_path="/sql/stub", access_token="stub")
+    for sql in THREE_EVENTS.format(timestamp="TIMESTAMP", options="").split(";"):
+        conn.cursor().execute(sql)
+    yield conn
+    conn.close()

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import React from 'react'
@@ -140,12 +140,12 @@ describe('DevCard', () => {
     expect(screen.queryByLabelText('Collapse')).not.toBeInTheDocument()
   })
 
-  it('clicking Terminal icon navigates to /query-studio and sets pendingQueryStudioSql', () => {
+  it('clicking Terminal icon navigates to /query-studio and sets pendingQueryStudioSql', async () => {
     setDevMode(true)
     renderCard({ sql: 'SELECT 1' })
     fireEvent.click(screen.getByLabelText('Show SQL'))
     fireEvent.click(screen.getAllByLabelText('Open in SQL Studio')[0])
-    expect(mockNavigate).toHaveBeenCalledWith('/query-studio')
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/query-studio'))
     expect(useAppStore.getState().pendingQueryStudioSql).not.toBeNull()
   })
 
@@ -172,14 +172,14 @@ describe('DevCard', () => {
     expect(buttons).toHaveLength(6) // 3 queries × 2 panels
   })
 
-  it('sends the correct query when a per-query SQL Studio button is clicked', () => {
+  it('sends the correct query when a per-query SQL Studio button is clicked', async () => {
     setDevMode(true)
     renderCard({ sql: ['SELECT 1', 'SELECT 2'] })
     fireEvent.click(screen.getByLabelText('Show SQL'))
     const buttons = screen.getAllByLabelText('Open in SQL Studio')
     // Click the second query's button in the expanded overlay (index 3 = back[0,1] + expanded[0,1])
     fireEvent.click(buttons[3])
-    expect(mockNavigate).toHaveBeenCalledWith('/query-studio')
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/query-studio'))
     expect(useAppStore.getState().pendingQueryStudioSql).toContain('SELECT 2')
   })
 

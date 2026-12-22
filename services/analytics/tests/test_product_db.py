@@ -184,13 +184,10 @@ async def test_close_product_db_clears_globals_even_if_dispose_raises():
 
     mock_engine = AsyncMock()
     mock_engine.dispose.side_effect = RuntimeError("connection already closed")
-    with (
-        patch("services.analytics.product_db.database._engine", mock_engine),
-        pytest.raises(RuntimeError),
-    ):
-        await close_product_db()
-    assert db_module._engine is None
-    assert db_module._session_factory is None
+    with patch.multiple(db_module, _engine=mock_engine, _session_factory=object()):
+        with pytest.raises(RuntimeError):
+            await close_product_db()
+        assert (db_module._engine, db_module._session_factory) == (None, None)
 
 
 @pytest.mark.asyncio
@@ -330,7 +327,7 @@ async def test_lifespan_calls_close_product_db():
 @pytest_asyncio.fixture
 async def async_client(tmp_path):
     """AsyncClient backed by a real async SQLite product DB (no pre-seeded connection)."""
-    import httpx
+    import httpx2
 
     from services.analytics.main import app
     from services.analytics.product_db.deps import get_db
@@ -346,8 +343,10 @@ async def async_client(tmp_path):
             yield session
 
     app.dependency_overrides[get_db] = override_get_db
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx2.ASGITransport(app=app)
+    async with httpx2.AsyncClient(
+        transport=transport, base_url="http://test"
+    ) as client:
         yield client
     app.dependency_overrides.clear()
     await engine.dispose()

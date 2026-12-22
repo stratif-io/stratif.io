@@ -635,49 +635,26 @@ async def test_dotted_events_table_quoted_per_part():
     )
 
 
-def test_execute_reconnects_and_retries_on_stale_postgres_connection():
-    """execute() should evict the stale pool entry, open a fresh connection, and retry."""
-    from unittest.mock import MagicMock, patch
+def test_execute_reconnects_when_the_shared_connection_died(monkeypatch):
+    """PostgreSQL restarted: the request in progress must not notice."""
+    from unittest.mock import MagicMock
 
-    try:
-        import psycopg2
-    except ImportError:
-        pytest.skip("psycopg2 not installed")
-
-    # First connection: stale — cursor.execute raises OperationalError
-    dead_conn = MagicMock()
-    dead_cursor = MagicMock()
-    dead_cursor.execute.side_effect = psycopg2.OperationalError(
-        "server closed connection"
-    )
-    dead_conn.cursor.return_value = dead_cursor
-
-    # Fresh connection returned by the factory — succeeds
-    fresh_conn = MagicMock()
-    fresh_cursor = MagicMock()
-    fresh_cursor.fetchall.return_value = [(1,)]
-    fresh_conn.cursor.return_value = fresh_cursor
-
-    factory = MagicMock(return_value=fresh_conn)
+    import psycopg2
 
     from services.analytics.backends.postgresql import PostgreSQLBackend
+    from services.analytics.services import pool
 
-    db = AnalyticsDatabase(conn=dead_conn, backend=PostgreSQLBackend(), events_cte=None)
-    db._pooled = True
-    db._pool_key = ("conn-3", "user-3", "postgres")
-    db._pool_factory = factory
+    dead, fresh = MagicMock(), MagicMock()
+    dead.cursor().execute.side_effect = psycopg2.OperationalError("server closed")
+    fresh.cursor().fetchall.return_value = [(1,)]
+    key = ("conn-3", "postgres")
+    monkeypatch.setattr(pool, "_pool", {})
+    pool._pool_get(key, lambda: dead)
 
-    with (
-        patch("services.analytics.services.analytics_db._pool_evict") as mock_evict,
-        patch(
-            "services.analytics.services.analytics_db._pool_get",
-            return_value=(fresh_conn, {}),
-        ),
-    ):
-        result = db.execute("SELECT 1")
-
-    mock_evict.assert_called_once_with(("conn-3", "user-3", "postgres"))
-    assert result == [(1,)]
+    db = AnalyticsDatabase(conn=dead, backend=PostgreSQLBackend(), events_cte=None)
+    db._pooled, db._pool_key, db._pool_factory = True, key, lambda: fresh
+    assert db.execute("SELECT 1") == [(1,)]
+    assert pool._pool_get(key, lambda: "a third one") == (fresh, {})
 
 
 @pytest.mark.asyncio

@@ -1,230 +1,79 @@
 name: Release
 
+# Merging develop into main releases stratif.io. The version and the notes are
+# computed from the commits (see cliff.toml), and nothing is committed back.
+# Nothing is public before the last step: if a run fails, run it again.
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
-  packages: write
-  actions: write
+  contents: read
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+concurrency:
+  group: release
 
 jobs:
-  release-please:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+    env:
+      IMAGE: ghcr.io/stratif-io/stratif.io
+      GH_TOKEN: ${{ github.token }}
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: googleapis/release-please-action@v4
-        id: release
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          target-branch: main
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-
-  # When release_created=false: release-please created a version bump PR on main.
-  # We refresh uv.lock inside the PR branch (release-please bumps pyproject.toml
-  # without touching uv.lock), then merge it. The PR merge triggers a new push
-  # event on main, which kicks off run 2 where release_created=true.
-  auto-merge-release-pr:
-    needs: release-please
-    if: ${{ needs.release-please.outputs.release_created != 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
+          ref: main
           fetch-depth: 0
-          token: ${{ secrets.STRATIFIO_OSS_TOKEN }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-
-      - name: Configure git
+      - name: Compute the version
+        id: version
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-      - name: Refresh uv.lock and merge version bump PR
-        run: |
-          PR_NUMBER=$(gh pr list \
-            --base main \
-            --json number,headRefName \
-            --jq '[.[] | select(.headRefName | startswith("release-please--"))] | .[0].number // empty')
-
-          if [ -z "$PR_NUMBER" ]; then
-            echo "No pending release-please PR — no unreleased commits. Done."
-            exit 0
-          fi
-
-          # Refresh uv.lock in the PR branch before merging so the lockfile
-          # stays in sync with the bumped pyproject.toml version.
-          PR_BRANCH=$(gh pr view "$PR_NUMBER" --json headRefName --jq '.headRefName')
-          git fetch origin "$PR_BRANCH"
-          git checkout "$PR_BRANCH"
-          uv lock
-          if ! git diff --quiet uv.lock; then
-            git add uv.lock
-            git commit -m "chore: refresh uv.lock for version bump [skip ci]"
-            git push origin "$PR_BRANCH"
-          fi
-
-          # Wait for GitHub to compute mergeability after the push, then merge.
-          # STRATIFIO_OSS_TOKEN (admin PAT) is required here — GITHUB_TOKEN cannot
-          # bypass branch protection rules that require approving reviews.
-          sleep 10
-          gh pr merge "$PR_NUMBER" --merge --admin
-          gh workflow run release.yml --ref main
-        env:
-          GH_TOKEN: ${{ secrets.STRATIFIO_OSS_TOKEN }}
-
-  build-frontend:
-    needs: release-please
-    if: ${{ needs.release-please.outputs.release_created == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: oven-sh/setup-bun@v2
-
-      - name: Install dependencies
-        run: bun install
-
-      - name: Build design system
-        run: bun run build:lib
-
-      - name: Build frontend
-        run: bun run build
-        working-directory: apps/analytics
-
-      - name: Package frontend
-        run: tar -czf frontend.tar.gz -C apps/analytics dist
-
-      - name: Upload to release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.release-please.outputs.tag_name }}
-          files: frontend.tar.gz
-          overwrite_files: true
-
-  build-docker:
-    needs: release-please
-    if: ${{ needs.release-please.outputs.release_created == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Log in to ghcr.io
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: |
-            ghcr.io/stratif-io/stratif.io:${{ needs.release-please.outputs.tag_name }}
-            ghcr.io/stratif-io/stratif.io:latest
-
-  publish-npm:
-    needs: release-please
-    if: ${{ needs.release-please.outputs.release_created == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: oven-sh/setup-bun@v2
-
-      - name: Install dependencies
-        run: bun install
-        working-directory: apps/analytics
-
-      # npm ignores apps/analytics/.npmrc in workspace mode (root package.json has
-      # "workspaces": ["apps/*"]). Write auth to the user-level npmrc instead —
-      # that always takes precedence regardless of workspace context.
-      - name: Publish to GitHub Packages
-        run: |
-          echo "//npm.pkg.github.com/:_authToken=${STRATIFIO_OSS_TOKEN}" >> ~/.npmrc
-          PKG=$(node -p "require('./package.json').name")
-          VER=$(node -p "require('./package.json').version")
-          if npm view "${PKG}@${VER}" --registry https://npm.pkg.github.com version 2>/dev/null | grep -qF "$VER"; then
-            echo "✓ ${PKG}@${VER} already published — skipping"
+          uv tool install git-cliff@2.14.2
+          version=$(git-cliff --bumped-version)
+          if git rev-parse --quiet --verify "refs/tags/$version"; then
+            echo "::notice::Nothing to release since $version"
           else
-            npm publish --access public
+            echo "VERSION=$version" >> "$GITHUB_ENV"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
-        working-directory: apps/analytics
-        env:
-          STRATIFIO_OSS_TOKEN: ${{ secrets.STRATIFIO_OSS_TOKEN }}
 
-  publish-design-system:
-    needs: release-please
-    if: ${{ needs.release-please.outputs.release_created == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: oven-sh/setup-bun@v2
-
-      - name: Install dependencies
-        run: bun install
-
-      - name: Build design system
-        run: bun run build:lib
-        working-directory: packages/design-system
-
-      # npm ignores packages/design-system/.npmrc in workspace mode. Write auth
-      # to the user-level npmrc instead — that always takes precedence.
-      - name: Publish to GitHub Packages
+      - name: Build and push the image
+        if: env.VERSION
         run: |
-          echo "//npm.pkg.github.com/:_authToken=${STRATIFIO_OSS_TOKEN}" >> ~/.npmrc
-          PKG=$(node -p "require('./package.json').name")
-          VER=$(node -p "require('./package.json').version")
-          if npm view "${PKG}@${VER}" --registry https://npm.pkg.github.com version 2>/dev/null | grep -qF "$VER"; then
-            echo "✓ ${PKG}@${VER} already published — skipping"
-          else
-            npm publish --access public
-          fi
-        working-directory: packages/design-system
-        env:
-          STRATIFIO_OSS_TOKEN: ${{ secrets.STRATIFIO_OSS_TOKEN }}
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          docker buildx create --use
+          docker buildx build . --push --tag "$IMAGE:$VERSION" \
+            --platform linux/amd64,linux/arm64 --build-arg "VERSION=$VERSION"
 
-  # After a release, open a PR to sync the version bump and uv.lock back into
-  # develop so it stays up to date with main.
-  sync-develop:
-    needs: release-please
-    if: ${{ needs.release-please.outputs.release_created == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Try the image
+        if: env.VERSION
+        run: scripts/smoke-image.sh "$IMAGE:$VERSION" "$VERSION"
 
-      - name: Open sync PR (main → develop)
+      - name: Publish
+        if: env.VERSION
         run: |
-          OUTPUT=$(gh pr create \
-            --title "chore: sync main → develop after ${{ needs.release-please.outputs.tag_name }}" \
-            --body "Version bump and uv.lock from the ${{ needs.release-please.outputs.tag_name }} release. Merge to keep develop in sync with main." \
-            --base develop \
-            --head main 2>&1) && echo "$OUTPUT" || {
-            if echo "$OUTPUT" | grep -q "No commits between"; then
-              echo "develop and main are identical — no sync PR needed."
-            elif echo "$OUTPUT" | grep -qiE "already exists|A pull request for"; then
-              echo "Sync PR already exists — skipping."
-            else
-              echo "$OUTPUT"
-              exit 1
-            fi
-          }
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The interface that install.sh downloads is the one in the image.
+          docker cp "$(docker create "$IMAGE:$VERSION")":/app/dist dist
+          tar -czf frontend.tar.gz dist
+          git-cliff --unreleased --tag "$VERSION" --strip all --output notes.md
+          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"
+          gh release create "$VERSION" --target "$(git rev-parse HEAD)" \
+            --notes-file notes.md frontend.tar.gz install.sh
+
+  published:
+    needs: release
+    if: needs.release.outputs.version
+    uses: ./.github/workflows/published.yml

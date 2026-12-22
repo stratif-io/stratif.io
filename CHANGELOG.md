@@ -1,5 +1,7 @@
 # Changelog
 
+This file stops at v0.41.2. Later versions are described in [GitHub Releases](https://github.com/stratif-io/stratif.io/releases).
+
 ## [0.41.2](https://github.com/stratif-io/stratif.io/compare/v0.41.1...v0.41.2) (2026-04-30)
 
 

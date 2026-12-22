@@ -5,7 +5,7 @@ import { useQueryStudio } from './hooks/useQueryStudio'
 import { CatalogBrowser } from './components/CatalogBrowser'
 import { QueryEditor } from './components/QueryEditor'
 import { ResultsPanel } from './components/ResultsPanel'
-import { PageHeader } from '@/components/ui/page-header'
+import { PageHeader } from '@stratif-io/design-system'
 
 const MIN_EDITOR_HEIGHT = 80
 const MIN_RESULTS_HEIGHT = 60

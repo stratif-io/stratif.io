@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Search, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Button, Input } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 import { useConnectionTables } from '../../hooks/useConnectionsData'
 import { TableBrowserPicker } from '../TableBrowserPicker'

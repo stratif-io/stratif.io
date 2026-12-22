@@ -1,53 +1,69 @@
-"""Connection pool for long-lived analytics database connections (Databricks, PostgreSQL)."""
+"""One long-lived connection per warehouse, shared by every request."""
 
 import contextlib
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 _POOL_TTL = 600
-# { key: (conn, created_at, metadata) }
-# metadata stores per-connection derived state (e.g. col_types) so callers
-# can skip expensive re-derivation on every request.
-_pool: dict[tuple, tuple[Any, float, dict]] = {}
-_pool_lock = threading.Lock()
+
+
+@dataclass
+class _Entry:
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    conn: Any = None
+    opened_at: float = 0
+    # What callers learnt from the connection and want to keep with it.
+    meta: dict = field(default_factory=dict)
+    error: Exception | None = None
+    failed_at: float = 0
+
+
+# The first part of a key is the id of the connection in the product database.
+_pool: dict[tuple, _Entry] = {}
 
 
 def _pool_get(key: tuple, factory: Callable[[], Any]) -> tuple[Any, dict]:
-    """Return (conn, metadata).
+    """Return the connection and what callers keep with it, a dict to fill.
 
-    On a cache hit the existing conn and its stored metadata are returned.
-    On a miss or TTL expiry a new conn is opened and metadata starts empty.
-    Use _pool_set_meta to persist derived state after the first open.
+    While it opens, only the requests for the same warehouse wait. If it fails,
+    they all get the error, instead of trying one after the other.
     """
-    with _pool_lock:
-        entry = _pool.get(key)
-        if entry:
-            conn, created_at, meta = entry
-            if time.monotonic() - created_at < _POOL_TTL:
-                return conn, meta
-            with contextlib.suppress(Exception):
-                conn.close()
-        conn = factory()
-        _pool[key] = (conn, time.monotonic(), {})
-        return conn, {}
+    asked_at = time.monotonic()
+    entry = _pool.setdefault(key, _Entry())
+    with entry.lock:
+        if entry.error and entry.failed_at > asked_at:
+            raise entry.error
+        if entry.conn is not None and time.monotonic() - entry.opened_at < _POOL_TTL:
+            return entry.conn, entry.meta
+        _close(entry.conn)
+        entry.conn, entry.meta, entry.error = None, {}, None
+        try:
+            entry.conn = factory()
+        except Exception as error:
+            entry.error, entry.failed_at = error, time.monotonic()
+            raise
+        entry.opened_at = time.monotonic()
+        return entry.conn, entry.meta
 
 
-def _pool_set_meta(key: tuple, meta: dict) -> None:
-    """Attach metadata to an existing pool entry (no-op if entry was evicted)."""
-    with _pool_lock:
-        entry = _pool.get(key)
-        if entry:
-            conn, created_at, _ = entry
-            _pool[key] = (conn, created_at, meta)
+def _pool_evict(key: tuple, dead: Any) -> None:
+    """Drop a connection that died, unless another request has replaced it."""
+    entry = _pool.get(key)
+    if entry and entry.conn is dead:
+        _pool.pop(key, None)
+        _close(dead)
 
 
-def _pool_evict(key: tuple) -> None:
-    """Remove a stale entry from the pool so the next _pool_get opens a fresh connection."""
-    with _pool_lock:
-        entry = _pool.pop(key, None)
-    if entry:
-        conn, _, _meta = entry
-        with contextlib.suppress(Exception):
-            conn.close()
+def _pool_forget(connection_id: str) -> None:
+    """Drop what is open for a connection that was edited or deleted."""
+    for key in list(_pool):
+        if key[0] == connection_id and (entry := _pool.pop(key, None)):
+            _close(entry.conn)
+
+
+def _close(conn: Any) -> None:
+    with contextlib.suppress(Exception):
+        conn.close()

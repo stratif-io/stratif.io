@@ -1,10 +1,10 @@
 """DuckDB seeder — writes analytics events to a DuckDB file.
 
 Usage:
-    uv run seed-duckdb
+    uv run seed --only duckdb
 
 Connection config is read from connections.yaml at the project root.
-Seeding parameters (users, days) are read from seeders/.env or environment variables.
+Seeding parameters (users, days) are read from environment variables.
 """
 
 import json
@@ -15,6 +15,7 @@ import pandas as pd
 import structlog
 
 from services.event_simulator.connections_config import (
+    DEFAULT_TABLE,
     get_duckdb_credentials,
     load_connections_yaml,
 )
@@ -28,13 +29,20 @@ class DuckDBSeeder(BaseSeeder):
 
     _db_path: str
 
-    def __init__(self):
-        config = SeedConfig()
-        super().__init__(config=config)
-
-        creds = get_duckdb_credentials(load_connections_yaml())
-        self._db_path: str = creds["file_path"]
-        self._table_name: str = creds.get("table_name", "events")
+    def __init__(
+        self,
+        config: SeedConfig | None = None,
+        *,
+        db_path: str | None = None,
+        table_name: str = DEFAULT_TABLE,
+    ):
+        """Without ``db_path``, the target comes from connections.yaml."""
+        super().__init__(config=config or SeedConfig())
+        if db_path is None:
+            creds = get_duckdb_credentials(load_connections_yaml())
+            db_path, table_name = creds["file_path"], creds["table_name"]
+        self._db_path = str(db_path)
+        self._table_name = table_name
         self._conn: duckdb.DuckDBPyConnection
 
     # ------------------------------------------------------------------
@@ -42,7 +50,7 @@ class DuckDBSeeder(BaseSeeder):
     # ------------------------------------------------------------------
 
     def _create_events_table(self) -> None:
-        self._conn.execute(f"DROP TABLE IF EXISTS {self._table_name}")
+        self._drop_own_table(self._conn.execute)
         self._conn.execute(f"""
             CREATE TABLE {self._table_name} (
                 user_id     VARCHAR,

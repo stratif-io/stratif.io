@@ -1,14 +1,21 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
+  Badge,
+  EmptyState,
+  Input,
+  LoadingState,
+  PageHeader,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  QueryError,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
-import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+} from '@stratif-io/design-system'
 import {
   ArrowRight,
   BookOpen,
@@ -24,19 +31,14 @@ import { useAppStore } from '@/stores'
 import { usePathExplorer } from './hooks/usePathExplorer'
 import { PathFunnelDialog } from './components/PathFunnelDialog'
 import { PathsLearnPanel } from './components/PathsLearnPanel'
-import { Badge } from '@/components/ui/badge'
 import { PageTransition } from '@/components/layout/PageTransition'
 import { NoConnectionGuard } from '@/components/ui/no-connection-guard'
-import { LoadingState } from '@/components/ui/loading-state'
-import { EmptyState } from '@/components/ui/empty-state'
-import { QueryError } from '@/components/ui/query-error'
 import type { PathAnalysisData } from '@/types'
 import { cn } from '@/lib/utils'
 import { FILTER_TRIGGER_CLASS } from '@/lib/constants'
 import { DevCard } from '@/components/dev'
 import { getEventColor } from './utils/eventColors'
 import { useAnalytics } from '@/lib/analytics'
-import { PageHeader } from '@/components/ui/page-header'
 
 const TIME_UNITS = [
   { value: 'seconds', label: 'Seconds' },
@@ -180,10 +182,7 @@ export function PathsExplorerPage() {
     ? parseInt(searchParams.get('maxTime')!)
     : null
   const timeUnit = (searchParams.get('timeUnit') ?? 'minutes') as
-    | 'seconds'
-    | 'minutes'
-    | 'hours'
-    | 'days'
+    'seconds' | 'minutes' | 'hours' | 'days'
   const groupBy = (searchParams.get('groupBy') ?? 'user_id') as 'user_id' | 'session_id'
   const topN = searchParams.has('top')
     ? Math.min(100, Math.max(1, parseInt(searchParams.get('top')!) || 20))

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { RetentionTable } from '../RetentionTable'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@stratif-io/design-system'
 import type { RetentionCohort } from '@/types'
 
 const makeCohort = (

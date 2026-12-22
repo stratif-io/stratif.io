@@ -1,14 +1,14 @@
 import { MoreHorizontal, Copy, Pencil, Trash2, Eye } from 'lucide-react'
 import { Row } from '@tanstack/react-table'
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Button } from '@/components/ui/button'
+} from '@stratif-io/design-system'
 
 export interface RowAction<TData> {
   label: string

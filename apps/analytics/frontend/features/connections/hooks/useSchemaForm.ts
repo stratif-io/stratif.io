@@ -1,3 +1,4 @@
+import { randomId } from '@stratif-io/design-system'
 import { useEffect, useRef, useState } from 'react'
 import type {
   CustomProperty,
@@ -18,11 +19,7 @@ import {
 } from './useConnectionsData'
 
 export type UserIdentityKey =
-  | 'email_field'
-  | 'first_name_field'
-  | 'last_name_field'
-  | 'date_of_birth_field'
-  | 'phone_field'
+  'email_field' | 'first_name_field' | 'last_name_field' | 'date_of_birth_field' | 'phone_field'
 
 export type SchemaFormState = {
   userIdField: string
@@ -219,7 +216,7 @@ export function useSchemaForm(connId: string) {
           }
           const propsWithCategory: CustomProperty[] = proposals.map((p) => ({
             ...p,
-            id: crypto.randomUUID(),
+            id: randomId(),
             category: categoryMap.get(p.name),
           }))
           setForm((prev) => {

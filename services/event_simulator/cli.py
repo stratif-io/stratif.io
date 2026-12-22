@@ -8,23 +8,30 @@ Usage:
     uv run seed --describe retail_declining  # print resolved config
     uv run seed --seed 42                    # reproducible run
 
-Phase 1: running without --list/--describe invokes the existing seeder
-bootstrap (bootstrap_all_connections) via SQLite by default.
+Without --list or --describe, seeds every backend enabled in connections.yaml.
+Data goes to a table named ``stratifio_<preset>...``; other tables are never touched.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
+from services.event_simulator.connections_config import OWNED_PREFIX
+from services.event_simulator.simulator.config import ScaleConfig
 from services.event_simulator.simulator.preset import (
+    DEFAULT_PRESET,
     PresetNotFoundError,
     list_presets,
     resolve_config,
 )
+
+DEFAULT_SCALE = "small"
 
 _AXIS_NAMES: tuple[str, ...] = (
     "growth",
@@ -87,8 +94,8 @@ def _derived_table_name(
     axis_overrides: dict[str, str],
     random_seed: int | None,
 ) -> str:
-    """Table name: ``<preset>[_<axis>_<value>]*[_seed<N>]`` as a SQL identifier."""
-    parts: list[str] = [preset_name]
+    """``stratifio_<preset>[_<axis>_<value>]*[_seed<N>]`` as a SQL identifier."""
+    parts: list[str] = [f"{OWNED_PREFIX}{Path(preset_name).stem}"]
     for name in sorted(axis_overrides):
         parts.append(f"{name}_{axis_overrides[name]}")
     if random_seed is not None:
@@ -121,30 +128,30 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(cfg.model_dump(mode="json"), indent=2, default=str))
         return 0
 
-    # Full run: delegate to the bootstrap function directly (bypassing its own
-    # argparse entry point, which would reject our CLI flags). We still export
-    # env vars for any downstream consumer that reads them.
-    import os
+    # The seeders are separate modules configured through the environment.
+    preset = args.preset or os.environ.get("SEED_PRESET") or DEFAULT_PRESET
+    axis_overrides = _axis_overrides_from_args(args)
+    os.environ["SEED_PRESET"] = preset
+    for axis, value in axis_overrides.items():
+        os.environ[f"SEED_OVERRIDE_{axis.upper()}"] = value
+    if args.seed is not None:
+        os.environ["SEED_RANDOM_SEED"] = str(args.seed)
+
+    # Presets describe real companies (up to 3.5 billion users): fine for a
+    # preview, impossible to generate. A real seed always uses a named scale.
+    scale = ScaleConfig.from_named(args.scale or DEFAULT_SCALE)
+    if args.scale or "SEED_USERS" not in os.environ:
+        os.environ["SEED_USERS"] = str(scale.total_users)
+    if args.scale or "SEED_DAYS" not in os.environ:
+        os.environ["SEED_DAYS"] = str(scale.window_days)
+
+    os.environ["STRATIFIO_SEED_TABLE_NAME"] = _derived_table_name(
+        preset, axis_overrides, args.seed
+    )
 
     from services.event_simulator.bootstrap_all_connections import bootstrap
 
-    scale = cfg.resolved_scale()
-    os.environ["SEED_USERS"] = str(scale.total_users)
-    os.environ["SEED_DAYS"] = str(scale.window_days)
-    os.environ["SEED_PRESET"] = cfg.name
-    if cfg.random_seed is not None:
-        os.environ["SEED_RANDOM_SEED"] = str(cfg.random_seed)
-
-    # Derive the events table name from the preset + axis overrides + seed.
-    # Both the dialect seeder and bootstrap's connection upsert pick it up
-    # via seeders.connections_config.apply_seed_overrides.
-    axis_overrides = _axis_overrides_from_args(args)
-    os.environ["STRATIFIO_SEED_TABLE_NAME"] = _derived_table_name(
-        cfg.name, axis_overrides, cfg.random_seed
-    )
-
-    bootstrap(only=args.only)
-    return 0
+    return 1 if bootstrap(only=args.only) else 0
 
 
 if __name__ == "__main__":

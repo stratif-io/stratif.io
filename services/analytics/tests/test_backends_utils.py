@@ -13,6 +13,10 @@ def test_pick_events_table_honors_schema_qualified_hint():
     assert pick_events_table(["evenement", "events"], "main.evenement") == "evenement"
 
 
+def test_pick_events_table_ignores_the_case_of_a_hint():
+    assert pick_events_table(["EVENEMENT", "EVENTS"], "evenement") == "EVENEMENT"
+
+
 def test_pick_events_table_qualified_hint_not_found_falls_back():
     # Hint last-segment not in tables → fall back to known name.
     assert pick_events_table(["evenement", "events"], "main.other") == "events"

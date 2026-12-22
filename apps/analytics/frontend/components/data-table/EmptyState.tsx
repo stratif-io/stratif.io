@@ -1,4 +1,4 @@
-import { TableBody, TableCell, TableRow } from '@/components/ui/table'
+import { TableBody, TableCell, TableRow } from '@stratif-io/design-system'
 
 interface EmptyStateProps {
   message?: string

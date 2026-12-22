@@ -1,65 +1,32 @@
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-.Python
 .venv/
-venv/
-ENV/
-*.egg-info/
+.pytest_cache/
+.ruff_cache/
 
 # Node
 node_modules/
 dist/
-build/
+coverage/
+.astro/
 
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+connections.yaml
 
-# OS
-.DS_Store
-Thumbs.db
-
-# Database — binary files live in data/dbs/, never commit them
-/data/dbs/
+# Local databases
+/data/
+*.db
 *.duckdb
 *.duckdb.wal
 *.sqlite
 
-# Logs
+# Editors, OS, logs, worktrees
+.idea/
+.vscode/
+.DS_Store
 *.log
-.env
-seeders/.env.seed
-seeders/.env
 .worktrees/
-
-# Local secrets — never commit
-.env.secrets
-connections.yaml
-
-# Local dev DB
-stratifio_product.sqlite
-apps/video/node_modules/
-apps/video/out/
-apps/video/public/*.webm
-apps/video/public/*.mp3
-.superpowers/
-docs/superpowers/brainstorm/
-
-# E2E test fixtures (generated — run backend/tests/e2e/fixtures/seed.py to create)
-backend/tests/e2e/fixtures/test.db
-backend/tests/e2e/fixtures/test.duckdb
-
-# Skillfish
-skills-lock.json
-
-# VitePress
-apps/docs/.vitepress/dist
-apps/docs/.vitepress/cache
-apps/docs/node_modules
-tests/.auth
-stratifio_product.db

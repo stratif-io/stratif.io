@@ -4,14 +4,12 @@ from unittest.mock import patch
 
 import duckdb
 import pytest
-from starlette.testclient import TestClient
 
 from services.analytics.backends.duckdb import DuckDBBackend
-from services.analytics.main import app
 from services.analytics.services.connection_executor import (
     AnalyticsDatabase,
-    get_analytics_db,
 )
+from services.analytics.tests.api_over import api_over
 
 
 @pytest.fixture(autouse=True)
@@ -45,23 +43,15 @@ def _make_test_db() -> AnalyticsDatabase:
 @pytest.fixture()
 def client():
     """TestClient with analytics DB overridden for testing."""
-    test_db = _make_test_db()
-
-    async def override_db():
-        yield test_db
-
-    app.dependency_overrides[get_analytics_db] = override_db
-
-    with TestClient(app) as c:
-        yield c
-
-    app.dependency_overrides.clear()
+    with api_over(_make_test_db()) as client:
+        yield client
 
 
 @pytest.fixture()
 def db():
     """Raw AnalyticsDatabase for direct SQL testing."""
-    return _make_test_db()
+    with _make_test_db() as db:
+        yield db
 
 
 def _make_filterable_db() -> AnalyticsDatabase:
@@ -123,14 +113,5 @@ def _make_filterable_db() -> AnalyticsDatabase:
 @pytest.fixture()
 def filterable_client():
     """TestClient backed by a DB with a `country` filter configured."""
-    test_db = _make_filterable_db()
-
-    async def override_db():
-        yield test_db
-
-    app.dependency_overrides[get_analytics_db] = override_db
-
-    with TestClient(app) as c:
-        yield c
-
-    app.dependency_overrides.clear()
+    with api_over(_make_filterable_db()) as client:
+        yield client

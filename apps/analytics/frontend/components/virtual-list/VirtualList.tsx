@@ -1,6 +1,6 @@
 import { useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
 import { useVirtualizer, VirtualItem } from '@tanstack/react-virtual'
-import { Skeleton } from '@/components/ui/skeleton'
+import { Skeleton } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 
 export interface VirtualListProps<T> {

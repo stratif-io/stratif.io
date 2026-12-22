@@ -1,0 +1,46 @@
+name: Published version
+
+# What users get can break without a commit: the website, GitHub, uv, a package.
+# Install the published version as they do, after each release and every Monday.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+  workflow_call: # by release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: install.sh on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - run: |
+          curl -fsSL https://stratif.io/install.sh | sh > install.log 2>&1 &
+          for _ in $(seq 150); do
+            curl -fsS http://localhost:6870/api/health && exit
+            sleep 2
+          done
+          cat install.log
+          exit 1
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Without signing in, as a new user: the image has to be public.
+      - run: docker pull ghcr.io/stratif-io/stratif.io:latest
+      - run: |
+          image=ghcr.io/stratif-io/stratif.io:latest
+          version=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$image" |
+            sed -n 's/^STRATIFIO_VERSION=//p')
+          scripts/smoke-image.sh "$image" "$version"

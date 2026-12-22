@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 import { AGG_LABELS, AGG_SYMBOLS } from './agg-badge-config'
 

@@ -57,6 +57,7 @@ class SnowflakeBackend:
             "warehouse": creds.warehouse,
             "database": creds.database,
             "schema": creds.schema_,
+            "login_timeout": 30,  # the connector would retry for 5 minutes
         }
         if creds.role:
             kwargs["role"] = creds.role
@@ -160,11 +161,10 @@ class SnowflakeBackend:
             cursor.execute(
                 "SELECT column_name, data_type FROM information_schema.columns "
                 "WHERE table_name = %s ORDER BY ordinal_position",
-                (events_table.upper(),),
+                (events_table,),
             )
-            columns = [
-                ColumnInfo(name=r[0].lower(), type=r[1]) for r in cursor.fetchall()
-            ]
+            # The exact names: queries quote them, and "user_id" is not "USER_ID".
+            columns = [ColumnInfo(name=r[0], type=r[1]) for r in cursor.fetchall()]
         finally:
             with contextlib.suppress(Exception):
                 cursor.close()
@@ -207,11 +207,15 @@ class SnowflakeBackend:
                         )
                 else:
                     proposed.append(
-                        {"name": col.name, "path": col.name, "type": "string"}
+                        {"name": col.name.lower(), "path": col.name, "type": "string"}
                     )
             else:
                 proposed.append(
-                    {"name": col.name, "path": col.name, "type": infer_type(sql_type)}
+                    {
+                        "name": col.name.lower(),
+                        "path": col.name,
+                        "type": infer_type(sql_type),
+                    }
                 )
 
         return SchemaInfo(

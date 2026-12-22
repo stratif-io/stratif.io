@@ -1,3 +1,5 @@
+import { randomId } from "../random-id";
+
 export const MAX_CONCURRENT_QUERIES = 5;
 export const IDLE_DISMISS_DELAY_MS = 3000;
 
@@ -102,7 +104,7 @@ export class QuerySemaphore {
       : undefined;
 
     const meta = opts?.meta;
-    const taskId = meta ? (meta.id ?? crypto.randomUUID()) : undefined;
+    const taskId = meta ? (meta.id ?? randomId()) : undefined;
     if (meta && taskId) this.onTaskStart?.(taskId, meta);
 
     let status: "done" | "failed" = "done";

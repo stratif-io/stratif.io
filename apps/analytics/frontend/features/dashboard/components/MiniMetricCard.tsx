@@ -1,7 +1,6 @@
 import { memo, useMemo } from 'react'
 import { AreaChart, Area, ResponsiveContainer } from 'recharts'
-import { CardLoadingBar } from '@/components/ui/card-loading-bar'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CardLoadingBar, Tooltip, TooltipContent, TooltipTrigger } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 import { useCountUp, useFormattedCountUp } from '@/hooks/useCountUp'
 

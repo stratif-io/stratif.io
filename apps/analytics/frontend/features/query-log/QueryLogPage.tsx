@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useAppStore } from '@/stores'
 import { cn } from '@/lib/utils'
-import { SqlViewer } from '@/components/ui/sql-viewer'
+import { SqlViewer } from '@stratif-io/design-system'
 import { SPACING, TYPOGRAPHY } from '@/lib/constants'
 import { PageTransition } from '@/components/layout/PageTransition'
 import type { QueryHistoryEntry } from '@/stores/app-store'

@@ -2,6 +2,7 @@ import { Suspense, useState, useEffect } from 'react'
 import { useLocation, Outlet } from 'react-router-dom'
 import { SPACING } from '@/lib/constants'
 import { useAnalytics } from '@/lib/analytics'
+import { pages } from '@/pages'
 
 function PageTracker() {
   const { page } = useAnalytics()
@@ -42,29 +43,20 @@ export function PageSkeleton() {
   )
 }
 
-function usePreloadRoutes() {
+/** Goes inside the Suspense, whose effects wait for the first page. */
+function OtherPages() {
   useEffect(() => {
-    const preload = () => {
-      import('@/features/dashboard')
-      import('@/features/analytics')
-      import('@/features/events')
-      import('@/features/connections')
-      import('@/features/query-studio/QueryStudioPage')
-    }
-    if ('requestIdleCallback' in window) {
-      requestIdleCallback(preload)
-    } else {
-      setTimeout(preload, 1000)
-    }
+    pages.forEach((page) => page.load())
   }, [])
+  return null
 }
 
 // Root layout: wraps every route with skip-link, page tracker, preload, and suspense.
 export function RootLayout() {
-  usePreloadRoutes()
   return (
     <Suspense fallback={<PageSkeleton />}>
       <PageTracker />
+      <OtherPages />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-background focus:text-foreground focus:rounded-md focus:ring-2 focus:ring-ring focus:outline-none"

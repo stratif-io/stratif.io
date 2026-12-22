@@ -1,210 +1,75 @@
-"""Browse endpoint for the Connections API (catalog → schema → table hierarchy)."""
+"""What a warehouse contains: catalogs, schemas, tables, columns.
+
+Plain functions, not `async`: FastAPI runs them in threads, so a warehouse that is
+slow to answer does not stop everyone else.
+"""
+
+from collections.abc import Generator
+from contextlib import contextmanager
 
 from fastapi import APIRouter, HTTPException
 
-from services.analytics.backends import get_backend
 from services.analytics.backends._utils import validate_identifier
-from services.analytics.product_db.deps import DBSession
-from services.analytics.product_db.models import Connection
-from services.analytics.services.crypto import decrypt_credentials
-from services.analytics.services.pool import _pool_get
+
+from .warehouse import WarehouseDep
 
 router = APIRouter()
 
 
-async def _get_connection_or_404(conn_id: str, session) -> Connection:
-    conn = await session.get(Connection, conn_id)
-    if not conn:
-        raise HTTPException(status_code=404, detail="Connection not found")
-    return conn
+@contextmanager
+def _explained(what: str) -> Generator[None]:
+    try:
+        yield
+    except Exception as error:
+        raise HTTPException(400, f"{what} failed: {error}") from error
+
+
+def _check(**identifiers: str | None) -> None:
+    try:
+        for label, value in identifiers.items():
+            validate_identifier(value, label=label)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
 
 
 @router.get("/{conn_id}/browse")
-async def browse_connection(
-    conn_id: str,
-    session: DBSession,
-    catalog: str | None = None,
-    schema: str | None = None,
+def browse_connection(
+    warehouse: WarehouseDep, catalog: str | None = None, schema: str | None = None
 ):
-    try:
-        validate_identifier(catalog, label="catalog")
-        validate_identifier(schema, label="schema")
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    conn = await _get_connection_or_404(conn_id, session)
-    db_type: str = conn.db_type
-
-    try:
-        backend = get_backend(db_type)
-    except ValueError:
-        raise HTTPException(
-            status_code=400, detail=f"Unsupported db_type: {db_type!r}"
-        ) from None
-
-    try:
-        creds = decrypt_credentials(conn.credentials_encrypted)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=500, detail="Failed to decrypt credentials"
-        ) from exc
-
-    credentials = backend.parse_credentials(creds)
-
-    try:
-        if backend.use_pool:
-            pool_key = backend.pool_key(conn_id, credentials)
-            db_conn, _meta = _pool_get(
-                pool_key, lambda: backend.open(credentials, read_only=False)
-            )
-            items = backend.browse(db_conn, catalog=catalog, schema=schema)
-        else:
-            db_conn = backend.open(credentials, read_only=True)
-            try:
-                items = backend.browse(db_conn, catalog=catalog, schema=schema)
-            finally:
-                db_conn.close()
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Browse failed: {exc}") from exc
-
-    return {"items": items}
+    """One level of the tree: what is in this catalog, or in this schema."""
+    _check(catalog=catalog, schema=schema)
+    with _explained("Browse"), warehouse.connect() as conn:
+        return {"items": warehouse.backend.browse(conn, catalog=catalog, schema=schema)}
 
 
 @router.get("/{conn_id}/tables")
-async def list_tables(conn_id: str, session: DBSession):
-    """Return a flat list of all tables for the Query Studio catalog."""
-    conn = await _get_connection_or_404(conn_id, session)
-    db_type: str = conn.db_type
+def list_tables(warehouse: WarehouseDep):
+    """Every table, in one list, for the Query Studio catalog."""
+    with _explained("Browse"), warehouse.connect() as conn:
+        return {"tables": list(_tables(warehouse.backend, conn))}
 
-    try:
-        backend = get_backend(db_type)
-    except ValueError:
-        raise HTTPException(
-            status_code=400, detail=f"Unsupported db_type: {db_type!r}"
-        ) from None
 
-    try:
-        creds = decrypt_credentials(conn.credentials_encrypted)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=500, detail="Failed to decrypt credentials"
-        ) from exc
-
-    credentials = backend.parse_credentials(creds)
-
-    def _browse(db_conn, catalog, schema):
-        return backend.browse(db_conn, catalog=catalog, schema=schema)
-
-    def _collect(db_conn) -> list[dict]:
-        tables = []
-        top = _browse(db_conn, None, None)
-        for item in top:
-            kind = item.get("kind")
-            name = item.get("name", "")
-            full_name = item.get("full_name") or name
-            if kind == "table":
-                tables.append(
-                    {
-                        "catalog": None,
-                        "table_schema": None,
-                        "name": name,
-                        "full_name": full_name,
-                    }
-                )
-            elif kind == "schema":
-                for child in _browse(db_conn, None, name):
-                    if child.get("kind") == "table":
-                        tables.append(
-                            {
-                                "catalog": None,
-                                "table_schema": name,
-                                "name": child["name"],
-                                "full_name": child.get("full_name") or child["name"],
-                            }
-                        )
-            elif kind == "catalog":
-                for schema_item in _browse(db_conn, name, None):
-                    if schema_item.get("kind") == "schema":
-                        schema_name = schema_item["name"]
-                        for child in _browse(db_conn, name, schema_name):
-                            if child.get("kind") == "table":
-                                tables.append(
-                                    {
-                                        "catalog": name,
-                                        "table_schema": schema_name,
-                                        "name": child["name"],
-                                        "full_name": child.get("full_name")
-                                        or child["name"],
-                                    }
-                                )
-        return tables
-
-    try:
-        if backend.use_pool:
-            pool_key = backend.pool_key(conn_id, credentials)
-            db_conn, _meta = _pool_get(
-                pool_key, lambda: backend.open(credentials, read_only=False)
-            )
-            tables = _collect(db_conn)
-        else:
-            db_conn = backend.open(credentials, read_only=True)
-            try:
-                tables = _collect(db_conn)
-            finally:
-                db_conn.close()
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Browse failed: {exc}") from exc
-
-    return {"tables": tables}
+def _tables(
+    backend, conn, catalog: str | None = None, schema: str | None = None
+) -> Generator[dict]:
+    for item in backend.browse(conn, catalog=catalog, schema=schema):
+        name = item.get("name", "")
+        if item.get("kind") == "table":
+            yield {
+                "catalog": catalog,
+                "table_schema": schema,
+                "name": name,
+                "full_name": item.get("full_name") or name,
+            }
+        elif item.get("kind") == "schema":
+            yield from _tables(backend, conn, catalog, name)
+        elif item.get("kind") == "catalog":
+            yield from _tables(backend, conn, name)
 
 
 @router.get("/{conn_id}/columns")
-async def list_columns(conn_id: str, session: DBSession, table: str):
-    """Return column names for a given table (full_name), for the Query Studio catalog."""
-    try:
-        validate_identifier(table, label="table")
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    conn = await _get_connection_or_404(conn_id, session)
-    db_type: str = conn.db_type
-
-    try:
-        backend = get_backend(db_type)
-    except ValueError:
-        raise HTTPException(
-            status_code=400, detail=f"Unsupported db_type: {db_type!r}"
-        ) from None
-
-    try:
-        creds = decrypt_credentials(conn.credentials_encrypted)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=500, detail="Failed to decrypt credentials"
-        ) from exc
-
-    credentials = backend.parse_credentials(creds)
-
-    try:
-        if backend.use_pool:
-            pool_key = backend.pool_key(conn_id, credentials)
-            db_conn = _pool_get(
-                pool_key, lambda: backend.open(credentials, read_only=False)
-            )
-            columns = backend.get_columns_for_browse(db_conn, table)
-        else:
-            db_conn = backend.open(credentials, read_only=True)
-            try:
-                columns = backend.get_columns_for_browse(db_conn, table)
-            finally:
-                db_conn.close()
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(
-            status_code=400, detail=f"Column fetch failed: {exc}"
-        ) from exc
-
-    return {"columns": columns}
+def list_columns(warehouse: WarehouseDep, table: str):
+    """The columns of a table, given by its full name."""
+    _check(table=table)
+    with _explained("Column fetch"), warehouse.connect() as conn:
+        return {"columns": warehouse.backend.get_columns_for_browse(conn, table)}

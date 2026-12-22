@@ -76,7 +76,7 @@ class PathAnalyzer:
         return_type: str = "string",
         extra_where_conditions: list[str] | None = None,
         session_timeout_minutes: int = 30,
-    ) -> str | exp.Expression:
+    ) -> str | exp.Expr:
         """Generate a SQL query that identifies the most common event paths.
 
         For DuckDB connections the fast array-based strategy is used.
@@ -630,7 +630,7 @@ def generate_path_analysis_query(
     return_type: str = "string",
     extra_where_conditions: list[str] | None = None,
     session_timeout_minutes: int = 30,
-) -> str | exp.Expression:
+) -> str | exp.Expr:
     """Convenience wrapper around :class:`PathAnalyzer`."""
     return PathAnalyzer(dialect=sql_dialect).generate_path_analysis_query(
         table_name=table_name,

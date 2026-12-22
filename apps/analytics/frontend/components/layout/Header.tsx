@@ -1,14 +1,15 @@
-import { AppHeader } from '@stratif-io/design-system'
-
-import { useLocation } from 'react-router-dom'
-import { ConnectionSelector } from './ConnectionSelector'
-import { Button } from '@/components/ui/button'
+import type { ReactNode } from 'react'
 import {
+  AppHeader,
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+} from '@stratif-io/design-system'
+
+import { useLocation } from 'react-router-dom'
+import { ConnectionSelector } from './ConnectionSelector'
 import { Moon, Sun, Monitor } from 'lucide-react'
 import { useTheme } from '@/hooks'
 import { GlobalFilters } from '@/components/GlobalFilters'
@@ -16,7 +17,7 @@ import { QueryStatusIndicator } from './QueryStatusIndicator'
 
 const GRANULARITY_ROUTES = new Set(['/trends', '/retention', '/dashboard'])
 
-export function Header() {
+export function Header({ account }: { account?: ReactNode }) {
   const { theme, setTheme } = useTheme()
   const { pathname } = useLocation()
   const granularityDisabled = !GRANULARITY_ROUTES.has(pathname)
@@ -79,6 +80,7 @@ export function Header() {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {account}
       </div>
     </AppHeader>
   )

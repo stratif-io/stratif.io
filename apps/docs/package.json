@@ -5,11 +5,10 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview",
-    "check": "astro check"
+    "preview": "astro preview"
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.32.0",
-    "astro": "^5.0.0"
+    "@astrojs/starlight": "^0.43.0",
+    "astro": "^7.0.0"
   }
 }

@@ -5,8 +5,7 @@ import { Minimize2, PanelRightClose, PanelRightOpen, Play, Terminal } from 'luci
 import { useAppStore } from '@/stores'
 import { cn } from '@/lib/utils'
 import { executeQueryStudio } from '@/lib/api/queries'
-import { prettySql } from '@/lib/format-sql'
-import { SqlViewer } from '@/components/ui/sql-viewer'
+import { SqlViewer } from '@stratif-io/design-system'
 import type { QueryStudioResponse } from '@/types'
 
 function sqlLabel(q: string): string {
@@ -364,8 +363,9 @@ function DevCardInner({ sql, sqlLabels, children, className }: DevCardProps) {
 
   const sqlBg = dark ? 'bg-[#282c34] border-border' : 'bg-white border-border'
 
-  function openInStudio(query: string, collapseFirst?: () => void) {
+  async function openInStudio(query: string, collapseFirst?: () => void) {
     collapseFirst?.()
+    const { prettySql } = await import('@stratif-io/design-system/lib/format-sql')
     setPendingQueryStudioSql(prettySql(query))
     navigate('/query-studio')
   }
