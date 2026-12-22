@@ -75,3 +75,31 @@ def test_derived_table_name_is_sql_safe_identifier():
     name = _derived_table_name("weird/preset-name", {"growth": "some value"}, None)
     # Non-alphanumeric chars collapse to underscores.
     assert all(c.isalnum() or c == "_" for c in name)
+
+
+_LINK = "arrivals=20&invites=0.2&leave=0.3&difference=0.5&activity=0.6"
+
+
+def test_cli_describe_includes_the_audience():
+    result = run_cli("--describe", "saas_pmf", "--audience", _LINK)
+    assert '"arrivals": 20.0' in result.stdout
+
+
+def test_cli_explains_an_audience_it_cannot_read():
+    result = run_cli("--describe", "saas_pmf", "--audience", "arrivals=20&leave=3")
+    assert result.returncode == 2
+    assert "leave" in result.stderr
+    assert "Traceback" not in result.stderr
+
+
+def test_derived_table_name_tells_audiences_apart_and_stays_short():
+    from services.event_simulator.cli import _derived_table_name
+
+    preset = "casual_game_flash_in_the_pan"
+    names = {
+        _derived_table_name(preset, {}, None, audience)
+        for audience in (None, _LINK, _LINK.replace("0.3", "0.4"))
+    }
+    assert len(names) == 3
+    # The longest name that PostgreSQL keeps whole.
+    assert max(map(len, names)) <= 63

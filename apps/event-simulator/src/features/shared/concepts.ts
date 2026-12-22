@@ -1,0 +1,67 @@
+import { wholePercent } from "./format";
+
+/** The settings of the model, under the names people use at work. */
+export const CONCEPTS = {
+  arrivals: {
+    label: "New users per day",
+    symbol: "a",
+    hint: "They find the product by themselves.",
+    color: "[--color-primary:hsl(var(--chart-4))]",
+    inLink: "arrivals",
+    initial: 20,
+    min: 5,
+    max: 30,
+    step: 1,
+    display: String,
+  },
+  invites: {
+    label: "K-factor",
+    symbol: "K",
+    hint: "Invited by each new user, a week later.",
+    color: "[--color-primary:hsl(var(--chart-10))]",
+    inLink: "invites",
+    initial: 0.2,
+    min: 0,
+    max: 1.1,
+    step: 0.05,
+    display: (value: number) => value.toFixed(2),
+  },
+  leaveFirstDay: {
+    label: "Day-1 churn",
+    symbol: "m",
+    hint: "Try once and never return.",
+    color: "[--color-primary:hsl(var(--chart-7))]",
+    inLink: "leave",
+    initial: 0.3,
+    min: 0,
+    max: 0.95,
+    step: 0.01,
+    display: wholePercent,
+  },
+  difference: {
+    label: "User heterogeneity",
+    symbol: "h",
+    hint: "0%: all alike. High: fans and tourists.",
+    color: "[--color-primary:hsl(var(--chart-9))]",
+    inLink: "difference",
+    initial: 0.5,
+    min: 0,
+    max: 0.95,
+    step: 0.01,
+    display: wholePercent,
+  },
+  activity: {
+    label: "Usage frequency",
+    symbol: "p",
+    hint: "Active days of those who stay.",
+    color: "[--color-primary:hsl(var(--chart-1))]",
+    inLink: "activity",
+    initial: 0.6,
+    min: 0.05,
+    max: 1,
+    step: 0.01,
+    display: wholePercent,
+  },
+};
+
+export type Concept = keyof typeof CONCEPTS;

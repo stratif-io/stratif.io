@@ -6,6 +6,7 @@ Flow per ``run()``:
   3. create MarkovRunner from config.markov
   4. generate users by day (Poisson around arrival_curve(day)); each user
      gets an archetype + a lifetime via hazard_curve
+     (an ``audience`` replaces both draws, see audience.py)
   5. for each user day, sample session count, call markov_runner.build_session,
      collect event tuples
   6. yield batches of size INSERT_BATCH_SIZE
@@ -153,6 +154,10 @@ class Engine:
             if state.dow_weights is not None
             else get_dow_weights("generic")
         )
+        audience = self.config.audience
+        new_users = (
+            audience.draw_new_users(rng, state.window_days) if audience else None
+        )
         users_by_day: dict[int, list[dict]] = {}
         for d in range(state.window_days):
             local_date_d = (day_0 + timedelta(days=d)).date()
@@ -163,7 +168,7 @@ class Engine:
                 cal_mult = 1.0
             anomaly_mult = arrivals_multiplier(parsed_anomalies, local_date_d)
             lam = arrival_curve(d) * dow_mult * cal_mult * anomaly_mult
-            n = _poisson(rng, lam)
+            n = new_users[d] if new_users else _poisson(rng, lam)
             day_users: list[dict] = []
             for _ in range(n):
                 country, city, country_data = _country_and_city(
@@ -198,7 +203,9 @@ class Engine:
         batch: list[tuple] = []
         for d, users in users_by_day.items():
             for user in users:
-                if state.retention_params is not None:
+                if audience is not None:
+                    active_days = audience.draw_active_days(rng, d, state.window_days)
+                elif state.retention_params is not None:
                     active_days = active_days_for_user(
                         rng, state.retention_params, d, state.window_days
                     )
@@ -209,8 +216,10 @@ class Engine:
                     raw_count = sample_daily_session_count(
                         rng, user["_archetype"], active_d - d
                     )
+                    # An active day without any session would not be one.
                     session_count = max(
-                        0, round(raw_count * state.session_freq_multiplier)
+                        1 if audience else 0,
+                        round(raw_count * state.session_freq_multiplier),
                     )
                     for _ in range(session_count):
                         local_date = (day_0 + timedelta(days=active_d)).date()
@@ -231,6 +240,12 @@ class Engine:
                         session_start = build_session_start(
                             rng, local_date, hour_weights, user["timezone"]
                         )
+                        if audience is not None:
+                            # The hour of their country, but on this very day in
+                            # UTC: a day is what retention is counted in.
+                            session_start = datetime.combine(
+                                local_date, session_start.timetz()
+                            )
                         events = markov_runner.build_session(
                             user, session_start, state, rng
                         )

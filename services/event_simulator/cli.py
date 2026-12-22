@@ -7,6 +7,7 @@ Usage:
     uv run seed --list                       # print available presets
     uv run seed --describe retail_declining  # print resolved config
     uv run seed --seed 42                    # reproducible run
+    uv run seed --audience "<link>"          # users of a page of apps/event-simulator
 
 Without --list or --describe, seeds every backend enabled in connections.yaml.
 Data goes to a table named ``stratifio_<preset>...``; other tables are never touched.
@@ -19,8 +20,11 @@ import json
 import os
 import re
 import sys
+import zlib
 from collections.abc import Sequence
 from pathlib import Path
+
+from pydantic import ValidationError
 
 from services.event_simulator.connections_config import OWNED_PREFIX
 from services.event_simulator.simulator.config import ScaleConfig
@@ -69,6 +73,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Seed only this backend (e.g. duckdb, sqlite, postgresql, clickhouse, snowflake, databricks)",
     )
 
+    p.add_argument(
+        "--audience",
+        type=str,
+        default=None,
+        help="Settings, or link, of the active users page: replaces growth, "
+        "stickiness, virality, and the number of users",
+    )
+
     # Axis overrides — one flag per axis name. Only the values provided are applied.
     for axis in _AXIS_NAMES:
         p.add_argument(
@@ -93,11 +105,15 @@ def _derived_table_name(
     preset_name: str,
     axis_overrides: dict[str, str],
     random_seed: int | None,
+    audience: str | None = None,
 ) -> str:
-    """``stratifio_<preset>[_<axis>_<value>]*[_seed<N>]`` as a SQL identifier."""
+    """``stratifio_<preset>[_<axis>_<value>]*[_audience_<hash>][_seed<N>]`` as a SQL identifier."""
     parts: list[str] = [f"{OWNED_PREFIX}{Path(preset_name).stem}"]
     for name in sorted(axis_overrides):
         parts.append(f"{name}_{axis_overrides[name]}")
+    if audience is not None:
+        # Its settings written in full would not fit in 63 characters.
+        parts.append(f"audience_{zlib.crc32(audience.encode()):08x}")
     if random_seed is not None:
         parts.append(f"seed{random_seed}")
     raw = "_".join(parts)
@@ -116,8 +132,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         cfg = resolve_config(
             preset_name=args.describe or args.preset,
             axis_overrides=_axis_overrides_from_args(args),
+            audience=args.audience,
         )
     except PresetNotFoundError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except ValidationError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
@@ -134,6 +154,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     os.environ["SEED_PRESET"] = preset
     for axis, value in axis_overrides.items():
         os.environ[f"SEED_OVERRIDE_{axis.upper()}"] = value
+    if args.audience:
+        os.environ["SEED_AUDIENCE"] = args.audience
     if args.seed is not None:
         os.environ["SEED_RANDOM_SEED"] = str(args.seed)
 
@@ -146,7 +168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         os.environ["SEED_DAYS"] = str(scale.window_days)
 
     os.environ["STRATIFIO_SEED_TABLE_NAME"] = _derived_table_name(
-        preset, axis_overrides, args.seed
+        preset, axis_overrides, args.seed, args.audience
     )
 
     from services.event_simulator.bootstrap_all_connections import bootstrap

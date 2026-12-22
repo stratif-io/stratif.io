@@ -12,6 +12,7 @@ from typing import Any
 
 import yaml
 
+from services.event_simulator.simulator.audience import Audience
 from services.event_simulator.simulator.config import ScaleOverride, SimulationConfig
 
 PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
@@ -40,6 +41,7 @@ def load_preset(name_or_path: str | Path) -> SimulationConfig:
 def resolve_config(
     preset_name: str | None,
     axis_overrides: dict[str, str],
+    audience: str | None = None,
 ) -> SimulationConfig:
     """Resolve a full configuration applying precedence rules.
 
@@ -75,6 +77,8 @@ def resolve_config(
 
     # Reconstruct with resolved axes + merged scale override.
     update: dict[str, Any] = {"axes": axes, "scale_config": scale_override}
+    if link := audience or os.environ.get("SEED_AUDIENCE"):
+        update["audience"] = Audience.from_link(link)
     if (seed := os.environ.get("SEED_RANDOM_SEED")) is not None:
         update["random_seed"] = int(seed)
     return cfg.model_copy(update=update)

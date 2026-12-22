@@ -16,7 +16,6 @@
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.2.8",
     "@fontsource/jetbrains-mono": "^5.2.8",
-    "@radix-ui/react-tooltip": "^1.2.8",
     "@stratif-io/design-system": "workspace:*",
     "@tanstack/react-query": "^5.60.0",
     "@xyflow/react": "^12.10.2",

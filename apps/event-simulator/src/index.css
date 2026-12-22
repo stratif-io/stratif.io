@@ -263,3 +263,20 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The settings of a formula, in the colour of their slider. */
+.term-m {
+  color: hsl(var(--chart-7));
+}
+.term-h {
+  color: hsl(var(--chart-9));
+}
+.term-p {
+  color: hsl(var(--chart-1));
+}
+.term-a {
+  color: hsl(var(--chart-4));
+}
+.term-K {
+  color: hsl(var(--chart-10));
+}

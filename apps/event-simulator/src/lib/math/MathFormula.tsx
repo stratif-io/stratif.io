@@ -10,6 +10,9 @@ export function MathFormula({ latex, display = false, className = "" }: Props) {
   const html = katex.renderToString(latex, {
     throwOnError: false,
     displayMode: display,
+    // \htmlClass gives a term the colour of its setting.
+    trust: ({ command }) => command === "\\htmlClass",
+    strict: false,
   });
   return (
     <span

@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from services.event_simulator.simulator.audience import Audience
 from services.event_simulator.simulator.markov import MarkovConfig
 
 _DEFAULT_WINDOW_DAYS = 90
@@ -65,6 +66,8 @@ class SimulationConfig(BaseModel):
     name: str = Field(..., description="Preset name")
     description: str | None = None
     axes: dict[str, str]
+    # Decides who comes and when, instead of growth, stickiness and virality.
+    audience: Audience | None = None
     markov: MarkovConfig
     random_seed: int | None = None
 

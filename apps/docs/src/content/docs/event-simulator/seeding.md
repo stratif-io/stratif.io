@@ -83,6 +83,26 @@ SEED_USERS=2000 SEED_DAYS=60 uv run seed
 uv run seed --preset ecommerce_steady --stickiness churn_heavy
 ```
 
+## Choosing your retention, DAU and MAU
+
+`--audience` decides who comes and when, from five settings. The scenario still decides what they do once they are there.
+
+```bash
+uv run seed --preset saas_pmf --audience "arrivals=200&invites=0.2&leave=0.3&difference=0.5&activity=0.6"
+```
+
+| Setting      | Meaning                                                                         |
+| ------------ | ------------------------------------------------------------------------------- |
+| `arrivals`   | New users per day who find the product by themselves                            |
+| `invites`    | K-factor: users that each new user brings, a week later                         |
+| `leave`      | Day-1 churn: share of new users who never return, from 0 to 1                   |
+| `difference` | How different users are: 0, all alike. Near 1, some never leave, others at once |
+| `activity`   | Share of days on which a user who stays is active                               |
+
+These five replace `growth`, `stickiness`, `virality` and the dated events of the scenario. The number of users comes from `arrivals`, so `--scale` only decides the number of days.
+
+To see the retention, DAU and MAU they give before you generate anything, run `bun install && bun run --cwd apps/event-simulator dev:web` and open [http://localhost:5180/active-users](http://localhost:5180/active-users). The page gives you the command.
+
 ## Your own scenario
 
 Write a YAML file: how the product grows, its events, and the chances to go from one to the next.
@@ -121,4 +141,4 @@ markov:
 uv run seed --preset ./my_app.yaml
 ```
 
-The Event Simulator Studio is an editor for these files, with a preview. Run `bun install && bun run dev:simulator`, then open [http://localhost:5180](http://localhost:5180). It never writes to your disk: copy the YAML it shows.
+The Event Simulator Studio is an editor for these files, with a preview. Run `bun install && bun run dev:simulator`, then open [http://localhost:5180/studio](http://localhost:5180/studio). It never writes to your disk: copy the YAML it shows.

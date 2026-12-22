@@ -35,6 +35,10 @@ checks it for every database.
 Each axis is a class in `simulator/axes/`, registered in `_defaults.py`. The same
 `--seed` gives the same users and events every time, with other user ids.
 
+An `audience` replaces the first two steps (`simulator/audience.py`): it draws the
+users that the pages of `apps/event-simulator` describe, with their retention, DAU
+and MAU. The formulas are in the pages only.
+
 ## Look at a scenario without a database
 
 ```bash
