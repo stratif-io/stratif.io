@@ -116,10 +116,7 @@ class ClickHouseSeeder(BaseSeeder):
 def main() -> None:
     seeder = ClickHouseSeeder()
     stats = seeder.seed()
-    print(
-        f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users "
-        f"({stats['completed_purchases']:,} purchases)"
-    )
+    print(f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 ---
 title: Generating Sample Data
-description: Use the stratif.io seeder to generate realistic synthetic analytics events for DuckDB, SQLite, PostgreSQL, ClickHouse, or Databricks. Choose a scenario, tune it, and seed your database in one command.
+description: Use the stratif.io seeder to generate realistic synthetic analytics events for DuckDB, SQLite, PostgreSQL, ClickHouse, or Databricks. Choose a story, change it, and seed your database in one command.
 ---
 
 The seeder writes realistic synthetic events to your own database. It is useful for demos, for load tests, and to try stratif.io on your warehouse before your real data arrives.
@@ -20,125 +20,92 @@ cp connections.yaml.example connections.yaml
 In `connections.yaml`, fill in the credentials of your database and set `enabled: true`. Then:
 
 ```bash
-uv run seed                                 # an online store, about 10,000 users
-uv run seed --preset saas_pmf --scale tiny  # another scenario, smaller
-uv run seed --list                          # every scenario
-uv run seed --describe saas_pmf             # one scenario in detail
+uv run seed                                 # an online store, about 10,000 users over 90 days
+uv run seed --story netflix                 # another story
+uv run seed --list                          # every story
+uv run seed --users 1000 --days 30          # smaller
 uv run seed --only postgresql               # a single database
 ```
 
-Each scenario gets its own table, named after your choices: `stratifio_saas_pmf_scale_tiny`. The seeder may replace the tables whose name starts with `stratifio_`, and **never touches any other table**.
+Each story gets its own table: `stratifio_netflix`. The seeder may replace the tables whose name starts with `stratifio_`, and **never touches any other table**.
 
 It also adds a connection to the stratif.io of this folder: run `bun install && bun run dev` to look at the result.
 
 DuckDB, SQLite, PostgreSQL, ClickHouse and Databricks are supported. Snowflake is not yet.
 
-## Scenarios
+## Stories
 
-Each scenario imitates how a real product grew, and has its own events.
+Each one shows something that product analytics has to explain. They are inspired by products you know, but their settings are our estimates: **this is not data of these companies**.
 
-| Preset                         | Inspired by                | Events                                                                                                           |
-| ------------------------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `ecommerce_steady` (default)   | Amazon Prime, 2010 to 2015 | `PageView`, `ProductViewed`, `AddToCart`, `CheckoutStarted`, `PurchaseCompleted`                                 |
-| `ecommerce_explosive`          | Shopify                    | the same                                                                                                         |
-| `retail_declining`             | Sears                      | the same                                                                                                         |
-| `marketplace_scaling`          | Airbnb                     | the same                                                                                                         |
-| `saas_pmf`                     | Slack                      | `Login`, `ChannelViewed`, `MessageSent`, `FileSent`, `Logout`                                                    |
-| `streaming_mature`             | Netflix                    | `AppOpen`, `ContentBrowsed`, `PlaybackStarted`, `PlaybackCompleted`, `EpisodeContinued`                          |
-| `casual_game_addictive`        | Candy Crush Saga           | `AppOpen`, `ContentViewed`, `ActionTaken`, `SessionEnd`                                                          |
-| `casual_game_flash_in_the_pan` | Flappy Bird                | the same                                                                                                         |
-| `casual_game_viral_blowup`     | Wordle                     | the same                                                                                                         |
-| `dating_app_churn`             | Tinder                     | the same                                                                                                         |
-| `portable_north_pole`          | Portable North Pole        | `AppOpen`, `VideoPersonalized`, `VideoPlayed`, `VideoShared`, `PurchaseStarted`, `PurchaseCompleted`, `AppRated` |
+| Story                    | What it shows                                                       | Events                                                                           |
+| ------------------------ | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `online_store` (default) | A funnel that loses people at each step, and a campaign             | `PageView`, `ProductViewed`, `AddToCart`, `CheckoutStarted`, `PurchaseCompleted` |
+| `netflix`                | A price rise that makes loyal subscribers leave                     | `AppOpen`, `ContentBrowsed`, `PlaybackStarted`, `PlaybackCompleted`              |
+| `tinder`                 | A product used many times a day, and left by everyone in the end    | `AppOpen`, `ProfileSwiped`, `MatchMade`, `MessageSent`                           |
+| `candy_crush`            | A loyal core that piles up, and a few who pay                       | `AppOpen`, `LevelStarted`, `LevelFailed`, `PurchaseCompleted`                    |
+| `flappy_bird`            | Viral growth without retention, stopped in one day                  | `AppOpen`, `GameStarted`, `GameOver`, `ScoreShared`                              |
+| `wordle`                 | Viral growth with retention                                         | `PageView`, `GuessSubmitted`, `PuzzleSolved`, `ResultShared`                     |
+| `slack`                  | High retention, and nobody on weekends                              | `Login`, `ChannelViewed`, `MessageSent`, `FileSent`                              |
+| `duolingo`               | DAU that grows because users come more often, not because more come | `AppOpen`, `LessonStarted`, `LessonCompleted`, `StreakExtended`                  |
+| `pokemon_go`             | A wave of new users that hides an ordinary retention                | `AppOpen`, `PokemonSpotted`, `PokemonCaught`, `ItemPurchased`                    |
 
-## How much data
+A story lasts 90 days and ends yesterday. With more `--days`, the ones before are ordinary days.
 
-| `--scale`         | New users, about | Days |
-| ----------------- | ---------------- | ---- |
-| `tiny`            | 1,000            | 30   |
-| `small` (default) | 10,000           | 90   |
-| `medium`          | 100,000          | 180  |
-| `large`           | 1,000,000        | 365  |
+## Options
 
-Expect a few minutes and several gigabytes above `small`. To choose your own numbers, set `SEED_USERS` and `SEED_DAYS`:
+| Option       | Meaning                                                                 | Default        |
+| ------------ | ----------------------------------------------------------------------- | -------------- |
+| `--story`    | The story to tell                                                       | `online_store` |
+| `--settings` | What to change in it, see below                                         |                |
+| `--users`    | New users in all, about                                                 | 10,000         |
+| `--days`     | Number of days, until yesterday                                         | 90             |
+| `--seed`     | A number: the same one gives the same users and events, on the same day | 0              |
+| `--only`     | A single database of `connections.yaml`                                 | all enabled    |
 
-```bash
-SEED_USERS=2000 SEED_DAYS=60 uv run seed
-```
+A story with many sessions a day writes a lot: 10,000 users of `slack` make almost 4 million events. Lower `--users` if your database is slow to fill.
 
-## Changing a scenario
+## Changing a story
 
-| Option               | Values                                                                              |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| `--growth`           | `explosive`, `strong`, `steady`, `flat`, `declining`, `hockey_stick`, `seasonal`    |
-| `--stickiness`       | `no_one_churns`, `addictive`, `sticky`, `normal`, `churn_heavy`, `one_shot`         |
-| `--engagement_depth` | `shallow`, `medium`, `deep`                                                         |
-| `--geography`        | `global`, `us_only`, `eu_only`, `apac_only`                                         |
-| `--virality`         | `none`, `weak`, `moderate`, `strong_viral`                                          |
-| `--noise`            | `none`, `clean`, `moderate`, `campaigns`, `outages`, `ab_tests`, `full`, `explicit` |
-| `--seed`             | any number: the same number gives the same users and events                         |
+Pages show each story person by person, with the formulas of its retention, DAU, MAU and conversion. Move a setting, add an outage or a campaign, and watch what it does:
 
 ```bash
-# A store that loses its customers, good to show retention
-uv run seed --preset ecommerce_steady --stickiness churn_heavy
+bun install
+bun run dev:simulator   # http://localhost:5180
 ```
 
-## Choosing your retention, DAU and MAU
-
-`--audience` decides who comes and when, from five settings. The scenario still decides what they do once they are there.
+Each page gives the command that sends what you see to your database. What you changed is in `--settings`:
 
 ```bash
-uv run seed --preset saas_pmf --audience "arrivals=200&invites=0.2&leave=0.3&difference=0.5&activity=0.6"
+uv run seed --story netflix --settings "leave=0.1&moments=activity:60:2:0"
 ```
 
-| Setting      | Meaning                                                                         |
-| ------------ | ------------------------------------------------------------------------------- |
-| `arrivals`   | New users per day who find the product by themselves                            |
-| `invites`    | K-factor: users that each new user brings, a week later                         |
-| `leave`      | Day-1 churn: share of new users who never return, from 0 to 1                   |
-| `difference` | How different users are: 0, all alike. Near 1, some never leave, others at once |
-| `activity`   | Share of days on which a user who stays is active                               |
+You can also paste the whole address of the page.
 
-These five replace `growth`, `stickiness`, `virality` and the dated events of the scenario. The number of users comes from `arrivals`, so `--scale` only decides the number of days.
+| Setting      | Meaning                                                                           |
+| ------------ | --------------------------------------------------------------------------------- |
+| `arrivals`   | New users per day who find the product by themselves, compared with those invited |
+| `invites`    | K-factor: users that each new user brings, a week later                           |
+| `leave`      | Day-1 churn: share of new users who never return, from 0 to 1                     |
+| `difference` | How different users are: 0, all alike. Near 1, some never leave, others at once   |
+| `activity`   | Share of days on which a user who stays is active                                 |
+| `weekend`    | The same on weekends, compared with weekdays: 0.5 is half as often                |
+| `sessions`   | Sessions of an active day, on average                                             |
+| `moments`    | What happens, as `effect:day:days:strength`, separated by commas                  |
+| `journey`    | The events of a session, in order, as `Event:next:again`, separated by commas     |
 
-To see the retention, DAU and MAU they give before you generate anything, run `bun install && bun run --cwd apps/event-simulator dev:web` and open [http://localhost:5180/active-users](http://localhost:5180/active-users). The page gives you the command.
+The number of users comes from `--users`: `arrivals` only sets their share among invited ones.
 
-## Your own scenario
+A **moment** starts on a `day` between 0 and 89, lasts some `days`, and has one of four effects:
 
-Write a YAML file: how the product grows, its events, and the chances to go from one to the next.
+| Effect      | `strength`                                                  | For example                              |
+| ----------- | ----------------------------------------------------------- | ---------------------------------------- |
+| `arrivals`  | Multiplies new users                                        | `arrivals:60:5:3`, a campaign            |
+| `newcomers` | Multiplies the day-1 churn of those who sign up             | `newcomers:40:50:0.5`, better onboarding |
+| `activity`  | Multiplies how often everyone comes                         | `activity:60:2:0`, an outage of two days |
+| `leaving`   | Share of all users who leave, each day, besides usual churn | `leaving:50:5:0.05`, a price rise        |
 
-```yaml
-name: My app
-description: A todo app that grows slowly and keeps its users.
-
-axes:
-  growth: steady
-  stickiness: sticky
-  engagement_depth: medium
-  weekly_pattern: weekdays_only
-
-markov:
-  events:
-    - name: AppOpened
-    - name: TaskCreated
-    - name: TaskCompleted
-  start:
-    AppOpened: 1.0
-  transitions:
-    AppOpened:
-      TaskCreated: 0.6
-      TaskCompleted: 0.2
-      "[end]": 0.2
-    TaskCreated:
-      TaskCreated: 0.3
-      "[end]": 0.7
-    TaskCompleted:
-      TaskCompleted: 0.4
-      "[end]": 0.6
-```
+In a **journey**, `next` is the chance of going on to the next event, and `again` the chance of doing the same one again. Your own product takes one line:
 
 ```bash
-uv run seed --preset ./my_app.yaml
+uv run seed --settings "journey=AppOpened:0.7:0,TaskCreated:0.5:0.3,TaskCompleted:0:0.4"
 ```
-
-The Event Simulator Studio is an editor for these files, with a preview. Run `bun install && bun run dev:simulator`, then open [http://localhost:5180/studio](http://localhost:5180/studio). It never writes to your disk: copy the YAML it shows.

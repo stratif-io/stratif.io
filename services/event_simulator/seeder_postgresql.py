@@ -122,10 +122,7 @@ class PostgreSQLSeeder(BaseSeeder):
 def main() -> None:
     seeder = PostgreSQLSeeder()
     stats = seeder.seed()
-    print(
-        f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users "
-        f"({stats['completed_purchases']:,} purchases)"
-    )
+    print(f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users")
 
 
 if __name__ == "__main__":

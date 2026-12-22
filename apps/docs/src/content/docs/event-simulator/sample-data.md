@@ -1,11 +1,11 @@
 ---
 title: Sample Data — Learn Product Analytics on a Realistic Store
-description: stratif.io ships with a synthetic e-commerce dataset — about 12,000 users and 250,000 events over 90 days, always up to date. Explore funnels, retention, and user journeys without connecting your own warehouse.
+description: stratif.io ships with a synthetic e-commerce dataset — about 11,000 users and 360,000 events over 90 days, always up to date. Explore funnels, retention, and user journeys without connecting your own warehouse.
 ---
 
-The first time it starts, stratif.io creates a small online store to explore: about 12,000 users and 250,000 events over the last 90 days. It is a DuckDB file on your computer, connected under the name **Sample DuckDB**.
+The first time it starts, stratif.io creates a small online store to explore: about 11,000 users and 360,000 events over the last 90 days. It is a DuckDB file on your computer, connected under the name **Sample DuckDB**.
 
-The data never gets old. Events move forward with the calendar, so "the last 7 days" always has something to show.
+The data never gets old. Events move forward with the calendar, so "the last 7 days" always has something to show. Two weeks before today, a campaign brought three times more new users for five days: look for it in the trends.
 
 ## What's in it
 

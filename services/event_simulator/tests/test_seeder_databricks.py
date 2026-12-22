@@ -266,7 +266,7 @@ def test_seed_uses_parquet_mode_when_staging_volume_set(
     with (
         patch.object(seeder_with_volume, "_bulk_load_parquet") as mock_bulk,
         patch.object(
-            seeder_with_volume, "events_via_engine", return_value=iter([[_FAKE_EVENT]])
+            seeder_with_volume, "_generate", return_value=iter([[_FAKE_EVENT]])
         ),
     ):
         seeder_with_volume.seed()
@@ -342,15 +342,7 @@ def test_seed_returns_stats(seeder, mock_connect):
     mock_sql, mock_conn, mock_cursor = mock_connect
 
     fake_events = [_FAKE_EVENT, (_FAKE_EVENT[0], "Purchase") + _FAKE_EVENT[2:]]
-    with patch.object(seeder, "events_via_engine", return_value=iter([fake_events])):
+    with patch.object(seeder, "_generate", return_value=iter([fake_events])):
         stats = seeder.seed()
 
-    assert "total_events" in stats
-    assert "total_users" in stats
-    assert "new_users" in stats
-    assert "returning_users" in stats
-    assert "power_users" in stats
-    assert "completed_purchases" in stats
-    assert stats["total_events"] == 2
-    assert stats["total_users"] == 1
-    assert stats["completed_purchases"] == 1
+    assert stats == {"total_events": 2, "total_users": 1}

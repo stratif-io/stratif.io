@@ -1,175 +1,77 @@
-"""Seeder CLI.
+"""``uv run seed``: fills your databases with a story of product analytics.
 
-Usage:
-    uv run seed                              # default preset or SEED_PRESET
-    uv run seed --preset casual_game_addictive
-    uv run seed --preset retail_declining --growth flat --scale tiny
-    uv run seed --list                       # print available presets
-    uv run seed --describe retail_declining  # print resolved config
-    uv run seed --seed 42                    # reproducible run
-    uv run seed --audience "<link>"          # users of a page of apps/event-simulator
+    uv run seed                                 an online store
+    uv run seed --story netflix                 another story, see --list
+    uv run seed --story netflix --settings "leave=0.1"
+    uv run seed --users 1000 --days 30 --only duckdb
 
-Without --list or --describe, seeds every backend enabled in connections.yaml.
-Data goes to a table named ``stratifio_<preset>...``; other tables are never touched.
+Every database enabled in connections.yaml gets a table ``stratifio_<story>``.
+Other tables are never touched.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import os
-import re
 import sys
 import zlib
 from collections.abc import Sequence
-from pathlib import Path
 
 from pydantic import ValidationError
 
 from services.event_simulator.connections_config import OWNED_PREFIX
-from services.event_simulator.simulator.config import ScaleConfig
-from services.event_simulator.simulator.preset import (
-    DEFAULT_PRESET,
-    PresetNotFoundError,
-    list_presets,
-    resolve_config,
-)
-
-DEFAULT_SCALE = "small"
-
-_AXIS_NAMES: tuple[str, ...] = (
-    "growth",
-    "stickiness",
-    "engagement_depth",
-    "monetization",
-    "virality",
-    "scale",
-    "geography",
-    "noise",
-)
+from services.event_simulator.stories import DEFAULT_STORY, STORIES, load_scenario
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="seed", description="stratif.io parametrized seeder"
+        prog="seed", description="Fill your databases with a story of product analytics"
     )
-    # --preset and --describe both pick which preset to load; forbid passing
-    # both to avoid the footgun where --preset is silently ignored.
-    preset_group = p.add_mutually_exclusive_group()
-    preset_group.add_argument(
-        "--preset", type=str, default=None, help="Named preset or path"
-    )
-    preset_group.add_argument(
-        "--describe", type=str, default=None, help="Print resolved config"
-    )
-    p.add_argument("--list", action="store_true", help="List available presets")
+    p.add_argument("--list", action="store_true", help="the stories")
+    p.add_argument("--story", choices=list(STORIES), default=DEFAULT_STORY)
     p.add_argument(
-        "--seed", type=int, default=None, help="Random seed (reproducibility)"
+        "--settings",
+        default="",
+        metavar="LINK",
+        help="what to change in the story: the link of a page of apps/event-simulator",
     )
-    p.add_argument(
-        "--only",
-        type=str,
-        default=None,
-        help="Seed only this backend (e.g. duckdb, sqlite, postgresql, clickhouse, snowflake, databricks)",
-    )
-
-    p.add_argument(
-        "--audience",
-        type=str,
-        default=None,
-        help="Settings, or link, of the active users page: replaces growth, "
-        "stickiness, virality, and the number of users",
-    )
-
-    # Axis overrides — one flag per axis name. Only the values provided are applied.
-    for axis in _AXIS_NAMES:
-        p.add_argument(
-            f"--{axis}", type=str, default=None, help=f"Override axis {axis!r}"
-        )
-
+    p.add_argument("--users", type=int, help="new users in all, about 10,000 if unset")
+    p.add_argument("--days", type=int, help="days until yesterday, 90 if unset")
+    p.add_argument("--seed", type=int, help="another number draws other people")
+    p.add_argument("--only", help="a single database, e.g. duckdb or postgresql")
     return p
 
 
-def _axis_overrides_from_args(args: argparse.Namespace) -> dict:
-    return {
-        name: value
-        for name in _AXIS_NAMES
-        if (value := getattr(args, name)) is not None
-    }
-
-
-_IDENT_RE = re.compile(r"[^a-zA-Z0-9_]+")
-
-
-def _derived_table_name(
-    preset_name: str,
-    axis_overrides: dict[str, str],
-    random_seed: int | None,
-    audience: str | None = None,
-) -> str:
-    """``stratifio_<preset>[_<axis>_<value>]*[_audience_<hash>][_seed<N>]`` as a SQL identifier."""
-    parts: list[str] = [f"{OWNED_PREFIX}{Path(preset_name).stem}"]
-    for name in sorted(axis_overrides):
-        parts.append(f"{name}_{axis_overrides[name]}")
-    if audience is not None:
-        # Its settings written in full would not fit in 63 characters.
-        parts.append(f"audience_{zlib.crc32(audience.encode()):08x}")
-    if random_seed is not None:
-        parts.append(f"seed{random_seed}")
-    raw = "_".join(parts)
-    return _IDENT_RE.sub("_", raw)
+def table_name(story: str, settings: str) -> str:
+    """Two scenarios never share a table, and the name fits in PostgreSQL."""
+    name = f"{OWNED_PREFIX}{story}"
+    return f"{name}_{zlib.crc32(settings.encode()):08x}" if settings else name
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     if args.list:
-        for name in list_presets():
-            print(name)
+        for name, story in STORIES.items():
+            print(f"{name:14} {story['tagline']}")
         return 0
 
     try:
-        cfg = resolve_config(
-            preset_name=args.describe or args.preset,
-            axis_overrides=_axis_overrides_from_args(args),
-            audience=args.audience,
-        )
-    except PresetNotFoundError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+        load_scenario(args.story, args.settings)
     except ValidationError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"error: --settings: {exc}", file=sys.stderr)
         return 2
 
-    if args.seed is not None:
-        cfg = cfg.model_copy(update={"random_seed": args.seed})
-
-    if args.describe:
-        print(json.dumps(cfg.model_dump(mode="json"), indent=2, default=str))
-        return 0
-
-    # The seeders are separate modules configured through the environment.
-    preset = args.preset or os.environ.get("SEED_PRESET") or DEFAULT_PRESET
-    axis_overrides = _axis_overrides_from_args(args)
-    os.environ["SEED_PRESET"] = preset
-    for axis, value in axis_overrides.items():
-        os.environ[f"SEED_OVERRIDE_{axis.upper()}"] = value
-    if args.audience:
-        os.environ["SEED_AUDIENCE"] = args.audience
-    if args.seed is not None:
-        os.environ["SEED_RANDOM_SEED"] = str(args.seed)
-
-    # Presets describe real companies (up to 3.5 billion users): fine for a
-    # preview, impossible to generate. A real seed always uses a named scale.
-    scale = ScaleConfig.from_named(args.scale or DEFAULT_SCALE)
-    if args.scale or "SEED_USERS" not in os.environ:
-        os.environ["SEED_USERS"] = str(scale.total_users)
-    if args.scale or "SEED_DAYS" not in os.environ:
-        os.environ["SEED_DAYS"] = str(scale.window_days)
-
-    os.environ["STRATIFIO_SEED_TABLE_NAME"] = _derived_table_name(
-        preset, axis_overrides, args.seed, args.audience
-    )
+    # The seeders are separate modules, configured through the environment.
+    given = {
+        "SEED_STORY": args.story,
+        "SEED_SETTINGS": args.settings,
+        "SEED_USERS": args.users,
+        "SEED_DAYS": args.days,
+        "SEED_RANDOM_SEED": args.seed,
+        "STRATIFIO_SEED_TABLE_NAME": table_name(args.story, args.settings),
+    }
+    os.environ.update({k: str(v) for k, v in given.items() if v is not None})
 
     from services.event_simulator.bootstrap_all_connections import bootstrap
 
