@@ -4,7 +4,7 @@
 
 FROM --platform=$BUILDPLATFORM oven/bun:1.3.11-slim AS frontend
 WORKDIR /src
-COPY package.json bun.lock ./
+COPY package.json bun.lock bunfig.toml ./
 COPY apps/analytics/package.json apps/analytics/
 COPY apps/design-docs/package.json apps/design-docs/
 COPY apps/docs/package.json apps/docs/

@@ -2,6 +2,7 @@
 *
 !package.json
 !bun.lock
+!bunfig.toml
 !pyproject.toml
 !uv.lock
 !apps/*/package.json
