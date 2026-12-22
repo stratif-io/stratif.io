@@ -40,7 +40,6 @@ interface NavItem {
   href: string
   icon: React.ElementType
   badge?: string
-  preload?: () => void
 }
 
 interface NavGroup {
@@ -58,25 +57,21 @@ const navGroups: NavGroup[] = [
         title: 'Mission Control',
         href: '/dashboard',
         icon: LayoutDashboard,
-        preload: () => import('@/features/dashboard'),
       },
       {
         title: 'Trends',
         href: '/trends',
         icon: TrendingUp,
-        preload: () => import('@/features/analytics'),
       },
       {
         title: 'Retention',
         href: '/retention',
         icon: Repeat2,
-        preload: () => import('@/features/analytics'),
       },
       {
         title: 'Journey',
         href: '/paths',
         icon: Route,
-        preload: () => import('@/features/analytics'),
       },
       {
         title: 'Funnel',
@@ -87,7 +82,6 @@ const navGroups: NavGroup[] = [
         title: 'People',
         href: '/people',
         icon: Users,
-        preload: () => import('@/features/people'),
       },
     ],
   },
@@ -99,19 +93,16 @@ const navGroups: NavGroup[] = [
         title: 'Events',
         href: '/events',
         icon: Activity,
-        preload: () => import('@/features/events'),
       },
       {
         title: 'Pivot',
         href: '/pivot',
         icon: Table,
-        preload: () => import('@/features/analytics'),
       },
       {
         title: 'SQL Studio',
         href: '/query-studio',
         icon: Terminal,
-        preload: () => import('@/features/query-studio/QueryStudioPage'),
       },
     ],
   },
@@ -123,7 +114,6 @@ const navGroups: NavGroup[] = [
         title: 'Connections',
         href: '/connections',
         icon: Database,
-        preload: () => import('@/features/connections'),
       },
     ],
   },
@@ -151,10 +141,7 @@ export function Sidebar({ footerSections, hidden = [] }: SidebarProps) {
           label: item.title,
           icon: <item.icon size={16} aria-hidden />,
           active: location.pathname === item.href || location.pathname.startsWith(item.href + '/'),
-          onClick: () => {
-            if (item.preload) item.preload()
-            navigate(item.href)
-          },
+          onClick: () => navigate(item.href),
         })),
     }))
     .filter((section) => section.items.length > 0)

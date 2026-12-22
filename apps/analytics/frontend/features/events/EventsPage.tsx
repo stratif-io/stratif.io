@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import * as XLSX from 'xlsx'
+import { downloadXlsx } from '@/lib/download-xlsx'
 import { Download, Columns3, Activity } from 'lucide-react'
 import { useAppStore } from '@/stores'
 import { formatDateParam } from '@/lib/utils'
@@ -283,13 +283,10 @@ export function EventsPage() {
     }
   }, [getExportRows])
 
-  const handleExportXLSX = useCallback(() => {
+  const handleExportXLSX = useCallback(async () => {
     try {
       const { headers, rows } = getExportRows()
-      const ws = XLSX.utils.aoa_to_sheet([headers, ...rows])
-      const wb = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(wb, ws, 'Events')
-      XLSX.writeFile(wb, 'events.xlsx')
+      await downloadXlsx('events.xlsx', 'Events', [headers, ...rows])
     } catch {
       toast.error('Failed to export XLSX')
     }

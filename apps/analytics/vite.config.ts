@@ -43,27 +43,5 @@ export default defineConfig(({ mode }) => {
         ],
       },
     },
-    build: {
-      rollupOptions: {
-        output: {
-          manualChunks(id) {
-            if (id.includes('node_modules')) {
-              if (id.includes('recharts') || id.includes('d3-') || id.includes('victory')) {
-                return 'charts'
-              }
-              if (id.includes('ag-grid')) {
-                return 'ag-grid'
-              }
-              if (id.includes('@tanstack')) {
-                return 'query'
-              }
-              if (id.includes('framer-motion')) {
-                return 'motion'
-              }
-            }
-          },
-        },
-      },
-    },
   }
 })
