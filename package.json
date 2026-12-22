@@ -15,6 +15,7 @@
     "dev:design": "bun run --cwd apps/design-docs dev",
     "dev:docs": "bun run --cwd apps/docs dev",
     "build": "bun run --cwd apps/analytics build",
+    "build:all": "bun run --filter '*' build",
     "lint": "eslint . --max-warnings 0 --report-unused-disable-directives && knip",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
