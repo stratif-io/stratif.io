@@ -67,3 +67,11 @@ def test_the_api_keeps_working(client):
 @pytest.mark.parametrize("path", ["/../secret.txt", "/%2e%2e/secret.txt"])
 def test_nothing_outside_the_build_is_served(client, path):
     assert "secret" not in client.get(path).text
+
+
+def test_without_a_build_the_api_still_answers(tmp_path):
+    """In development Vite serves the frontend."""
+    app = FastAPI()
+    app.get("/api/ping")(lambda: "pong")
+    serve_frontend(app, tmp_path / "dist")
+    assert TestClient(app).get("/api/ping").json() == "pong"

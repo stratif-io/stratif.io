@@ -131,7 +131,4 @@ async def health():
     return {"status": "ok", "version": settings.version}
 
 
-# Absent in development, where Vite serves the frontend.
-dist = Path(__file__).parents[2] / "dist"
-if dist.exists():
-    serve_frontend(app, dist)
+serve_frontend(app, Path(__file__).parents[2] / "dist")

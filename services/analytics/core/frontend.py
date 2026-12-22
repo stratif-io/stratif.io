@@ -35,6 +35,11 @@ class SinglePageApp(StaticFiles):
 
 
 def serve_frontend(app: FastAPI, dist: Path) -> None:
-    """Serve ``dist`` for every URL the API does not handle. Call it last."""
+    """Serve ``dist`` for every URL the API does not handle. Call it last.
+
+    Without a build it does nothing: in development, Vite serves the frontend.
+    """
+    if not dist.exists():
+        return
     app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)  # type: ignore[arg-type]
     app.mount("/", SinglePageApp(directory=dist, html=True), name="frontend")
