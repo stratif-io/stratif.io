@@ -2,7 +2,7 @@
 # One image, one process: the API, which also serves the UI.
 # Both build stages run on the builder's own platform: arm64 needs no emulation.
 
-FROM --platform=$BUILDPLATFORM oven/bun:1.3.11-slim AS frontend
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-slim AS frontend
 WORKDIR /src
 COPY package.json bun.lock bunfig.toml ./
 COPY apps/analytics/package.json apps/analytics/
@@ -15,9 +15,9 @@ COPY packages/design-system packages/design-system
 COPY apps/analytics apps/analytics
 RUN bun run build
 
-FROM --platform=$BUILDPLATFORM ghcr.io/astral-sh/uv:0.13.7 AS uv
+FROM --platform=$BUILDPLATFORM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
-FROM --platform=$BUILDPLATFORM python:3.13-slim-trixie AS backend
+FROM --platform=$BUILDPLATFORM python:3.15-slim-trixie AS backend
 COPY --from=uv /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
@@ -27,7 +27,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project --python-platform \
     "$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64)-manylinux_2_28"
 
-FROM python:3.13-slim-trixie
+FROM python:3.15-slim-trixie
 WORKDIR /app
 COPY --from=backend /app/.venv .venv
 COPY --from=frontend /src/apps/analytics/dist dist
