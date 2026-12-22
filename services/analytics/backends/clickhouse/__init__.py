@@ -28,6 +28,14 @@ _DATE_TRUNC_MAP = {
 _FROM_TABLE_RE = re.compile(r"\bFROM\s+(`[^`]+`|\S+)", re.IGNORECASE)
 
 
+def _rows(result: Any) -> list[tuple]:
+    """Rows with NULL where ClickHouse says NaN, such as the average of nothing."""
+    return [
+        tuple(None if value != value else value for value in row)
+        for row in result.result_rows
+    ]
+
+
 class ClickHouseBackend:
     @property
     def dialect_name(self) -> str:
@@ -252,7 +260,7 @@ class ClickHouseBackend:
         if always_final:
             query = _FROM_TABLE_RE.sub(lambda m: m.group(0) + " FINAL", query, count=1)
         result = conn.query(query, parameters=params) if params else conn.query(query)
-        return [tuple(row) for row in result.result_rows]
+        return _rows(result)
 
     def execute_with_columns(
         self, conn: Any, query: str, params: list | None
@@ -265,8 +273,7 @@ class ClickHouseBackend:
             query = _FROM_TABLE_RE.sub(lambda m: m.group(0) + " FINAL", query, count=1)
         result = conn.query(query, parameters=params) if params else conn.query(query)
         columns = list(result.column_names)
-        rows = [tuple(row) for row in result.result_rows]
-        return columns, rows
+        return columns, _rows(result)
 
     def build_events_cte(
         self,
