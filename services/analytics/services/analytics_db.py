@@ -5,10 +5,11 @@ from typing import TYPE_CHECKING, Any
 
 import structlog
 from fastapi import HTTPException
+from starlette.concurrency import run_in_threadpool
 
 from services.analytics.backends.base import DatabaseBackend
 from services.analytics.config import settings
-from services.analytics.services.pool import _pool_evict, _pool_get, _pool_set_meta
+from services.analytics.services.pool import _pool_evict, _pool_get
 from services.analytics.services.sql_builder import json_extract_string
 
 if TYPE_CHECKING:
@@ -84,7 +85,7 @@ class AnalyticsDatabase:
                 )
                 if self._pool_factory and self._pool_key is not None:
                     # Evict the dead connection and retry once with a fresh one.
-                    _pool_evict(self._pool_key)
+                    _pool_evict(self._pool_key, self._conn)
                     self._conn, _ = _pool_get(self._pool_key, self._pool_factory)
                     try:
                         return self._backend.execute(self._conn, query, params)
@@ -416,11 +417,16 @@ async def open_analytics_db(
         cols = backend.get_table_columns(conn, _quoted_table)
         return cols or frozenset()
 
-    if backend.use_pool:
-        pool_key = backend.pool_key(connection_id, credentials)
-        factory = lambda: backend.open(credentials, read_only=False)  # noqa: E731
+    pool_key = (
+        backend.pool_key(connection_id, credentials) if backend.use_pool else None
+    )
+
+    def factory() -> Any:
+        return backend.open(credentials, read_only=not backend.use_pool)
+
+    def connect() -> AnalyticsDatabase:
         try:
-            conn, pool_meta = _pool_get(pool_key, factory)
+            conn, kept = _pool_get(pool_key, factory) if pool_key else (factory(), {})
         except Exception as exc:
             if backend.is_connection_error(exc):
                 raise HTTPException(
@@ -429,24 +435,17 @@ async def open_analytics_db(
                 ) from exc
             raise
 
-        # Re-derive column types only on a cold pool hit (new connection).
-        # On subsequent requests the cached col_types are reused, avoiding
-        # an extra round-trip (e.g. SELECT * FROM table LIMIT 0 on Databricks).
-        if _get_col_types:
-            if "col_types" not in pool_meta:
-                pool_meta["col_types"] = _get_col_types(conn, _quoted_table)
-                _pool_set_meta(pool_key, pool_meta)
-            col_types: dict[str, str] = pool_meta["col_types"]
-        else:
-            col_types = {}
-
+        # Asked once per connection: it is one more round trip to the warehouse.
+        if _get_col_types and _quoted_table not in kept:
+            kept[_quoted_table] = _get_col_types(conn, _quoted_table)
+        col_types: dict[str, str] = kept.get(_quoted_table, {})
         custom_prop_exprs, filter_exprs = _build_exprs(col_types)
-        available_cols = _get_available_columns(conn, col_types)
+
         db = AnalyticsDatabase(
             conn,
             backend,
             events_cte=events_cte,
-            available_columns=available_cols or None,
+            available_columns=_get_available_columns(conn, col_types) or None,
             filter_fields=filter_fields,
             filter_exprs=filter_exprs,
             custom_props=custom_props,
@@ -456,34 +455,10 @@ async def open_analytics_db(
             power_user_threshold_days=power_user_threshold_days,
             connection_id=connection_id,
         )
-        db._pooled = True
+        db._pooled = backend.use_pool
         db._pool_key = pool_key
         db._pool_factory = factory
         return db
 
-    try:
-        conn = backend.open(credentials, read_only=True)
-    except Exception as exc:
-        if backend.is_connection_error(exc):
-            raise HTTPException(
-                status_code=503,
-                detail=f"Could not connect to database: {exc}",
-            ) from exc
-        raise
-    col_types = _get_col_types(conn, _quoted_table) if _get_col_types else {}
-    custom_prop_exprs, filter_exprs = _build_exprs(col_types)
-    available_cols = _get_available_columns(conn, col_types)
-    return AnalyticsDatabase(
-        conn,
-        backend,
-        events_cte=events_cte,
-        available_columns=available_cols or None,
-        filter_fields=filter_fields,
-        filter_exprs=filter_exprs,
-        custom_props=custom_props,
-        custom_prop_exprs=custom_prop_exprs,
-        session_timeout_minutes=session_timeout_minutes,
-        resurrection_window_days=resurrection_window_days,
-        power_user_threshold_days=power_user_threshold_days,
-        connection_id=connection_id,
-    )
+    # In a thread: a warehouse that is slow to answer must not stop everyone else.
+    return await run_in_threadpool(connect)

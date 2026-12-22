@@ -15,6 +15,7 @@ a single engine.
 
 - `test_golden.py`: every page returns the numbers stored in `golden/`.
 - `test_api.py`: credentials, schema detection, and every page without dates.
+- `test_silence.py`: a warehouse that does not answer slows nobody else down.
 - `test_connection.py`, `test_dialect.py`, `test_queries.py`, `test_schema.py`:
   the backend classes alone. Databricks is imitated by `databricks_stub.py`.
 

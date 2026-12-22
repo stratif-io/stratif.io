@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from services.analytics.services.pool import _pool
 from services.analytics.tests.engines.dataset import TABLE_NAME
 
 WRONG = {
@@ -16,9 +17,9 @@ WRONG = {
 }
 
 
-def test_the_right_credentials_connect(api, connection):
+def test_the_right_credentials_connect(api, engine, connection):
     response = api.post(f"/api/connections/{connection}/test")
-    assert response.json()["ok"] is True
+    assert response.json() == {"ok": True, "db_type": engine}
 
 
 def test_the_wrong_credentials_do_not(api, engine, credentials):
@@ -27,6 +28,24 @@ def test_the_wrong_credentials_do_not(api, engine, credentials):
     response = api.post(f"/api/connections/{created['id']}/test")
     api.delete(f"/api/connections/{created['id']}")
     assert response.status_code == 400
+
+
+def test_new_credentials_apply_at_once(api, engine, credentials):
+    body = {"name": "edited", "db_type": engine, "credentials": credentials}
+    url = "/api/connections/" + api.post("/api/connections/", json=body).json()["id"]
+    before = api.get(f"{url}/tables").status_code
+    api.patch(url, json={"credentials": WRONG[engine]})
+    after = api.get(f"{url}/tables").status_code
+    api.delete(url)
+    assert (before, after) == (200, 400)
+
+
+def test_a_deleted_connection_is_closed(api, engine, credentials):
+    body = {"name": "deleted", "db_type": engine, "credentials": credentials}
+    connection = api.post("/api/connections/", json=body).json()["id"]
+    api.get(f"/api/connections/{connection}/tables")
+    api.delete(f"/api/connections/{connection}")
+    assert connection not in {key[0] for key in _pool}
 
 
 def test_the_schema_is_detected(api, connection):

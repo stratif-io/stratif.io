@@ -1,12 +1,17 @@
 """CRUD endpoints for the Connections API."""
 
 import uuid
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+import anyio.to_thread
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
+from starlette.concurrency import run_in_threadpool
 
+from services.analytics.backends.deps import BackendRegistryDep
 from services.analytics.core.rate_limit import limiter
 from services.analytics.product_db.deps import DBSession
 from services.analytics.product_db.models import (
@@ -17,7 +22,12 @@ from services.analytics.product_db.models import (
     ConnectionSchemaConfig,
 )
 from services.analytics.services import query_cache
+from services.analytics.services.analytics_db import (
+    AnalyticsDatabase,
+    open_analytics_db,
+)
 from services.analytics.services.crypto import decrypt_credentials, encrypt_credentials
+from services.analytics.services.pool import _pool_forget
 
 from .models import (
     ConnectionCreate,
@@ -28,8 +38,12 @@ from .models import (
     SchemaConfigBody,
     SchemaConfigResponse,
 )
+from .warehouse import WarehouseDep
 
 router = APIRouter()
+
+# A Databricks warehouse that was asleep needs up to a minute to answer.
+TEST_SECONDS = {"databricks": 90}
 
 
 def _now() -> datetime:
@@ -117,6 +131,7 @@ async def update_connection(conn_id: str, body: ConnectionUpdate, session: DBSes
         conn.credentials_encrypted = encrypt_credentials(merged)
     conn.updated_at = _now()
     await session.commit()
+    await run_in_threadpool(_forget, conn_id)
     return {
         "id": conn.id,
         "name": conn.name,
@@ -126,47 +141,39 @@ async def update_connection(conn_id: str, body: ConnectionUpdate, session: DBSes
     }
 
 
+def _forget(conn_id: str) -> None:
+    """What is open or cached for this connection is out of date."""
+    _pool_forget(conn_id)
+    query_cache.invalidate(conn_id)
+
+
 @router.delete("/{conn_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_connection(conn_id: str, session: DBSession):
     conn = await _get_connection_or_404(conn_id, session)
     await session.delete(conn)
     await session.commit()
+    await run_in_threadpool(_forget, conn_id)
 
 
 @router.post("/{conn_id}/test")
 @limiter.limit("10/minute")
 async def test_connection(
-    request: Request, response: Response, conn_id: str, session: DBSession
+    request: Request, response: Response, warehouse: WarehouseDep
 ):
-    import asyncio
-    from concurrent.futures import ThreadPoolExecutor
+    seconds = TEST_SECONDS.get(warehouse.db_type, 10)
 
-    from services.analytics.backends import get_backend
+    def say_hello() -> None:
+        with warehouse.connect_alone() as conn:
+            warehouse.backend.execute(conn, "SELECT 1", None)
 
-    conn = await _get_connection_or_404(conn_id, session)
-
-    def _do_test():
-        backend = get_backend(conn.db_type)
-        creds = decrypt_credentials(conn.credentials_encrypted)
-        credentials = backend.parse_credentials(creds)
-        c = backend.open(credentials, read_only=True)
-        backend.execute(c, "SELECT 1", None)
-        c.close()
-
-    # Databricks SQL warehouses can take 30-60s to start from a cold state.
-    # Other engines connect near-instantly, so 10s is plenty for them.
-    timeout_s = 90 if conn.db_type == "databricks" else 10
     try:
-        loop = asyncio.get_event_loop()
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            await asyncio.wait_for(
-                loop.run_in_executor(pool, _do_test), timeout=timeout_s
-            )
-        return {"ok": True, "db_type": conn.db_type}
+        with anyio.fail_after(seconds):
+            await anyio.to_thread.run_sync(say_hello, abandon_on_cancel=True)
+        return {"ok": True, "db_type": warehouse.db_type}
     except TimeoutError:
         raise HTTPException(
             status_code=status.HTTP_408_REQUEST_TIMEOUT,
-            detail=f"Connection timed out after {timeout_s} seconds",
+            detail=f"Connection timed out after {seconds} seconds",
         ) from None
     except Exception as exc:
         raise HTTPException(
@@ -353,30 +360,27 @@ async def upsert_filter_config(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{conn_id}/filter-options")
-async def get_filter_options(conn_id: str, session: DBSession):
-    from services.analytics.backends import _REGISTRY
-    from services.analytics.services.analytics_db import open_analytics_db
-
-    await _get_connection_or_404(conn_id, session)
-    db = await open_analytics_db(conn_id, session, _REGISTRY)
+async def _analytics_db(
+    conn_id: str, session: DBSession, registry: BackendRegistryDep
+) -> AsyncIterator[AnalyticsDatabase]:
+    db = await open_analytics_db(conn_id, session, registry)
     try:
-        return db.get_filter_options()
+        yield db
     finally:
         db.close()
+
+
+_AnalyticsDB = Annotated[AnalyticsDatabase, Depends(_analytics_db)]
+
+
+@router.get("/{conn_id}/filter-options")
+def get_filter_options(db: _AnalyticsDB):
+    return db.get_filter_options()
 
 
 @router.get("/{conn_id}/field-options")
-async def get_field_options(conn_id: str, field: str, session: DBSession):
-    from services.analytics.backends import _REGISTRY
-    from services.analytics.services.analytics_db import open_analytics_db
-
-    await _get_connection_or_404(conn_id, session)
-    db = await open_analytics_db(conn_id, session, _REGISTRY)
-    try:
-        return {"field": field, "values": db.get_field_options(field)}
-    finally:
-        db.close()
+def get_field_options(db: _AnalyticsDB, field: str):
+    return {"field": field, "values": db.get_field_options(field)}
 
 
 # ---------------------------------------------------------------------------

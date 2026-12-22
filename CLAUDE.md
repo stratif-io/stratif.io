@@ -68,6 +68,7 @@ install.sh, Dockerfile, docker-compose.yml
 **Backend**
 
 - What differs between engines belongs to `backends/<engine>/`. Never write `if dialect == "..."` elsewhere: older code does, move it when you touch it.
+- A route that queries a warehouse is a plain `def`: FastAPI runs it in a thread. In an `async def`, one slow warehouse would stop everyone.
 - Values go to the warehouse as query parameters, never inside the SQL text.
 - stratif.io only reads the warehouse. The one exception is the seeder, which only touches tables named `stratifio_*`.
 - Credentials are encrypted with Fernet (`services/crypto.py`). Never log them, nor the key.

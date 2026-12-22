@@ -57,6 +57,7 @@ class SnowflakeBackend:
             "warehouse": creds.warehouse,
             "database": creds.database,
             "schema": creds.schema_,
+            "login_timeout": 30,  # the connector would retry for 5 minutes
         }
         if creds.role:
             kwargs["role"] = creds.role

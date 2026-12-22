@@ -4,11 +4,13 @@ import difflib
 import re
 
 from fastapi import APIRouter, HTTPException
+from starlette.concurrency import run_in_threadpool
 
 from services.analytics.backends._utils import validate_identifier
+from services.analytics.backends.base import SchemaInfo
 from services.analytics.product_db.deps import DBSession
-from services.analytics.product_db.models import Connection
-from services.analytics.services.crypto import decrypt_credentials
+
+from .warehouse import get_warehouse
 
 router = APIRouter()
 
@@ -236,41 +238,18 @@ async def detect_schema(
     conn_id: str, session: DBSession, events_table: str | None = None
 ):
     """Detect columns from the target database and suggest field mappings."""
-    from services.analytics.backends import get_backend
-
     try:
         validate_identifier(events_table, label="events_table")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    warehouse = await get_warehouse(conn_id, session)
 
-    conn = await session.get(Connection, conn_id)
-    if not conn:
-        raise HTTPException(status_code=404, detail="Connection not found")
-
-    db_type: str = conn.db_type
-    try:
-        creds = decrypt_credentials(conn.credentials_encrypted)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=500, detail="Failed to decrypt credentials"
-        ) from exc
+    def detect() -> SchemaInfo:
+        with warehouse.connect_alone() as conn:
+            return warehouse.backend.detect_schema(conn, events_table)
 
     try:
-        backend = get_backend(db_type)
-    except ValueError:
-        raise HTTPException(
-            status_code=400, detail=f"Unsupported db type: {db_type}"
-        ) from None
-
-    try:
-        credentials = backend.parse_credentials(creds)
-        conn = backend.open(credentials, read_only=True)
-        try:
-            info = backend.detect_schema(conn, events_table)
-        finally:
-            conn.close()
-    except HTTPException:
-        raise
+        info = await run_in_threadpool(detect)
     except Exception as exc:
         raise HTTPException(
             status_code=400, detail=f"Schema detection failed: {exc}"
