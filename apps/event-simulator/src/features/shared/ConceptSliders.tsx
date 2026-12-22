@@ -5,7 +5,7 @@ import { CONCEPTS, type Concept } from "./concepts";
 interface Props<K extends Concept> {
   concepts: readonly K[];
   settings: Record<K, number>;
-  onMove: (concept: K, value: number) => void;
+  onMove: (concept: K, change: Record<string, number>) => void;
 }
 
 export function ConceptSliders<K extends Concept>({
@@ -32,7 +32,7 @@ export function ConceptSliders<K extends Concept>({
             min={min}
             max={max}
             step={step}
-            onChange={(value) => onMove(concept, value)}
+            onChange={(value) => onMove(concept, { [concept]: value })}
             className={color}
           />
         );

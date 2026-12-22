@@ -1,6 +1,6 @@
 /** The letter of a setting, or its value, in the colour of its slider. */
 export const term = (
-  symbol: "a" | "K" | "m" | "h" | "p",
+  symbol: "a" | "K" | "m" | "h" | "p" | "w" | "s",
   text: string = symbol,
 ) => `\\htmlClass{term-${symbol}}{${text}}`;
 

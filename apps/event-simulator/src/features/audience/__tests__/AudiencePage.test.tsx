@@ -25,7 +25,7 @@ it("opens on day 60, with the maths already there", () => {
 });
 
 it("reaches a stickiness of 100% when all come every day", () => {
-  open("?arrivals=10&invites=0&leave=0&difference=0&activity=1");
+  open("?arrivals=10&invites=0&leave=0&difference=0&activity=1&moments=");
   expect(step("DAU")).toHaveTextContent("610");
   expect(step("MAU")).toHaveTextContent("610");
   expect(step("Stickiness")).toHaveTextContent("100.0%");
@@ -60,18 +60,16 @@ it("keeps the retention settings when going to the other page", async () => {
   const href = screen
     .getByRole("link", { name: "Retention" })
     .getAttribute("href");
-  expect(href).toMatch(/^\/\?/);
+  expect(href).toMatch(/^\/retention\?/);
   expect(href).toContain("leave=0.1");
   expect(href).toContain("activity=1");
   expect(href).toContain("arrivals=10");
 });
 
 it("gives the command that generates these users", () => {
-  open("?arrivals=20&invites=0.2&leave=0.3&difference=0.5&activity=0.6");
+  open("?story=netflix&leave=0.1");
   expect(
-    screen.getByText(
-      'uv run seed --audience "arrivals=20&invites=0.2&leave=0.3&difference=0.5&activity=0.6"',
-    ),
+    screen.getByText('uv run seed --story netflix --settings "leave=0.1"'),
   ).toBeInTheDocument();
 });
 
@@ -82,4 +80,34 @@ it("lists every day, and explains the one that is clicked", async () => {
   expect(rows).toHaveLength(92);
   await userEvent.click(rows[31]);
   expect(slider("Day")).toHaveAttribute("aria-valuetext", "30");
+});
+
+it("shows what a moment changes, and lets go of it", async () => {
+  open("?moments=");
+  await userEvent.click(screen.getByRole("button", { name: "Campaign" }));
+  expect(step("MAU")).toHaveTextContent(/\+\d/);
+  expect(window.location.search).toContain("moments=arrivals:");
+  await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+  expect(step("MAU")).toHaveTextContent("1,016");
+  expect(window.location.search).toContain("moments=");
+});
+
+it("moves a moment in time", async () => {
+  open("?moments=activity:60:1:0");
+  expect(step("DAU")).toHaveTextContent(/DAU25/);
+  await userEvent.click(
+    screen.getByRole("button", { name: /^Outage, day 60/ }),
+  );
+  await move("Starts on day", "{ArrowRight}");
+  expect(step("DAU")).toHaveTextContent("297");
+});
+
+it("tells the story, and what was changed in it", async () => {
+  open("?story=netflix");
+  expect(screen.getByText(/The exodus starts on day 50/)).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Back to the story" })).toBeNull();
+  await move("K-factor", "{End}");
+  expect(
+    screen.getByRole("link", { name: "Back to the story" }),
+  ).toHaveAttribute("href", "/active-users?story=netflix");
 });

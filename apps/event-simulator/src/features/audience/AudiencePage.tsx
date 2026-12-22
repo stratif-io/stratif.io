@@ -2,16 +2,23 @@ import { useMemo, useState } from "react";
 import { useTheme } from "@/hooks/useTheme";
 import {
   activeUsers,
+  activityUntil,
   countAudience,
   drawAudience,
   newUsers,
+  type AudienceSettings,
 } from "@/model/audience";
 import { ConceptSliders } from "@/features/shared/ConceptSliders";
-import { CONCEPTS } from "@/features/shared/concepts";
 import { Curve } from "@/features/shared/Curve";
 import { DayBar } from "@/features/shared/DayBar";
 import { DayTable } from "@/features/shared/DayTable";
-import { change, people, percent, shortPeople } from "@/features/shared/format";
+import {
+  change,
+  people,
+  percent,
+  roundUp,
+  shortPeople,
+} from "@/features/shared/format";
 import {
   Columns,
   CrowdArea,
@@ -20,32 +27,37 @@ import {
 } from "@/features/shared/PageShell";
 import { DAYS, useDays } from "@/features/shared/useDays";
 import { useGroup } from "@/features/shared/useGroup";
-import { useLinkSettings } from "@/features/shared/useLinkSettings";
+import { useScenario } from "@/features/shared/useScenario";
 import { AudienceCrowd, type Group } from "./AudienceCrowd";
 import { MONTHLY, TODAY } from "./colors";
 import { Formulas } from "./Formulas";
+import { Moments } from "./Moments";
 import { WhoIsMonthly } from "./WhoIsMonthly";
 
+// The first crowd: an ordinary one, close to what the formulas expect.
+const FIRST_CROWD = 10;
 const AUDIENCE = [
   "arrivals",
   "invites",
   "leaveFirstDay",
   "difference",
   "activity",
+  "weekend",
 ] as const;
 
-/** 1016 → 1200: a round number that leaves the curve some room. */
-function roundUp(value: number) {
-  const unit = 10 ** Math.floor(Math.log10(value));
-  return Math.ceil((value / unit) * 5) * (unit / 5);
-}
+const expect = (settings: AudienceSettings) => ({
+  joined: newUsers(settings, DAYS),
+  ...activeUsers(settings, DAYS),
+});
+export type Expected = ReturnType<typeof expect>;
 
 export function AudiencePage() {
   const theme = useTheme();
-  const { settings, before, move, search } = useLinkSettings(AUDIENCE);
+  const state = useScenario();
+  const { scenario: settings, before, move, story } = state;
   const days = useDays(60);
   const { day } = days;
-  const [seed, setSeed] = useState(1);
+  const [seed, setSeed] = useState(FIRST_CROWD);
   const { group, stepProps } = useGroup<Group>();
 
   const members = useMemo(
@@ -53,17 +65,13 @@ export function AudiencePage() {
     [settings, seed],
   );
   const counts = useMemo(
-    () => countAudience(members, DAYS, settings.activity),
-    [members, settings.activity],
+    () => countAudience(settings, members, DAYS),
+    [settings, members],
   );
-  const joined = newUsers(settings, DAYS);
-  const { daily, monthly } = activeUsers(settings, DAYS);
-  const previous = before ? activeUsers(before, DAYS) : undefined;
-  const stickiness = (d: number) => daily[d] / monthly[d];
-
-  const command = AUDIENCE.map(
-    (concept) => `${CONCEPTS[concept].inLink}=${settings[concept]}`,
-  ).join("&");
+  const activity = useMemo(() => activityUntil(settings, DAYS), [settings]);
+  const now = useMemo(() => expect(settings), [settings]);
+  const then = useMemo(() => before && expect(before), [before]);
+  const stickiness = (d: number) => now.daily[d] / now.monthly[d];
 
   return (
     <PageShell
@@ -71,7 +79,7 @@ export function AudiencePage() {
       title="Active users: what every day of sign-ups leaves behind"
       lead="Each dot is one person, above the day they signed up. DAU and MAU add up what is left of every column."
       theme={theme}
-      search={search}
+      told={{ state, look: story.look.audience }}
     >
       <Columns>
         <CrowdArea>
@@ -79,77 +87,71 @@ export function AudiencePage() {
           <AudienceCrowd
             members={members}
             day={day}
-            activity={settings.activity}
+            activity={activity}
+            moments={settings.moments}
             group={group}
             count={counts[day]}
           />
         </CrowdArea>
-        <ConceptSliders concepts={AUDIENCE} settings={settings} onMove={move} />
+        <div className="space-y-4 lg:col-start-1">
+          <ConceptSliders
+            concepts={AUDIENCE}
+            settings={settings}
+            onMove={move}
+          />
+          <Moments
+            moments={settings.moments}
+            day={day}
+            onChange={(moments) => move("moments", { moments })}
+          />
+        </div>
         <Maths>
           <Curve
             lines={[
               {
                 color: MONTHLY,
-                expected: monthly,
-                before: previous?.monthly,
+                expected: now.monthly,
+                before: then?.monthly,
                 counted: counts.map((count) => count.monthly),
               },
               {
                 color: TODAY,
-                expected: daily,
-                before: previous?.daily,
+                expected: now.daily,
+                before: then?.daily,
                 counted: counts.map((count) => count.daily),
               },
             ]}
+            moments={settings.moments}
             day={day}
-            max={roundUp(Math.max(...monthly, ...(previous?.monthly ?? [])))}
+            max={roundUp(Math.max(...now.monthly, ...(then?.monthly ?? [])))}
             format={shortPeople}
             caption="MAU, DAU."
           />
           <Formulas
             settings={settings}
-            before={before}
+            now={now}
+            then={then}
             day={day}
             count={counts[day]}
             stepProps={stepProps}
           />
-          <WhoIsMonthly count={counts[day]} activity={settings.activity} />
+          <WhoIsMonthly count={counts[day]} settings={settings} />
         </Maths>
       </Columns>
       <DayTable
         columns={{
-          "New users": (d) => people(joined[d]),
-          DAU: (d) => people(daily[d]),
-          MAU: (d) => people(monthly[d]),
+          "New users": (d) => people(now.joined[d]),
+          DAU: (d) => people(now.daily[d]),
+          MAU: (d) => people(now.monthly[d]),
           Stickiness: (d) => percent(stickiness(d)),
           Change: (d) =>
-            previous
-              ? change(stickiness(d), previous.daily[d] / previous.monthly[d])
-              : "—",
+            then ? change(stickiness(d), then.daily[d] / then.monthly[d]) : "—",
           "DAU counted": (d) => people(counts[d].daily),
           "MAU counted": (d) => people(counts[d].monthly),
         }}
         day={day}
         onDayChange={days.chooseDay}
       />
-      <details className="mt-3 border-t pt-3 text-sm">
-        <summary className="cursor-pointer font-medium">
-          Generate the events of these users
-        </summary>
-        <p className="mt-2 text-muted-foreground">
-          The seeder of stratif.io draws users from the same settings, and
-          writes their events in your database.{" "}
-          <a
-            className="underline underline-offset-4 hover:text-foreground"
-            href="https://docs.stratif.io/event-simulator/seeding/"
-          >
-            How to use it
-          </a>
-        </p>
-        <code className="mt-2 block select-all overflow-x-auto whitespace-nowrap rounded-md bg-muted px-3 py-2">
-          {`uv run seed --audience "${command}"`}
-        </code>
-      </details>
     </PageShell>
   );
 }

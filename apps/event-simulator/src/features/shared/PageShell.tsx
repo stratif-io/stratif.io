@@ -2,10 +2,15 @@ import { useEffect, type ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
 import { AppHeader, Button, cn } from "@stratif-io/design-system";
 import type { useTheme } from "@/hooks/useTheme";
+import { SeedCommand } from "./SeedCommand";
+import { StoryBar } from "./StoryBar";
+import type { ScenarioState } from "./useScenario";
 
 const PAGES = [
-  { path: "/", name: "Retention" },
+  { path: "/", name: "Stories" },
+  { path: "/retention", name: "Retention" },
   { path: "/active-users", name: "Active users" },
+  { path: "/session", name: "Sessions" },
 ];
 
 interface Props {
@@ -13,8 +18,8 @@ interface Props {
   title: string;
   lead: string;
   theme: ReturnType<typeof useTheme>;
-  /** The settings, kept from one page to the other. */
-  search: string;
+  /** The story, kept from one page to the other, and what to see in it. */
+  told?: { state: ScenarioState; look: string };
   children: ReactNode;
 }
 
@@ -23,7 +28,7 @@ export function PageShell({
   title,
   lead,
   theme: { theme, toggleTheme },
-  search,
+  told,
   children,
 }: Props) {
   useEffect(() => {
@@ -41,14 +46,19 @@ export function PageShell({
             className="hidden h-5 w-auto sm:block"
           />
         </a>
-        <nav aria-label="Pages" className="ml-3 mr-auto flex gap-1 sm:ml-6">
+        <nav
+          aria-label="Pages"
+          className="ml-2 mr-auto flex min-w-0 overflow-x-auto scrollbar-none sm:ml-6 sm:gap-1"
+        >
           {PAGES.map((page) => (
             <a
               key={page.path}
-              href={page.path + search}
+              href={
+                page.path === "/" ? "/" : page.path + (told?.state.search ?? "")
+              }
               aria-current={page.path === path ? "page" : undefined}
               className={cn(
-                "whitespace-nowrap rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:text-foreground sm:px-3",
+                "whitespace-nowrap rounded-md px-1 py-1.5 text-xs text-muted-foreground hover:text-foreground sm:px-3 sm:text-sm",
                 page.path === path && "bg-accent font-medium text-foreground",
               )}
             >
@@ -72,7 +82,9 @@ export function PageShell({
         <div className="mx-auto max-w-[83rem] px-4 py-3 sm:px-6">
           <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
           <p className="text-sm text-muted-foreground">{lead}</p>
+          {told && <StoryBar path={path} {...told} />}
           {children}
+          {told && <SeedCommand {...told.state} />}
         </div>
       </main>
     </div>

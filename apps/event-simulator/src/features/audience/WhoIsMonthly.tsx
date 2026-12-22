@@ -1,14 +1,14 @@
 import { people, percent, wholePercent } from "@/features/shared/format";
-import type { countAudience } from "@/model/audience";
+import type { AudienceSettings, countAudience } from "@/model/audience";
 import { MONTHLY, TODAY, UNSEEN } from "./colors";
 
 interface Props {
   count: ReturnType<typeof countAudience>[number];
-  activity: number;
+  settings: AudienceSettings;
 }
 
 /** MAU still counts users who have left: that is what lowers stickiness. */
-export function WhoIsMonthly({ count, activity }: Props) {
+export function WhoIsMonthly({ count, settings }: Props) {
   const { daily, monthly, churned } = count;
   const parts = [
     { name: "active today", users: daily, color: TODAY },
@@ -23,8 +23,8 @@ export function WhoIsMonthly({ count, activity }: Props) {
     <section className="border-t px-2.5 pt-2 text-sm">
       <h2 className="font-semibold">Why stickiness is not usage frequency</h2>
       <p className="mt-1 text-muted-foreground">
-        Those who stay come {wholePercent(activity)} of days. But MAU still
-        counts{" "}
+        Those who stay come {wholePercent(settings.activity)} of{" "}
+        {settings.weekend === 1 ? "days" : "weekdays"}. But MAU still counts{" "}
         <strong className="text-foreground">
           {people(churned)} users who have churned
         </strong>{" "}

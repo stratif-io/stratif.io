@@ -23,22 +23,26 @@ function drawLeaving(settings: RetentionSettings, random: () => number) {
 }
 
 /** Each user keeps their own luck, so moving a setting moves them smoothly. */
-export function drawUsers(
+export function drawUser(settings: RetentionSettings, seed: number): User {
+  const random = seededRandom(seed);
+  const luck = positive(random);
+  const leaving = drawLeaving(settings, random);
+  const lifetime =
+    leaving === 0
+      ? Infinity
+      : Math.floor(Math.log(luck) / Math.log1p(-leaving)) + 1;
+  return { leaving, lifetime, seed };
+}
+
+export const userSeed = (seed: number, i: number) =>
+  seed * 1_000_003 + i * 7919;
+
+export const drawUsers = (
   settings: RetentionSettings,
   size: number,
   seed: number,
-): User[] {
-  return Array.from({ length: size }, (_, i) => {
-    const random = seededRandom(seed * 1_000_003 + i * 7919);
-    const luck = positive(random);
-    const leaving = drawLeaving(settings, random);
-    const lifetime =
-      leaving === 0
-        ? Infinity
-        : Math.floor(Math.log(luck) / Math.log1p(-leaving)) + 1;
-    return { leaving, lifetime, seed: seed * 104_729 + i * 131 };
-  });
-}
+): User[] =>
+  Array.from({ length: size }, (_, i) => drawUser(settings, userSeed(seed, i)));
 
 export type Status = "left" | "gone" | "active" | "away";
 
@@ -47,7 +51,9 @@ export function statusOn(user: User, day: number, activity: number): Status {
   if (user.lifetime === day) return "left";
   if (user.lifetime < day) return "gone";
   if (day === 0) return "active";
-  return seededRandom(user.seed + day * 7907)() < activity ? "active" : "away";
+  return seededRandom(user.seed * 31 + day * 7907)() < activity
+    ? "active"
+    : "away";
 }
 
 export function countUsers(users: User[], day: number, activity: number) {

@@ -16,19 +16,20 @@ import {
 } from "@/features/shared/PageShell";
 import { DAYS, useDays } from "@/features/shared/useDays";
 import { useGroup } from "@/features/shared/useGroup";
-import { useLinkSettings } from "@/features/shared/useLinkSettings";
+import { useScenario } from "@/features/shared/useScenario";
 import { Crowd, type Group } from "./Crowd";
 import { Formulas } from "./Formulas";
 import { Loyalty } from "./Loyalty";
 
 const USERS = 1000;
 // The first crowd: an ordinary one, close to what the formulas expect.
-const FIRST_CROWD = 2;
+const FIRST_CROWD = 3;
 const RETENTION = ["leaveFirstDay", "difference", "activity"] as const;
 
 export function RetentionPage() {
   const theme = useTheme();
-  const { settings, before, move, search } = useLinkSettings(RETENTION);
+  const state = useScenario();
+  const { scenario: settings, before, move, story } = state;
   const days = useDays(7);
   const { day } = days;
   const [seed, setSeed] = useState(FIRST_CROWD);
@@ -53,11 +54,11 @@ export function RetentionPage() {
 
   return (
     <PageShell
-      path="/"
+      path="/retention"
       title="1,000 new users, and the maths they follow"
-      lead="Each dot is one person. Every formula predicts a group of dots: choose a formula to see its group, and compare."
+      lead="Each dot is one person. Every formula predicts a group of dots: choose a formula to see its group, and compare. Weekends and moments are left to Active users."
       theme={theme}
-      search={search}
+      told={{ state, look: story.look.retention }}
     >
       <Columns>
         <CrowdArea>

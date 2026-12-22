@@ -24,3 +24,12 @@ export function peopleChange(now: number, before: number): string {
 /** 16000 → "16K", where there is little room. */
 export const shortPeople = (count: number) =>
   count.toLocaleString("en", { notation: "compact" });
+
+const ROUND = [1, 1.5, 2, 3, 4, 5, 6, 8, 10];
+
+/** 1016 → 1500: the top of an axis, whose half is easy to read too. */
+export function roundUp(value: number): number {
+  if (value <= 0) return 1;
+  const unit = 10 ** Math.floor(Math.log10(value));
+  return ROUND.find((round) => round * unit >= value)! * unit;
+}

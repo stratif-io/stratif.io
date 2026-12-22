@@ -48,7 +48,7 @@ Git hooks check the files you commit and format them.
 | `apps/demo/`                | [demo.stratif.io](https://demo.stratif.io): `bun run dev:demo`            |
 | `packages/design-system/`   | Components shared by every app. `bun run dev:design` shows them           |
 | `apps/docs/`                | [docs.stratif.io](https://docs.stratif.io). `bun run dev:docs` to preview |
-| `apps/event-simulator/`     | An editor of simulator scenarios. `bun run dev:simulator`                 |
+| `apps/event-simulator/`     | The maths of product analytics, to play with. `bun run dev:simulator`     |
 
 ## Releases
 

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { presenceOn, type Member } from "@/model/audience";
+import type { Moment } from "@/model/moments";
 import { useCanvas } from "@/features/shared/useCanvas";
 import { DAYS } from "@/features/shared/useDays";
 import { MONTHLY, TODAY, UNSEEN } from "./colors";
@@ -22,13 +23,22 @@ function isLit(presence: keyof typeof LOOK, isNew: boolean, group: Group) {
 interface Props {
   members: Member[];
   day: number;
-  activity: number;
+  /** Chance of being active on each day, for those who stay. */
+  activity: number[];
+  moments: Moment[];
   group: Group | null;
   count: { daily: number; monthly: number };
 }
 
 /** One dot per user, above the day they signed up. */
-export function AudienceCrowd({ members, day, activity, group, count }: Props) {
+export function AudienceCrowd({
+  members,
+  day,
+  activity,
+  moments,
+  group,
+  count,
+}: Props) {
   // The most lasting users at the bottom: each column melts from the top.
   const columns = useMemo(() => {
     const byDay = Array.from({ length: DAYS + 1 }, (): Member[] => []);
@@ -46,9 +56,18 @@ export function AudienceCrowd({ members, day, activity, group, count }: Props) {
       const cell = Math.min(cellWidth, cellHeight);
       // Too many to tell apart: each user is then a thin slice of the column.
       const crowded = cellHeight < cellWidth / 2;
+      context.fillStyle = paint("hsl(var(--foreground))");
+      for (const moment of moments) {
+        const x = moment.day * cellWidth;
+        // Pale, not to hide the dots, under a clear edge.
+        context.globalAlpha = 0.035;
+        context.fillRect(x, 0, moment.days * cellWidth, height);
+        context.globalAlpha = 0.4;
+        context.fillRect(x, 0, moment.days * cellWidth, 3);
+      }
       columns.slice(0, day + 1).forEach((users, joined) => {
         users.forEach((member, i) => {
-          const presence = presenceOn(member, day, activity);
+          const presence = presenceOn(activity, member, day);
           const { color, size } = LOOK[presence];
           const lit = !group || isLit(presence, joined === day, group);
           context.globalAlpha = lit ? 1 : 0.15;

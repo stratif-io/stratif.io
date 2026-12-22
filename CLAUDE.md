@@ -29,7 +29,7 @@ uv run pytest services/analytics/tests/engines --generate-golden   # after a wan
 bun run dev:demo      # demo.stratif.io, :5175
 bun run dev:design    # catalogue of components, :5174
 bun run dev:docs      # documentation
-bun run dev:simulator # maths of product analytics and scenario editor, :5180
+bun run dev:simulator # maths of product analytics, told by known products, :5180
 uv run seed --list    # fill your own database, see services/event_simulator/README.md
 ```
 

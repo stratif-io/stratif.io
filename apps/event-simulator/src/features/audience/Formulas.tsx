@@ -8,26 +8,24 @@ import { Count, Step } from "@/features/shared/Step";
 import { term } from "@/features/shared/tex";
 import type { useGroup } from "@/features/shared/useGroup";
 import {
-  activeUsers,
   INVITE_DAYS,
   MONTH,
-  newUsers,
   type AudienceSettings,
   type countAudience,
 } from "@/model/audience";
+import { arrivalsFactor } from "@/model/moments";
 import type { Group } from "./AudienceCrowd";
+import type { Expected } from "./AudiencePage";
 import { MONTHLY, TODAY } from "./colors";
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const tex = (count: number) => people(count).replace(",", "{,}");
 
-function compute(settings: AudienceSettings, day: number) {
-  const joined = newUsers(settings, day);
-  const { daily, monthly } = activeUsers(settings, day);
+function on(day: number, { joined, daily, monthly }: Expected) {
   return {
     joined: joined[day],
     inviters: joined[day - INVITE_DAYS] ?? 0,
-    joinedThisMonth: sum(joined.slice(-MONTH)),
+    joinedThisMonth: sum(joined.slice(Math.max(0, day - MONTH + 1), day + 1)),
     daily: daily[day],
     monthly: monthly[day],
     stickiness: daily[day] / monthly[day],
@@ -36,16 +34,18 @@ function compute(settings: AudienceSettings, day: number) {
 
 interface Props {
   settings: AudienceSettings;
-  before: AudienceSettings | null;
+  now: Expected;
+  then: Expected | null;
   day: number;
   count: ReturnType<typeof countAudience>[number];
   stepProps: ReturnType<typeof useGroup<Group>>["stepProps"];
 }
 
 /** What each formula expects on a day, beside the dots that can be counted. */
-export function Formulas({ settings, before, day, count, stepProps }: Props) {
-  const now = compute(settings, day);
-  const then = before ? compute(before, day) : undefined;
+export function Formulas(props: Props) {
+  const { settings, day, count, stepProps } = props;
+  const now = on(day, props.now);
+  const then = props.then ? on(day, props.then) : undefined;
   const group = (name: "joined" | "daily" | "monthly") => ({
     result: people(now[name]),
     change: then && peopleChange(now[name], then[name]),
@@ -53,12 +53,16 @@ export function Formulas({ settings, before, day, count, stepProps }: Props) {
   });
   const a = term("a", String(settings.arrivals));
   const K = term("K", settings.invites.toFixed(2));
+  const factor = arrivalsFactor(settings.moments, day);
+  // A moment multiplies them all: a campaign, or the end of one.
+  const moment = (text: string) =>
+    factor === 1 ? text : `(${text}) \\times ${factor}`;
 
   return (
     <>
       <Step
         name="New users"
-        latex={`N_{${day}} = ${term("a")} + ${term("K")}\\,N_{${day - INVITE_DAYS}} = ${a} + ${K} \\times ${now.inviters.toFixed(1)}`}
+        latex={`N_{${day}} = ${term("a")} + ${term("K")}\\,N_{${day - INVITE_DAYS}} = ${moment(`${a} + ${K} \\times ${now.inviters.toFixed(1)}`)}`}
         color={TODAY}
         {...group("joined")}
       >

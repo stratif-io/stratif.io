@@ -1,19 +1,25 @@
 # The maths of product analytics
 
-Pages to play with: move a setting, see the curve and where its numbers come from.
+Pages to play with: see what each person does, and what it makes of the numbers
+that everyone looks at.
 
 ```bash
-bun run --cwd apps/event-simulator dev:web   # http://localhost:5180
+bun run dev:simulator   # http://localhost:5180
 ```
 
-- `/`: retention. 1,000 dots, one per user, beside the formulas that predict them.
-- `/active-users`: DAU, MAU, stickiness and the K-factor. One dot per user, above
-  the day they signed up. Gives the `uv run seed --audience` command that
-  generates these users.
-- `/studio`: the former editor of the scenarios of `uv run seed`, until the pages
-  replace it. It needs its server: `bun run dev:simulator` starts both.
+| Page            | One dot is                           | It explains                                             |
+| --------------- | ------------------------------------ | ------------------------------------------------------- |
+| `/`             |                                      | Nine stories of known products: growth, churn, a funnel |
+| `/retention`    | a user                               | Churn, survival, retention                              |
+| `/active-users` | a user, above the day they signed up | DAU, MAU, stickiness, K-factor, campaigns, outages      |
+| `/session`      | a session                            | Conversion, events per session, which step to fix       |
 
-`src/model/` holds the formulas and the draw of the users, without interface. Every
-number of a page comes from it. The settings are in the address: a link opens the same curve.
+Every page shows the same scenario: a story, and what was changed in it. It is in the
+address, so a link opens the same thing. Each page gives the `uv run seed` command that
+writes these users in a data warehouse.
+
+- `src/model/` holds the formulas and the draw of the people, without interface. Every
+  number of a page comes from it.
+- The stories are in `services/event_simulator/stories.json`, which the seeder reads too.
 
 Not part of the releases yet.
