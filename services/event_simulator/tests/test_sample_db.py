@@ -1,11 +1,21 @@
 """The sample dataset: seeded once, in place only when complete, never stale."""
 
+import asyncio
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import duckdb
 import pytest
+from sqlalchemy import delete, select
 
+from services.analytics.config import settings
+from services.analytics.product_db.database import (
+    close_product_db,
+    get_session_factory,
+    reset_engine,
+)
+from services.analytics.product_db.models import Connection
+from services.analytics.services.crypto import decrypt_credentials
 from services.event_simulator import sample_db
 
 NOW = datetime(2026, 1, 15, 14, 30)
@@ -35,6 +45,13 @@ def test_last_week_always_has_data(sample, age_in_days):
     assert events_between(sample, today, days=7) > 0
 
 
+def test_the_sample_covers_the_days_asked_for(sample):
+    """Presets carry their own dates (six years for the default one)."""
+    with duckdb.connect(str(sample), read_only=True) as conn:
+        query = "SELECT date_diff('day', min(timestamp), max(timestamp)) FROM events"
+        assert conn.execute(query).fetchone() == (30,)
+
+
 def test_nothing_happens_in_the_future(sample):
     with duckdb.connect(str(sample), read_only=True) as conn:
         query = "SELECT max(timestamp) <= current_localtimestamp() FROM events"
@@ -42,16 +59,14 @@ def test_nothing_happens_in_the_future(sample):
 
 
 def test_weekdays_are_preserved(sample):
-    per_weekday = (
-        "SELECT dayofweek(timestamp) FROM {} WHERE user_id = "
-        "(SELECT min(user_id) FROM events) ORDER BY timestamp LIMIT 5"
-    )
+    """A quiet Sunday must not turn into a quiet Wednesday."""
+    first_weekday = "SELECT dayofweek(min(timestamp)) FROM {}"
     with duckdb.connect(str(sample)) as conn:
-        original = conn.execute(per_weekday.format("events_seed")).fetchall()
         later = "current_localtimestamp() + INTERVAL 50 DAY"
         conn.execute(sample_db.rolling_view(conn, now=later))
-        shifted = conn.execute(per_weekday.format("events")).fetchall()
+        shifted = conn.execute(first_weekday.format("events")).fetchone()
         conn.execute(sample_db.rolling_view(conn))
+        original = conn.execute(first_weekday.format("events_seed")).fetchone()
     assert shifted == original
 
 
@@ -71,3 +86,55 @@ def test_an_interrupted_seed_leaves_no_sample_behind(tmp_path, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         sample_db.build(tmp_path / "sample.duckdb", users=5, days=2)
     assert not (tmp_path / "sample.duckdb").exists()
+
+
+@pytest.fixture
+def first_start(tmp_path, monkeypatch):
+    """An empty product database, and a sample small enough for a test."""
+    url = f"sqlite+aiosqlite:///{tmp_path}/dbs/product.db"
+    monkeypatch.setattr(settings, "product_db_url", url)
+    monkeypatch.setattr(sample_db, "USERS", 5)
+    monkeypatch.setattr(sample_db, "DAYS", 2)
+    reset_engine()
+    yield tmp_path / "sample.duckdb"
+    reset_engine()
+
+
+def connections() -> list[tuple]:
+    async def query():
+        async with get_session_factory()() as session:
+            rows = (await session.execute(select(Connection))).scalars().all()
+        await close_product_db()
+        return [(c.name, decrypt_credentials(c.credentials_encrypted)) for c in rows]
+
+    return asyncio.run(query())
+
+
+def test_first_start_offers_the_sample(first_start):
+    sample_db.ensure_sample(first_start)
+    assert connections() == [("Sample DuckDB", {"file_path": str(first_start)})]
+
+
+def test_later_starts_do_not_bring_the_sample_back(first_start):
+    sample_db.ensure_sample(first_start)
+    asyncio.run(delete_all_connections())
+
+    sample_db.ensure_sample(first_start)
+
+    assert connections() == []
+
+
+def test_no_sample_next_to_the_users_own_connection(first_start):
+    sample_db.ensure_sample(first_start)
+    first_start.unlink()
+
+    sample_db.ensure_sample(first_start)
+
+    assert not first_start.exists()
+
+
+async def delete_all_connections():
+    async with get_session_factory()() as session:
+        await session.execute(delete(Connection))
+        await session.commit()
+    await close_product_db()

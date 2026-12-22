@@ -1,43 +1,19 @@
+# docker compose up -d      → http://localhost:9999
 services:
   app:
-    build:
-      context: .
-      target: app
-    env_file: .env
+    image: ghcr.io/stratif-io/stratif.io:latest
+    build: .
+    ports:
+      # Only this computer can connect: stratif.io has no login of its own.
+      # Use STRATIFIO_BIND=0.0.0.0 behind a firewall or an authenticating proxy.
+      - "${STRATIFIO_BIND:-127.0.0.1}:${STRATIFIO_PORT:-9999}:8000"
     volumes:
       - analytics_data:/data
     environment:
-      # Required: generate with `openssl rand -base64 32`
-      STRATIFIO_ENCRYPTION_KEY: "${STRATIFIO_ENCRYPTION_KEY:?Set STRATIFIO_ENCRYPTION_KEY (generate with: openssl rand -base64 32)}"
-      STRATIFIO_PRODUCT_DB_URL: "sqlite+aiosqlite:////data/stratifio_product.db"
-      # Optional API key — leave empty for local exploration
+      # Generated in /data when empty. Set your own to keep it out of the volume.
+      STRATIFIO_ENCRYPTION_KEY: ${STRATIFIO_ENCRYPTION_KEY:-}
       STRATIFIO_API_KEY: ${STRATIFIO_API_KEY:-}
-      STRATIFIO_CORS_ORIGINS: ${STRATIFIO_CORS_ORIGINS:-http://localhost:9999}
-      STRATIFIO_DEBUG: ${STRATIFIO_DEBUG:-false}
       STRATIFIO_LOG_LEVEL: ${STRATIFIO_LOG_LEVEL:-INFO}
-      STRATIFIO_LOG_FORMAT: ${STRATIFIO_LOG_FORMAT:-json}
-      STRATIFIO_LOG_SQL: ${STRATIFIO_LOG_SQL:-false}
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          'python -c "import urllib.request; urllib.request.urlopen(''http://localhost:8000/'')"',
-        ]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 90s
-    restart: unless-stopped
-
-  caddy:
-    build:
-      context: .
-      target: caddy-server
-    ports:
-      - "9999:80"
-    depends_on:
-      app:
-        condition: service_healthy
     restart: unless-stopped
 
 volumes:

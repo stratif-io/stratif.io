@@ -20,7 +20,7 @@ def clean_env(monkeypatch, tmp_path):
 
 def test_product_db_url_defaults_to_sqlite(clean_env):
     s = Settings()
-    assert s.product_db_url == "sqlite+aiosqlite:///./data/dbs/stratifio_product.db"
+    assert s.product_db_url == "sqlite+aiosqlite:///data/dbs/stratifio_product.db"
 
 
 def test_auth_enabled_defaults_to_false(clean_env):

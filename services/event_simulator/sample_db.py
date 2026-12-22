@@ -4,25 +4,42 @@ Events are stored once, in ``events_seed``. Readers use the ``events`` view,
 which slides them forward by whole weeks (a Monday stays a Monday) and hides
 whatever has not happened yet. The data therefore always ends "now": nothing to
 refresh, no background job to watch.
-
-Usage:
-    uv run sample-db --path data/sample.duckdb
 """
 
 from __future__ import annotations
 
-import argparse
+import asyncio
 import os
-from datetime import timedelta
+import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import duckdb
+from sqlalchemy import select
 
+from services.analytics.product_db.database import (
+    close_product_db,
+    get_session_factory,
+    init_product_db,
+)
+from services.analytics.product_db.models import (
+    Connection,
+    ConnectionCustomProperty,
+    ConnectionFilterConfig,
+    ConnectionFilterField,
+    ConnectionSchemaConfig,
+)
+from services.analytics.services.crypto import encrypt_credentials
 from services.event_simulator.seeder import SeedConfig
 from services.event_simulator.seeder_duckdb import DuckDBSeeder
 
 RAW_TABLE = "events_seed"
 WEEK = timedelta(days=7)
+USERS = 5_000
+DAYS = 90
+
+PROPERTIES = ["country", "city", "device_type", "browser", "os", "referrer"]
+FILTERS = [("country", "Country", "globe"), ("city", "City", "map-pin")]
 
 
 def rolling_view(
@@ -41,7 +58,7 @@ def rolling_view(
     """
 
 
-def build(path: Path, users: int = 5_000, days: int = 90) -> None:
+def build(path: Path, users: int, days: int) -> None:
     """Create the sample at ``path``, unless a file is already there.
 
     It is built next to ``path`` and moved into place at the end, so an
@@ -62,19 +79,70 @@ def build(path: Path, users: int = 5_000, days: int = 90) -> None:
     os.replace(partial, path)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
-    parser.add_argument("--path", type=Path, required=True)
-    parser.add_argument("--users", type=int, default=5_000)
-    parser.add_argument("--days", type=int, default=90)
-    args = parser.parse_args()
+def ensure_sample(path: Path) -> None:
+    """On the very first start, offer something to look at.
 
-    build(args.path, users=args.users, days=args.days)
-
-    from services.event_simulator.bootstrap_connection import bootstrap
-
-    bootstrap(str(args.path.resolve()))
+    Later starts change nothing: deleting the sample, or its connection, is final.
+    """
+    if path.exists() or asyncio.run(_has_connections()):
+        return
+    print("First start: preparing sample data (about 10 seconds)...", flush=True)
+    build(path, USERS, DAYS)
+    asyncio.run(_connect(path.resolve()))
 
 
-if __name__ == "__main__":
-    main()
+async def _has_connections() -> bool:
+    await init_product_db()
+    try:
+        async with get_session_factory()() as session:
+            return await session.scalar(select(Connection.id).limit(1)) is not None
+    finally:
+        await close_product_db()
+
+
+async def _connect(path: Path) -> None:
+    now = datetime.now(UTC).replace(tzinfo=None)
+    connection = Connection(
+        id=str(uuid.uuid4()),
+        name="Sample DuckDB",
+        db_type="duckdb",
+        credentials_encrypted=encrypt_credentials({"file_path": str(path)}),
+        created_at=now,
+        updated_at=now,
+    )
+    properties = {
+        name: ConnectionCustomProperty(
+            id=str(uuid.uuid4()),
+            name=name,
+            path=f"context.{name}",
+            type="string",
+            sort_order=order,
+        )
+        for order, name in enumerate(PROPERTIES)
+    }
+    connection.schema_config = ConnectionSchemaConfig(
+        id=str(uuid.uuid4()),
+        updated_at=now,
+        custom_properties=list(properties.values()),
+    )
+    connection.filter_config = ConnectionFilterConfig(
+        id=str(uuid.uuid4()),
+        updated_at=now,
+        filter_fields=[
+            ConnectionFilterField(
+                id=str(uuid.uuid4()),
+                ref=properties[name].id,
+                field="",
+                label=label,
+                icon=icon,
+                sort_order=order,
+            )
+            for order, (name, label, icon) in enumerate(FILTERS)
+        ],
+    )
+    try:
+        async with get_session_factory()() as session:
+            session.add(connection)
+            await session.commit()
+    finally:
+        await close_product_db()

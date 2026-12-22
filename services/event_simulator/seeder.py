@@ -798,14 +798,15 @@ class BaseSeeder(ABC):
         legacy_override: dict[str, int] = {}
         if self.config.seed_users is not None:
             legacy_override["total_users"] = self.config.seed_users
+        existing = (
+            cfg.scale_config.model_dump(exclude_none=True) if cfg.scale_config else {}
+        )
         if self.config.seed_days is not None:
             legacy_override["window_days"] = self.config.seed_days
+            # The preset's own dates would otherwise win over the days asked for.
+            existing.pop("start_date", None)
+            existing.pop("end_date", None)
         if legacy_override:
-            existing = (
-                cfg.scale_config.model_dump(exclude_none=True)
-                if cfg.scale_config
-                else {}
-            )
             cfg = cfg.model_copy(
                 update={
                     "scale_config": ScaleOverride(**{**existing, **legacy_override})  # type: ignore[arg-type]

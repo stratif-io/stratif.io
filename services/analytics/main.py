@@ -1,4 +1,3 @@
-# backend/main.py
 import traceback
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -6,8 +5,7 @@ from pathlib import Path
 import structlog
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
 from scalar_fastapi import get_scalar_api_reference
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -15,6 +13,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from services.analytics.config import settings
+from services.analytics.core.frontend import serve_frontend
 from services.analytics.core.logging import setup_logging
 from services.analytics.core.middleware import AccessLogMiddleware, RequestIdMiddleware
 from services.analytics.core.rate_limit import limiter
@@ -129,51 +128,10 @@ async def scalar_html():
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok"}
+    return {"status": "ok", "version": settings.version}
 
 
-# SPA fallback (production) — /docs/* is handled upstream by Caddy
-dist_path = Path(__file__).parent.parent.parent / "dist"
-if dist_path.exists():
-    app.mount("/assets", StaticFiles(directory=dist_path / "assets"), name="assets")
-
-    @app.get("/")
-    async def root_redirect():
-        return RedirectResponse(
-            url="/dashboard",
-            status_code=302,
-            headers={"Cache-Control": "no-cache, must-revalidate"},
-        )
-
-    @app.get("/{filename}.svg")
-    async def serve_svg(filename: str):
-        svg_path = dist_path / f"{filename}.svg"
-        if not svg_path.exists():
-            from fastapi import HTTPException
-
-            raise HTTPException(status_code=404, detail="Not found")
-        return FileResponse(svg_path, media_type="image/svg+xml")
-
-    @app.get("/{full_path:path}")
-    async def spa_fallback(full_path: str):
-        if full_path.startswith("api/"):
-            from fastapi import HTTPException
-
-            raise HTTPException(status_code=404, detail="Not found")
-        return FileResponse(
-            dist_path / "index.html",
-            headers={"Cache-Control": "no-cache, must-revalidate"},
-        )
-
-
-def main():
-    import uvicorn
-
-    uvicorn.run(
-        "services.analytics.main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=settings.debug,
-        log_config=None,  # prevent uvicorn from overriding our structlog setup
-        log_level=settings.log_level.lower(),
-    )
+# Absent in development, where Vite serves the frontend.
+dist = Path(__file__).parents[2] / "dist"
+if dist.exists():
+    serve_frontend(app, dist)
