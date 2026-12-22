@@ -95,3 +95,8 @@ def test_empty_data_list():
     resp = {"data": [], "total": 0}
     result = normalize("raw_events_page1", resp)
     assert result == {"data": [], "total": 0}
+
+
+def test_session_numbers_are_integers():
+    result = normalize("raw_sessions_page1", {"data": [{"session_id": "user_1-72.0"}]})
+    assert result == {"data": [{"session_id": "user_1-72"}]}

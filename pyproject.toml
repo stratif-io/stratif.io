@@ -10,7 +10,9 @@ license-files = ["LICENSE"]
 dependencies = [
     "anyio>=4.0.0",
     "fastapi>=0.104.0",
-    "duckdb>=0.9.0",
+    # 2.0 dies without a word on a processor without AVX2: before 2013, and in many
+    # virtual machines. https://github.com/duckdb/duckdb/issues/27691
+    "duckdb>=1.5,<2",
     "uvicorn[standard]>=0.24.0",
     "sqlglot>=28.0.0",
     "pydantic-settings>=2.0.0",
@@ -23,7 +25,8 @@ dependencies = [
     "databricks-sql-connector>=4.2.5",
     "psycopg2-binary>=2.9.11",
     "clickhouse-connect>=0.14.1",
-    "snowflake-connector-python>=3.0.0",
+    # 5 needs a fakesnow that needs DuckDB 2.
+    "snowflake-connector-python>=4,<5",
     "scalar-fastapi>=1.8.1",
     "slowapi>=0.1.9",
     "sqlalchemy[asyncio]>=2.0.0",

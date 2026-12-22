@@ -36,6 +36,10 @@ _ISO_TS_TZ_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})[+-]\d{2}:\d{
 # PostgreSQL returns "YYYY-MM-DD 00:00:00").
 _MIDNIGHT_TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})T00:00:00$")
 
+# fakesnow adds integers up as decimals: the 72nd session of a user is "user_1-72.0".
+# Snowflake itself writes "user_1-72".
+_DECIMAL_SESSION_RE = re.compile(r"^(.+-\d+)\.0$")
+
 # Sort key functions per endpoint key
 _SORT_KEYS: dict[str, list[str]] = {
     "events": ["event_name"],  # events list sorted in-place
@@ -92,6 +96,8 @@ def _deep_copy_normalize(obj: Any) -> Any:
         # compare equal to backends returning native floats.
         if _NUMERIC_STR_RE.match(obj):
             return round(float(obj), 4)
+        if m := _DECIMAL_SESSION_RE.match(obj):
+            return m.group(1)
         # Strip timezone offset from "YYYY-MM-DDTHH:MM:SS+HH:MM" (Databricks ISO).
         m = _ISO_TS_TZ_RE.match(obj)
         if m:

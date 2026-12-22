@@ -7,7 +7,7 @@ There are two ways to run stratif.io. Both start with [sample data](/event-simul
 
 ## With the install script
 
-You need `git` and `curl`, on macOS or Linux.
+You need `git` and `curl`, on Linux or macOS 14 and later.
 
 ```bash
 curl -fsSL https://stratif.io/install.sh | sh

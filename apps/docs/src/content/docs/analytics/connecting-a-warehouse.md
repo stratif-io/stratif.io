@@ -33,6 +33,14 @@ No extra infrastructure required — DuckDB runs in-process.
 
 With Docker, the file must be in the container: mount its folder with `--volume`.
 
+A file created by DuckDB 2 uses a format that stratif.io does not read yet. Copy it to the previous one, in DuckDB 2:
+
+```sql
+ATTACH 'analytics.duckdb' AS source (READ_ONLY);
+ATTACH 'analytics-v1.duckdb' AS copy (STORAGE_VERSION 'v1.5.0');
+COPY FROM DATABASE source TO copy;
+```
+
 ---
 
 ## PostgreSQL
