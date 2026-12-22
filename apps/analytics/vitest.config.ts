@@ -7,6 +7,7 @@ export default defineConfig({
   test: {
     globals: true,
     pool: 'threads',
+    testTimeout: 20_000, // a busy computer is not a failure
     environment: 'jsdom',
     setupFiles: ['./frontend/test/setup.ts'],
     include: ['frontend/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],

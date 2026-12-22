@@ -49,5 +49,5 @@ def simulate(config: SimulationConfig) -> PreviewResult:
 
 def main() -> None:
     uvicorn.run(
-        "services.event_simulator.server:app", host="0.0.0.0", port=8001, reload=True
+        "services.event_simulator.server:app", host="127.0.0.1", port=8001, reload=True
     )

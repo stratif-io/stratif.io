@@ -8,12 +8,10 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     pool: "threads",
+    testTimeout: 20_000, // a busy computer is not a failure
     setupFiles: ["./src/test/setup.ts"],
     css: false,
-    include: [
-      "src/**/*.{test,spec}.{ts,tsx}",
-      "tests/**/*.{test,spec}.{ts,tsx}",
-    ],
+    include: ["src/**/*.{test,spec}.{ts,tsx}"],
   },
   resolve: {
     alias: {

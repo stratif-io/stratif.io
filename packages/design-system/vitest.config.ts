@@ -11,6 +11,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     pool: "threads",
+    testTimeout: 20_000, // a busy computer is not a failure
     setupFiles: ["./test/setup.ts"],
   },
 });

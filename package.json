@@ -22,7 +22,7 @@
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun run --filter '*' test:run",
     "prepare": "lefthook install --reset-hooks-path || true",
-    "check": "bun run --parallel --no-exit-on-error lint format:check typecheck test check:api",
+    "check": "bun run lint && bun run format:check && bun run typecheck && bun run test && bun run check:api",
     "check:api": "uv run ruff check . && uv run ruff format --check . && uv run ty check . && uv run pytest -q -n auto"
   },
   "devDependencies": {
