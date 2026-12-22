@@ -1,13 +1,10 @@
 """ClickHouse seeder — writes analytics events to a ClickHouse database.
 
 Usage:
-    uv run seed-clickhouse
-
-Install the optional clickhouse dep if needed:
-    uv pip install ".[clickhouse]"
+    uv run seed --only clickhouse
 
 Connection config is read from connections.yaml at the project root.
-Seeding parameters (users, days) are read from seeders/.env or environment variables.
+Seeding parameters (users, days) are read from environment variables.
 """
 
 from __future__ import annotations

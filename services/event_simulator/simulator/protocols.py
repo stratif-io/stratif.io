@@ -1,4 +1,3 @@
-# seeders/simulator/protocols.py
 """Structural Protocols for the simulator."""
 
 from __future__ import annotations

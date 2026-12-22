@@ -1,10 +1,10 @@
 """DuckDB seeder — writes analytics events to a DuckDB file.
 
 Usage:
-    uv run seed-duckdb
+    uv run seed --only duckdb
 
 Connection config is read from connections.yaml at the project root.
-Seeding parameters (users, days) are read from seeders/.env or environment variables.
+Seeding parameters (users, days) are read from environment variables.
 """
 
 import json

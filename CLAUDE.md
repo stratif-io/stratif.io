@@ -1,166 +1,99 @@
 # stratif.io OSS
 
-> **NEVER commit directly to `main`.** All changes go through a branch and PR. No exceptions.
+> **NEVER commit directly to `main` or `develop`.** All changes go through a branch and a PR to `develop`. No exceptions.
 
-stratif.io is a full-stack product analytics dashboard with a React/TypeScript frontend and Python/FastAPI backend. It connects to any SQL analytics warehouse (DuckDB, BigQuery, Snowflake, Redshift, etc.) via SQLGlot for dialect transpilation.
+stratif.io is a self-hosted product analytics dashboard that queries your data warehouse directly: DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks. React/TypeScript frontend, Python/FastAPI backend, one process in production.
 
-## Monorepo layout
+## Principles
 
-```
-apps/
-  analytics/          # Main analytics frontend (React/Vite)
-  design-docs/        # Design documentation site
-  docs/               # Product documentation
-  event-simulator/    # Event simulation tooling
-packages/
-  design-system/      # Shared UI component library (@stratif-io/design-system)
-services/             # Python/FastAPI backend services
-  analytics/          # Analytics API service
-```
+The project was once too heavy to maintain. Keep it light:
+
+- **It starts with one command and no configuration.** A new setting needs a default that works.
+- **One way to do each thing.** The installer, the Docker image and `bun run dev` all start `python -m services.analytics`. CI runs the scripts you run.
+- **One image, one process, one version number.** The version is the git tag. No package is published, no version is written in a file.
+- **Nothing unused.** `knip` fails on unused frontend code and dependencies. Do not keep code "for later".
 
 ## Commands
 
 ```bash
-# Development
-bun run dev              # Frontend dev server (port 5173)
-bun run build:lib        # Build design-system library (run before build)
-bun run build            # TypeScript type-check + production bundle
-uv run serve             # Backend server (port 8000)
-uv run seed              # Seed configured connections from a preset (see services/event_simulator/README.md)
+bun install           # once. uv installs Python and its packages by itself
+bun run dev           # API on :8000 and interface on :5173, both reload
+bun run check         # everything CI runs on the code. Before every push
+bun run build         # the interface, into apps/analytics/dist
 
-# Testing
-bun run test:run         # Unit tests once (Vitest)
-bun run test             # Unit tests in watch mode
-bun run test:coverage    # Unit tests with coverage
+bun run --cwd apps/analytics test Sidebar     # one frontend test, watched
+uv run pytest -k funnel                       # one backend test
+uv run pytest tests                           # the installer, for real (~1 min)
+uv run pytest services/analytics/tests/engines --generate-golden   # after a wanted change of numbers
 
-# Quality checks (run before committing)
-bun run lint             # ESLint (zero warnings allowed)
-bun run format:check     # Prettier check
+bun run dev:design    # catalogue of components, :5174
+bun run dev:docs      # documentation
+bun run dev:simulator # editor of simulator scenarios, :5180
+uv run seed --list    # fill your own database, see services/event_simulator/README.md
 ```
 
-## Architecture
-
-**Frontend** (`apps/analytics/frontend/`): React 18, Vite 6, Tailwind CSS v4, shadcn/ui, React Router v6
-
-**Design system** (`packages/design-system/`): Shared components, design tokens, and utilities published as `@stratif-io/design-system`. Always run `bun run build:lib` before `bun run build`.
-
-**Backend** (`services/analytics/`): FastAPI, pydantic-settings, SQLGlot for SQL transpilation. Product DB (users, connections, credentials) defaults to SQLite in local/dev but can be any SQL database in production.
-
-### State management
-
-- **Server state**: TanStack Query v5 — all API data goes through custom hooks (`apps/analytics/frontend/features/*/hooks/useXxxData.ts`). Never use raw `fetch` in components:
-  ```typescript
-  // CORRECT
-  const { data, isLoading } = useTrendData({
-    dateRange,
-    selectedEvent,
-    granularity,
-  });
-  // WRONG — never do this
-  useEffect(() => {
-    fetch("/api/trend")
-      .then((r) => r.json())
-      .then(setData);
-  }, []);
-  ```
-- **Client state**: Zustand store (`apps/analytics/frontend/stores/app-store.ts`) — theme, dateRange, sidebarOpen, selectedEvent, selectedDevice. Persisted to localStorage.
-
-### Feature structure
-
-Each feature under `apps/analytics/frontend/features/` is self-contained:
+## Layout
 
 ```
-apps/analytics/frontend/features/<feature>/
-├── components/       # Feature-specific UI
-├── hooks/            # TanStack Query data hooks
-└── <Feature>Page.tsx # Page component
+apps/analytics/frontend/    The interface
+  pages.ts                  Every page. The hosted version and the demo reuse this list
+  features/<feature>/       Page, components/ and hooks/ of one feature
+  components/, hooks/, lib/, stores/, types/
+packages/design-system/     Components without business logic, used from their source: no build
+services/analytics/         The API
+  __main__.py               The only way it starts
+  config.py                 Every setting (STRATIFIO_*)
+  api/                      Routes
+  services/                 SQL builders, cache, connection pool, encryption
+  backends/<engine>/        Everything specific to a database engine
+  product_db/               Connections and settings, in SQLite or PostgreSQL
+  tests/engines/            The same questions to every engine, see its README
+services/event_simulator/   Sample data and `uv run seed`
+apps/docs/                  docs.stratif.io
+apps/design-docs/           Catalogue of the design system
+apps/event-simulator/       Editor of simulator scenarios, not released
+install.sh, Dockerfile, docker-compose.yml
 ```
 
-Shared components live in `packages/design-system/components/` and are imported via `@stratif-io/design-system`.
+## Rules
 
-### Backend layers
+**Frontend**
 
-- `services/analytics/api/` — FastAPI routers (trend, retention, events, paths, conversion, pivot, sessions)
-- `services/analytics/services/` — Business logic (path_analyzer, transpiler)
-- `services/analytics/db/` — DuckDB connection management and seeding
-- `services/analytics/core/` — Auth (API key verification)
+- Data comes from TanStack Query hooks in `features/*/hooks/`, which call `lib/api/queries.ts`. Never `fetch` in a component.
+- State shared by pages (dates, connection, filters, theme) is in the Zustand store, `stores/app-store.ts`.
+- Every new reusable component goes to the design system, and to its catalogue (`apps/design-docs/src/sections/`). Import it from `@stratif-io/design-system`, the rest of the app with `@/`.
+- The app must work over plain HTTP on a local network, where browsers hide some functions: use `randomId()` and `copyText()`.
+- `DashboardLayout` takes what the hosted version and the demo add to it. Do not add code that is only for them.
 
-### API endpoints
+**Backend**
 
-All prefixed with `/api/`: `trend`, `retention`, `events`, `events/top`, `raw/events`, `raw/sessions`, `sessions/summary`, `paths`, `conversion`, `pivot`. WebSocket at `/ws`.
+- What differs between engines belongs to `backends/<engine>/`. Never write `if dialect == "..."` elsewhere: older code does, move it when you touch it.
+- Values go to the warehouse as query parameters, never inside the SQL text.
+- stratif.io only reads the warehouse. The one exception is the seeder, which only touches tables named `stratifio_*`.
+- Credentials are encrypted with Fernet (`services/crypto.py`). Never log them, nor the key.
+
+**Tests**
+
+- Write the failing test first, run it, read why it fails, then write the code.
+- A change to a query needs a test in `services/analytics/tests/engines/`.
+
+**Commits** follow `type(scope): description`. `feat`, `fix` and `perf` become the release notes: write them for users. Add `!` when they have to do something.
+
+## Adding a page
+
+1. `features/<feature>/<Feature>Page.tsx`, with its hooks in `hooks/`
+2. One line in `pages.ts`, one item in `components/layout/Sidebar.tsx`
+3. The query in `lib/api/queries.ts`, its types in `types/index.ts`
+4. The route in `services/analytics/api/`, registered in `services/analytics/main.py`
+
+## Releases
+
+Merge `develop` into `main`. The `Release` workflow computes the version from the commits (`cliff.toml`), builds the image for amd64 and arm64, tries it, then publishes the image, the interface and `install.sh`. Nothing is public before its last step, so a failed run can simply be run again.
+
+`Published version` installs what users get, after each release and every Monday.
 
 ## Security
 
-stratif.io stores encrypted credentials for client analytics databases. Security is non-negotiable.
+There is no login: the server listens on `127.0.0.1` unless told otherwise, and sharing it is documented with a proxy that authenticates. Never make `0.0.0.0` a default outside of a container.
 
-### Credential storage
-
-- Credentials encrypted with Fernet (AES-128-CBC + HMAC-SHA256) via `services/analytics/services/crypto.py`
-- Encryption key: 32+ char string → SHA-256 → Fernet key
-- Key stored in `STRATIFIO_ENCRYPTION_KEY` env var (never in code or git)
-- Product DB: SQLite at `STRATIFIO_PRODUCT_DB_PATH` (never expose this file)
-
-### Auth
-
-- Passwords: bcrypt + SHA-256 pre-hash (`services/analytics/core/password.py`)
-- Sessions: JWT in HTTP-only, Secure, SameSite=Lax cookie (`sio_session`)
-- Rate limiting on login (10/min) and register (3/min) via slowapi
-
-### Production config flags
-
-- `STRATIFIO_DEBUG=false` (default) — hides `/docs` and `/redoc`
-- `STRATIFIO_CORS_ORIGINS` — set to your exact frontend domain (not `*`)
-- `STRATIFIO_ENCRYPTION_KEY` — must be 32+ chars; generate with `openssl rand -base64 32`
-
-### Never do
-
-- Never log credentials, tokens, or the encryption key
-- Never commit `.env` files or the SQLite product DB
-- Never use `STRATIFIO_DEBUG=true` in production
-
-## Code conventions
-
-- **Imports**: Use `@/` path alias for `apps/analytics/frontend/` imports; use `@stratif-io/design-system` for shared components
-- **Styling**: Tailwind CSS v4 + `cn()` utility
-- **Validation**: Zod schemas in `apps/analytics/frontend/lib/schemas/`
-- **Types**: `apps/analytics/frontend/types/index.ts` or co-located with feature
-- **API functions**: `apps/analytics/frontend/lib/api/queries.ts`
-- **Charts**: Recharts wrappers in `apps/analytics/frontend/components/charts/`
-- **Tests**: Co-located in `__tests__/`, `*.test.ts(x)` pattern
-- **Formatting**: Prettier — single quotes, 2-space indent, 100 char width, trailing commas
-- **Backend config**: Env vars prefixed `STRATIFIO_` via pydantic-settings in `services/analytics/config.py`
-
-## Adding a feature
-
-1. Create `apps/analytics/frontend/features/<feature>/` with `components/` and `hooks/` subdirectories
-2. Add fetch function in `apps/analytics/frontend/lib/api/queries.ts`
-3. Create TanStack Query hook in `hooks/useXxxData.ts`
-4. Create page component `<Feature>Page.tsx`
-5. Add route in `apps/analytics/frontend/App.tsx` (lazy-loaded with Suspense)
-6. Add nav item in `apps/analytics/frontend/components/layout/Sidebar.tsx`
-7. Add types in `apps/analytics/frontend/types/index.ts` and Zod schema in `apps/analytics/frontend/lib/schemas/`
-
-## Design system
-
-All shared UI components live in `packages/design-system/`. Every new component must be added there — no standalone one-off components.
-
-The design system is split into sections within its component library:
-
-- `components/ui/` — primitives: buttons, badges, inputs, selects, checkboxes, switches, progress, skeleton, avatar, separator, tooltip, popover, dialog, dropdown, card, scroll area, collapsible
-- `components/feedback/` — LoadingState, EmptyState, QueryError, Toast, ErrorBoundary
-- `components/charts/` — area, bar, line, donut, funnel, heatmap, sparkline, comparison charts
-- `components/data/` — VirtualList, Pagination, DataTable, EventsTable, PivotTable
-- `components/app/` — DateRangePicker, FilterSelect, DbLogo, FilterBar, GlobalFilters, QueryStatusIndicator
-- `components/layout/` — DashboardLayout, Header, Sidebar, PageTransition, ConnectionSelector
-
-Add new components to the appropriate section, or create a new section if none fits.
-
-## Adding a chart
-
-- Feature-specific: create in `apps/analytics/frontend/features/<feature>/components/`
-- Shared/reusable: create in `packages/design-system/components/charts/` and export from its `index.ts`
-- Use Recharts primitives; follow existing patterns for tooltips and styling
-
-## Adding a SQL backend feature
-
-Implement directly in each backend under `backend/backends/<dialect>/`. Never use `if dialect == 'xxx'` branching in shared/service code — dialect differences belong in the backend class, not in callers.
+Never commit `.env`, `data/` or `connections.yaml`.

@@ -1,4 +1,3 @@
-# seeders/simulator/markov.py
 """Markov chain session config + runner."""
 
 from __future__ import annotations

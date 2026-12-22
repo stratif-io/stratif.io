@@ -27,7 +27,7 @@ from services.event_simulator.connections_config import OWNED_PREFIX
 
 
 class SeedConfig(BaseSettings):
-    """Seeding-only settings — read from seeders/.env (no STRATIFIO_ prefix)."""
+    """Seeding-only settings: SEED_USERS and SEED_DAYS, no STRATIFIO_ prefix."""
 
     seed_users: int | None = None
     seed_days: int | None = None

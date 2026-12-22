@@ -1,13 +1,10 @@
 """Snowflake seeder — writes analytics events to a Snowflake database.
 
 Usage:
-    uv run seed-snowflake
-
-Install the optional snowflake dep if needed:
-    uv pip install ".[snowflake]"
+    uv run python -m services.event_simulator.seeder_snowflake
 
 Connection config is read from connections.yaml at the project root.
-Seeding parameters (users, days) are read from seeders/.env or environment variables.
+Seeding parameters (users, days) are read from environment variables.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Tests for seeders.bootstrap_all_connections."""
+"""Tests for bootstrap_all_connections."""
 
 from __future__ import annotations
 

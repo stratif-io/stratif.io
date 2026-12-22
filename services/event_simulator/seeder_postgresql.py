@@ -1,10 +1,10 @@
 """PostgreSQL seeder — writes analytics events to a PostgreSQL database.
 
 Usage:
-    uv run seed-postgres
+    uv run seed --only postgresql
 
 Connection config is read from connections.yaml at the project root.
-Seeding parameters (users, days) are read from seeders/.env or environment variables.
+Seeding parameters (users, days) are read from environment variables.
 """
 
 from __future__ import annotations

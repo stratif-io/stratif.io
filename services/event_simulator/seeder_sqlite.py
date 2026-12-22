@@ -1,10 +1,10 @@
 """SQLite seeder — writes analytics events to a SQLite file.
 
 Usage:
-    uv run seed-sqlite
+    uv run seed --only sqlite
 
 Connection config is read from connections.yaml at the project root.
-Seeding parameters (users, days) are read from seeders/.env or environment variables.
+Seeding parameters (users, days) are read from environment variables.
 """
 
 import json

@@ -12,10 +12,10 @@ For each backend with `enabled: true`:
 Idempotent — existing connections (matched by name) are updated in place.
 
 Usage:
-    python -m seeders.bootstrap_all_connections
-    python -m seeders.bootstrap_all_connections --yaml /path/to/connections.yaml
-    python -m seeders.bootstrap_all_connections --backend duckdb
-    python -m seeders.bootstrap_all_connections --skip-seed
+    uv run bootstrap-all-connections
+    uv run bootstrap-all-connections --yaml /path/to/connections.yaml
+    uv run bootstrap-all-connections --backend duckdb
+    uv run bootstrap-all-connections --skip-seed
 """
 
 from __future__ import annotations

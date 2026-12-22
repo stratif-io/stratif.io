@@ -3,7 +3,9 @@ title: Connect stratif.io to Your Data Warehouse
 description: Point stratif.io at DuckDB, Snowflake, ClickHouse, Databricks, PostgreSQL, or SQLite. One row per event, a timestamp, a user ID — stratif.io does the rest.
 ---
 
-Warehouse credentials are encrypted at rest using your `STRATIFIO_ENCRYPTION_KEY`. Connections are managed in the app under **Connections → New Connection**.
+Add a connection in the app, under **Connections → New Connection**. Its credentials are stored encrypted, on your own server.
+
+stratif.io only reads your data. Give it a database user that has no other right.
 
 ## Schema requirements
 
@@ -27,9 +29,9 @@ No extra infrastructure required — DuckDB runs in-process.
 
 **Required fields:**
 
-- **File path** — absolute path to your `.duckdb` file (e.g. `/data/analytics.duckdb`)
+- **File path** — absolute path to your `.duckdb` file, on the computer that runs stratif.io (e.g. `/data/analytics.duckdb`)
 
-The sample data installed by default uses a DuckDB file at `~/.stratifio/data/sample.duckdb`.
+With Docker, the file must be in the container: mount its folder with `--volume`.
 
 ---
 
@@ -52,12 +54,12 @@ The sample data installed by default uses a DuckDB file at `~/.stratifio/data/sa
 **Required fields:**
 
 - Host
-- Port (default: `8123` — HTTP interface)
+- Port (default: `8443`)
 - Database
 - Username
 - Password
 
-**Note:** stratif.io uses the HTTP interface (port 8123), not the native TCP port (9000).
+**Note:** stratif.io uses the HTTP interface, not the native protocol. The port is `8443` with TLS, as on ClickHouse Cloud. On a server without TLS, use `8123` and uncheck **Use TLS**.
 
 ---
 

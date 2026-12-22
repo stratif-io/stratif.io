@@ -1,10 +1,10 @@
 """Databricks seeder — writes analytics events to a Databricks SQL warehouse.
 
 Usage:
-    uv run seed-databricks
+    uv run seed --only databricks
 
 Connection config is read from connections.yaml at the project root.
-Seeding parameters (users, days) are read from seeders/.env or environment variables.
+Seeding parameters (users, days) are read from environment variables.
 
 Fast path (recommended): set staging_volume in connections.yaml under the databricks
 credentials block. The seeder will write a Parquet file locally, PUT it to the UC
