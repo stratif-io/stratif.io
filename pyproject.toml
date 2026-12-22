@@ -1,6 +1,6 @@
 [project]
 name = "stratifio-core"
-# Never published as a package: the git tag is the version (see release.yml).
+# Never published as a package: the git tag is the version (see promote.yml).
 version = "0.0.0"
 description = "stratif.io — self-hosted, warehouse-native product analytics"
 readme = "README.md"
@@ -55,7 +55,7 @@ exclude-newer = "3 days"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-testpaths = ["services"]
+testpaths = ["services", "apps/demo/test_server.py"]
 # With -n, keep the tests of one database engine on one worker.
 addopts = "--dist loadgroup"
 

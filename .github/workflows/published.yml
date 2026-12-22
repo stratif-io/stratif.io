@@ -7,7 +7,7 @@ on:
   schedule:
     - cron: "0 6 * * 1"
   workflow_dispatch:
-  workflow_call: # by release.yml
+  workflow_call: # by promote.yml
 
 permissions:
   contents: read

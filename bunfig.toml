@@ -1,5 +1,5 @@
 [install]
-# One node_modules at the root: the hosted version shares these sources.
+# One node_modules at the root: the demo shares the sources of the app.
 linker = "hoisted"
 # Wait before trusting a new version of a package, as Dependabot does.
 minimumReleaseAge = 259200 # 3 days, in seconds

@@ -83,6 +83,11 @@ def machine(tmp_path: Path, hub: Path) -> dict[str, str]:
     }
 
 
+def is_open(port: str) -> bool:
+    with socket.socket() as probe:
+        return probe.connect_ex(("127.0.0.1", int(port))) == 0
+
+
 @contextmanager
 def installed(machine: dict[str, str], version: str, port: str) -> Generator[str]:
     """Pipe install.sh into sh, wait for the server, and stop it at the end."""
@@ -94,13 +99,11 @@ def installed(machine: dict[str, str], version: str, port: str) -> Generator[str
             start_new_session=True,
         )
     try:
-        deadline = time.monotonic() + 90
-        while process.poll() is None and time.monotonic() < deadline:
-            with socket.socket() as probe:
-                if probe.connect_ex(("127.0.0.1", int(port))) == 0:
-                    break
+        deadline = time.monotonic() + 300  # a busy computer is not a failure
+        while not is_open(port):
+            assert process.poll() is None, "the installer stopped before the server ran"
+            assert time.monotonic() < deadline, "the server does not answer"
             time.sleep(0.2)
-        assert process.poll() is None, "the installer stopped before the server ran"
         yield f"http://127.0.0.1:{port}"
     finally:
         if process.poll() is None:

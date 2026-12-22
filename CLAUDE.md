@@ -1,6 +1,6 @@
 # stratif.io OSS
 
-> **NEVER commit directly to `main` or `develop`.** All changes go through a branch and a PR to `develop`. No exceptions.
+> **NEVER commit directly to `main`.** All changes go through a branch and a PR to `main`. No exceptions.
 
 stratif.io is a self-hosted product analytics dashboard that queries your data warehouse directly: DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks. React/TypeScript frontend, Python/FastAPI backend, one process in production.
 
@@ -26,6 +26,7 @@ uv run pytest -k funnel                       # one backend test
 uv run pytest tests                           # the installer, for real (~1 min)
 uv run pytest services/analytics/tests/engines --generate-golden   # after a wanted change of numbers
 
+bun run dev:demo      # demo.stratif.io, :5175
 bun run dev:design    # catalogue of components, :5174
 bun run dev:docs      # documentation
 bun run dev:simulator # editor of simulator scenarios, :5180
@@ -36,7 +37,7 @@ uv run seed --list    # fill your own database, see services/event_simulator/REA
 
 ```
 apps/analytics/frontend/    The interface
-  pages.ts                  Every page. The hosted version and the demo reuse this list
+  pages.ts                  Every page. The demo reuses this list
   features/<feature>/       Page, components/ and hooks/ of one feature
   components/, hooks/, lib/, stores/, types/
 packages/design-system/     Components without business logic, used from their source: no build
@@ -49,6 +50,7 @@ services/analytics/         The API
   product_db/               Connections and settings, in SQLite or PostgreSQL
   tests/engines/            The same questions to every engine, see its README
 services/event_simulator/   Sample data and `uv run seed`
+apps/demo/                  demo.stratif.io: the image that people install, sealed, and its deployment
 apps/docs/                  docs.stratif.io
 apps/design-docs/           Catalogue of the design system
 apps/event-simulator/       Editor of simulator scenarios, not released
@@ -63,7 +65,7 @@ install.sh, Dockerfile, docker-compose.yml
 - State shared by pages (dates, connection, filters, theme) is in the Zustand store, `stores/app-store.ts`.
 - Every new reusable component goes to the design system, and to its catalogue (`apps/design-docs/src/sections/`). Import it from `@stratif-io/design-system`, the rest of the app with `@/`.
 - The app must work over plain HTTP on a local network, where browsers hide some functions: use `randomId()` and `copyText()`.
-- `DashboardLayout` takes what the hosted version and the demo add to it. Do not add code that is only for them.
+- What only the demo needs belongs to `apps/demo/`. `DashboardLayout` takes what it adds or leaves out.
 
 **Backend**
 
@@ -89,9 +91,9 @@ install.sh, Dockerfile, docker-compose.yml
 
 ## Releases
 
-Merge `develop` into `main`. The `Release` workflow computes the version from the commits (`cliff.toml`), builds the image for amd64 and arm64, tries it, then publishes the image, the interface and `install.sh`. Nothing is public before its last step, so a failed run can simply be run again.
+Merging into `main` deploys the demo to staging, https://demo.stg.stratif.io (`ci.yml`). The `Promote` workflow then puts in production what staging runs, without building it again: the demo, a version of stratif.io if there is something new, the documentation. The version is computed from the commits (`cliff.toml`). Every step can run again, and giving it an older version goes back.
 
-`Published version` installs what users get, after each release and every Monday.
+`Published version` installs what users get, after each promotion and every Monday.
 
 ## Security
 

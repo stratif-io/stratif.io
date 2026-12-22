@@ -1,0 +1,167 @@
+name: Promote
+
+# Puts in production what staging runs:
+#
+#   1. the demo, https://demo.stratif.io
+#   2. a version of stratif.io, if there is something new for its users: the
+#      Docker image, and what install.sh downloads. The number and the notes are
+#      computed from the commits (see cliff.toml), and nothing is committed back
+#   3. the documentation, https://docs.stratif.io
+#
+# Nothing is built again: people install the very image that staging has run.
+# If a step fails, fix the cause and promote again.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Only to go back to an older version, such as v0.42.0
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote
+
+jobs:
+  plan:
+    name: What to promote
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$VERSION" ]; then
+            git checkout --quiet "$VERSION"
+          else
+            # The last deployment that succeeded.
+            git checkout --quiet "$(gh api graphql -f query='{
+              repository(owner: "stratif-io", name: "stratif.io") {
+                deployments(environments: "staging", last: 50) { nodes { state commitOid } }
+              }
+            }' --jq '.data.repository.deployments.nodes | map(select(.state == "ACTIVE")) | last.commitOid')"
+            VERSION=$(uvx git-cliff@2.14.2 --bumped-version)
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "$VERSION: $(git log -1 --format='%h %s')" >> "$GITHUB_STEP_SUMMARY"
+
+  demo:
+    name: Demo
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: production
+      url: https://demo.stratif.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+      - uses: ./.github/actions/deploy-demo
+        with:
+          environment: production
+          commit: ${{ needs.plan.outputs.commit }}
+          version: ${{ needs.plan.outputs.version }}
+          ssh-key: ${{ secrets.OVH_SSH_PRIVATE_KEY }}
+
+  release:
+    name: Release
+    needs: [plan, demo]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ghcr.io/stratif-io/stratif.io
+      COMMIT: ${{ needs.plan.outputs.commit }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Look for this version
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          if gh release view "$VERSION" > /dev/null; then
+            echo "::notice::$VERSION is already published"
+          else
+            echo "NEW=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Give its number to the image
+        if: env.NEW
+        run: |
+          docker buildx create --use
+          printf 'FROM %s\nENV STRATIFIO_VERSION=%s\n' "$IMAGE/build:$COMMIT" "$VERSION" |
+            docker buildx build --push --platform linux/amd64,linux/arm64 --tag "$IMAGE:$VERSION" -
+
+      - name: Try the image
+        if: env.NEW
+        run: scripts/smoke-image.sh "$IMAGE:$VERSION" "$VERSION"
+
+      - name: Publish the version
+        if: env.NEW
+        run: |
+          # The interface that install.sh downloads is the one in the image.
+          docker cp "$(docker create "$IMAGE:$VERSION")":/app/dist dist
+          tar -czf frontend.tar.gz dist
+          uvx git-cliff@2.14.2 --unreleased --tag "$VERSION" --strip all --output notes.md
+          gh release create "$VERSION" --target "$COMMIT" \
+            --notes-file notes.md frontend.tar.gz install.sh
+
+      - name: Make it the one that people install
+        run: |
+          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"
+          gh release edit "$VERSION" --latest
+
+  docs:
+    name: Documentation
+    needs: [plan, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd apps/docs build
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: apps/docs/dist
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  published:
+    name: As people install it
+    needs: release
+    uses: ./.github/workflows/published.yml

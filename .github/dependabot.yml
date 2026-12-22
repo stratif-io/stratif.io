@@ -29,6 +29,9 @@ updates:
       docker: { patterns: ["*"], update-types: [minor, patch] }
     ignore:
       - { dependency-name: "*", update-types: [version-update:semver-major] }
+      # So is the version of Python. The one of bun follows package.json.
+      - { dependency-name: python, update-types: [version-update:semver-minor] }
+      - { dependency-name: oven/bun }
 
   - package-ecosystem: github-actions
     directory: /

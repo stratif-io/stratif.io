@@ -6,8 +6,7 @@ function page(path: string, load: () => Promise<ComponentType>) {
 
 /**
  * Every page of the app, each in its own file, loaded when it is opened. The
- * hosted version and the public demo use this list too: a page added here
- * appears in all of them.
+ * demo uses this list too: a page added here appears in both.
  */
 export const pages = [
   page('/dashboard', () =>

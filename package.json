@@ -11,6 +11,7 @@
     "dev": "bun run --parallel dev:api dev:web",
     "dev:api": "STRATIFIO_LOG_FORMAT=console uv run serve --reload",
     "dev:web": "bun run --cwd apps/analytics dev",
+    "dev:demo": "bun run --cwd apps/demo dev",
     "dev:simulator": "bun run --cwd apps/event-simulator dev",
     "dev:design": "bun run --cwd apps/design-docs dev",
     "dev:docs": "bun run --cwd apps/docs dev",

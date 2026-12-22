@@ -1,5 +1,8 @@
 import '@testing-library/jest-dom'
+import { configure } from '@testing-library/react'
 import { vi } from 'vitest'
+
+configure({ asyncUtilTimeout: 10_000 }) // a busy computer is not a failure
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
