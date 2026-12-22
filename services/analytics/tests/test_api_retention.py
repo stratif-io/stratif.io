@@ -7,8 +7,8 @@ from services.analytics.backends.duckdb import DuckDBBackend
 from services.analytics.main import app
 from services.analytics.services.connection_executor import (
     AnalyticsDatabase,
-    get_analytics_db,
 )
+from services.analytics.tests.api_over import api_over
 
 
 def _make_db_with_pre_existing_users() -> AnalyticsDatabase:
@@ -45,21 +45,10 @@ def _make_db_with_pre_existing_users() -> AnalyticsDatabase:
 
 
 @pytest.fixture()
-def client_pre_existing(monkeypatch):
+def client_pre_existing():
     """TestClient seeded with pre-existing-user scenario."""
-    test_db = _make_db_with_pre_existing_users()
-
-    async def override_db():
-        yield test_db
-
-    app.dependency_overrides[get_analytics_db] = override_db
-
-    from starlette.testclient import TestClient
-
-    with TestClient(app) as c:
-        yield c
-
-    app.dependency_overrides.clear()
+    with api_over(_make_db_with_pre_existing_users()) as client:
+        yield client
 
 
 class TestRetentionEndpoint:
@@ -171,17 +160,8 @@ def _make_db_bracket() -> AnalyticsDatabase:
 
 @pytest.fixture()
 def client_bracket():
-    test_db = _make_db_bracket()
-
-    async def override_db():
-        yield test_db
-
-    app.dependency_overrides[get_analytics_db] = override_db
-    from starlette.testclient import TestClient
-
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
+    with api_over(_make_db_bracket()) as client:
+        yield client
 
 
 def _make_db_today_cohort() -> AnalyticsDatabase:
@@ -207,17 +187,8 @@ def _make_db_today_cohort() -> AnalyticsDatabase:
 
 @pytest.fixture()
 def client_today_cohort():
-    test_db = _make_db_today_cohort()
-
-    async def override_db():
-        yield test_db
-
-    app.dependency_overrides[get_analytics_db] = override_db
-    from starlette.testclient import TestClient
-
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
+    with api_over(_make_db_today_cohort()) as client:
+        yield client
 
 
 class TestBracketRetention:
@@ -404,17 +375,8 @@ def _make_db_with_country_filter() -> AnalyticsDatabase:
 
 @pytest.fixture()
 def client_country_filter():
-    test_db = _make_db_with_country_filter()
-
-    async def override_db():
-        yield test_db
-
-    app.dependency_overrides[get_analytics_db] = override_db
-    from starlette.testclient import TestClient
-
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
+    with api_over(_make_db_with_country_filter()) as client:
+        yield client
 
 
 class TestFilterParamsOrder:
