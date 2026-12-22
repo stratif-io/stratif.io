@@ -10,7 +10,6 @@ Usage:
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
 
@@ -118,21 +117,3 @@ def _deep_copy_normalize(obj: Any) -> Any:
     if isinstance(obj, list):
         return [_deep_copy_normalize(item) for item in obj]
     return obj
-
-
-def load_golden(golden_dir: str, endpoint_key: str) -> dict:
-    """Load and normalize a committed golden file."""
-    import pathlib
-
-    path = pathlib.Path(golden_dir) / f"{endpoint_key}.json"
-    raw = json.loads(path.read_text())
-    return normalize(endpoint_key, raw)
-
-
-def save_golden(golden_dir: str, endpoint_key: str, response: dict) -> None:
-    """Normalize *response* and write it to the golden file."""
-    import pathlib
-
-    normalized = normalize(endpoint_key, response)
-    path = pathlib.Path(golden_dir) / f"{endpoint_key}.json"
-    path.write_text(json.dumps(normalized, indent=2, default=str) + "\n")

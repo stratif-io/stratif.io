@@ -1,6 +1,6 @@
 """Unit tests for the normalizer — no DB needed."""
 
-from services.analytics.tests.deterministic.normalizer import normalize
+from services.analytics.tests.engines.normalizer import normalize
 
 
 def test_sorts_events_list():

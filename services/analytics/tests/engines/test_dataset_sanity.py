@@ -2,7 +2,7 @@
 
 from collections import Counter
 
-from services.analytics.tests.deterministic.dataset import EVENTS
+from services.analytics.tests.engines.dataset import EVENTS
 
 
 def test_total_row_count():
@@ -24,7 +24,7 @@ def test_user_count():
 
 
 def test_timestamps_are_deterministic():
-    from services.analytics.tests.deterministic.dataset import _generate
+    from services.analytics.tests.engines.dataset import _generate
 
     assert _generate() == EVENTS
 

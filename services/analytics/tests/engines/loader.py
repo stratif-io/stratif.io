@@ -11,17 +11,18 @@ Insertion policy
 - Databricks MUST go through UC volume staging (Parquet → COPY INTO).
   Direct row-by-row INSERT is forbidden — it is orders of magnitude too slow.
   Credentials must include catalog, schema, and staging_volume.
-- All other backends use row-by-row INSERT (acceptable speed for small test sets).
+- All other backends receive batches of 500 rows.
 """
 
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Iterator
 from typing import Any
 
 from services.analytics.backends import get_backend
 from services.analytics.backends.base import DatabaseBackend
-from services.analytics.tests.deterministic.dataset import EVENTS, TABLE_NAME
+from services.analytics.tests.engines.dataset import EVENTS, TABLE_NAME
 
 # ---------------------------------------------------------------------------
 # Per-dialect CREATE TABLE statements
@@ -33,7 +34,7 @@ _CREATE = {
             user_id    VARCHAR,
             timestamp  TIMESTAMP,
             event_name VARCHAR,
-            properties VARCHAR
+            properties JSON
         )
     """,
     "sqlite": f"""
@@ -83,64 +84,34 @@ _CREATE = {
 
 _DROP = f"DROP TABLE IF EXISTS {TABLE_NAME}"
 
-_INSERT_PROPS = {
-    # Snowflake VARIANT requires PARSE_JSON to parse the JSON string at insert time
-    "snowflake": f"INSERT INTO {TABLE_NAME} (user_id, timestamp, event_name, properties) VALUES (?, ?, ?, PARSE_JSON(?))",
-    # PostgreSQL JSONB: backend.execute() converts ? → %s; ::jsonb casts the string to jsonb
-    "postgres": f"INSERT INTO {TABLE_NAME} (user_id, timestamp, event_name, properties) VALUES (?, ?, ?, ?::jsonb)",
+# How a row is written where properties are not plain text.
+_ROW = {"postgres": "(?, ?, ?, ?::jsonb)"}
+_ROWS = {
+    "snowflake": "SELECT column1, column2, column3, PARSE_JSON(column4) FROM VALUES"
 }
-_INSERT_DEFAULT = f"INSERT INTO {TABLE_NAME} (user_id, timestamp, event_name, properties) VALUES (?, ?, ?, ?)"
 
 
-def _make_credentials(db_type: str, cred_dict: dict) -> Any:
-    """Instantiate the backend-specific credentials model."""
-    if db_type == "duckdb":
-        from services.analytics.backends.duckdb.credentials import DuckDBCredentials
+@contextlib.contextmanager
+def dataset_loaded(engine: str, credentials: dict) -> Iterator[None]:
+    """The dataset, in a table of its own, for the time of the block."""
+    backend = get_backend(engine)
 
-        return DuckDBCredentials(**cred_dict)
-    if db_type == "sqlite":
-        from services.analytics.backends.sqlite.credentials import SQLiteCredentials
+    def run(*steps) -> None:
+        # DuckDB lets the API read the file only once this connection is closed.
+        conn = backend.open(backend.parse_credentials(credentials), read_only=False)
+        try:
+            for step in steps:
+                step(backend, conn)
+        finally:
+            conn.close()
 
-        return SQLiteCredentials(**cred_dict)
-    if db_type == "postgresql":
-        from services.analytics.backends.postgresql.credentials import (
-            PostgreSQLCredentials,
-        )
-
-        return PostgreSQLCredentials(**cred_dict)
-    if db_type == "clickhouse":
-        from services.analytics.backends.clickhouse.credentials import (
-            ClickHouseCredentials,
-        )
-
-        return ClickHouseCredentials(**cred_dict)
-    if db_type == "snowflake":
-        from services.analytics.backends.snowflake.credentials import (
-            SnowflakeCredentials,
-        )
-
-        return SnowflakeCredentials(**cred_dict)
-    if db_type == "databricks":
-        from services.analytics.backends.databricks.credentials import (
-            DatabricksCredentials,
-        )
-
-        return DatabricksCredentials(**cred_dict)
-    raise ValueError(f"Unknown db_type: {db_type!r}")
-
-
-def open_write_connection(db_type: str, cred_dict: dict) -> tuple[DatabaseBackend, Any]:
-    """Return (backend, conn) opened for writing."""
-    backend = get_backend(db_type)
-    creds = _make_credentials(db_type, cred_dict)
-    conn = backend.open(creds, read_only=False)
-    return backend, conn
-
-
-def close_connection(backend: DatabaseBackend, conn: Any) -> None:
-    """Close *conn* — best-effort, swallows errors."""
-    with contextlib.suppress(Exception):
-        conn.close()
+    run(
+        drop_table,
+        create_table,
+        lambda backend, conn: insert_rows(backend, conn, cred_dict=credentials),
+    )
+    yield
+    run(drop_table)
 
 
 def create_table(backend: DatabaseBackend, conn: Any) -> None:
@@ -171,12 +142,15 @@ def insert_rows(
         _insert_rows_databricks_volume(backend, conn, cred_dict)
         return
 
-    sql = _INSERT_PROPS.get(dialect, _INSERT_DEFAULT)
-    for row in EVENTS:
+    row = _ROW.get(dialect, "(?, ?, ?, ?)")
+    rows = _ROWS.get(dialect, "VALUES")
+    for start in range(0, len(EVENTS), 500):
+        batch = EVENTS[start : start + 500]
         backend.execute(
             conn,
-            sql,
-            [row["user_id"], row["timestamp"], row["event_name"], row["properties"]],
+            f"INSERT INTO {TABLE_NAME} (user_id, timestamp, event_name, properties) "
+            f"{rows} {', '.join([row] * len(batch))}",
+            [value for event in batch for value in event.values()],
         )
 
 
