@@ -72,13 +72,13 @@ def test_snowflake_seeder_e2e_against_fakesnow(fakesnow_patched):
 
         # Reconnect from a fresh cursor to verify rows landed in events
         cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) FROM events")
+        cur.execute("SELECT COUNT(*) FROM stratifio_events")
         count_row = cur.fetchone()
         assert count_row is not None
         assert count_row[0] == stats["total_events"]
 
         # VARIANT columns should be queryable as JSON
-        cur.execute("SELECT context:country::STRING FROM events LIMIT 1")
+        cur.execute("SELECT context:country::STRING FROM stratifio_events LIMIT 1")
         country_row = cur.fetchone()
         assert country_row is not None
         assert isinstance(country_row[0], str) and country_row[0]

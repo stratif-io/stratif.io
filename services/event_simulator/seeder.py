@@ -10,7 +10,7 @@ from __future__ import annotations
 import random
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from services.event_simulator.simulator.config import SimulationConfig
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from services.event_simulator.connections_config import OWNED_PREFIX
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -845,6 +847,8 @@ PROGRESS_INTERVAL = 50_000
 class BaseSeeder(ABC):
     """Abstract base seeder — data generation only, no DB dependency."""
 
+    _table_name: str
+
     def __init__(self, config: SeedConfig | None = None):
         self.config = config or SeedConfig()
         self._product_cache: list[dict] = []
@@ -1378,6 +1382,15 @@ class BaseSeeder(ABC):
                 }
             )
         return cfg
+
+    def _drop_own_table(self, execute: Callable[[str], Any]) -> None:
+        """Make room for a new seed, without ever dropping a user's table.
+
+        A foreign table is left in place: the CREATE TABLE that follows then
+        fails with the database's own "already exists" error.
+        """
+        if self._table_name.startswith(OWNED_PREFIX):
+            execute(f"DROP TABLE IF EXISTS {self._table_name}")
 
     def _run_engine_loop(self) -> dict[str, int]:
         """Drive the cohort Engine, insert event batches, return stats.

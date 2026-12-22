@@ -49,7 +49,9 @@ def test_cli_describe_includes_seed_when_flag_passed():
 def test_derived_table_name_base_case():
     from services.event_simulator.cli import _derived_table_name
 
-    assert _derived_table_name("ecommerce_steady", {}, None) == "ecommerce_steady"
+    assert _derived_table_name("ecommerce_steady", {}, None) == (
+        "stratifio_ecommerce_steady"
+    )
 
 
 def test_derived_table_name_with_axis_overrides_and_seed():
@@ -61,7 +63,10 @@ def test_derived_table_name_with_axis_overrides_and_seed():
         42,
     )
     # Axis overrides are alphabetically sorted; seed suffix applied last.
-    assert name == "casual_game_addictive_growth_flat_stickiness_churn_heavy_seed42"
+    assert (
+        name
+        == "stratifio_casual_game_addictive_growth_flat_stickiness_churn_heavy_seed42"
+    )
 
 
 def test_derived_table_name_is_sql_safe_identifier():

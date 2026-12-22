@@ -33,6 +33,7 @@ class SnowflakeSeeder(BaseSeeder):
         config = SeedConfig()
         super().__init__(config=config)
         self._sf_creds = get_snowflake_credentials(load_connections_yaml())
+        self._table_name: str = self._sf_creds["table_name"]
         self._conn: Any = None
 
     # ------------------------------------------------------------------
@@ -45,9 +46,9 @@ class SnowflakeSeeder(BaseSeeder):
         assert self._conn is not None, "_conn not initialized — call seed() first"
         cur = self._conn.cursor()
         try:
-            cur.execute("DROP TABLE IF EXISTS events")
-            cur.execute("""
-                CREATE TABLE events (
+            self._drop_own_table(cur.execute)
+            cur.execute(f"""
+                CREATE TABLE {self._table_name} (
                     user_id     STRING       NOT NULL,
                     event_name  STRING       NOT NULL,
                     timestamp   TIMESTAMP_NTZ NOT NULL,
@@ -134,7 +135,7 @@ class SnowflakeSeeder(BaseSeeder):
         cur = self._conn.cursor()
         try:
             cur.execute(f"""
-                INSERT INTO events
+                INSERT INTO {self._table_name}
                     (user_id, event_name, timestamp, properties, server, traits, context)
                 SELECT
                     USER_ID, EVENT_NAME, TIMESTAMP,

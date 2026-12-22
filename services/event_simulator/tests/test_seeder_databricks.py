@@ -28,6 +28,7 @@ CREDS = {
     "server_hostname": "adb-123.azuredatabricks.net",
     "http_path": "/sql/1.0/warehouses/abc123",
     "access_token": "dapiTEST",
+    "table_name": "stratifio_events",
 }
 
 
@@ -104,7 +105,7 @@ def test_insert_events_uses_batch_insert(seeder, mock_connect):
     mock_cursor.execute.assert_called_once()
     mock_cursor.executemany.assert_not_called()
     sql_arg, params_arg = mock_cursor.execute.call_args[0]
-    assert "INSERT INTO events" in sql_arg
+    assert "INSERT INTO stratifio_events" in sql_arg
     assert "from_json" in sql_arg
     assert "named_struct" in sql_arg
     # 2 rows × 18 params (3 scalars + 1 json props + 1 server + 5 traits fields + 8 context fields)

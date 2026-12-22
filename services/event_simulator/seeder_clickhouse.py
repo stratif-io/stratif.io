@@ -33,6 +33,7 @@ class ClickHouseSeeder(BaseSeeder):
         config = SeedConfig()
         super().__init__(config=config)
         self._ch_creds = get_clickhouse_credentials(load_connections_yaml())
+        self._table_name: str = self._ch_creds["table_name"]
         self._client: Any = None
 
     # ------------------------------------------------------------------
@@ -41,9 +42,9 @@ class ClickHouseSeeder(BaseSeeder):
 
     def _create_events_table(self) -> None:
         assert self._client is not None, "_client not initialized — call seed() first"
-        self._client.command("DROP TABLE IF EXISTS events")
-        self._client.command("""
-            CREATE TABLE events (
+        self._drop_own_table(self._client.command)
+        self._client.command(f"""
+            CREATE TABLE {self._table_name} (
                 user_id     String,
                 event_name  String,
                 timestamp   DateTime64(6),
@@ -62,7 +63,7 @@ class ClickHouseSeeder(BaseSeeder):
         if not events:
             return
         self._client.insert(
-            "events",
+            self._table_name,
             data=[
                 [
                     e[0],

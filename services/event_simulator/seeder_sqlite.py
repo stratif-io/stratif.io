@@ -28,7 +28,7 @@ class SQLiteSeeder(BaseSeeder):
         super().__init__(config=config)
         creds = get_sqlite_credentials(load_connections_yaml())
         self._db_path: str = creds["file_path"]
-        self._table_name: str = creds.get("table_name", "events")
+        self._table_name: str = creds["table_name"]
         self._conn: sqlite3.Connection
 
     # ------------------------------------------------------------------
@@ -36,7 +36,7 @@ class SQLiteSeeder(BaseSeeder):
     # ------------------------------------------------------------------
 
     def _create_events_table(self) -> None:
-        self._conn.execute(f"DROP TABLE IF EXISTS {self._table_name}")
+        self._drop_own_table(self._conn.execute)
         self._conn.execute(f"""
             CREATE TABLE {self._table_name} (
                 user_id     TEXT     NOT NULL,

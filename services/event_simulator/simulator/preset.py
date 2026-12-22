@@ -74,7 +74,10 @@ def resolve_config(
     )
 
     # Reconstruct with resolved axes + merged scale override.
-    return cfg.model_copy(update={"axes": axes, "scale_config": scale_override})
+    update: dict[str, Any] = {"axes": axes, "scale_config": scale_override}
+    if (seed := os.environ.get("SEED_RANDOM_SEED")) is not None:
+        update["random_seed"] = int(seed)
+    return cfg.model_copy(update=update)
 
 
 def _resolve_preset_path(name_or_path: str | Path) -> Path:
