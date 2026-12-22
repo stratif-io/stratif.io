@@ -8,6 +8,7 @@
 !apps/analytics
 !packages/design-system
 !services
+!scripts/entrypoint.sh
 **/node_modules
 **/dist
 **/__pycache__

@@ -32,15 +32,7 @@ WORKDIR /app
 COPY --from=backend /app/.venv .venv
 COPY --from=frontend /src/apps/analytics/dist dist
 COPY services services
-COPY --chmod=755 <<'EOS' /entrypoint
-#!/bin/sh
-# Volumes written by older versions belong to root. Take them over, then drop
-# every privilege: the server never runs as root.
-set -e
-[ "$(id -u)" = 0 ] || exec "$@"
-find /data ! -user 10001 -exec chown 10001:10001 {} +
-exec setpriv --reuid=10001 --regid=10001 --clear-groups "$@"
-EOS
+COPY --chmod=755 scripts/entrypoint.sh /entrypoint
 ARG VERSION=dev
 ENV PATH=/app/.venv/bin:$PATH \
     HOME=/tmp \
