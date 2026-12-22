@@ -8,46 +8,12 @@ import { ToastProvider } from '@/components/ui/toast-provider'
 import { AnalyticsProvider, loggingAdapter } from '@/lib/analytics'
 import { reloadOnNewVersion } from '@/lib/new-version'
 import { DashboardLayout } from '@/components/layout'
+import { pages } from '@/pages'
 import { RootLayout } from './App'
 import './index.css'
 
 const adapter = import.meta.env.VITE_ANALYTICS_DEBUG === 'true' ? loggingAdapter : undefined
 
-const DashboardPage = lazy(() =>
-  import('@/features/dashboard').then((m) => ({ default: m.DashboardPage }))
-)
-const TrendsPage = lazy(() =>
-  import('@/features/analytics').then((m) => ({ default: m.TrendsPage }))
-)
-const RetentionPage = lazy(() =>
-  import('@/features/analytics').then((m) => ({ default: m.RetentionPage }))
-)
-const PathsPage = lazy(() =>
-  import('@/features/analytics').then((m) => ({ default: m.PathsExplorerPage }))
-)
-const PeoplePage = lazy(() => import('@/features/people').then((m) => ({ default: m.PeoplePage })))
-const FunnelDetailPage = lazy(() =>
-  import('@/features/analytics').then((m) => ({ default: m.FunnelDetailPage }))
-)
-const PivotPage = lazy(() =>
-  import('@/features/analytics').then((m) => ({ default: m.NewPivotPage }))
-)
-const EventsPage = lazy(() => import('@/features/events').then((m) => ({ default: m.EventsPage })))
-const ConnectionsPage = lazy(() =>
-  import('@/features/connections').then((m) => ({ default: m.ConnectionsPage }))
-)
-const ConnectionDetailPage = lazy(() =>
-  import('@/features/connections').then((m) => ({ default: m.ConnectionDetailPage }))
-)
-const NewConnectionPage = lazy(() =>
-  import('@/features/connections').then((m) => ({ default: m.NewConnectionPage }))
-)
-const QueryStudioPage = lazy(() =>
-  import('@/features/query-studio/QueryStudioPage').then((m) => ({ default: m.QueryStudioPage }))
-)
-const QueryLogPage = lazy(() =>
-  import('@/features/query-log/QueryLogPage').then((m) => ({ default: m.QueryLogPage }))
-)
 const NotFoundPage = lazy(() =>
   import('@/features/not-found/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
 )
@@ -60,19 +26,7 @@ const router = createBrowserRouter([
         element: <DashboardLayout />,
         children: [
           { index: true, element: <Navigate to="/dashboard" replace /> },
-          { path: '/dashboard', element: <DashboardPage /> },
-          { path: '/trends', element: <TrendsPage /> },
-          { path: '/retention', element: <RetentionPage /> },
-          { path: '/paths', element: <PathsPage /> },
-          { path: '/people', element: <PeoplePage /> },
-          { path: '/funnel', element: <FunnelDetailPage /> },
-          { path: '/pivot', element: <PivotPage /> },
-          { path: '/events', element: <EventsPage /> },
-          { path: '/connections', element: <ConnectionsPage /> },
-          { path: '/connections/new', element: <NewConnectionPage /> },
-          { path: '/connections/:id/:tab?', element: <ConnectionDetailPage /> },
-          { path: '/query-studio', element: <QueryStudioPage /> },
-          { path: '/query-log', element: <QueryLogPage /> },
+          ...pages,
           { path: '/settings', element: <Navigate to="/connections" replace /> },
         ],
       },

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import {
   AppHeader,
   Button,
@@ -16,7 +17,7 @@ import { QueryStatusIndicator } from './QueryStatusIndicator'
 
 const GRANULARITY_ROUTES = new Set(['/trends', '/retention', '/dashboard'])
 
-export function Header() {
+export function Header({ account }: { account?: ReactNode }) {
   const { theme, setTheme } = useTheme()
   const { pathname } = useLocation()
   const granularityDisabled = !GRANULARITY_ROUTES.has(pathname)
@@ -79,6 +80,7 @@ export function Header() {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {account}
       </div>
     </AppHeader>
   )

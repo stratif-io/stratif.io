@@ -475,3 +475,12 @@ describe('useAppStore', () => {
     })
   })
 })
+
+it('starts with a narrow sidebar on a phone', async () => {
+  vi.resetModules()
+  vi.stubGlobal('innerWidth', 390)
+  window.localStorage.clear()
+  const store = await import('@/stores')
+  vi.unstubAllGlobals()
+  expect(store.useAppStore.getState().sidebarOpen).toBe(false)
+})

@@ -129,30 +129,42 @@ const navGroups: NavGroup[] = [
   },
 ]
 
-export function Sidebar() {
+export interface SidebarProps {
+  /** Links shown under the pages. */
+  footerSections?: SidebarSection[]
+  /** Paths of the pages to leave out. */
+  hidden?: string[]
+}
+
+export function Sidebar({ footerSections, hidden = [] }: SidebarProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const sidebarOpen = useAppStore((s) => s.sidebarOpen)
 
-  const sections: SidebarSection[] = navGroups.map((group) => ({
-    label: group.title,
-    items: group.items.map((item) => ({
-      key: item.href,
-      label: item.title,
-      icon: <item.icon size={16} aria-hidden />,
-      active: location.pathname === item.href || location.pathname.startsWith(item.href + '/'),
-      onClick: () => {
-        if (item.preload) item.preload()
-        navigate(item.href)
-      },
-    })),
-  }))
+  const sections: SidebarSection[] = navGroups
+    .map((group) => ({
+      label: group.title,
+      items: group.items
+        .filter((item) => !hidden.includes(item.href))
+        .map((item) => ({
+          key: item.href,
+          label: item.title,
+          icon: <item.icon size={16} aria-hidden />,
+          active: location.pathname === item.href || location.pathname.startsWith(item.href + '/'),
+          onClick: () => {
+            if (item.preload) item.preload()
+            navigate(item.href)
+          },
+        })),
+    }))
+    .filter((section) => section.items.length > 0)
 
   const setSidebarOpen = useAppStore((s) => s.setSidebarOpen)
 
   return (
     <AppSidebar
       sections={sections}
+      footerSections={footerSections}
       collapsed={!sidebarOpen}
       onCollapse={(v) => setSidebarOpen(!v)}
       brand={
