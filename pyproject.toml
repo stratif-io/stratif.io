@@ -45,6 +45,7 @@ packages = ["services"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+testpaths = ["services"]
 markers = [
     "integration: marks tests that require a real external database connection (deselect with '-m not integration')",
     "e2e: marks self-bootstrapping end-to-end tests — credentials come from services/analytics/tests/e2e/connections.yaml (deselect with '-m not e2e')",
