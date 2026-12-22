@@ -210,10 +210,14 @@ def test_a_download_cut_halfway_changes_nothing(machine, tmp_path):
 )
 def test_no_package_needs_a_compiler(platform, tmp_path):
     options = "--frozen --no-dev --no-install-project --no-build --dry-run"
+    env = {
+        "UV_PROJECT_ENVIRONMENT": str(tmp_path / "empty"),
+        "MACOSX_DEPLOYMENT_TARGET": "14.0",  # the oldest we support, see the docs
+    }
     sync = subprocess.run(
         ["uv", "sync", *options.split(), "--python-platform", platform],
         cwd=ROOT,
-        env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(tmp_path / "empty")},
+        env={**os.environ, **env},
         capture_output=True,
         text=True,
     )
