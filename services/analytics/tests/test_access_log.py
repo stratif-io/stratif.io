@@ -69,3 +69,13 @@ def test_access_log_emits_on_exception():
         kw = mock_log.info.call_args[1]
         assert kw["status_code"] == 500
         assert "duration_ms" in kw
+
+
+def test_health_checks_are_not_logged():
+    """A container is probed every few seconds, forever."""
+    app = _make_app()
+    app.get("/api/health")(lambda: "ok")
+
+    with patch("services.analytics.core.middleware.log") as mock_log:
+        TestClient(app).get("/api/health")
+    assert mock_log.info.call_args_list == []

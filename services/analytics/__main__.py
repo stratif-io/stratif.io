@@ -29,6 +29,7 @@ def main() -> None:
         reload_dirs=["services"] if args.reload else None,
         log_config=None,  # logs go through structlog
         log_level=settings.log_level.lower(),
+        access_log=False,  # AccessLogMiddleware does it, with the duration
     )
 
 

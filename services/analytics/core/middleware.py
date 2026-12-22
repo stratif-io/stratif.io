@@ -32,9 +32,11 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
 
 
 class AccessLogMiddleware(BaseHTTPMiddleware):
-    """Log method, path, status code, and duration for every request."""
+    """Log method, path, status code, and duration, except for health checks."""
 
     async def dispatch(self, request: Request, call_next) -> Response:
+        if request.url.path == "/api/health":
+            return await call_next(request)
         start = time.perf_counter()
         status_code = 500
         try:
