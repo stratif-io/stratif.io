@@ -17,9 +17,7 @@
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"],
-      "@stratif-io/analytics": ["../analytics/dist/index.d.ts"],
-      "@stratif-io/analytics/*": ["../analytics/dist/*"]
+      "@/*": ["src/*"]
     },
     "types": ["node", "vitest/globals"]
   },

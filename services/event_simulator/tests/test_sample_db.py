@@ -24,9 +24,9 @@ def events_between(path, today: datetime, days: int) -> int:
         conn.execute(sample_db.rolling_view(conn, now=f"TIMESTAMP '{today}'"))
         since = today - timedelta(days=days)
         query = "SELECT count(*) FROM events WHERE timestamp >= ?"
-        (count,) = conn.execute(query, [since]).fetchone()
+        rows = conn.execute(query, [since]).fetchall()
         conn.execute(sample_db.rolling_view(conn))
-        return count
+        return rows[0][0]
 
 
 @pytest.mark.parametrize("age_in_days", [0, 1, 6, 7, 8, 400])

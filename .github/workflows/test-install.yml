@@ -13,9 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-latest       # Linux x86_64
-          - ubuntu-24.04-arm    # Linux arm64
-          - macos-latest        # macOS arm64 (Apple Silicon)
+          - ubuntu-latest # Linux x86_64
+          - ubuntu-24.04-arm # Linux arm64
+          - macos-latest # macOS arm64 (Apple Silicon)
 
     runs-on: ${{ matrix.os }}
 

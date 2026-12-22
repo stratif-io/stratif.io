@@ -8,8 +8,8 @@ services:
       - analytics_data:/data
     environment:
       # Required: generate with `openssl rand -base64 32`
-      STRATIFIO_ENCRYPTION_KEY: '${STRATIFIO_ENCRYPTION_KEY:?Set STRATIFIO_ENCRYPTION_KEY (generate with: openssl rand -base64 32)}'
-      STRATIFIO_PRODUCT_DB_URL: 'sqlite+aiosqlite:////data/stratifio_product.db'
+      STRATIFIO_ENCRYPTION_KEY: "${STRATIFIO_ENCRYPTION_KEY:?Set STRATIFIO_ENCRYPTION_KEY (generate with: openssl rand -base64 32)}"
+      STRATIFIO_PRODUCT_DB_URL: "sqlite+aiosqlite:////data/stratifio_product.db"
       # Optional API key — leave empty for local exploration
       STRATIFIO_API_KEY: ${STRATIFIO_API_KEY:-}
       STRATIFIO_CORS_ORIGINS: ${STRATIFIO_CORS_ORIGINS:-http://localhost:9999}
@@ -20,7 +20,7 @@ services:
     healthcheck:
       test:
         [
-          'CMD-SHELL',
+          "CMD-SHELL",
           'python -c "import urllib.request; urllib.request.urlopen(''http://localhost:8000/'')"',
         ]
       interval: 15s
@@ -34,7 +34,7 @@ services:
       context: .
       target: caddy-server
     ports:
-      - '9999:80'
+      - "9999:80"
     depends_on:
       app:
         condition: service_healthy
