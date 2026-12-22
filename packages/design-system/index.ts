@@ -115,6 +115,10 @@ export {
 } from "./components/ui/user-timeline";
 export { Slider } from "./components/ui/slider";
 export {
+  ParameterSlider,
+  type ParameterSliderProps,
+} from "./components/ui/parameter-slider";
+export {
   Table,
   TableHeader,
   TableBody,
