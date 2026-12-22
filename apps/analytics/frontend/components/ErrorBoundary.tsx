@@ -7,6 +7,7 @@ import {
   CardHeader,
   CardTitle,
   toast,
+  copyText,
 } from '@stratif-io/design-system'
 import { AlertTriangle, RefreshCw, Home, Copy } from 'lucide-react'
 
@@ -55,7 +56,7 @@ export class ErrorBoundary extends Component<Props, State> {
 Error: ${this.state.error?.message}
 Stack: ${this.state.error?.stack}`
 
-    navigator.clipboard.writeText(errorDetails)
+    copyText(errorDetails)
     toast.success('Error details copied to clipboard')
   }
 

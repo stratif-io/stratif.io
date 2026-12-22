@@ -22,6 +22,11 @@ export default tseslint.config(
           property: "randomUUID",
           message: "Missing over plain HTTP. Use randomId() instead.",
         },
+        {
+          object: "navigator",
+          property: "clipboard",
+          message: "Missing over plain HTTP. Use copyText() instead.",
+        },
       ],
       "@typescript-eslint/no-unused-vars": [
         "error",

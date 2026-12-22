@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Input, Label, SaveStatus } from '@stratif-io/design-system'
+import { Button, Input, Label, SaveStatus, copyText } from '@stratif-io/design-system'
 import {
   useUpdateConnection,
   useTestConnection,
@@ -373,7 +373,7 @@ function ConnectionStringDisplay({ connId }: { connId: string }) {
   if (!value) return null
 
   function handleCopy() {
-    navigator.clipboard.writeText(value!)
+    copyText(value!)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }

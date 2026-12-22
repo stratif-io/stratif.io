@@ -1,6 +1,7 @@
 import "./index.css";
 
 export { cn } from "./lib/utils";
+export { copyText } from "./lib/copy-text";
 export { randomId } from "./lib/random-id";
 
 export {
