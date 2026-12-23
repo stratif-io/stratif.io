@@ -59,10 +59,13 @@ export function dateTicks(
       .map((day) => ({ day: from + day, name: nameDay(start, from + day) }));
   }
   if (!start) {
-    return ageTicks(days).map(({ day }) => ({
-      day: from + day,
-      name: nameDay(start, from + day),
-    }));
+    // "Day 7" is longer than "D7": it needs some room before the next one.
+    return ageTicks(days)
+      .filter(({ day }) => day > days * 0.05)
+      .map(({ day }) => ({
+        day: from + day,
+        name: nameDay(start, from + day),
+      }));
   }
   const every = days > 1000 ? 12 : days > 500 ? 6 : days > 200 ? 3 : 1;
   const ticks: Tick[] = [];

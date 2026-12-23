@@ -93,8 +93,8 @@ export function Lives({ people, from, length, day, view }: Props) {
       people.size === 1
         ? 26
         : people.size < 40
-          ? Math.max(60, people.size * 10)
-          : 170,
+          ? Math.max(60, people.size * 9)
+          : 110,
     (context, width, paint) => {
       const { size, days } = people;
       const lines = Math.min(size, 340);

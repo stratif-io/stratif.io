@@ -29,3 +29,12 @@ it("spaces the dates as the story is long", () => {
 it("counts the days since people came", () => {
   expect(names(ageTicks(364))).toEqual(["D7", "D30", "D90", "D180", "D270"]);
 });
+
+it("leaves room between the days of a long story", () => {
+  expect(names(dateTicks(null, 0, 364))).toEqual([
+    "Day 30",
+    "Day 90",
+    "Day 180",
+    "Day 270",
+  ]);
+});

@@ -14,7 +14,7 @@ interface Props {
 
 /** The chances behind a session, step after step. */
 export const JourneySliders = ({ journey, onAdjust }: Props) => (
-  <div className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
+  <div className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3 lg:grid-cols-1">
     {journey.map((step, i) => {
       const { event, again, next, back } = step;
       return (
@@ -22,33 +22,35 @@ export const JourneySliders = ({ journey, onAdjust }: Props) => (
           <h3 className="truncate text-sm font-medium" title={event}>
             {event}
           </h3>
-          <Chance
-            name={`${event} again`}
-            text="Do it again"
-            value={again}
-            max={0.95}
-            onChange={(value) =>
-              onAdjust(i, "again", { ...step, again: value })
-            }
-          />
-          {i < journey.length - 1 && (
+          <div className="gap-x-4 lg:grid lg:grid-cols-2">
             <Chance
-              name={`${event} to ${journey[i + 1].event}`}
-              text="Go on"
-              value={next}
-              max={1}
-              onChange={(value) => onAdjust(i, "next", withNext(step, value))}
-            />
-          )}
-          {canStartOver(i) && (
-            <Chance
-              name={`${event} back to ${journey[1].event}`}
-              text="Start over"
-              value={back}
+              name={`${event} again`}
+              text="Do it again"
+              value={again}
               max={0.95}
-              onChange={(value) => onAdjust(i, "back", withBack(step, value))}
+              onChange={(value) =>
+                onAdjust(i, "again", { ...step, again: value })
+              }
             />
-          )}
+            {i < journey.length - 1 && (
+              <Chance
+                name={`${event} to ${journey[i + 1].event}`}
+                text="Go on"
+                value={next}
+                max={1}
+                onChange={(value) => onAdjust(i, "next", withNext(step, value))}
+              />
+            )}
+            {canStartOver(i) && (
+              <Chance
+                name={`${event} back to ${journey[1].event}`}
+                text="Start over"
+                value={back}
+                max={0.95}
+                onChange={(value) => onAdjust(i, "back", withBack(step, value))}
+              />
+            )}
+          </div>
         </div>
       );
     })}

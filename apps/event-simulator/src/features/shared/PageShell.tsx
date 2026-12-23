@@ -1,17 +1,20 @@
 import { useEffect, type ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
-import { AppHeader, Button } from "@stratif-io/design-system";
+import { AppHeader, Button, cn } from "@stratif-io/design-system";
 import type { useTheme } from "@/hooks/useTheme";
 
 interface Props {
   title: string;
   theme: ReturnType<typeof useTheme>;
+  /** For a page that shows many things at once. */
+  wide?: boolean;
   children: ReactNode;
 }
 
 export function PageShell({
   title,
   theme: { theme, toggleTheme },
+  wide = false,
   children,
 }: Props) {
   useEffect(() => {
@@ -48,7 +51,12 @@ export function PageShell({
       </AppHeader>
 
       <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[83rem] px-4 py-3 sm:px-6">
+        <div
+          className={cn(
+            "mx-auto px-4 py-3 sm:px-6",
+            wide ? "max-w-[112rem]" : "max-w-[83rem]",
+          )}
+        >
           {children}
         </div>
       </main>

@@ -28,7 +28,7 @@ interface Props {
   children: ReactNode;
 }
 
-const HEIGHT = 130;
+const HEIGHT = 110;
 
 /** Lives and curves share their days: a column of one is a point of the other. */
 export function Plot(props: Props) {

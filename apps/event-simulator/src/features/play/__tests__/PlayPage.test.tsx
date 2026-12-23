@@ -85,14 +85,16 @@ it("shows what a moment changes, and lets go of it", async () => {
   expect(window.location.search).toMatch(/moments=$/);
 });
 
-it("says which step is worth fixing first", () => {
+it("says which step is worth fixing first", async () => {
   open(
     "?story=online_store&people=100&journey=Visit:0.5:0.5,Cart:0.4:0,Buy:0:0",
   );
   expect(step("Conversion")).toHaveTextContent("20.0%");
+  await choose("In a session");
+  expect(slider("Cart to Buy")).toBeVisible();
   expect(
     screen.getByText(/^\+/, { selector: "li:first-child *" }).closest("li"),
-  ).toHaveTextContent("Cart to Buy");
+  ).toHaveTextContent("Cart to Buy+5.0 pts");
 });
 
 it("gives the command that generates such a story", () => {

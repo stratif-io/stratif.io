@@ -64,7 +64,7 @@ export function Follow(props: Props) {
   };
 
   return (
-    <>
+    <div className="grid items-start gap-x-6 gap-y-2 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <section aria-label="The person we follow" className="min-h-10 text-sm">
         <span
           aria-hidden
@@ -94,6 +94,6 @@ export function Follow(props: Props) {
         clock={clock}
         playing={playing}
       />
-    </>
+    </div>
   );
 }

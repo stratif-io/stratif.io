@@ -85,9 +85,9 @@ export interface State {
 /** A Bézier curve: where it starts, its two handles, where it ends. */
 export type Curve = [number, number][];
 
-export const HEIGHT = 366;
-const STEP_Y = 128;
-const HOME_Y = 282;
+export const HEIGHT = 326;
+const STEP_Y = 118;
+const HOME_Y = 250;
 
 /** Where everything stands, for a scene of this width. */
 export function layOut(width: number, steps: number) {

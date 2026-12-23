@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, cn, ParameterSlider } from "@stratif-io/design-system";
 import { nameDay } from "@/features/shared/dates";
 import {
@@ -20,6 +20,11 @@ interface Props {
 /** What happens to the product: add it on the day on screen, then adjust. */
 export function Moments({ moments, day, days, start, onChange }: Props) {
   const [chosen, setChosen] = useState<number | null>(null);
+  const editor = useRef<HTMLDivElement>(null);
+  // The settings may be longer than the screen.
+  useEffect(() => {
+    if (chosen !== null) editor.current?.scrollIntoView({ block: "nearest" });
+  }, [chosen]);
   const moment = chosen === null ? undefined : moments[chosen];
 
   const add = (kind: string) => {
@@ -36,7 +41,7 @@ export function Moments({ moments, day, days, start, onChange }: Props) {
   return (
     <section aria-label="Moments" className="border-t pt-3 text-sm">
       <div className="flex flex-wrap items-center gap-1.5">
-        <h2 className="mr-1 font-medium">Make something happen</h2>
+        <h2 className="w-full font-medium">Make something happen</h2>
         {KIND_NAMES.map((kind) => (
           <Button
             key={kind}
@@ -69,7 +74,10 @@ export function Moments({ moments, day, days, start, onChange }: Props) {
         </div>
       )}
       {moment && (
-        <div className="mt-3 grid items-end gap-x-6 gap-y-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+        <div
+          ref={editor}
+          className="mt-3 grid items-end gap-x-6 gap-y-3 sm:max-lg:grid-cols-[1fr_1fr_1fr_auto]"
+        >
           <ParameterSlider
             label="Starts"
             value={moment.day}

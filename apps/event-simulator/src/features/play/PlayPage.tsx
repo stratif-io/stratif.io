@@ -3,10 +3,8 @@ import { Shuffle } from "lucide-react";
 import { Button, Segmented, Slider } from "@stratif-io/design-system";
 import { useTheme } from "@/hooks/useTheme";
 import { expectAudience, type Expected } from "@/model/audience";
-import type { JourneyStep } from "@/model/journey";
 import { activityOn } from "@/model/moments";
 import { countPeople, drawPeople, type People } from "@/model/people";
-import { ConceptSliders } from "@/features/shared/ConceptSliders";
 import { ageTicks, dateTicks, nameDay } from "@/features/shared/dates";
 import {
   people as inPeople,
@@ -22,23 +20,12 @@ import { useScenario } from "@/features/shared/useScenario";
 import { COUNTED, HOME, ON } from "./colors";
 import { Follow } from "./Follow";
 import { AgeFormulas, DateFormulas, SessionFormulas } from "./Formulas";
-import { JourneySliders } from "./JourneySliders";
 import { Lives } from "./Lives";
-import { Moments } from "./Moments";
 import { Plot, type Line } from "./Plot";
 import { Scene } from "./Scene";
+import { Settings } from "./Settings";
 import { lookAt, type View } from "./today";
 import { usePlayer } from "./usePlayer";
-import { WhatToFix } from "./WhatToFix";
-
-const CONCEPTS = [
-  "leaveFirstDay",
-  "difference",
-  "activity",
-  "invites",
-  "weekend",
-  "sessions",
-] as const;
 
 // In most stories, their first person comes early, stays a while, and leaves.
 const FIRST_CROWD = 837;
@@ -163,18 +150,16 @@ export function PlayPage() {
       };
   const formulas = { day, now, then, people: counted, settings };
 
-  const adjust = (i: number, what: keyof JourneyStep, changed: JourneyStep) =>
-    move(`${i} ${what}`, {
-      journey: journey.map((step, j) => (i === j ? changed : step)),
-    });
-
   return (
-    <PageShell title={story.name} theme={theme}>
+    <PageShell title={story.name} theme={theme} wide>
       <h1 className="sr-only">{story.name}</h1>
       <StoryBar {...state} />
 
-      <div className="mt-3 grid items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1fr)_25rem]">
-        <section aria-label="People" className="min-w-0 space-y-2">
+      <div className="mt-3 grid items-start gap-x-6 gap-y-5 lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)_20rem] 2xl:grid-cols-[18rem_minmax(0,1fr)_23rem]">
+        <section
+          aria-label="People"
+          className="min-w-0 space-y-2 lg:col-start-2 lg:row-start-1"
+        >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <Button size="sm" className="w-16" onClick={player.toggle}>
               {player.playing ? "Pause" : "Play"}
@@ -226,11 +211,6 @@ export function PlayPage() {
             clock={player.clock}
             playing={player.playing}
           />
-          <p className="text-xs text-muted-foreground">
-            A Markov chain: the next arrow only depends on where they are. One
-            exception, the exit: the longer people have stayed, the less they
-            leave.
-          </p>
           <Follow
             people={people}
             scenario={scenario}
@@ -254,11 +234,12 @@ export function PlayPage() {
                 player.choose(last);
               }}
             />
-            <p className="min-w-0 flex-1 basis-64 text-muted-foreground">
+            <p className="text-muted-foreground">
               {byDate
                 ? "One line per person. Add up a column: DAU."
                 : "The same lines, all moved to one start. Add up a column: retention."}
             </p>
+            <Legend lines={plotted} alone={alone} />
           </div>
           <Plot
             from={from}
@@ -297,11 +278,28 @@ export function PlayPage() {
             }}
             className="ml-10 w-auto py-1"
           />
-          <Legend lines={plotted} alone={alone} />
+          {alone && (
+            <p className="ml-10 text-xs text-muted-foreground">
+              One person comes or does not: the formula only gives their
+              chances. Bring more people, and it starts to tell the truth.
+            </p>
+          )}
         </section>
 
-        <section aria-label="Maths" className="min-w-0 tabular-nums">
-          <p className="mb-2 rounded-md bg-muted px-3 py-2 text-sm">
+        <div className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:h-full">
+          <Settings
+            story={story}
+            scenario={scenario}
+            move={move}
+            day={byDate ? day : 0}
+          />
+        </div>
+
+        <section
+          aria-label="Maths"
+          className="min-w-0 tabular-nums lg:col-start-2 lg:max-xl:grid lg:max-xl:grid-cols-2 lg:max-xl:gap-x-6 xl:col-start-3 xl:row-start-1"
+        >
+          <p className="col-span-2 mb-2 rounded-md bg-muted px-3 py-2 text-sm">
             {byDate ? story.look.audience : story.look.retention}
           </p>
           {byDate ? (
@@ -320,26 +318,6 @@ export function PlayPage() {
         </section>
       </div>
 
-      <section aria-label="Settings" className="mt-4 space-y-4 border-t pt-4">
-        <ConceptSliders concepts={CONCEPTS} settings={scenario} onMove={move} />
-        <Moments
-          moments={scenario.moments}
-          day={byDate ? day : 0}
-          days={days}
-          start={story.start}
-          onChange={(moments) => move("moments", { moments })}
-        />
-        <div className="grid gap-x-8 gap-y-4 border-t pt-3 lg:grid-cols-[minmax(0,1fr)_25rem]">
-          <div>
-            <h2 className="text-sm font-medium">What they do in a session</h2>
-            <p className="mb-2 text-sm text-muted-foreground">
-              {story.look.session}
-            </p>
-            <JourneySliders journey={journey} onAdjust={adjust} />
-          </div>
-          <WhatToFix scenario={scenario} daily={activeOn(now)} />
-        </div>
-      </section>
       <SeedCommand {...state} expected={total(now.joined)} />
     </PageShell>
   );
@@ -377,31 +355,18 @@ interface LegendProps {
 }
 
 const Legend = ({ lines, alone }: LegendProps) => (
-  <div className="ml-10 text-xs text-muted-foreground">
-    <ul className="flex flex-wrap gap-x-4">
-      {[
-        ...lines.map(({ name, color }) => ({
-          name: `${name}, formula`,
-          color,
-        })),
-        ...(alone
-          ? []
-          : [{ name: "Counted among these people", color: COUNTED }]),
-        ...(lines[0].before
-          ? [{ name: "Before", color: "hsl(var(--muted-foreground))" }]
-          : []),
-      ].map(({ name, color }) => (
-        <li key={name} className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4" style={{ background: color }} />
-          {name}
-        </li>
-      ))}
-    </ul>
-    {alone && (
-      <p className="mt-1">
-        One person comes or does not: the formula only gives their chances.
-        Bring more people, and it starts to tell the truth.
-      </p>
-    )}
-  </div>
+  <ul className="ml-auto flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+    {[
+      ...lines.map(({ name, color }) => ({ name: `${name}, formula`, color })),
+      ...(alone ? [] : [{ name: "Counted", color: COUNTED }]),
+      ...(lines[0].before
+        ? [{ name: "Before", color: "hsl(var(--muted-foreground))" }]
+        : []),
+    ].map(({ name, color }) => (
+      <li key={name} className="flex items-center gap-1.5">
+        <span className="h-0.5 w-4" style={{ background: color }} />
+        {name}
+      </li>
+    ))}
+  </ul>
 );

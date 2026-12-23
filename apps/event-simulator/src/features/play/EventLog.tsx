@@ -68,7 +68,7 @@ export function EventLog(props: Props) {
     <section
       aria-label="Event log"
       tabIndex={0}
-      className="h-40 overflow-y-auto rounded-md border"
+      className="h-28 overflow-y-auto rounded-md border"
     >
       <table className="w-full text-left font-mono text-[11px] sm:text-xs tabular-nums">
         <thead className="sticky top-0 bg-muted text-muted-foreground">
