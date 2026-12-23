@@ -202,9 +202,6 @@ class AnalyticsDatabase:
     def get_filter_exprs(self) -> dict[str, str]:
         return self._filter_exprs
 
-    def get_filter_fields(self) -> list[dict]:
-        return self._filter_fields
-
     def get_filter_options(self) -> dict[str, list[str]]:
         """Return distinct values for configured filter fields (one query per field)."""
         options: dict[str, list[str]] = {}
