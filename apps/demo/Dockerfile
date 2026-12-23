@@ -19,7 +19,7 @@ RUN bun run --cwd apps/demo build
 
 FROM $IMAGE AS data
 COPY apps/demo/server.py .
-RUN STRATIFIO_DATA_DIR=/demo python server.py 10000 730 && chmod -R a+rX /demo
+RUN STRATIFIO_DATA_DIR=/demo python server.py 100000 730 && chmod -R a+rX /demo
 
 FROM $IMAGE
 RUN rm -r dist
