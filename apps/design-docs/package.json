@@ -11,7 +11,7 @@
   "dependencies": {
     "@stratif-io/design-system": "workspace:*",
     "@tanstack/react-table": "^8.21.3",
-    "lucide-react": "^0.469.0",
+    "lucide-react": "^0.577.0",
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
     "react-router-dom": "^6.28.0"
