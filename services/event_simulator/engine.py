@@ -47,11 +47,12 @@ def generate(
     for joined, count in enumerate(scenario.draw_new_users(rng, days, users)):
         for _ in range(count):
             person = draw_person(rng)
+            someone = scenario.draw_someone(rng)
             for number in scenario.draw_active_days(rng, joined, calendar):
                 day = first_day + timedelta(days=number)
                 for _ in range(scenario.draw_session_count(rng)):
                     start = _draw_start(rng, day, hours, person["context"]["timezone"])
-                    batch += _draw_events(rng, scenario, person, start, number > joined)
+                    batch += _draw_events(rng, someone, person, start, number > joined)
             if len(batch) >= INSERT_BATCH_SIZE:
                 yield batch
                 batch = []

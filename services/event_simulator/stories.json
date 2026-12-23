@@ -20,7 +20,7 @@
       }
     ],
     "hours": "shopping",
-    "settings": "days=364&invites=0.2&leave=0.55&difference=0.5&activity=0.12&weekend=1&sessions=1.3&moments=arrivals:349:5:3&journey=PageView:0.5:0.3,ProductViewed:0.15:0.5,AddToCart:0.45:0.2:0.25,CheckoutStarted:0.6:0,PurchaseCompleted:0:0:0.05"
+    "settings": "days=364&invites=0.2&leave=0.55&difference=0.5&activity=0.12&weekend=1&sessions=1.3&whales=0&moments=arrivals:349:5:3&journey=PageView:0.5:0.3,ProductViewed:0.15:0.5,AddToCart:0.45:0.2:0.25,CheckoutStarted:0.6:0,PurchaseCompleted:0:0:0.05"
   },
   {
     "id": "netflix",
@@ -43,7 +43,7 @@
       }
     ],
     "hours": "evening",
-    "settings": "days=728&invites=0.1&leave=0.01&difference=0.1&activity=0.5&weekend=1.3&sessions=1.2&moments=leaving:190:90:0.008,arrivals:190:90:0.3&journey=AppOpen:0.95:0,ContentBrowsed:0.75:0.5,PlaybackStarted:0.7:0:0.2,PlaybackCompleted:0:0.4:0.35"
+    "settings": "days=728&invites=0.1&leave=0.01&difference=0.1&activity=0.5&weekend=1.3&sessions=1.2&whales=0&moments=leaving:190:90:0.008,arrivals:190:90:0.3&journey=AppOpen:0.95:0,ContentBrowsed:0.75:0.5,PlaybackStarted:0.7:0:0.2,PlaybackCompleted:0:0.4:0.35"
   },
   {
     "id": "tinder",
@@ -66,7 +66,7 @@
       }
     ],
     "hours": "evening",
-    "settings": "days=364&invites=0.3&leave=0.04&difference=0.02&activity=0.85&weekend=1.15&sessions=4&moments=&journey=AppOpen:0.95:0,ProfileSwiped:0.15:0.9,MatchMade:0.5:0:0.4,MessageSent:0:0.5:0.4"
+    "settings": "days=364&invites=0.3&leave=0.04&difference=0.02&activity=0.85&weekend=1.15&sessions=4&whales=0&moments=&journey=AppOpen:0.95:0,ProfileSwiped:0.15:0.9,MatchMade:0.5:0:0.4,MessageSent:0:0.5:0.4"
   },
   {
     "id": "candy_crush",
@@ -79,7 +79,7 @@
     "look": {
       "retention": "Players are very different from one another. The curve falls fast, then turns into a plateau: the loyal core.",
       "audience": "The core piles up day after day: DAU grows even when arrivals do not.",
-      "session": "Lose, try again: this loop is the whole game. Almost nobody pays in one session. Multiply by the sessions of a whole audience, and it is a business."
+      "session": "Lose, try again: this loop is the whole game. About 4 players in 100 ever pay, and a few of them pay again and again. Set Whales to 0% and conversion stays the same, but about four times as many players make the purchases."
     },
     "facts": [
       {
@@ -89,7 +89,7 @@
       }
     ],
     "hours": "evening",
-    "settings": "days=364&invites=0.3&leave=0.45&difference=0.7&activity=0.9&weekend=1&sessions=2.5&moments=&journey=AppOpen:0.95:0,LevelStarted:0.7:0.4,LevelFailed:0.002:0:0.75,PurchaseCompleted:0:0:0.95"
+    "settings": "days=364&invites=0.3&leave=0.45&difference=0.7&activity=0.9&weekend=1&sessions=2.5&whales=0.2&moments=&journey=AppOpen:0.95:0,LevelStarted:0.7:0.4,LevelFailed:0.002:0:0.75,PurchaseCompleted:0:0:0.95"
   },
   {
     "id": "flappy_bird",
@@ -112,7 +112,7 @@
       }
     ],
     "hours": "always",
-    "settings": "days=343&invites=1.15&leave=0.5&difference=0.25&activity=0.9&weekend=1.1&sessions=3&moments=arrivals:265:78:0&journey=AppOpen:0.98:0,GameStarted:1:0,GameOver:0.02:0:0.88,ScoreShared:0:0:0.6"
+    "settings": "days=343&invites=1.15&leave=0.5&difference=0.25&activity=0.9&weekend=1.1&sessions=3&whales=0&moments=arrivals:265:78:0&journey=AppOpen:0.98:0,GameStarted:1:0,GameOver:0.02:0:0.88,ScoreShared:0:0:0.6"
   },
   {
     "id": "wordle",
@@ -135,7 +135,7 @@
       }
     ],
     "hours": "always",
-    "settings": "days=364&invites=1.15&leave=0.3&difference=0.7&activity=0.9&weekend=1&sessions=1&moments=arrivals:0:70:2,arrivals:98:266:0.15&journey=PageView:0.95:0,GuessSubmitted:0.93:0.75,PuzzleSolved:0.3:0,ResultShared:0:0"
+    "settings": "days=364&invites=1.15&leave=0.3&difference=0.7&activity=0.9&weekend=1&sessions=1&whales=0&moments=arrivals:0:70:2,arrivals:98:266:0.15&journey=PageView:0.95:0,GuessSubmitted:0.93:0.75,PuzzleSolved:0.3:0,ResultShared:0:0"
   },
   {
     "id": "slack",
@@ -158,7 +158,7 @@
       }
     ],
     "hours": "office",
-    "settings": "days=364&invites=0.5&leave=0.12&difference=0.8&activity=0.95&weekend=0.1&sessions=3&moments=arrivals:0:14:6&journey=Login:0.95:0,ChannelViewed:0.5:0.6,MessageSent:0.1:0.4:0.6,FileSent:0:0:0.7"
+    "settings": "days=364&invites=0.5&leave=0.12&difference=0.8&activity=0.95&weekend=0.1&sessions=3&whales=0&moments=arrivals:0:14:6&journey=Login:0.95:0,ChannelViewed:0.5:0.6,MessageSent:0.1:0.4:0.6,FileSent:0:0:0.7"
   },
   {
     "id": "duolingo",
@@ -181,7 +181,7 @@
       }
     ],
     "hours": "evening",
-    "settings": "days=1456&invites=0.1&leave=0.45&difference=0.55&activity=0.35&weekend=0.9&sessions=1.3&moments=activity:450:1006:1.4,newcomers:450:1006:0.75,activity:900:556:1.4&journey=AppOpen:0.85:0,LessonStarted:0.85:0,LessonCompleted:0.7:0:0.1,StreakExtended:0:0:0.3"
+    "settings": "days=1456&invites=0.1&leave=0.45&difference=0.55&activity=0.35&weekend=0.9&sessions=1.3&whales=0&moments=activity:450:1006:1.4,newcomers:450:1006:0.75,activity:900:556:1.4&journey=AppOpen:0.85:0,LessonStarted:0.85:0,LessonCompleted:0.7:0:0.1,StreakExtended:0:0:0.3"
   },
   {
     "id": "pokemon_go",
@@ -204,6 +204,6 @@
       }
     ],
     "hours": "evening",
-    "settings": "days=182&invites=0.1&leave=0.15&difference=0.25&activity=0.8&weekend=1.2&sessions=2.5&moments=arrivals:0:14:8,arrivals:25:157:0.4&journey=AppOpen:0.95:0,PokemonSpotted:0.7:0.3,PokemonCaught:0.01:0:0.85,ItemPurchased:0:0:0.9"
+    "settings": "days=182&invites=0.1&leave=0.15&difference=0.25&activity=0.8&weekend=1.2&sessions=2.5&whales=0.2&moments=arrivals:0:14:8,arrivals:25:157:0.4&journey=AppOpen:0.95:0,PokemonSpotted:0.7:0.3,PokemonCaught:0.01:0:0.85,ItemPurchased:0:0:0.9"
   }
 ]

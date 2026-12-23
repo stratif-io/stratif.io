@@ -179,3 +179,26 @@ it("goes from lives to sessions, on the same day", async () => {
   expect(personas()).toBeNull();
   expect(slider("Day")).toHaveAttribute("aria-valuetext", day);
 });
+
+it("lets a few whales do most of it, without moving the average", async () => {
+  open("?story=candy_crush&people=1000&whales=0");
+  const conversion = () =>
+    within(step("Conversion")).getByText(/%$/, { selector: "strong" })
+      .textContent;
+  const share = () =>
+    parseFloat(
+      within(step("Share of whales")).getByText(/%$/, { selector: "strong" })
+        .textContent!,
+    );
+  const [usual, alike] = [conversion(), share()];
+  await choose("In a session");
+  await move("Whales", "{End}");
+  expect(window.location.search).toContain("whales=0.9");
+  expect(conversion()).toBe(usual);
+  expect(share()).toBeGreaterThan(alike + 20);
+});
+
+it("does not speak of whales among ten people", () => {
+  open("?story=candy_crush&people=10");
+  expect(screen.queryByRole("region", { name: "Share of whales" })).toBeNull();
+});

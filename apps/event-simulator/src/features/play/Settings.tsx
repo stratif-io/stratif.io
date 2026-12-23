@@ -65,6 +65,11 @@ export function Settings({ story, scenario, move, day }: Props) {
             stayed, the less they leave.
           </p>
           <JourneySliders journey={journey} onAdjust={adjust} />
+          <ConceptSliders
+            concepts={["whales"]}
+            settings={scenario}
+            onMove={move}
+          />
           <div className="border-t pt-3">
             <WhatToFix journey={journey} />
           </div>

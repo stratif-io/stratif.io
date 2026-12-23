@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  journeyOf,
   conversionOf,
   drawSessions,
   readJourney,
@@ -87,7 +88,7 @@ describe("drawSessions", () => {
 
 it("has at least one session on a day when people come", () => {
   const days = Array.from({ length: 200 }, (_, day) =>
-    sessionsOn({ sessions: 1.5, journey: store }, 1, day),
+    sessionsOn({ sessions: 1.5, whales: 0, journey: store }, 1, day),
   );
   expect(Math.min(...days.map(({ length }) => length))).toBe(1);
   const total = days.reduce((sum, { length }) => sum + length, 0);
@@ -97,4 +98,32 @@ it("has at least one session on a day when people come", () => {
 it("never gives a step more than one future", () => {
   expect(withNext(step("A", 0.2, 0, 0.7), 0.6)).toEqual(step("A", 0.6, 0, 0.4));
   expect(withBack(step("A", 0.6, 0, 0.1), 0.7)).toEqual(step("A", 0.3, 0, 0.7));
+});
+
+describe("whales", () => {
+  const people = Array.from({ length: 50_000 }, (_, i) =>
+    journeyOf(game, 0.4, i * 7919),
+  );
+  const chances = people.map((journey) => journey[2].next);
+
+  it("are nobody when all are alike", () => {
+    expect(journeyOf(game, 0, 1)).toBe(game);
+  });
+
+  it("do not change what is expected of a crowd", () => {
+    const mean = people.reduce((sum, own) => sum + conversionOf(own), 0);
+    expect(mean / people.length).toBeCloseTo(conversionOf(game), 2);
+  });
+
+  it("only differ on the way to the last step", () => {
+    expect(
+      people[0].map((step, i) => ({ ...step, next: game[i].next })),
+    ).toEqual(game);
+    expect(people[0][0]).toEqual(game[0]);
+  });
+
+  it("still have one future", () => {
+    expect(Math.max(...chances)).toBeLessThanOrEqual(1 - game[2].back);
+    expect(Math.max(...chances)).toBeGreaterThan(3 * game[2].next);
+  });
 });

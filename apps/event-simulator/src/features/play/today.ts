@@ -18,7 +18,7 @@ export function lookAt(
   people: People,
   day: number,
   view: View,
-  scenario: { sessions: number; journey: JourneyStep[] },
+  scenario: { sessions: number; whales: number; journey: JourneyStep[] },
 ) {
   const { size, days, seeds, status } = people;
   const steps = scenario.journey.length;

@@ -1,7 +1,7 @@
 import { createContext } from "react";
 import { MONTH } from "@/model/audience";
 import type { People } from "@/model/people";
-import type { Lives } from "@/model/personas";
+import type { Lives, Whales } from "@/model/personas";
 import { deepest, type Today } from "./today";
 
 /** What a formula counts among people, and where it is in the circuit. */
@@ -35,6 +35,10 @@ export const LIGHTS = {
     who: "Retention: those who came that day, out of everyone.",
     where: "It is the green band.",
   },
+  whales: {
+    who: "Whales: the few who have reached the last step the most.",
+    where: "Those who are lost still count for what they did.",
+  },
   converted: {
     who: "Conversion: they reached the last step that day.",
     where: "They are all in the green band.",
@@ -46,12 +50,13 @@ interface Crowd {
   people: People;
   lives: Lives;
   today: Today;
+  whales: Whales | null;
 }
 
 /** 1 for a person who is counted, 0.4 for one it is compared with, or 0. */
 export function lightOf(
   light: Light,
-  { people, lives, today }: Crowd,
+  { people, lives, today, whales }: Crowd,
   i: number,
   column: number,
 ): number {
@@ -73,6 +78,8 @@ export function lightOf(
       return Number(column === gone[i]);
     case "survival":
       return Number(column < gone[i]);
+    case "whales":
+      return Number(whales !== null && whales.from[i] <= column);
     case "converted":
       return Number(
         today.sessions.get(i)?.some((s) => deepest(s) === steps - 1) ?? false,

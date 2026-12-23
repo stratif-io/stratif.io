@@ -1,4 +1,11 @@
-import { chance, poisson, positive, seededRandom, type Random } from "./random";
+import {
+  beta,
+  chance,
+  poisson,
+  positive,
+  seededRandom,
+  type Random,
+} from "./random";
 
 /**
  * One step of a session. Once done with it, people go on, start over from the
@@ -110,13 +117,39 @@ export function drawSessions(
   });
 }
 
+/**
+ * The journey of one person. Their chance of going on to the last step is their
+ * own, drawn from a Beta distribution around that of everyone. Conversion is
+ * proportional to that chance: on average, whales change nothing to it.
+ */
+export function journeyOf(
+  journey: JourneyStep[],
+  whales: number,
+  seed: number,
+): JourneyStep[] {
+  const before = journey[journey.length - 2];
+  if (whales === 0 || !before) return journey;
+  // Starting over keeps its own chance.
+  const most = 1 - before.back;
+  const mean = before.next / most;
+  if (!(mean > 0 && mean < 1)) return journey;
+  const size = (1 - whales) / whales;
+  const random = seededRandom(Math.floor(chance(seed * 53) * 2 ** 30));
+  const next = most * beta(mean * size, (1 - mean) * size, random);
+  return journey.map((step) => (step === before ? { ...step, next } : step));
+}
+
 /** The sessions of a person on a day when they come: at least one. */
 export function sessionsOn(
-  { sessions, journey }: { sessions: number; journey: JourneyStep[] },
+  {
+    sessions,
+    whales,
+    journey,
+  }: { sessions: number; whales: number; journey: JourneyStep[] },
   seed: number,
   day: number,
 ): Session[] {
   const own = Math.floor(chance(seed * 41 + day * 6151) * 2 ** 30);
   const more = poisson(sessions - 1, seededRandom(own));
-  return drawSessions(journey, 1 + more, own);
+  return drawSessions(journeyOf(journey, whales, seed), 1 + more, own);
 }

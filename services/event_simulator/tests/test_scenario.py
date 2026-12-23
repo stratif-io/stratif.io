@@ -164,3 +164,29 @@ def test_a_session_can_start_over_from_its_second_step():
     games = sum(session.count("Play") for session in sessions) / len(sessions)
     assert shared == pytest.approx(0.2, abs=0.01)
     assert games == pytest.approx(2, abs=0.05)
+
+
+def test_whales_buy_most_and_the_average_stays():
+    """The page draws the same: apps/event-simulator/src/model/journey.ts."""
+    game = "journey=Open:1:0,Play:1:0,Lose:0.02:0:0.5,Buy:0:0"
+
+    def bought(whales: float) -> list[int]:
+        scenario = load_scenario(None, f"{game}&whales={whales}")
+        rng = random.Random(1)
+        players = [scenario.draw_someone(rng) for _ in range(3000)]
+        return sorted(
+            sum("Buy" in player.draw_session(rng) for _ in range(50))
+            for player in players
+        )
+
+    alike, different = bought(0), bought(0.4)
+    assert sum(different) == pytest.approx(sum(alike), rel=0.15)
+    assert sum(alike[-90:]) / sum(alike) < 0.15
+    assert sum(different[-90:]) / sum(different) > 0.4
+
+
+def test_a_crowd_of_equals_costs_no_luck():
+    """Stories without whales keep the same events for the same seed."""
+    rng = random.Random(1)
+    assert CALM.draw_someone(rng) is CALM
+    assert rng.random() == random.Random(1).random()

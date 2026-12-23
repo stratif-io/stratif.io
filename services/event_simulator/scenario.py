@@ -100,6 +100,8 @@ class Scenario(BaseModel):
     weekend: float = Field(ge=0, le=2)
     # Sessions of an active day, on average.
     sessions: float = Field(ge=1, le=10)
+    # How different users are in their chance to reach the last step.
+    whales: float = Field(ge=0, le=0.9)
     moments: Annotated[tuple[Moment, ...], _rows(Moment)]
     journey: Annotated[tuple[Step, ...], _rows(Step), Field(min_length=1)]
 
@@ -162,6 +164,22 @@ class Scenario(BaseModel):
         if leaving >= 1:
             return 1
         return int(math.log(1 - rng.random()) / math.log1p(-leaving)) + 1
+
+    def draw_someone(self, rng: random.Random) -> Self:
+        """The scenario as one user lives it, with their own taste for the last step.
+
+        Some start over instead of going on: that chance is the same for all.
+        """
+        if self.whales == 0 or len(self.journey) < 2:
+            return self
+        *first, before, last = self.journey
+        most = 1 - before.back
+        if not 0 < before.next < most:
+            return self
+        mean, size = before.next / most, (1 - self.whales) / self.whales
+        own = most * rng.betavariate(mean * size, (1 - mean) * size)
+        journey = (*first, before.model_copy(update={"next": own}), last)
+        return self.model_copy(update={"journey": journey})
 
     def draw_session_count(self, rng: random.Random) -> int:
         """An active day has at least one session, or it would not be one."""

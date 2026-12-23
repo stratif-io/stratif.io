@@ -260,7 +260,7 @@ textarea {
 .term-p {
   color: hsl(var(--chart-1));
 }
-.term-a {
+.term-v {
   color: hsl(var(--chart-4));
 }
 .term-K {

@@ -23,7 +23,12 @@ import { Circuit } from "./Circuit";
 import { readCircuit } from "./milestones";
 import { COUNTED, HOME, ON } from "./colors";
 import { Follow } from "./Follow";
-import { AgeFormulas, DateFormulas, SessionFormulas } from "./Formulas";
+import {
+  AgeFormulas,
+  DateFormulas,
+  SessionFormulas,
+  WhaleFormula,
+} from "./Formulas";
 import { Lighting, lightOf, LIGHTS, type Light } from "./lights";
 import { Personas } from "./Personas";
 import { Plot, type Line } from "./Plot";
@@ -149,11 +154,11 @@ export function PlayPage() {
     (light: Light, i: number) =>
       lightOf(
         light,
-        { people, lives, today },
+        { people, lives, today, whales },
         i,
         columnOf(people, i, day, view),
       ),
-    [people, lives, today, day, view],
+    [people, lives, today, whales, day, view],
   );
   const light = pointed ?? pinned;
   const brightness = (i: number) => (light ? counts(light, i) : 1);
@@ -411,6 +416,14 @@ export function PlayPage() {
               today={today}
               weight={people.weight}
             />
+            {byDate && whales && (
+              <WhaleFormula
+                scenario={scenario}
+                share={whales.share[day]}
+                whales={whales.from.filter((from) => from <= day).length}
+                came={circuit.reached[0]}
+              />
+            )}
           </section>
         </div>
 

@@ -22,6 +22,9 @@ On `/play`, one dot is a person. The same people are shown in two ways:
 Pointing at a formula lights the people that it counts, and a click keeps them lit. A click on a
 person follows them: their events are listed, and a ring marks the formulas that count them.
 
+Whales are a setting: how much people differ in their chance to reach the last step. The average
+does not move, only who makes it.
+
 The story, the number of people and what was changed are in the address, so a link opens the
 same thing. The page gives the `uv run seed` command that writes the story in a data warehouse.
 

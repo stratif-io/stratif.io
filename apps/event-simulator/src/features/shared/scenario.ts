@@ -12,6 +12,8 @@ export interface Scenario extends Omit<AudienceSettings, "arrivals"> {
   days: number;
   /** Sessions of an active day, on average. */
   sessions: number;
+  /** How much people differ in their chance to reach the last step. */
+  whales: number;
   journey: JourneyStep[];
 }
 

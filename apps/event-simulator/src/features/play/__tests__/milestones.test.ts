@@ -24,7 +24,8 @@ const lit = (light: Light, view: View) => {
   let sum = 0;
   for (let i = 0; i < people.size; i++) {
     const column = columnOf(people, i, DAY, view);
-    if (lightOf(light, { people, lives, today }, i, column) === 1) sum++;
+    if (lightOf(light, { people, lives, today, whales: null }, i, column) === 1)
+      sum++;
   }
   return sum;
 };

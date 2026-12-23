@@ -68,6 +68,17 @@ export const CONCEPTS = {
     step: 0.1,
     display: (value: number) => value.toFixed(1),
   },
+  whales: {
+    label: "Whales",
+    symbol: "v",
+    hint: "0%: all as likely to reach the last step. High: a few do most of it.",
+    color: "[--color-primary:hsl(var(--chart-4))]",
+    inLink: "whales",
+    min: 0,
+    max: 0.9,
+    step: 0.01,
+    display: wholePercent,
+  },
 };
 
 export type Concept = keyof typeof CONCEPTS;

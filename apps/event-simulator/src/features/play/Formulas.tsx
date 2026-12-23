@@ -233,3 +233,33 @@ export function SessionFormulas({
     </>
   );
 }
+
+interface WhaleProps {
+  scenario: Scenario;
+  /** What they weigh in all that was reached so far. */
+  share: number;
+  whales: number;
+  came: number;
+}
+
+/** An average hides who makes it. This one is counted: there is no formula. */
+export function WhaleFormula({ scenario, share, whales, came }: WhaleProps) {
+  const { journey, whales: difference } = scenario;
+  const last = journey[journey.length - 1].event;
+  const size = `\\frac{1-${term("v")}}{${term("v")}}`;
+  return (
+    <Step
+      name="Share of whales"
+      light="whales"
+      latex={
+        difference === 0
+          ? `${term("v", "0")}:\\; q_i = q \\text{ for everyone}`
+          : `q_i \\sim \\mathrm{Beta}\\left(q\\,${size},\\,(1-q)\\,${size}\\right)`
+      }
+      result={percent(share)}
+    >
+      <Count>{whales}</Count> of <Count>{came}</Count> people, for{" "}
+      <Count>{percent(share)}</Count> of sessions with {last} so far
+    </Step>
+  );
+}
