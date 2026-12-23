@@ -11,6 +11,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # by "merge", below
 
 permissions:
   contents: read
@@ -80,7 +81,7 @@ jobs:
           docker push --quiet "$DEMO"
 
       - name: Push the product, for both kinds of processor
-        if: github.event_name == 'push' && steps.push.outcome == 'success'
+        if: github.ref == 'refs/heads/main' && steps.push.outcome == 'success'
         run: |
           docker build --platform linux/arm64 --tag "$BUILD-arm64" .
           docker push --quiet "$BUILD-amd64"
@@ -107,6 +108,33 @@ jobs:
     steps:
       - if: join(needs.*.result, ' ') != 'success success success success'
         run: exit 1
+
+  # The minor and patch updates of Dependabot, once everything above has passed.
+  # Not those of the actions: this token may not change a workflow.
+  merge:
+    name: Merge
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]'
+      && !startsWith(github.head_ref, 'dependabot/github_actions/')
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    steps:
+      - id: update
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      # What this token merges starts no workflow: main asks for its own CI.
+      - if: contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.update.outputs.update-type)
+        run: |
+          gh pr merge "$PR" --merge --match-head-commit "$HEAD"
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
 
   # Behind the same login as staging. main does not require it: a server that
   # does not answer blocks nobody. preview-closed.yml takes it down.
@@ -139,7 +167,7 @@ jobs:
 
   staging:
     name: Staging
-    if: github.event_name == 'push' && github.repository == 'stratif-io/stratif.io'
+    if: github.ref == 'refs/heads/main' && github.repository == 'stratif-io/stratif.io'
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 10

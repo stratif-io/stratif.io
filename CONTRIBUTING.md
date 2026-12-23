@@ -56,6 +56,8 @@ Each pull request has its own copy of the demo, `https://demo-<number>.pr.strati
 
 Merging into `main` puts the demo on staging, https://demo.stg.stratif.io. Nothing changes for users.
 
+Once a month, Dependabot opens a pull request with the minor and patch updates. It merges by itself when the tests pass. If they fail, or if it is behind `main`, it waits for you.
+
 [Promote](https://github.com/stratif-io/stratif.io/actions/workflows/promote.yml) puts in production what staging runs: the demo, a new version of stratif.io and its documentation. Press "Run workflow", or run `gh workflow run promote.yml`. The number and the notes of the version are computed from the commits, see `cliff.toml`. To see them before:
 
 ```bash
