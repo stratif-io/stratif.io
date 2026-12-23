@@ -129,7 +129,7 @@ jobs:
       # What this token merges starts no workflow: main asks for its own CI.
       - if: contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.update.outputs.update-type)
         run: |
-          gh pr merge "$PR" --merge --match-head-commit "$HEAD"
+          gh pr merge "$PR" --merge --delete-branch --match-head-commit "$HEAD"
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
         env:
           GH_TOKEN: ${{ github.token }}
