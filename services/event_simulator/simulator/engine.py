@@ -20,7 +20,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from services.event_simulator.seeder import COUNTRIES, INSERT_BATCH_SIZE
+from services.event_simulator.seeder import COUNTRIES, DEVICES, INSERT_BATCH_SIZE
 from services.event_simulator.simulator.anomalies import (
     arrivals_multiplier,
     parse_anomalies,
@@ -66,6 +66,18 @@ def _country_and_city(
     country_data = COUNTRIES[country_code]
     city = rng.choice(country_data["cities"])
     return country_code, city, country_data
+
+
+def _device(rng: random.Random) -> dict[str, str]:
+    """What somebody holds, with a browser that runs on it."""
+    shares = [share for share, _, _ in DEVICES]
+    ((_, (kind, system, screen), browsers),) = rng.choices(DEVICES, weights=shares)
+    return {
+        "device_type": kind,
+        "browser": _weighted_choice(rng, browsers),
+        "os": system,
+        "screen_resolution": screen,
+    }
 
 
 def _poisson(rng: random.Random, lam: float) -> int:
@@ -147,6 +159,8 @@ class Engine:
             arrival_curve = lambda d, _b=_base_rate: _b  # noqa: E731
 
         rng = random.Random(self.config.random_seed or 0)
+        # Its own draw: a scenario keeps the same people, whatever they hold.
+        device_rng = random.Random(f"devices {self.config.random_seed or 0}")
 
         dow_weights = (
             state.dow_weights
@@ -175,10 +189,7 @@ class Engine:
                     "city": city,
                     "timezone": country_data["timezone"],
                     "currency": country_data["currency"],
-                    "device_type": "Desktop",
-                    "browser": "Chrome",
-                    "os": "macOS",
-                    "screen_resolution": "1920x1080",
+                    **_device(device_rng),
                     "is_returning": rng.random() < 0.40,
                     "is_power_user": False,
                     "browser_only": False,

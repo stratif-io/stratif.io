@@ -265,3 +265,31 @@ def test_ecommerce_weekend_has_more_activity_than_midweek():
         random_seed=42,
     )
     _drain(cfg)
+
+
+def _context_of_each_person(batches) -> list[dict]:
+    contexts = {ev[0]: ev[6] for b in batches for ev in b}
+    return list(contexts.values())
+
+
+def test_people_come_mostly_on_computers_then_on_phones():
+    crowd = _cfg().model_copy(
+        update={"scale_config": ScaleOverride(total_users=3_000, window_days=2)}
+    )
+    people = _context_of_each_person(_drain(crowd))
+    devices = Counter(context["device_type"] for context in people)
+    assert [device for device, _ in devices.most_common()] == [
+        "Desktop",
+        "Mobile",
+        "Tablet",
+    ]
+
+
+def test_a_browser_runs_on_the_system_of_its_device():
+    people = _context_of_each_person(_drain(_cfg()))
+    safari = {
+        (context["device_type"], context["os"])
+        for context in people
+        if context["browser"] == "Safari"
+    }
+    assert safari == {("Desktop", "macOS"), ("Mobile", "iOS"), ("Tablet", "iPadOS")}

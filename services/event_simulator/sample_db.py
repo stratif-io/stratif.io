@@ -39,7 +39,7 @@ USERS = 5_000
 DAYS = 90
 
 PROPERTIES = ["country", "city", "device_type", "browser", "os", "referrer"]
-FILTERS = [("country", "Country", "globe"), ("city", "City", "map-pin")]
+FILTERS = [("country", "Country", "globe"), ("device_type", "Device", "monitor")]
 
 
 def rolling_view(

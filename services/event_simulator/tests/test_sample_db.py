@@ -14,7 +14,7 @@ from services.analytics.product_db.database import (
     get_session_factory,
     reset_engine,
 )
-from services.analytics.product_db.models import Connection
+from services.analytics.product_db.models import Connection, ConnectionFilterField
 from services.analytics.services.crypto import decrypt_credentials
 from services.event_simulator import sample_db
 
@@ -113,6 +113,11 @@ def test_first_start_offers_the_sample(first_start):
     assert connections() == [("Sample DuckDB", {"file_path": str(first_start)})]
 
 
+def test_a_question_about_the_sample_ends_with_the_country_and_the_device(first_start):
+    sample_db.ensure_sample(first_start, users=5, days=2)
+    assert asyncio.run(filters()) == ["Country", "Device"]
+
+
 def test_later_starts_do_not_bring_the_sample_back(first_start):
     sample_db.ensure_sample(first_start, users=5, days=2)
     asyncio.run(delete_all_connections())
@@ -129,6 +134,16 @@ def test_no_sample_next_to_the_users_own_connection(first_start):
     sample_db.ensure_sample(first_start, users=5, days=2)
 
     assert not first_start.exists()
+
+
+async def filters() -> list[str]:
+    async with get_session_factory()() as session:
+        fields = await session.scalars(
+            select(ConnectionFilterField).order_by(ConnectionFilterField.sort_order)
+        )
+        labels = [field.label for field in fields]
+    await close_product_db()
+    return labels
 
 
 async def delete_all_connections():
