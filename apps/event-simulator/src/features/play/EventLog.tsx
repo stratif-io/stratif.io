@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type MutableRefObject } from "react";
-import { nameDay } from "@/features/shared/dates";
+import { nameDay, nameTime } from "@/features/shared/dates";
 import { people, plural } from "@/features/shared/format";
-import type { JourneyStep, Session } from "@/model/journey";
-import { readLog } from "./log";
+import type { JourneyStep } from "@/model/journey";
+import { readLog, type LoggedEvent } from "./log";
 import { stopAt, stopsOf } from "./stops";
 import type { Clock } from "./usePlayer";
 
@@ -11,7 +11,7 @@ const MOST_ROWS = 100;
 
 interface Props {
   /** Their sessions of each day. */
-  life: Session[][];
+  life: LoggedEvent[][][];
   day: number;
   journey: JourneyStep[];
   start: string | null;
@@ -23,7 +23,7 @@ interface Props {
 
 /** Events of the day already done, by the dot that walks in the scene. */
 function useDone(
-  sessions: Session[],
+  sessions: LoggedEvent[][],
   day: number,
   clock: MutableRefObject<Clock>,
   playing: boolean,
@@ -31,7 +31,10 @@ function useDone(
   const [seen, setSeen] = useState({ day: -1, done: 0 });
   useEffect(() => {
     if (!playing || sessions.length === 0) return;
-    const stops = stopsOf(sessions, 0);
+    const stops = stopsOf(
+      sessions.map((events) => events.map(({ step }) => step)),
+      0,
+    );
     let frame = requestAnimationFrame(function tick() {
       if (!clock.current.readable) return;
       const now = Math.min(
@@ -67,19 +70,26 @@ export function EventLog(props: Props) {
       tabIndex={0}
       className="h-40 overflow-y-auto rounded-md border"
     >
-      <table className="w-full text-left font-mono text-xs tabular-nums">
+      <table className="w-full text-left font-mono text-[11px] sm:text-xs tabular-nums">
         <thead className="sticky top-0 bg-muted text-muted-foreground">
           <tr>
-            <th className="w-28 px-2 sm:w-32 py-1 font-normal">day</th>
-            <th className="w-16 px-2 sm:w-24 py-1 font-normal">session</th>
-            <th className="px-2 py-1 font-normal">event</th>
+            <th className="w-40 px-1.5 sm:px-3 sm:w-52 py-1 font-normal">
+              timestamp
+            </th>
+            <th className="w-14 px-1.5 sm:px-3 sm:w-24 py-1 font-normal">
+              session
+            </th>
+            <th className="px-1.5 sm:px-3 py-1 font-normal">event</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row, i) =>
             "silent" in row ? (
               <tr key={written.length - i} className="text-muted-foreground">
-                <td colSpan={3} className="px-2 py-1 font-sans italic">
+                <td
+                  colSpan={3}
+                  className="px-1.5 sm:px-3 py-1 font-sans italic"
+                >
                   No event for {plural(row.silent, "day")}.
                   {i === 0 &&
                     (hasLeft
@@ -89,15 +99,19 @@ export function EventLog(props: Props) {
               </tr>
             ) : (
               <tr key={written.length - i}>
-                <td className="px-2 py-0.5">{nameDay(start, row.day)}</td>
-                <td className="px-2 py-0.5">#{row.session}</td>
-                <td className="px-2 py-0.5">{journey[row.step].event}</td>
+                <td className="px-1.5 sm:px-3 py-0.5">
+                  {nameDay(start, row.day)} {nameTime(row.time)}
+                </td>
+                <td className="px-1.5 sm:px-3 py-0.5">#{row.session}</td>
+                <td className="px-1.5 sm:px-3 py-0.5">
+                  {journey[row.step].event}
+                </td>
               </tr>
             ),
           )}
           {(older > 0 || rows.length === 0) && (
             <tr className="text-muted-foreground">
-              <td colSpan={3} className="px-2 py-1 font-sans italic">
+              <td colSpan={3} className="px-1.5 sm:px-3 py-1 font-sans italic">
                 {older > 0
                   ? `${people(older)} older rows`
                   : "Nothing yet: their first event writes the first row."}

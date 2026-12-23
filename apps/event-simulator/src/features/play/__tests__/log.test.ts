@@ -4,21 +4,24 @@ import { stopAt, stopsOf } from "../stops";
 
 const AWAY = 4;
 
+const at = (step: number, time: number) => ({ step, time });
+
 it("writes one line per event, and one per silence", () => {
   // They come on day 2, twice, then again on day 5. Day 6 is silent.
-  const life = [[], [], [[0, 1], [0]], [], [], [[0]], []];
+  const twice = [[at(0, 10), at(1, 20)], [at(0, 90)]];
+  const life = [[], [], twice, [], [], [[at(0, 40)]], []];
   expect(readLog(life, 6)).toEqual([
-    { day: 2, session: 1, step: 0 },
-    { day: 2, session: 1, step: 1 },
-    { day: 2, session: 2, step: 0 },
+    { day: 2, session: 1, step: 0, time: 10 },
+    { day: 2, session: 1, step: 1, time: 20 },
+    { day: 2, session: 2, step: 0, time: 90 },
     { day: 3, silent: 2 },
-    { day: 5, session: 3, step: 0 },
+    { day: 5, session: 3, step: 0, time: 40 },
     { day: 6, silent: 1 },
   ]);
 });
 
 it("knows nothing of someone before their first event", () => {
-  expect(readLog([[], [], [[0]]], 1)).toEqual([]);
+  expect(readLog([[], [], [[at(0, 10)]]], 1)).toEqual([]);
 });
 
 it("counts the events done at each stop, even those not shown", () => {

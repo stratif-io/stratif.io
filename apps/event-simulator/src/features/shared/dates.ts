@@ -17,6 +17,12 @@ export const nameDay = (start: string | null, day: number) =>
       })
     : `Day ${day}`;
 
+/** 66127 → "18:22:07" */
+export const nameTime = (seconds: number) =>
+  [seconds / 3600, (seconds / 60) % 60, seconds % 60]
+    .map((part) => String(Math.floor(part)).padStart(2, "0"))
+    .join(":");
+
 /** "Jan 2011 to Dec 2012", or "364 days". */
 export function namePeriod(start: string | null, days: number): string {
   if (!start) return `${days} days`;

@@ -2,6 +2,7 @@ import { newUsers, type AudienceSettings } from "@/model/audience";
 import type { JourneyStep } from "@/model/journey";
 import type { Moment } from "@/model/moments";
 import stories from "../../../../../services/event_simulator/stories.json";
+import hours from "../../../../../services/event_simulator/hours.json";
 import { CONCEPTS, type Concept } from "./concepts";
 import { EFFECTS } from "./effects";
 
@@ -17,6 +18,10 @@ export interface Scenario extends Omit<AudienceSettings, "arrivals"> {
 /** Told by `services/event_simulator/stories.json`, for the seeder too. */
 export type Story = (typeof stories)[number];
 export const STORIES: Story[] = stories;
+
+/** How many people come at each hour of a day. Stories start on a Monday. */
+export const hoursOf = ({ hours: name }: Story, day: number): number[] =>
+  hours[name as keyof typeof hours][day % 7 >= 5 ? "weekend" : "weekday"];
 
 export const CROWDS = [1, 10, 100, 1000, 10_000];
 

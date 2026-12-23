@@ -123,9 +123,9 @@ it("writes the events of the person we follow", async () => {
       .map((row) => row.textContent);
   // The latest first. They come every day, so days and sessions go together.
   expect(rows()).toEqual([
-    expect.stringMatching(/^Day 59#\d+Buy$/),
-    expect.stringMatching(/^Day 59#\d+Visit$/),
-    expect.stringMatching(/^Day 58#\d+Buy$/),
+    expect.stringMatching(/^Day 59 \d\d:\d\d:\d\d#\d+Buy$/),
+    expect.stringMatching(/^Day 59 \d\d:\d\d:\d\d#\d+Visit$/),
+    expect.stringMatching(/^Day 58 \d\d:\d\d:\d\d#\d+Buy$/),
   ]);
 });
 

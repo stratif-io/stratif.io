@@ -1,8 +1,9 @@
 import { useMemo, type MutableRefObject } from "react";
 import { nameDay } from "@/features/shared/dates";
 import { plural } from "@/features/shared/format";
-import type { Scenario } from "@/features/shared/scenario";
+import { hoursOf, type Scenario, type Story } from "@/features/shared/scenario";
 import { sessionsOn } from "@/model/journey";
+import { timesOf } from "@/model/times";
 import { ACTIVE, AWAY, GONE, NOT_YET, type People } from "@/model/people";
 import { FOLLOWED } from "./colors";
 import { EventLog } from "./EventLog";
@@ -12,7 +13,7 @@ import type { Clock } from "./usePlayer";
 interface Props {
   people: People;
   scenario: Scenario;
-  start: string | null;
+  story: Story;
   day: number;
   view: View;
   clock: MutableRefObject<Clock>;
@@ -21,7 +22,7 @@ interface Props {
 
 /** The life of the first person, in words, and as their data tells it. */
 export function Follow(props: Props) {
-  const { people, scenario, start, day, view, clock, playing } = props;
+  const { people, scenario, story, day, view, clock, playing } = props;
   const { status, seeds, joined, gone, days } = people;
   const column = columnOf(people, 0, day, view);
   const until = column < 0 ? days - 1 : column;
@@ -33,6 +34,16 @@ export function Follow(props: Props) {
         status[d] === ACTIVE ? sessionsOn(scenario, seeds[0], d) : [],
       ),
     [status, seeds, scenario, days],
+  );
+  const life = useMemo(
+    () =>
+      all.map((sessions, d) => {
+        const times = timesOf(sessions, hoursOf(story, d), seeds[0] + d * 7919);
+        return sessions.map((session, i) =>
+          session.map((step, j) => ({ step, time: times[i][j] })),
+        );
+      }),
+    [all, story, seeds],
   );
   const so = all.slice(0, until + 1);
   const sessions = so.flat();
@@ -62,7 +73,7 @@ export function Follow(props: Props) {
         />
         <strong className="font-semibold">
           {people.size === 1 ? "One person" : "The person we follow"},{" "}
-          {nameDay(start, until)}.
+          {nameDay(story.start, until)}.
         </strong>{" "}
         {today()}{" "}
         {sessions.length > 0 && (
@@ -75,10 +86,10 @@ export function Follow(props: Props) {
         )}
       </section>
       <EventLog
-        life={all}
+        life={life}
         day={until}
         journey={scenario.journey}
-        start={start}
+        start={story.start}
         hasLeft={now === GONE}
         clock={clock}
         playing={playing}

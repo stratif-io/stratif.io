@@ -234,7 +234,7 @@ export function PlayPage() {
           <Follow
             people={people}
             scenario={scenario}
-            start={story.start}
+            story={story}
             day={day}
             view={view}
             clock={player.clock}
