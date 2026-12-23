@@ -3,8 +3,9 @@ name: CI
 # Every step runs the command you run locally: `bun run check` does it all,
 # except the images and the installer.
 #
-# On main, the result then goes to staging: https://demo.stg.stratif.io. From
-# there, promote.yml puts it in production.
+# A pull request gets a preview of the demo: https://demo-<number>.pr.stratif.io.
+# On main, the result goes to staging, https://demo.stg.stratif.io. From there,
+# promote.yml puts it in production.
 
 on:
   pull_request:
@@ -54,6 +55,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      pushed: ${{ steps.push.outcome == 'success' }}
     env:
       BUILD: ghcr.io/stratif-io/stratif.io/build:${{ github.sha }}
       DEMO: ghcr.io/stratif-io/stratif.io/demo:${{ github.sha }}
@@ -65,15 +68,24 @@ jobs:
       - run: docker build --tag "$DEMO" --build-arg "IMAGE=$BUILD-amd64" --file apps/demo/Dockerfile .
       - run: IMAGE=$DEMO uv run --locked pytest apps/demo/test_image.py -q
 
-      - name: Push what was just tried
-        if: github.event_name == 'push' && github.repository == 'stratif-io/stratif.io'
+      # Forks and Dependabot may not: their pull requests have no preview.
+      - name: Push the demo that was just tried
+        id: push
+        if: >-
+          github.repository == 'stratif-io/stratif.io'
+          && github.event.pull_request.user.login != 'dependabot[bot]'
+          && !github.event.pull_request.head.repo.fork
         run: |
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "${{ github.token }}"
+          docker push --quiet "$DEMO"
+
+      - name: Push the product, for both kinds of processor
+        if: github.event_name == 'push' && steps.push.outcome == 'success'
+        run: |
           docker build --platform linux/arm64 --tag "$BUILD-arm64" .
           docker push --quiet "$BUILD-amd64"
           docker push --quiet "$BUILD-arm64"
           docker buildx imagetools create --tag "$BUILD" "$BUILD-amd64" "$BUILD-arm64"
-          docker push --quiet "$DEMO"
 
   install:
     name: install.sh
@@ -96,6 +108,35 @@ jobs:
       - if: join(needs.*.result, ' ') != 'success success success success'
         run: exit 1
 
+  # Behind the same login as staging. main does not require it: a server that
+  # does not answer blocks nobody. preview-closed.yml takes it down.
+  preview:
+    name: Preview
+    if: github.event_name == 'pull_request' && needs.image.outputs.pushed == 'true'
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: write
+    environment:
+      name: preview
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/deploy-demo
+        with:
+          command: ${{ github.sha }} ${{ github.event.number }}
+          version: ${{ github.sha }}
+          key: ${{ secrets.DEPLOY_KEY }}
+      # Always the same address, so one comment is enough.
+      - run: gh pr comment "$PR" --edit-last --create-if-none --body "$BODY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+          BODY: "Preview, up to the latest commit: https://demo-${{ github.event.number }}.pr.stratif.io"
+
   staging:
     name: Staging
     if: github.event_name == 'push' && github.repository == 'stratif-io/stratif.io'
@@ -112,6 +153,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/deploy-demo
         with:
-          commit: ${{ github.sha }}
+          command: ${{ github.sha }}
           version: ${{ github.sha }}
           key: ${{ secrets.DEPLOY_KEY }}

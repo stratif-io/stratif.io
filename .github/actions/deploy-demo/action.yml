@@ -1,9 +1,11 @@
 name: Deploy the demo
-description: Asks the server to put online the demo that main built for a commit
+description: Asks the server to put online the demo that CI built for a commit
 
 inputs:
-  commit: { required: true, description: The commit }
-  version: { required: true, description: What /api/health answers }
+  command:
+    required: true
+    description: The commit. For a preview, "<commit> <pull request>" or "stop <pull request>"
+  version: { description: What /api/health answers }
   key: { required: true, description: The secret DEPLOY_KEY of the environment }
 
 runs:
@@ -14,7 +16,7 @@ runs:
     # healthy. If that never happens, the old one stays and this step fails.
     - shell: bash
       env:
-        COMMIT: ${{ inputs.commit }}
+        COMMAND: ${{ inputs.command }}
         DEPLOY_KEY: ${{ inputs.key }}
         GITHUB_TOKEN: ${{ github.token }}
         STRATIFIO_VERSION: ${{ inputs.version }}
@@ -23,4 +25,4 @@ runs:
         cp "$GITHUB_ACTION_PATH/known_hosts" ~/.ssh/
         (umask 077 && echo "$DEPLOY_KEY" > ~/.ssh/id_ed25519)
         printenv | grep -E '^(GITHUB_TOKEN|STRATIFIO_)' |
-          ssh -o ServerAliveInterval=30 ubuntu@ns3150446.ip-51-83-100.eu "$COMMIT"
+          ssh -o ServerAliveInterval=30 ubuntu@ns3150446.ip-51-83-100.eu "$COMMAND"

@@ -52,6 +52,8 @@ Git hooks check the files you commit and format them.
 
 ## Releases
 
+Each pull request has its own copy of the demo, `https://demo-<number>.pr.stratif.io`: a comment gives the link. It follows the commits, and leaves when the pull request is closed. Only the maintainers can open it, and a pull request from a fork has none.
+
 Merging into `main` puts the demo on staging, https://demo.stg.stratif.io. Nothing changes for users.
 
 [Promote](https://github.com/stratif-io/stratif.io/actions/workflows/promote.yml) puts in production what staging runs: the demo, a new version of stratif.io and its documentation. Press "Run workflow", or run `gh workflow run promote.yml`. The number and the notes of the version are computed from the commits, see `cliff.toml`. To see them before:
