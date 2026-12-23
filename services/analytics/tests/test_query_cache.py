@@ -51,6 +51,13 @@ class TestTTL:
         query_cache.set("conn-1", {"v": 7}, "mc_metric", "wau", ttl=60)
         assert query_cache.get("conn-1", "mc_metric", "wau") == {"v": 7}
 
+    def test_what_has_expired_does_not_stay_in_memory(self):
+        """A period that ends now is never asked twice: nobody would clean it."""
+        query_cache.set("conn-1", {"v": 1}, "mc_metric", "T10:35:00", ttl=-1)
+        query_cache.set("conn-1", {"v": 2}, "mc_metric", "T10:36:00")
+        kept = [value for value, _ in query_cache._store["conn-1"].values()]
+        assert kept == [{"v": 2}]
+
 
 class TestInvalidate:
     def test_invalidate_clears_connection_entries(self):

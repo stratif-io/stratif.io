@@ -11,6 +11,7 @@ import duckdb
 from pydantic import BaseModel
 
 from services.analytics.backends._utils import (
+    finite,
     infer_type,
     pick_events_table,
     sample_property_types,
@@ -18,8 +19,6 @@ from services.analytics.backends._utils import (
 )
 from services.analytics.backends.base import ColumnInfo, SchemaInfo
 from services.analytics.backends.duckdb.credentials import DuckDBCredentials
-
-_DUCKDB_NUMERIC_CAST = "TRY_CAST({expr} AS DOUBLE)"
 
 
 class DuckDBBackend:
@@ -35,6 +34,10 @@ class DuckDBBackend:
 
     @property
     def use_pool(self) -> bool:
+        return False
+
+    @property
+    def dates_are_texts(self) -> bool:
         return False
 
     def parse_credentials(self, raw: dict) -> DuckDBCredentials:
@@ -202,7 +205,7 @@ class DuckDBBackend:
                 lambda sql: conn.execute(sql).fetchall(),
                 events_table,
                 prop_exprs,
-                _DUCKDB_NUMERIC_CAST,
+                self.to_number,
             )
             for p in proposed:
                 if p["name"] in upgrades:
@@ -255,6 +258,12 @@ class DuckDBBackend:
     def date_trunc(self, unit: str, col: str) -> str:
         return f"DATE_TRUNC('{unit}', {col})"
 
+    def add_days(self, day: str, days: str) -> str:
+        return f"({day} + {days})"
+
+    def lead(self, column: str, rows: int, window: str) -> str:
+        return f"LEAD({column}, {rows}) OVER ({window})"
+
     def date_diff_days(self, start: str, end: str) -> str:
         return f"DATE_DIFF('day', {start}, {end})"
 
@@ -269,6 +278,12 @@ class DuckDBBackend:
 
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
+
+    def contains(self, expr: str) -> str:
+        return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"
+
+    def to_number(self, expr: str) -> str:
+        return finite(f"TRY_CAST({expr} AS DOUBLE)")
 
     def json_extract_string(self, col: str, key: str) -> str:
         parts = key.split(".")

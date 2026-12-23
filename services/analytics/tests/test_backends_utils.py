@@ -35,6 +35,22 @@ def test_pick_events_table_empty():
     assert pick_events_table([], "main.evenement") is None
 
 
+def to_number(expr: str) -> str:
+    return f"TRY_CAST({expr} AS DOUBLE)"
+
+
+def test_sample_reads_the_first_rows():
+    """PostgreSQL refuses a subquery without a name before version 16."""
+    asked = []
+    sample_property_types(
+        asked.append, "events", {"price": "e1", "qty": "e2"}, to_number
+    )
+    assert asked == [
+        "SELECT MAX(TRY_CAST(e1 AS DOUBLE)) AS col_0, MAX(TRY_CAST(e2 AS DOUBLE)) AS col_1 "
+        'FROM (SELECT * FROM "events" LIMIT 500) AS first_rows'
+    ]
+
+
 def test_sample_detects_numeric_property():
     """Non-null MAX result → property upgraded to 'number'."""
 
@@ -45,7 +61,7 @@ def test_sample_detects_numeric_property():
         execute_fn,
         "events",
         {"total_amount": "json_extract(properties, '$.total_amount')"},
-        "CASE WHEN {expr} GLOB '[0-9]*' THEN 1.0 ELSE NULL END",
+        to_number,
     )
     assert result == {"total_amount": "number"}
 
@@ -60,7 +76,7 @@ def test_sample_non_numeric_not_upgraded():
         execute_fn,
         "events",
         {"label": "json_extract(properties, '$.label')"},
-        "CASE WHEN {expr} GLOB '[0-9]*' THEN 1.0 ELSE NULL END",
+        to_number,
     )
     assert result == {}
 
@@ -75,7 +91,7 @@ def test_sample_mixed_properties():
         execute_fn,
         "events",
         {"price": "e1", "name": "e2", "qty": "e3"},
-        "TRY_CAST({expr} AS DOUBLE)",
+        to_number,
     )
     assert result == {"price": "number", "qty": "number"}
     assert "name" not in result
@@ -87,9 +103,7 @@ def test_sample_returns_empty_on_db_exception():
     def execute_fn(sql):
         raise RuntimeError("db error")
 
-    result = sample_property_types(
-        execute_fn, "events", {"x": "expr"}, "TRY_CAST({expr} AS DOUBLE)"
-    )
+    result = sample_property_types(execute_fn, "events", {"x": "expr"}, to_number)
     assert result == {}
 
 
@@ -101,16 +115,12 @@ def test_sample_returns_empty_for_empty_props():
         called.append(sql)
         return []
 
-    result = sample_property_types(
-        execute_fn, "events", {}, "TRY_CAST({expr} AS DOUBLE)"
-    )
+    result = sample_property_types(execute_fn, "events", {}, to_number)
     assert result == {}
     assert called == []
 
 
 def test_sample_returns_empty_when_no_rows():
     """Empty result set → empty dict."""
-    result = sample_property_types(
-        lambda sql: [], "events", {"x": "e"}, "TRY_CAST({expr} AS DOUBLE)"
-    )
+    result = sample_property_types(lambda sql: [], "events", {"x": "e"}, to_number)
     assert result == {}

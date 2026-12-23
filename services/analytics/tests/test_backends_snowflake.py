@@ -97,7 +97,8 @@ class TestSnowflakeDialect:
         assert "HOUR" in backend.extract_hour("ts").upper()
 
     def test_extract_day_of_week(self, backend):
-        assert "DAYOFWEEK" in backend.extract_day_of_week("ts").upper()
+        """DAYOFWEEK would follow the WEEK_START parameter of the account."""
+        assert backend.extract_day_of_week("ts") == "MOD(DAYOFWEEKISO(ts), 7)"
 
     def test_extract_year(self, backend):
         assert "YEAR" in backend.extract_year("ts").upper()

@@ -17,11 +17,6 @@ from services.analytics.backends._utils import (
 from services.analytics.backends.base import ColumnInfo, SchemaInfo
 from services.analytics.backends.postgresql.credentials import PostgreSQLCredentials
 
-_PG_NUMERIC_CAST = (
-    r"(CASE WHEN {expr} ~ '^-?[0-9]+(\.[0-9]+)?$' THEN 1.0 ELSE NULL END)"
-)
-
-
 # How long to wait for a server that does not answer.
 CONNECT_SECONDS = 10
 
@@ -38,6 +33,10 @@ class PostgreSQLBackend:
     @property
     def use_pool(self) -> bool:
         return True
+
+    @property
+    def dates_are_texts(self) -> bool:
+        return False
 
     def parse_credentials(self, raw: dict) -> PostgreSQLCredentials:
         return PostgreSQLCredentials.model_validate(raw)
@@ -267,7 +266,7 @@ class PostgreSQLBackend:
                         cur.close()
 
             upgrades = sample_property_types(
-                _pg_execute, events_table, prop_exprs, _PG_NUMERIC_CAST
+                _pg_execute, events_table, prop_exprs, self.to_number
             )
             for p in proposed:
                 if p["name"] in upgrades:
@@ -343,6 +342,12 @@ class PostgreSQLBackend:
     def date_trunc(self, unit: str, col: str) -> str:
         return f"DATE_TRUNC('{unit}', {col})"
 
+    def add_days(self, day: str, days: str) -> str:
+        return f"({day} + {days})"
+
+    def lead(self, column: str, rows: int, window: str) -> str:
+        return f"LEAD({column}, {rows}) OVER ({window})"
+
     def date_diff_days(self, start: str, end: str) -> str:
         return f"CAST(EXTRACT(DAY FROM ({end}::timestamp - {start}::timestamp)) AS INTEGER)"
 
@@ -358,11 +363,22 @@ class PostgreSQLBackend:
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
 
+    def contains(self, expr: str) -> str:
+        return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"
+
+    def to_number(self, expr: str) -> str:
+        # A cast stops at a text that is not a number. This path gives NULL instead,
+        # and a pattern that checks the text first is eight times slower.
+        text = f"TO_JSONB({self.cast_to_text(expr)})"
+        number = f"JSONB_PATH_QUERY_FIRST({text}, '$.double()', '{{}}', TRUE)"
+        return f"CAST({number} AS DOUBLE PRECISION)"
+
     def json_extract_string(self, col: str, key: str) -> str:
         parts = key.split(".")
         if len(parts) == 1:
             return f"{col}->>'{key}'"
-        return f"json_extract_path_text({col}, {', '.join(repr(p) for p in parts)})"
+        path = ", ".join(f"'{part}'" for part in parts)
+        return f"{col}#>>ARRAY[{path}]"
 
     def extract_hour(self, col: str) -> str:
         return f"CAST(EXTRACT(HOUR FROM {col}) AS INTEGER)"

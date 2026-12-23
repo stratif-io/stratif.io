@@ -49,9 +49,9 @@ _SORT_KEYS: dict[str, list[str]] = {
     "trend_monthly": ["date"],
     "retention": ["cohort_date"],
     "conversion": [],  # single-row list
-    "pivot_by_event": ["dimension_value"],
-    "pivot_by_country": ["dimension_value"],
-    "pivot_by_device": ["dimension_value"],
+    "pivot_by_event": ["event_name"],
+    "pivot_by_country": ["country"],
+    "pivot_by_device": ["device_type"],
     "sessions_summary": [],  # single-row list
     "raw_events_page1": ["timestamp", "user_id", "event_name"],
     "raw_sessions_page1": ["session_start", "user_id"],

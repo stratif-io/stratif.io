@@ -1,6 +1,8 @@
 """Analytics database wrapper for stratif.io Analytics."""
 
 import contextlib
+from datetime import datetime
+from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -10,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from services.analytics.backends.base import DatabaseBackend
 from services.analytics.config import settings
 from services.analytics.services.pool import _pool_evict, _pool_get
-from services.analytics.services.sql_builder import json_extract_string
+from services.analytics.services.validators import parse_date, to_sql_datetime
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -18,18 +20,6 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 log = structlog.get_logger(__name__)
-
-
-def _resolve_path_to_sql(path: str, dialect: str = "duckdb") -> str:
-    """Legacy helper: kept for compatibility with callers that pass dialect strings."""
-    parts = path.split(".")
-    if dialect == "databricks":
-        return ".".join(f"`{p}`" for p in parts)
-    if len(parts) == 1:
-        return f'"{parts[0]}"'
-    col = parts[0]
-    nested_key = ".".join(parts[1:])
-    return json_extract_string(f'"{col}"', nested_key, dialect)
 
 
 class AnalyticsDatabase:
@@ -114,12 +104,19 @@ class AnalyticsDatabase:
         return self._backend.table_exists(self._conn, table_name)
 
     def build_filter_clauses(self, filters: dict) -> tuple[list[str], list]:
+        """SQL conditions and their values. ``|`` separates the values of a field."""
+        exprs = {
+            **self._custom_prop_exprs,
+            **self._filter_exprs,
+            "user_id": "user_id",
+            "event_name": "event_name",
+        }
         where_clauses: list[str] = []
         params: list = []
         for field, value in filters.items():
             if not value:
                 continue
-            expr = self._filter_exprs.get(field) or self._custom_prop_exprs.get(field)
+            expr = exprs.get(field)
             if not expr:
                 continue
             values = [v for v in str(value).split("|") if v]
@@ -131,6 +128,76 @@ class AnalyticsDatabase:
                 where_clauses.append(f"{expr} = ?")
                 params.append(values[0])
         return where_clauses, params
+
+    def between(
+        self, start_date: str | None, end_date: str | None, column: str = "timestamp"
+    ) -> tuple[list[str], list]:
+        """SQL conditions that keep a period, both ends included, and their values.
+
+        A date without a time is a whole day.
+        """
+        conditions: list[str] = []
+        params: list = []
+        if start := parse_date(start_date):
+            conditions.append(f"{column} >= ?")
+            params.append(self.moment(to_sql_datetime(start, "00:00:00")))
+        if end := parse_date(end_date):
+            conditions.append(f"{column} <= ?")
+            params.append(self.moment(to_sql_datetime(end, "23:59:59")))
+        return conditions, params
+
+    def moment(self, when: datetime | str) -> str:
+        """``2024-01-16 10:00:00``, written like the dates of the events.
+
+        SQLite compares them as texts, and some have a T between the day and the time.
+        """
+        return str(when).replace(" ", self._date_separator)
+
+    @cached_property
+    def _date_separator(self) -> str:
+        if not self._backend.dates_are_texts:
+            return " "
+        first = self.execute(
+            "SELECT timestamp FROM events WHERE timestamp IS NOT NULL LIMIT 1"
+        )
+        return "T" if first and "T" in str(first[0][0]) else " "
+
+    def contains(self, column: str) -> str:
+        """SQL condition: ``column`` contains the text bound to its ``?``.
+
+        Capitals do not matter, and ``%`` and ``_`` have no special meaning.
+        """
+        return self._backend.contains(column)
+
+    def quote(self, name: str) -> str:
+        """The name of a column, between the quotes of the engine."""
+        mark = self._backend.identifier_quote_char
+        return f"{mark}{name.replace(mark, mark * 2)}{mark}"
+
+    def to_number(self, expr: str) -> str:
+        """SQL number written in ``expr``, or NULL when it is not one."""
+        return self._backend.to_number(expr)
+
+    def add_days(self, day: str, days: str) -> str:
+        """SQL date that comes this number of days after ``day``."""
+        return self._backend.add_days(day, days)
+
+    def first_day(self, unit: str, column: str) -> str:
+        """SQL date: the first day of the week, the month... that has this moment."""
+        if unit == "day":
+            return f"DATE({column})"
+        return f"DATE({self._backend.date_trunc(unit, column)})"
+
+    def lead(self, column: str, rows: int, window: str) -> str:
+        """SQL of the value that a column has some rows further in the window.
+
+        Past the last row, it is NULL or an empty value: count the rows that are left.
+        """
+        return self._backend.lead(column, rows, window)
+
+    def extract_day_of_week(self, column: str) -> str:
+        """SQL number of the day of the week: 0 for Sunday, 6 for Saturday."""
+        return self._backend.extract_day_of_week(column)
 
     def get_filter_exprs(self) -> dict[str, str]:
         return self._filter_exprs
@@ -300,7 +367,6 @@ async def open_analytics_db(
         schema_config.power_user_threshold_days if schema_config else 4
     )
 
-    dialect = backend.dialect_name
     needs_remap = (
         uid_f != "user_id"
         or ts_f != "timestamp"
@@ -334,7 +400,9 @@ async def open_analytics_db(
     def _resolve(path: str, col_types: dict[str, str]) -> str:
         if _resolve_expr is not None:
             return _resolve_expr(path, col_types)
-        return _resolve_path_to_sql(path, dialect)
+        column, _, key = path.partition(".")
+        column = f"{_iq}{column}{_iq}"
+        return backend.json_extract_string(column, key) if key else column
 
     def _build_exprs(
         col_types: dict[str, str],
