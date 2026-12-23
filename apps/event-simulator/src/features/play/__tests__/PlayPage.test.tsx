@@ -137,3 +137,45 @@ it("shows that a log does not say who left", () => {
     /No event for \d+ days?.*They left for good, but the log cannot say it/,
   );
 });
+
+const caption = () => screen.getByRole("status");
+
+it("shows who a formula counts, and keeps it when clicked", async () => {
+  open(`?story=online_store&people=100${FAITHFUL}`);
+  expect(caption()).toHaveTextContent(/In truth, 0 left for good/);
+  await userEvent.hover(step("DAU"));
+  expect(caption()).toHaveTextContent("It is the green band");
+  await userEvent.unhover(step("DAU"));
+  expect(caption()).toHaveTextContent("In truth");
+  await userEvent.click(screen.getByRole("button", { name: "MAU" }));
+  await userEvent.unhover(step("MAU"));
+  expect(caption()).toHaveTextContent("above the red line");
+  await choose("A session");
+  expect(caption()).not.toHaveTextContent("red line");
+});
+
+it("marks the formulas that count the person we follow", async () => {
+  open(`?story=online_store${FAITHFUL}`);
+  expect(step("DAU")).toHaveTextContent("Counts the person we follow");
+  expect(step("New users")).not.toHaveTextContent("Counts the person");
+});
+
+it("follows someone of a persona", async () => {
+  open("?story=pokemon_go&people=100");
+  await userEvent.click(screen.getByRole("button", { name: /^Churned/ }));
+  expect(step("The person we follow")).toHaveTextContent(/^Churned/);
+  await userEvent.click(screen.getByRole("button", { name: /^Addict/ }));
+  expect(step("The person we follow")).toHaveTextContent(/^Addict/);
+});
+
+it("goes from lives to sessions, on the same day", async () => {
+  open("?story=netflix&people=100");
+  await move("Day", "{Home}{PageDown}");
+  const day = slider("Day").getAttribute("aria-valuetext");
+  const personas = () =>
+    screen.queryByRole("list", { name: "What they have become" });
+  expect(personas()).toBeVisible();
+  await choose("A session");
+  expect(personas()).toBeNull();
+  expect(slider("Day")).toHaveAttribute("aria-valuetext", day);
+});

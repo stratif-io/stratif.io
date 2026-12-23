@@ -5,7 +5,6 @@ import {
   percent,
 } from "@/features/shared/format";
 import type { Scenario } from "@/features/shared/scenario";
-import { Count, Step } from "@/features/shared/Step";
 import { term, tex } from "@/features/shared/tex";
 import {
   INVITE_DAYS,
@@ -17,6 +16,7 @@ import { conversionOf, readLastStep } from "@/model/journey";
 import { arrivalsFactor } from "@/model/moments";
 import type { Counted } from "@/model/people";
 import { leavingAfter } from "@/model/retention";
+import { Count, Step } from "./Step";
 import type { Today } from "./today";
 
 const inTex = (count: number) => amount(count).replace(",", "{,}");
@@ -53,6 +53,7 @@ export function DateFormulas({
     <>
       <Step
         name="New users"
+        light="joined"
         latex={`N_t = a + ${term("K")}\\,N_{t-${INVITE_DAYS}} = ${factor === 1 ? arrivals : `(${arrivals}) \\times ${factor}`}`}
         {...result("joined")}
       >
@@ -60,6 +61,7 @@ export function DateFormulas({
       </Step>
       <Step
         name="DAU"
+        light="daily"
         latex={`\\sum_k N_{t-k}\\,R_k = \\underbrace{${inTex(now.joined[day])}}_{\\text{new}} + \\underbrace{${inTex(now.daily[day] - now.joined[day])}}_{\\text{back}}`}
         {...result("daily")}
       >
@@ -67,6 +69,7 @@ export function DateFormulas({
       </Step>
       <Step
         name="MAU"
+        light="monthly"
         latex="\sum_k N_{t-k}\,P(\text{seen in the last 30 days})"
         {...result("monthly")}
       >
@@ -74,6 +77,7 @@ export function DateFormulas({
       </Step>
       <Step
         name="Stickiness"
+        light="stickiness"
         latex={`\\dfrac{\\text{DAU}}{\\text{MAU}} = \\dfrac{${inTex(now.daily[day])}}{${inTex(now.monthly[day])}}`}
         result={percent(stickiness(now))}
         change={then ? change(stickiness(now), stickiness(then)) : undefined}
@@ -126,6 +130,7 @@ export function AgeFormulas({
     <>
       <Step
         name={`Churn on day ${day}`}
+        light="churn"
         latex={`c_k = \\dfrac{${term("m")}(1-${term("h")})}{(1-${term("h")}) + ${term("h")}(k-1)} = ${model}${moments}`}
         {...result("churn")}
       >
@@ -135,6 +140,7 @@ export function AgeFormulas({
       </Step>
       <Step
         name="Survival"
+        light="survival"
         latex={`S_k = S_{k-1}(1-c_k) = ${tex(now.survivalBefore)} \\times ${tex(1 - now.churn)}`}
         {...result("survival")}
       >
@@ -144,6 +150,7 @@ export function AgeFormulas({
       </Step>
       <Step
         name={`Retention D${day}`}
+        light="retention"
         latex={`R_k = S_k \\times ${term("p")} = ${tex(now.survival)} \\times ${term("p", tex(now.frequency, 0))}`}
         {...result("retention")}
       >
@@ -194,6 +201,7 @@ export function SessionFormulas({
     <>
       <Step
         name="Conversion"
+        light="converted"
         latex={formula}
         result={percent(conversion)}
         change={
@@ -208,6 +216,7 @@ export function SessionFormulas({
       </Step>
       <Step
         name={`Sessions with ${last}`}
+        light="converted"
         latex={`\\text{active} \\times ${term("s")} \\times \\text{conversion} = ${inTex(daily)} \\times ${term("s", sessions.toFixed(1))} \\times ${tex(conversion)}`}
         result={amount(total)}
         change={

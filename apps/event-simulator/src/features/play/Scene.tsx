@@ -87,6 +87,10 @@ interface Props {
   journey: JourneyStep[];
   /** Chances of a day: to come, for those who stay, and to leave for good. */
   daily: { comes: number; leaves: number };
+  /** The person we follow. */
+  followed: number;
+  /** Who the formula that is pointed at counts. */
+  brightness: (i: number) => number;
   clock: MutableRefObject<Clock>;
   playing: boolean;
 }
@@ -150,6 +154,7 @@ export function Scene(props: Props) {
 
     function draw(elapsed: number): boolean {
       const { people, today, day, view, clock } = pose.current.props;
+      const { followed, brightness } = latest.current;
       const { size, days, status } = people;
       if (walk.current.from.length !== size) walk.current = newWalk(size);
       const { from, to, progress, stop, x, y } = walk.current;
@@ -165,7 +170,8 @@ export function Scene(props: Props) {
       let moving = false;
 
       // The one we follow is drawn last, above the others.
-      for (let i = size - 1; i >= 0; i--) {
+      for (let rank = size - 1; rank >= 0; rank--) {
+        const i = rank === 0 ? followed : rank === followed ? 0 : rank;
         const column = columnOf(people, i, day, view);
         const now = column < 0 ? -1 : status[i * days + column];
         if (now !== ACTIVE && now !== AWAY && now !== GONE) {
@@ -228,17 +234,24 @@ export function Scene(props: Props) {
         if (Math.abs(toX) + Math.abs(toY) > 0.5) moving = true;
 
         const isOn = from[i] < away || to[i] < away;
-        context!.globalAlpha = from[i] === left ? 0.45 : 1;
+        context!.globalAlpha =
+          (from[i] === left ? 0.45 : 1) * Math.max(0.08, brightness(i));
         context!.fillStyle =
           from[i] === left ? colors.left : isOn ? colors.on : colors.home;
-        if (i === 0) {
+        if (i === followed) {
           context!.globalAlpha = 1;
           context!.fillStyle = paint(FOLLOWED);
         }
         context!.beginPath();
-        context!.arc(x[i], y[i], i === 0 ? Math.max(5, radius) : radius, 0, 7);
+        context!.arc(
+          x[i],
+          y[i],
+          i === followed ? Math.max(5, radius) : radius,
+          0,
+          7,
+        );
         context!.fill();
-        if (i === 0) {
+        if (i === followed) {
           context!.strokeStyle = paint("hsl(var(--background))");
           context!.lineWidth = 1.5;
           context!.stroke();

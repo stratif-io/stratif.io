@@ -1,4 +1,4 @@
-import type { PointerEvent, ReactNode } from "react";
+import type { PointerEvent } from "react";
 import type { Tick } from "@/features/shared/dates";
 import type { Moment } from "@/model/moments";
 import { COUNTED } from "./colors";
@@ -24,13 +24,11 @@ interface Props {
   max: number;
   format: (value: number) => string;
   onDayChange: (day: number) => void;
-  /** The lives, above the curves that add them up. */
-  children: ReactNode;
 }
 
 const HEIGHT = 110;
 
-/** Lives and curves share their days: a column of one is a point of the other. */
+/** The formulas and the people, day after day. */
 export function Plot(props: Props) {
   const { from, days, day, ticks, moments, lines, max, format } = props;
   const share = (d: number) => `${((d - from) / days) * 100}%`;
@@ -77,11 +75,10 @@ export function Plot(props: Props) {
             />
           ))}
         </div>
-        <div className="relative">{props.children}</div>
         <svg
           viewBox={`0 0 ${days} ${HEIGHT}`}
           preserveAspectRatio="none"
-          className="relative mt-3 block w-full overflow-visible"
+          className="relative block w-full overflow-visible"
           style={{ height: HEIGHT }}
           aria-hidden
         >

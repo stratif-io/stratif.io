@@ -11,9 +11,16 @@ bun run dev:simulator   # http://localhost:5180
 | `/`     | Nine stories of known products: growth, churn, a funnel                         |
 | `/play` | The people of a story, from one to 10,000, and the formulas that add up to them |
 
-On `/play`, people are a Markov chain. One dot is a person: they come from the left, follow the
-arrows from step to step, go away, come back, and leave for good. Each arrow has its chance. Below, one line is their life. Read by date, the lines add up to DAU
-and MAU. All moved to the same first day, they add up to retention.
+On `/play`, one dot is a person. The same people are shown in two ways:
+
+- **Their life**: they come from the left and cross milestones as they come back. The longer they
+  stay away, the lower they sink, and after 30 days they are lost. Their colour says what they have
+  become: new, regular, addict, whale, asleep, passer-by or churned. The green band is DAU, and
+  all above the red line is MAU.
+- **A session**: a Markov chain. They follow the arrows from step to step, and each has its chance.
+
+Pointing at a formula lights the people that it counts, and a click keeps them lit. A click on a
+person follows them: their events are listed, and a ring marks the formulas that count them.
 
 The story, the number of people and what was changed are in the address, so a link opens the
 same thing. The page gives the `uv run seed` command that writes the story in a data warehouse.

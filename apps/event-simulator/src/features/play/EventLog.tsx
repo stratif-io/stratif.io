@@ -12,6 +12,8 @@ const MOST_ROWS = 100;
 interface Props {
   /** Their sessions of each day. */
   life: LoggedEvent[][][];
+  /** Which person: not all start their day at the same time. */
+  followed: number;
   day: number;
   journey: JourneyStep[];
   start: string | null;
@@ -24,6 +26,7 @@ interface Props {
 /** Events of the day already done, by the dot that walks in the scene. */
 function useDone(
   sessions: LoggedEvent[][],
+  followed: number,
   day: number,
   clock: MutableRefObject<Clock>,
   playing: boolean,
@@ -39,7 +42,7 @@ function useDone(
       if (!clock.current.readable) return;
       const now = Math.min(
         stops.length - 1,
-        stopAt(clock.current.time, stops.length, 0),
+        stopAt(clock.current.time, stops.length, followed),
       );
       const done = stops[now]?.done ?? 0;
       setSeen((seen) =>
@@ -48,7 +51,7 @@ function useDone(
       frame = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(frame);
-  }, [sessions, day, clock, playing]);
+  }, [sessions, followed, day, clock, playing]);
   // Days that fly by, or that the reader chose, are shown whole.
   if (!playing || !clock.current.readable) return Infinity;
   return seen.day === day ? seen.done : 0;
@@ -56,8 +59,9 @@ function useDone(
 
 /** The table that an analyst gets, written while the person acts. */
 export function EventLog(props: Props) {
-  const { life, day, journey, start, hasLeft, clock, playing } = props;
-  const done = useDone(life[day], day, clock, playing);
+  const { life, followed, day, journey, start, hasLeft } = props;
+  const { clock, playing } = props;
+  const done = useDone(life[day], followed, day, clock, playing);
   const log = useMemo(() => readLog(life, day), [life, day]);
   const toCome = Math.max(0, life[day].flat().length - done);
   const written = log.slice(0, log.length - toCome);
