@@ -49,7 +49,7 @@ it("adds up lives into DAU and MAU", () => {
     `Counted: ${result.textContent} on the product today`,
   );
   expect(step("Stickiness")).toHaveTextContent("100.0%");
-  expect(step("Buy that day")).toHaveTextContent(
+  expect(step("Sessions with Buy")).toHaveTextContent(
     `${result.textContent} that day`,
   );
 });

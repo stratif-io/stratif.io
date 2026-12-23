@@ -1,6 +1,6 @@
 import { amount } from "@/features/shared/format";
 import type { Scenario } from "@/features/shared/scenario";
-import { conversionOf } from "@/model/journey";
+import { conversionOf, withNext } from "@/model/journey";
 
 const EFFORT = 0.1;
 
@@ -17,7 +17,7 @@ export function WhatToFix({ scenario: { journey, sessions }, daily }: Props) {
     .map((step, i) => {
       const better = journey.map((other) =>
         other === step
-          ? { ...other, next: Math.min(1, step.next + EFFORT) }
+          ? withNext(step, Math.min(1, step.next + EFFORT))
           : other,
       );
       const gain = conversionOf(better) - conversionOf(journey);
@@ -33,8 +33,8 @@ export function WhatToFix({ scenario: { journey, sessions }, daily }: Props) {
     <section className="text-sm">
       <h2 className="font-semibold">Which step to work on first</h2>
       <p className="mt-1 text-muted-foreground">
-        Ten more points on one step, all else equal. The hardest step brings the
-        most.
+        Ten more points on one step, all else equal. The same effort does not
+        pay the same everywhere.
       </p>
       <ol className="mt-2 space-y-1.5">
         {gains.map(({ name, gain }) => (

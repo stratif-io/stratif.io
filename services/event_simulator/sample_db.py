@@ -35,7 +35,7 @@ from services.event_simulator.seeder_duckdb import DuckDBSeeder
 
 RAW_TABLE = "events_seed"
 WEEK = timedelta(days=7)
-USERS = 12_000
+USERS = 40_000
 DAYS = 90
 
 PROPERTIES = ["country", "city", "device_type", "browser", "os", "referrer"]

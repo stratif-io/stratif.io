@@ -17,7 +17,7 @@ describe("the link of a page", () => {
 
   it("only holds what differs from the story", () => {
     const link =
-      "?story=netflix&people=100&leave=0.2&moments=activity:3:2:0&journey=Open:0.5:0,Buy:0:0";
+      "?story=netflix&people=100&leave=0.2&moments=activity:3:2:0&journey=Open:0.5:0,Look:0.5:0.2,Buy:0:0:0.4";
     expect(writeLink(readLink(link))).toBe(link);
   });
 
@@ -38,6 +38,7 @@ describe("the link of a page", () => {
     "moments=war:1:2:3",
     "moments=arrivals:1",
     "journey=Bad name:0.5:0",
+    "journey=Open:1:0,Look:1:0,Buy:0.8:0:0.4",
     "journey=",
   ])("ignores what it cannot read: %s", (setting) => {
     expect(readLink(`?story=netflix&${setting}`)).toEqual(

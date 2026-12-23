@@ -1,15 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { drawSessions, readJourney, type JourneyStep } from "../journey";
+import {
+  conversionOf,
+  drawSessions,
+  readJourney,
+  sessionsOn,
+  withBack,
+  withNext,
+  type JourneyStep,
+} from "../journey";
 
-const step = (event: string, next: number, again = 0): JourneyStep => ({
-  event,
-  next,
-  again,
-});
+const step = (
+  event: string,
+  next: number,
+  again = 0,
+  back = 0,
+): JourneyStep => ({ event, next, again, back });
 const store = [
   step("PageView", 0.5, 0.5),
   step("AddToCart", 0.4),
   step("Purchase", 0),
+];
+// Lose and play again, half of the time.
+const game = [
+  step("Open", 0.8),
+  step("Play", 1),
+  step("Lose", 0.1, 0, 0.5),
+  step("Share", 0, 0, 0.5),
 ];
 
 describe("readJourney", () => {
@@ -21,6 +37,14 @@ describe("readJourney", () => {
     // Half of the page views lead to another one: two of them per session.
     expect(readJourney(store).events).toEqual([2, 0.5, 0.2]);
   });
+
+  it("gives another try to those who start over", () => {
+    // 0.1 on the first try, 0.5 x 0.1 on the second: 0.1 / (1 - 0.5) in all.
+    const { reach } = readJourney(game);
+    expect(reach[2]).toBeCloseTo(0.8);
+    expect(reach[3]).toBeCloseTo(0.16);
+    expect(conversionOf(game)).toBeCloseTo(0.16);
+  });
 });
 
 describe("drawSessions", () => {
@@ -28,21 +52,49 @@ describe("drawSessions", () => {
     expect(drawSessions(store, 20, 1)).toEqual(drawSessions(store, 20, 1));
   });
 
-  it("repeats a step, then goes on or leaves", () => {
+  it("goes from step to step", () => {
     const always = [step("A", 1), step("B", 0)];
     expect(drawSessions(always, 2, 1)).toEqual([
-      [1, 1],
-      [1, 1],
+      [0, 1],
+      [0, 1],
     ]);
   });
 
-  it("follows the formulas when there are many", () => {
-    const sessions = drawSessions(store, 100_000, 1);
-    const share = (i: number) =>
-      sessions.filter((session) => session.length > i).length / 100_000;
-    const views = sessions.reduce((sum, session) => sum + session[0], 0);
-    expect(share(1)).toBeCloseTo(0.5, 2);
-    expect(share(2)).toBeCloseTo(0.2, 2);
-    expect(views / 100_000).toBeCloseTo(2, 1);
+  it("starts over from the second step", () => {
+    const [longest] = drawSessions(game, 200, 1).sort(
+      (a, b) => b.length - a.length,
+    );
+    expect(longest.slice(0, 4)).toEqual([0, 1, 2, 1]);
   });
+
+  it.each([store, game])(
+    "follows the formulas when there are many",
+    (...journey) => {
+      const sessions = drawSessions(journey, 100_000, 1);
+      const { reach, events } = readJourney(journey);
+      journey.forEach((_, i) => {
+        const share = sessions.filter((session) => session.includes(i)).length;
+        const times = sessions.reduce(
+          (sum, session) => sum + session.filter((s) => s === i).length,
+          0,
+        );
+        expect(share / 100_000).toBeCloseTo(reach[i], 2);
+        expect(times / 100_000).toBeCloseTo(events[i], 1);
+      });
+    },
+  );
+});
+
+it("has at least one session on a day when people come", () => {
+  const days = Array.from({ length: 200 }, (_, day) =>
+    sessionsOn({ sessions: 1.5, journey: store }, 1, day),
+  );
+  expect(Math.min(...days.map(({ length }) => length))).toBe(1);
+  const total = days.reduce((sum, { length }) => sum + length, 0);
+  expect(total / 200).toBeCloseTo(1.5, 0);
+});
+
+it("never gives a step more than one future", () => {
+  expect(withNext(step("A", 0.2, 0, 0.7), 0.6)).toEqual(step("A", 0.6, 0, 0.4));
+  expect(withBack(step("A", 0.6, 0, 0.1), 0.7)).toEqual(step("A", 0.3, 0, 0.7));
 });

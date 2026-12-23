@@ -2,18 +2,20 @@ import { describe, expect, it } from "vitest";
 import { chances, layOut, nextOnTheWay } from "../chain";
 
 const journey = [
-  { event: "Visit", again: 0.5, next: 0.6 },
-  { event: "Cart", again: 0, next: 0.4 },
-  { event: "Buy", again: 0.2, next: 0 },
+  { event: "Visit", again: 0.5, next: 0.6, back: 0 },
+  { event: "Cart", again: 0, next: 0.4, back: 0 },
+  { event: "Buy", again: 0.2, next: 0, back: 0.5 },
 ];
 // Three steps: the door is 0, the steps 1 to 3, then away and left.
 const AWAY = 4;
 const LEFT = 5;
 
-const walk = (from: number, to: number) => {
+const walk = (from: number, to: number, startsOver = false) => {
   const path = [from];
   while (path[path.length - 1] !== to && path.length < 10) {
-    path.push(nextOnTheWay(path[path.length - 1], to, journey.length));
+    path.push(
+      nextOnTheWay(path[path.length - 1], to, journey.length, startsOver),
+    );
   }
   return path;
 };
@@ -34,6 +36,11 @@ describe("the chances of the chain", () => {
     expect(chance(1, AWAY)).toBeCloseTo(0.2);
   });
 
+  it("let people start over from the second step", () => {
+    const back = edges.find(({ from, to }) => from === 3 && to === 2);
+    expect(back?.chance).toBeCloseTo(0.4);
+  });
+
   it("only come back when they have not left", () => {
     const back = edges.find(({ from, to }) => from === AWAY && to === 1);
     expect(back?.chance).toBeCloseTo(0.9 * 0.3);
@@ -52,6 +59,11 @@ describe("the way of a person", () => {
         expect(arrow || path[i - 1] === 0).toBe(true);
       }
     }
+  });
+
+  it("starts over without leaving the product", () => {
+    expect(walk(3, 2, true)).toEqual([3, 2]);
+    expect(walk(3, 2)).toEqual([3, AWAY, 1, 2]);
   });
 
   it("enters by the first step, and leaves from home", () => {

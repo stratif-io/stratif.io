@@ -10,6 +10,9 @@ export function columnOf(people: People, i: number, day: number, view: View) {
   return column < people.days ? column : -1;
 }
 
+/** The furthest step of a session. */
+export const deepest = (session: Session) => Math.max(...session);
+
 /** What everyone does on the day on screen. */
 export function lookAt(
   people: People,
@@ -33,8 +36,8 @@ export function lookAt(
       const theirs = sessionsOn(scenario, seeds[i], column);
       sessions.set(i, theirs);
       count.sessions += theirs.length;
-      for (const { length } of theirs) {
-        for (let step = 0; step < length; step++) reached[step]++;
+      for (const session of theirs) {
+        for (let step = deepest(session); step >= 0; step--) reached[step]++;
       }
     } else count.toCome++;
   }

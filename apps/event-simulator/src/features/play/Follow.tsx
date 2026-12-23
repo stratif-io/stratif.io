@@ -4,7 +4,7 @@ import type { Scenario } from "@/features/shared/scenario";
 import { sessionsOn } from "@/model/journey";
 import { ACTIVE, AWAY, NOT_YET, type People } from "@/model/people";
 import { FOLLOWED } from "./colors";
-import { columnOf, type View } from "./today";
+import { columnOf, deepest, type View } from "./today";
 
 interface Props {
   people: People;
@@ -34,7 +34,7 @@ export function Follow({ people, scenario, start, day, view }: Props) {
   const so = all.slice(0, until + 1);
   const sessions = so.flat();
   const reached = sessions.filter(
-    ({ length }) => length === scenario.journey.length,
+    (session) => deepest(session) === scenario.journey.length - 1,
   ).length;
   const now = status[until];
 
@@ -44,7 +44,7 @@ export function Follow({ people, scenario, start, day, view }: Props) {
     if (now !== ACTIVE) {
       return `They left for good after ${plural(gone[0] - joined[0], "day")}.`;
     }
-    const longest = Math.max(...all[until].map(({ length }) => length));
+    const longest = 1 + Math.max(...all[until].map(deepest));
     const events = scenario.journey.slice(0, longest).map(({ event }) => event);
     return `${until === joined[0] ? "They discover the product" : "They are back"}: ${events.join(" → ")}.`;
   };

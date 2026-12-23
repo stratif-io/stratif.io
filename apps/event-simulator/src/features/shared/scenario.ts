@@ -52,15 +52,17 @@ function readMoment([name, ...numbers]: string[]): Moment | null {
   return valid ? { effect, day, days, strength } : null;
 }
 
-/** `AddToCart:0.5:0.2`, or null when it is not a step. */
+/** `AddToCart:0.5:0.2` or `GameOver:0.1:0:0.8`, or null when it is not a step. */
 function readStep([event, ...numbers]: string[]): JourneyStep | null {
-  const [next, again] = numbers.map(Number);
+  const [next, again, back = 0] = numbers.map(Number);
   const valid =
     /^[A-Za-z][A-Za-z0-9_]*$/.test(event) &&
-    numbers.length === 2 &&
+    (numbers.length === 2 || numbers.length === 3) &&
     within(next, 0, 1) &&
-    within(again, 0, 0.95);
-  return valid ? { event, next, again } : null;
+    within(again, 0, 0.95) &&
+    within(back, 0, 0.95) &&
+    next + back <= 1 + 1e-9;
+  return valid ? { event, next, again, back } : null;
 }
 
 /** All of them, or null when one cannot be read. */
@@ -124,7 +126,9 @@ const writeSettings = (scenario: Scenario) => ({
     )
     .join(","),
   journey: scenario.journey
-    .map(({ event, next, again }) => [event, next, again].join(":"))
+    .map(({ event, next, again, back }) =>
+      [event, next, again, ...(back > 0 ? [back] : [])].join(":"),
+    )
     .join(","),
 });
 

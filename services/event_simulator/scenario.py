@@ -9,10 +9,9 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass
-from itertools import pairwise
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 INVITE_DAYS = 7
 
@@ -33,7 +32,10 @@ class Moment(BaseModel):
 
 
 class Step(BaseModel):
-    """One step of a session. The last one is what the product hopes for."""
+    """One step of a session. The last one is what the product hopes for.
+
+    Once done with it, people go on, start over from the second step, or stop.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -42,6 +44,14 @@ class Step(BaseModel):
     next: Share
     # Chance of doing the same event again.
     again: float = Field(ge=0, le=0.95)
+    # Chance of starting over, once done with this one. Never from the first two.
+    back: float = Field(default=0, ge=0, le=0.95)
+
+    @model_validator(mode="after")
+    def _has_one_future(self) -> Self:
+        if self.next + self.back > 1 + 1e-9:
+            raise ValueError(f"{self.event}: next and back add up to more than 1")
+        return self
 
 
 def _rows(model: type[BaseModel]) -> BeforeValidator:
@@ -160,14 +170,20 @@ class Scenario(BaseModel):
     def draw_session(self, rng: random.Random) -> list[str]:
         """The events of one session, in order."""
         events: list[str] = []
-        for step, following in pairwise((*self.journey, None)):
-            assert step
+        last = len(self.journey) - 1
+        number = 0
+        while True:
+            step = self.journey[number]
             events.append(step.event)
             while rng.random() < step.again:
                 events.append(step.event)
-            if following is None or rng.random() >= step.next:
-                break
-        return events
+            luck = rng.random()
+            if number < last and luck < step.next:
+                number += 1
+            elif number > 1 and luck >= 1 - step.back:
+                number = 1
+            else:
+                return events
 
 
 def poisson(rng: random.Random, mean: float) -> int:

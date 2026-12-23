@@ -5,9 +5,14 @@ import {
   useRef,
   useState,
   type MutableRefObject,
+  type SVGProps,
 } from "react";
 import { cn } from "@stratif-io/design-system";
-import { people as inPeople, percent } from "@/features/shared/format";
+import {
+  chancePercent,
+  people as inPeople,
+  percent,
+} from "@/features/shared/format";
 import type { JourneyStep, Session } from "@/model/journey";
 import { ACTIVE, AWAY, GONE, type People } from "@/model/people";
 import {
@@ -23,7 +28,7 @@ import {
   type State,
 } from "./chain";
 import { FOLLOWED, HOME, LEFT, ON } from "./colors";
-import { columnOf, type Today, type View } from "./today";
+import { columnOf, deepest, type Today, type View } from "./today";
 import type { Clock } from "./usePlayer";
 import { usePaint } from "./usePaint";
 
@@ -61,9 +66,9 @@ function placeIn({ x, y, halfWidth, halfHeight }: State, i: number) {
 const stopsOf = (sessions: Session[], away: number) =>
   sessions.flatMap((session) => [
     away,
-    ...session.flatMap((times, step) =>
-      Array<number>(Math.min(times, MOST_AGAIN)).fill(step + 1),
-    ),
+    ...session
+      .filter((step, i) => step !== session[i - MOST_AGAIN])
+      .map((step) => step + 1),
   ]);
 
 /** What the canvas remembers of each person, on their way along the arrows. */
@@ -189,7 +194,7 @@ export function Scene(props: Props) {
         let again = false;
         const sessions = now === ACTIVE ? today.sessions.get(i) : undefined;
         if (sessions && !readable) {
-          goal = Math.max(...sessions.map((session) => session.length));
+          goal = 1 + Math.max(...sessions.map(deepest));
         } else if (sessions) {
           const stops = stopsOf(sessions, away);
           // Not all at the same time, and all are home before the day ends.
@@ -214,7 +219,7 @@ export function Scene(props: Props) {
             progress[i] = 0;
           }
         } else if (from[i] !== goal || (again && goal < away)) {
-          to[i] = nextOnTheWay(from[i], goal, steps);
+          to[i] = nextOnTheWay(from[i], goal, steps, readable);
           progress[i] = 0.001;
         }
         if (progress[i] > 0) moving = true;
@@ -271,9 +276,7 @@ export function Scene(props: Props) {
           daily={daily}
           labels={{
             steps: reached.map((times) =>
-              count.sessions > 0
-                ? `${Math.round((times / count.sessions) * 100)}%`
-                : "",
+              count.sessions > 0 ? chancePercent(times / count.sessions) : "",
             ),
             toCome: count.toCome > 0 ? n(count.toCome) : "",
             away: `Away: ${n(count.away)}`,
@@ -349,7 +352,25 @@ function Drawing({ width, chain, journey, daily, labels }: DrawingProps) {
         const curve = curveOf(from, to);
         const [x, y] = pointAt(curve, 0.5);
         const isLoop = from === to;
-        const isFlat = states[from].y === states[to].y && !isLoop;
+        const isBack = to === 2 && from > 2 && from < away;
+        const isFlat = isBack || (states[from].y === states[to].y && !isLoop);
+        const placeLabel = (): SVGProps<SVGTextElement> => {
+          if (isBack) {
+            return { x, y: from === 3 ? y + 13 : y - 4, textAnchor: "middle" };
+          }
+          if (isFlat) return { x, y: y - 9, textAnchor: "middle" };
+          if (!isLoop) {
+            return from === away
+              ? { x: x - 6, y: y + 4, textAnchor: "end" }
+              : { x: x + 7, y: y + 4 };
+          }
+          if (from === away) return { x: x + 22, y: y + 2 };
+          // No room between two steps on a phone.
+          if (narrow) return { x, y: y - 4, textAnchor: "middle" };
+          return from === 2
+            ? { x: x - 17, y: y + 6, textAnchor: "end" }
+            : { x: x + 17, y: y + 6 };
+        };
         return (
           <g key={`${from} ${to}`}>
             <path
@@ -362,26 +383,12 @@ function Drawing({ width, chain, journey, daily, labels }: DrawingProps) {
             />
             {from !== DOOR && (
               <text
-                x={
-                  isLoop
-                    ? x + (from === away ? 22 : 17)
-                    : isFlat
-                      ? x
-                      : from === away
-                        ? x - 6
-                        : x + 7
-                }
-                y={
-                  isLoop ? y + (from === away ? 2 : 6) : isFlat ? y - 9 : y + 4
-                }
-                textAnchor={
-                  isFlat ? "middle" : from === away && !isLoop ? "end" : "start"
-                }
+                {...placeLabel()}
                 className="[paint-order:stroke]"
                 stroke="hsl(var(--background))"
                 strokeWidth={3}
               >
-                {to === left ? percent(chance) : `${Math.round(chance * 100)}%`}
+                {to === left ? percent(chance) : chancePercent(chance)}
                 {!narrow && from === away && to === 1 && " a day"}
               </text>
             )}

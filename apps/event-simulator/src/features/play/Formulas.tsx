@@ -13,7 +13,7 @@ import {
   type AudienceSettings,
   type Expected,
 } from "@/model/audience";
-import { conversionOf } from "@/model/journey";
+import { conversionOf, readLastStep } from "@/model/journey";
 import { arrivalsFactor } from "@/model/moments";
 import type { Counted } from "@/model/people";
 import { leavingAfter } from "@/model/retention";
@@ -155,6 +155,9 @@ export function AgeFormulas({
   );
 }
 
+/** Rare things need a decimal. */
+const digits = (share: number) => (share < 0.01 ? 1 : 0);
+
 interface SessionProps {
   scenario: Scenario;
   before: Scenario | null;
@@ -179,12 +182,19 @@ export function SessionFormulas({
   const conversionBefore = before && conversionOf(before.journey);
   const total = daily * sessions * conversion;
   const reached = today.reached[journey.length - 1];
-  const chances = journey.slice(0, -1).map(({ next }) => tex(next, 0));
+  const { success, restart } = readLastStep(journey);
+  const chances = journey
+    .slice(0, -1)
+    .map(({ next }) => tex(next, digits(next)));
+  const formula =
+    restart > 0
+      ? `q_1 \\times \\dfrac{\\text{success}}{1 - \\text{start over}} = ${chances[0]} \\times \\dfrac{${tex(success)}}{1 - ${tex(restart)}}`
+      : `\\prod_i q_i = ${chances.join(" \\times ") || "1"}`;
   return (
     <>
       <Step
         name="Conversion"
-        latex={`\\prod_i q_i = ${chances.join(" \\times ") || "1"}`}
+        latex={formula}
         result={percent(conversion)}
         change={
           conversionBefore === null
@@ -197,7 +207,7 @@ export function SessionFormulas({
         <Count>{counted(reached, today.count.sessions)}</Count>
       </Step>
       <Step
-        name={`${last} that day`}
+        name={`Sessions with ${last}`}
         latex={`\\text{active} \\times ${term("s")} \\times \\text{conversion} = ${inTex(daily)} \\times ${term("s", sessions.toFixed(1))} \\times ${tex(conversion)}`}
         result={amount(total)}
         change={

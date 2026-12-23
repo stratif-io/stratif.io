@@ -30,7 +30,7 @@
 
 **Open source and self-hosted.** No vendor lock-in, no surprise invoices. One install script and you own your analytics stack completely.
 
-**Learn product analytics hands-on.** stratif.io ships with a sample online store: 12,000 users and 250,000 realistic events, always up to date. Explore funnels, retention, and user journeys without needing your own data — no account, no credit card.
+**Learn product analytics hands-on.** stratif.io ships with a sample online store: 37,000 users and 190,000 realistic events, always up to date. Explore funnels, retention, and user journeys without needing your own data — no account, no credit card.
 
 ### What is warehouse-native analytics?
 

@@ -163,11 +163,9 @@ export function PlayPage() {
       };
   const formulas = { day, now, then, people: counted, settings };
 
-  const adjust = (i: number, change: Partial<JourneyStep>) =>
-    move(`${i} ${Object.keys(change)[0]}`, {
-      journey: journey.map((step, j) =>
-        i === j ? { ...step, ...change } : step,
-      ),
+  const adjust = (i: number, what: keyof JourneyStep, changed: JourneyStep) =>
+    move(`${i} ${what}`, {
+      journey: journey.map((step, j) => (i === j ? changed : step)),
     });
 
   return (

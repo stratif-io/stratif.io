@@ -9,7 +9,10 @@ from services.event_simulator.scenario import Scenario
 from services.event_simulator.seeder import SeedConfig
 from services.event_simulator.stories import STORIES, load_scenario
 
-CALM = load_scenario("online_store", "days=90&invites=0&sessions=1&moments=&weekend=1")
+CALM = load_scenario(
+    "online_store",
+    "days=90&leave=0.3&difference=0.5&activity=0.6&invites=0&sessions=1&moments=&weekend=1",
+)
 
 
 def active_days(scenario: Scenario, joined=0, days=90, users=20_000):
@@ -55,6 +58,7 @@ def test_a_link_names_its_story():
         "moments=arrivals:1:2",
         "moments=war:1:2:3",
         "journey=Bad name:0.5:0",
+        "journey=Open:1:0,Look:1:0,Buy:0.8:0:0.4",
     ],
 )
 def test_refuses_a_link_it_would_misread(link):
@@ -147,5 +151,16 @@ def test_sessions_follow_the_journey():
         for step in CALM.journey
     ]
     views = sum(session.count("PageView") for session in sessions) / len(sessions)
-    assert reach == pytest.approx([1, 0.6, 0.21, 0.105, 0.063], abs=0.01)
+    assert reach == pytest.approx([1, 0.5, 0.075, 0.035, 0.021], abs=0.003)
     assert views == pytest.approx(1 / 0.7, abs=0.02)
+
+
+def test_a_session_can_start_over_from_its_second_step():
+    """Lose and play again: 0.1 of sharing on each try, so 0.2 in all."""
+    scenario = load_scenario(None, "journey=Open:1:0,Play:1:0,Lose:0.1:0:0.5,Share:0:0")
+    rng = random.Random(1)
+    sessions = [scenario.draw_session(rng) for _ in range(50_000)]
+    shared = sum("Share" in session for session in sessions) / len(sessions)
+    games = sum(session.count("Play") for session in sessions) / len(sessions)
+    assert shared == pytest.approx(0.2, abs=0.01)
+    assert games == pytest.approx(2, abs=0.05)

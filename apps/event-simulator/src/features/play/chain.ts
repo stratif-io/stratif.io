@@ -1,4 +1,4 @@
-import type { JourneyStep } from "@/model/journey";
+import { canStartOver, type JourneyStep } from "@/model/journey";
 
 /**
  * People as a Markov chain. Its states are the door they come from, 0, then
@@ -33,12 +33,20 @@ export function chances(
     { from: away, to: away, chance: (1 - leaves) * (1 - comes) },
     { from: away, to: leftOf(steps), chance: leaves },
   ];
-  journey.forEach(({ again, next }, i) => {
+  journey.forEach(({ again, next, back }, i) => {
     const from = i + 1;
     // Nothing follows the last step.
     const goesOn = from < steps ? next : 0;
+    const restarts = canStartOver(i) ? back : 0;
     edges.push({ from, to: from, chance: again });
-    edges.push({ from, to: away, chance: (1 - again) * (1 - goesOn) });
+    edges.push({
+      from,
+      to: away,
+      chance: Math.max(0, (1 - again) * (1 - goesOn - restarts)),
+    });
+    if (canStartOver(i)) {
+      edges.push({ from, to: 2, chance: (1 - again) * restarts });
+    }
     if (from < steps) {
       edges.push({ from, to: from + 1, chance: (1 - again) * goesOn });
     }
@@ -46,9 +54,18 @@ export function chances(
   return edges;
 }
 
-/** The next state for who wants to go to `goal`, one arrow at a time. */
-export function nextOnTheWay(from: number, goal: number, steps: number) {
+/**
+ * The next state for who wants to go to `goal`, one arrow at a time.
+ * `startsOver`: in the same session, back to the second step.
+ */
+export function nextOnTheWay(
+  from: number,
+  goal: number,
+  steps: number,
+  startsOver: boolean,
+) {
   const away = awayOf(steps);
+  if (startsOver && goal === 2 && from > 2 && from < away) return goal;
   if (from === goal) return goal;
   if (from === DOOR) return 1;
   if (from === away) return goal === leftOf(steps) ? goal : 1;
@@ -68,9 +85,9 @@ export interface State {
 /** A Bézier curve: where it starts, its two handles, where it ends. */
 export type Curve = [number, number][];
 
-export const HEIGHT = 340;
-const STEP_Y = 96;
-const HOME_Y = 256;
+export const HEIGHT = 366;
+const STEP_Y = 128;
+const HOME_Y = 282;
 
 /** Where everything stands, for a scene of this width. */
 export function layOut(width: number, steps: number) {
@@ -121,7 +138,9 @@ function curve(states: State[], from: number, to: number): Curve {
   if (from === to) {
     // Above a step, below home.
     const side = from === away ? 1 : -1;
-    const x = from === away ? a.x + a.halfWidth * 0.45 : a.x;
+    // Aside, to leave room for those who start over.
+    const aside = from === 2 ? -0.35 : 0.35;
+    const x = a.x + a.halfWidth * (from === away ? 0.45 : aside);
     const spread = Math.min(12, a.halfWidth * 0.5);
     const y = from === away ? a.y + a.halfHeight : a.y - a.halfHeight * 0.92;
     return [
@@ -129,6 +148,19 @@ function curve(states: State[], from: number, to: number): Curve {
       [x - spread * 2.4, y + side * 40],
       [x + spread * 2.4, y + side * 40],
       [x + spread, y],
+    ];
+  }
+  // Start over: above everything, higher when it comes from further.
+  if (to === 2 && from > 2 && from < away) {
+    const top = a.y - a.halfHeight * 0.9;
+    const high = top - 44 - 20 * (from - 3);
+    const start = a.x - a.halfWidth * 0.4;
+    const end = b.x + b.halfWidth * 0.4;
+    return [
+      [start, top],
+      [start - 14, high],
+      [end + 14, high],
+      [end, top],
     ];
   }
   const middle = (from: [number, number], to: [number, number]): Curve => [

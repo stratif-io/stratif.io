@@ -81,17 +81,17 @@ uv run seed --story netflix --settings "leave=0.1&moments=activity:300:7:0"
 
 You can also paste the whole address of the page.
 
-| Setting      | Meaning                                                                         |
-| ------------ | ------------------------------------------------------------------------------- |
-| `days`       | How long the story lasts                                                        |
-| `invites`    | K-factor: users that each new user brings, a week later                         |
-| `leave`      | Day-1 churn: share of new users who never return, from 0 to 1                   |
-| `difference` | How different users are: 0, all alike. Near 1, some never leave, others at once |
-| `activity`   | Share of days on which a user who stays is active                               |
-| `weekend`    | The same on weekends, compared with weekdays: 0.5 is half as often              |
-| `sessions`   | Sessions of an active day, on average                                           |
-| `moments`    | What happens, as `effect:day:days:strength`, separated by commas                |
-| `journey`    | The events of a session, in order, as `Event:next:again`, separated by commas   |
+| Setting      | Meaning                                                                            |
+| ------------ | ---------------------------------------------------------------------------------- |
+| `days`       | How long the story lasts                                                           |
+| `invites`    | K-factor: users that each new user brings, a week later                            |
+| `leave`      | Day-1 churn: share of new users who never return, from 0 to 1                      |
+| `difference` | How different users are: 0, all alike. Near 1, some never leave, others at once    |
+| `activity`   | Share of days on which a user who stays is active                                  |
+| `weekend`    | The same on weekends, compared with weekdays: 0.5 is half as often                 |
+| `sessions`   | Sessions of an active day, on average                                              |
+| `moments`    | What happens, as `effect:day:days:strength`, separated by commas                   |
+| `journey`    | The events of a session, in order, as `Event:next:again:back`, separated by commas |
 
 A **moment** starts on a `day`, 0 being the first one of the story, lasts some `days`, and has one of four effects:
 
@@ -102,8 +102,8 @@ A **moment** starts on a `day`, 0 being the first one of the story, lasts some `
 | `activity`  | Multiplies how often everyone comes                         | `activity:60:2:0`, an outage of two days |
 | `leaving`   | Share of all users who leave, each day, besides usual churn | `leaving:50:5:0.05`, a price rise        |
 
-In a **journey**, `next` is the chance of going on to the next event, and `again` the chance of doing the same one again. Your own product takes one line:
+In a **journey**, `next` is the chance of going on to the next event, `again` the chance of doing the same one again, and `back` the chance of starting over from the second event: lose a game and play another one, end an episode and browse again. `back` can be left out, and counts from the third event on. `next` and `back` cannot add up to more than 1: whoever does neither ends the session. Your own product takes one line:
 
 ```bash
-uv run seed --settings "journey=AppOpened:0.7:0,TaskCreated:0.5:0.3,TaskCompleted:0:0.4"
+uv run seed --settings "journey=AppOpened:0.7:0,TaskCreated:0.5:0.3,TaskCompleted:0:0:0.4"
 ```

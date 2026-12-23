@@ -4,6 +4,10 @@ export const percent = (share: number) => `${(share * 100).toFixed(1)}%`;
 /** 0.4 → "40%", for the settings, which move by whole points. */
 export const wholePercent = (share: number) => `${Math.round(share * 100)}%`;
 
+/** 0.4 → "40%", 0.002 → "0.2%", for the arrows, some of which are rare. */
+export const chancePercent = (share: number) =>
+  share > 0 && share < 0.0095 ? percent(share) : wholePercent(share);
+
 /** "+3.2 pts", or "no change" when nothing would show. */
 export function change(now: number, before: number): string {
   const points = ((now - before) * 100).toFixed(1);
