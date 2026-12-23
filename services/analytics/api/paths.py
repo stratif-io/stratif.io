@@ -8,11 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from services.analytics.core.auth import get_current_user
 from services.analytics.services import generate_path_analysis_query, get_analytics_db
 from services.analytics.services.connection_executor import AnalyticsDatabase
-from services.analytics.services.validators import (
-    interpolate_sql,
-    parse_date,
-    to_sql_datetime,
-)
+from services.analytics.services.validators import interpolate_sql, parse_date
 
 router = APIRouter(
     prefix="/api", tags=["paths"], dependencies=[Depends(get_current_user)]
@@ -48,7 +44,7 @@ def _property_clause(
     """
     name, _, ending = key.rpartition("_")
     if ending in COMPARISONS:
-        number = f"CAST({db.get_property_expr(name)} AS REAL)"
+        number = db.to_number(db.get_property_expr(name))
         try:
             return f"{number} {COMPARISONS[ending]} ?", [float(value)]
         except (TypeError, ValueError):
@@ -61,7 +57,7 @@ def _property_clause(
     if isinstance(value, bool):
         return f"{expr} = ?", [str(value).lower()]
     if isinstance(value, (int, float)):
-        return f"CAST({expr} AS REAL) = ?", [value]
+        return f"{db.to_number(expr)} = ?", [value]
     return f"{expr} = ?", [value]
 
 
@@ -91,11 +87,9 @@ def get_path_analysis(
     ),
     event_filters: str | None = Query(None, description="JSON string of event filters"),
 ) -> dict[str, Any]:
-    """Analyze user paths through events.
+    """The most common paths: how many times, by how many people, in how many seconds.
 
-    Works on all supported database engines. DuckDB uses a fast strategy of its own;
-    other engines use a portable self-join strategy (median_time_to_complete is NULL
-    for non-DuckDB connections, and paths are always session-scoped).
+    A path goes from one session to the next, unless ``group_by`` is ``session_id``.
     """
     start_date = parse_date(start_date)
     end_date = parse_date(end_date)
@@ -124,21 +118,20 @@ def get_path_analysis(
         except json.JSONDecodeError:
             return {"error": "Invalid JSON in event_filters parameter", "data": []}
 
-    extra_clauses: list[str] = []
-    extra_params: list = []
+    conditions, params = db.between(*(date_range or (None, None)))
     if filters:
-        filter_clauses, filter_values = db.build_filter_clauses(json.loads(filters))
-        extra_clauses.extend(filter_clauses)
-        extra_params.extend(filter_values)
+        clauses, values = db.build_filter_clauses(json.loads(filters))
+        conditions += clauses
+        params += values
     if parsed_event_filters:
         clause, values = _event_filters_clause(parsed_event_filters, db)
-        extra_clauses.append(clause)
-        extra_params.extend(values)
-    # The two ends of a path come after all the other conditions.
-    extra_params.extend(event for event in (start_event, end_event) if event)
+        conditions.append(clause)
+        params += values
 
-    query = generate_path_analysis_query(
-        table_name="events",
+    query, params = generate_path_analysis_query(
+        db,
+        conditions,
+        params,
         start_event=start_event,
         end_event=end_event,
         max_time_between_events=max_time_between_events,
@@ -147,32 +140,21 @@ def get_path_analysis(
         max_path_length=max_path_length,
         top_n=top_n,
         group_by=group_by,
-        date_range=date_range,
-        sql_dialect=db.get_dialect(),
-        return_type="string",
-        extra_where_conditions=extra_clauses or None,
-        session_timeout_minutes=db.get_session_timeout_minutes(),
     )
-
-    query_str = str(query) if query is not None else ""
-    result = db.execute(query_str, extra_params or None)
-
     data = [
         {
             "path": row[0],
             "path_length": row[1],
             "occurrence_count": row[2],
             "unique_users": row[3],
-            "unique_sessions": row[4],
-            "percentage_of_total": row[5],
-            "avg_time_to_complete": row[6] if len(row) > 6 else None,
-            "median_time_to_complete": row[7] if len(row) > 7 else None,
+            "percentage_of_total": float(row[4]),
+            "avg_time_to_complete": float(row[5]),
         }
-        for row in result
+        for row in db.execute(query, params)
     ]
 
     return {
-        "sql": interpolate_sql(query_str, extra_params or []),
+        "sql": interpolate_sql(query, params),
         "start_event": start_event,
         "end_event": end_event,
         "min_path_length": min_path_length,
@@ -207,23 +189,13 @@ def get_path_funnel(
     Users must complete events in the EXACT order specified.
     Uses parameterised queries for all user-supplied scalar values.
     """
-    start_date = parse_date(start_date)
-    end_date = parse_date(end_date)
     event_list = [e.strip() for e in events.split(",") if e.strip()]
     if len(event_list) < 2:
         return {"error": "At least 2 events are required for a funnel", "data": []}
 
     # Date / device / dimension filters are collected as (clause, param) pairs
     # so that all values go through parameterised binding — never inline SQL.
-    filter_clauses: list[str] = []
-    filter_params: list = []
-
-    if start_date:
-        filter_clauses.append("timestamp >= ?")
-        filter_params.append(to_sql_datetime(start_date, "00:00:00"))
-    if end_date:
-        filter_clauses.append("timestamp <= ?")
-        filter_params.append(to_sql_datetime(end_date, "23:59:59"))
+    filter_clauses, filter_params = db.between(start_date, end_date)
     if device_type:
         filter_clauses.append("device_type = ?")
         filter_params.append(device_type)
@@ -263,9 +235,12 @@ def get_path_funnel(
                     prev.user_id,
                     {(prev_time_selects + ", ") if prev_time_selects else ""}MIN(e.timestamp) AS t{i}
                 FROM {prev_cte} prev
-                JOIN events e ON prev.user_id = e.user_id
-                WHERE e.event_name = ?
-                    AND e.timestamp >= prev.t{i - 1}{extra_sql}
+                JOIN (
+                    SELECT user_id, timestamp
+                    FROM events
+                    WHERE event_name = ?{extra_sql}
+                ) e ON prev.user_id = e.user_id
+                WHERE e.timestamp >= prev.t{i - 1}
                 GROUP BY prev.user_id{(", " + prev_time_groups) if prev_time_groups else ""}
             )""")
             all_params.append(event_name)

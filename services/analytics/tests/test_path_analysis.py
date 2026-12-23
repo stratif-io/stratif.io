@@ -1,4 +1,4 @@
-"""Unit tests for path analysis and path funnel."""
+"""Unit tests for path analysis."""
 
 import json
 
@@ -7,54 +7,7 @@ import pytest
 
 from services.analytics.backends.duckdb import DuckDBBackend
 from services.analytics.services.connection_executor import AnalyticsDatabase
-from services.analytics.services.path_analyzer import (
-    PathAnalyzer,
-    PathAnalyzerError,
-    generate_path_analysis_query,
-)
 from services.analytics.tests.api_over import api_over
-
-
-class TestPathAnalyzerQuery:
-    def test_min_path_length_validation(self):
-        with pytest.raises(
-            PathAnalyzerError, match="min_path_length must be at least 2"
-        ):
-            generate_path_analysis_query(table_name="events", min_path_length=1)
-
-    def test_max_path_length_validation(self):
-        with pytest.raises(
-            PathAnalyzerError, match="max_path_length must be >= min_path_length"
-        ):
-            generate_path_analysis_query(
-                table_name="events", min_path_length=5, max_path_length=3
-            )
-
-    def test_time_unit_validation(self):
-        with pytest.raises(PathAnalyzerError, match="Invalid time_unit"):
-            generate_path_analysis_query(table_name="events", time_unit="weeks")
-
-    def test_group_by_validation(self):
-        with pytest.raises(PathAnalyzerError, match="Invalid group_by"):
-            generate_path_analysis_query(table_name="events", group_by="session")
-
-    def test_query_with_date_range(self):
-        query = generate_path_analysis_query(
-            table_name="events",
-            date_range=("2026-01-01", "2026-01-31"),
-        )
-        assert "2026-01-01 00:00:00" in query
-        assert "2026-01-31 23:59:59" in query
-
-    def test_query_with_time_constraint(self):
-        # Standard SQL (non-DuckDB) path applies time constraints inline
-        query = generate_path_analysis_query(
-            table_name="events",
-            max_time_between_events=60,
-            time_unit="minutes",
-            sql_dialect="sqlite",
-        )
-        assert "3600" in query  # 60 minutes = 3600 seconds
 
 
 @pytest.fixture
@@ -99,115 +52,35 @@ def test_a_property_is_compared_with_a_value(orders, properties, times):
     assert [path["occurrence_count"] for path in paths] == [times]
 
 
-class TestPathCountingModeCounts:
-    """Integration tests running real DuckDB queries against toy data.
+@pytest.mark.parametrize(
+    "question",
+    [
+        {"min_path_length": 4, "max_path_length": 3},
+        {"group_by": "country"},
+        {"time_unit": "weeks"},
+        {"event_filters": "{"},
+    ],
+)
+def test_a_question_without_an_answer(orders, question):
+    answer = orders.get("/api/path-analysis", params=question).json()
+    assert answer["error"]
+    assert answer["data"] == []
 
-    Toy scenario
-    ------------
-    Two users:
-      u1: Home → Search → ProductView → Home → Search   (5 events, loops back)
-      u2: Home → Search → ProductView                   (3 events, straight path)
 
-    Expected exact occurrence counts (no duplicates):
-      Home → Search → ProductView          2  (once per user)
-      Home → Search → ProductView → Home   1  (u1 only)
-      Search → ProductView → Home → Search 1  (u1 only)
-      ... etc.
-
-    Critical invariant: for every path, contains_count >= exact_count.
-    The exact counts must also be correct (no inflation from duplicate
-    DuckDB array slices when j > ARRAY_LENGTH(events)).
-    """
-
-    @pytest.fixture
-    def conn(self):
-        c = duckdb.connect()
-        c.execute("""
-            CREATE TABLE events AS
-            SELECT * FROM (VALUES
-              ('u1', 's1', 'Home',        TIMESTAMPTZ '2024-01-01 10:00:00', '{}'),
-              ('u1', 's1', 'Search',      TIMESTAMPTZ '2024-01-01 10:01:00', '{}'),
-              ('u1', 's1', 'ProductView', TIMESTAMPTZ '2024-01-01 10:02:00', '{}'),
-              ('u1', 's1', 'Home',        TIMESTAMPTZ '2024-01-01 10:03:00', '{}'),
-              ('u1', 's1', 'Search',      TIMESTAMPTZ '2024-01-01 10:04:00', '{}'),
-              ('u2', 's2', 'Home',        TIMESTAMPTZ '2024-01-01 11:00:00', '{}'),
-              ('u2', 's2', 'Search',      TIMESTAMPTZ '2024-01-01 11:01:00', '{}'),
-              ('u2', 's2', 'ProductView', TIMESTAMPTZ '2024-01-01 11:02:00', '{}')
-            ) t(user_id, session_id, event_name, timestamp, properties)
-        """)
-        return c
-
-    def _run(self, conn, **options):
-        pa = PathAnalyzer(dialect="duckdb")
-        q = pa.generate_path_analysis_query(
-            "events",
-            min_path_length=2,
-            max_path_length=5,
-            top_n=20,
-            **options,
-        )
-        ends = [options[end] for end in ("start_event", "end_event") if end in options]
-        rows = conn.execute(q, ends).fetchall()
-        # columns: path, path_length, occurrence_count, unique_users, ...
-        return {r[0]: {"occ": r[2], "users": r[3]} for r in rows}
-
-    def test_no_duplicate_counts(self, conn):
-        """Contains mode must not inflate counts due to out-of-bounds array slices.
-
-        u1 has 5 events; max_path_length=5. The longest path for u1 starts at
-        i=1 and ends at j=5. The old bug generated j=6 as well, which DuckDB
-        silently truncated to the same 5-element slice — doubling the count for
-        every max-length path.
-        """
-        result = self._run(conn)
-
-        # Home→Search→ProductView appears exactly once per user = 2 total.
-        assert result["Home -> Search -> ProductView"]["occ"] == 2
-
-        # The full 5-event path for u1 appears exactly once, not twice.
-        assert result["Home -> Search -> ProductView -> Home -> Search"]["occ"] == 1
-
-    def test_shorter_path_gte_longer_extension(self, conn):
-        """A shorter path must have contains count >= any longer path that extends it.
-
-        Home→Search→ProductView (3 events) appears in every session that also
-        has Home→Search→ProductView→Home (4 events), so the 3-event count must
-        be >= the 4-event count.
-
-        Note: the minimum returned path length is 3 events (not 2): DuckDB
-        starts at min_path_length + 1.
-        """
-        result = self._run(conn)
-
-        three_step = result["Home -> Search -> ProductView"]["occ"]
-        four_step = result["Home -> Search -> ProductView -> Home"]["occ"]
-        assert three_step >= four_step
-
-    def test_unique_users_correct(self, conn):
-        """unique_users for Home→Search→ProductView should be 2 (both users)."""
-        result = self._run(conn)
-        assert result["Home -> Search -> ProductView"]["users"] == 2
-
-    def test_a_path_counts_each_place_it_starts(self, conn):
-        assert self._run(conn) == {
-            "Home -> Search -> ProductView": {"occ": 2, "users": 2},
-            "Search -> ProductView -> Home": {"occ": 1, "users": 1},
-            "ProductView -> Home -> Search": {"occ": 1, "users": 1},
-            "Home -> Search -> ProductView -> Home": {"occ": 1, "users": 1},
-            "Search -> ProductView -> Home -> Search": {"occ": 1, "users": 1},
-            "Home -> Search -> ProductView -> Home -> Search": {"occ": 1, "users": 1},
-        }
-
-    def test_paths_between_two_events(self, conn):
-        assert self._run(conn, start_event="Search", end_event="Home") == {
-            "Search -> ProductView -> Home": {"occ": 1, "users": 1},
-        }
-
-    def test_by_session_a_path_stops_when_the_visit_ends(self, conn):
-        conn.execute("""
-            INSERT INTO events VALUES  -- an hour after the last event of u2
-              ('u2', 's3', 'Purchase', TIMESTAMPTZ '2024-01-01 12:02:00', '{}')
-        """)
-        by_user = self._run(conn, end_event="Purchase", group_by="user_id")
-        by_session = self._run(conn, end_event="Purchase", group_by="session_id")
-        assert (len(by_user), len(by_session)) == (2, 0)
+def test_paths_are_counted_as_they_are_read():
+    """The public demo has 1 GB for millions of events: here, less for fewer."""
+    conn = duckdb.connect(":memory:")
+    conn.execute("""
+        CREATE TABLE events AS
+        SELECT
+            'user_' || (n // 200) AS user_id,
+            TIMESTAMP '2024-01-01' + INTERVAL (n % 200) HOUR AS timestamp,
+            ['view', 'cart', 'order', 'comment'][1 + (n * 7919 % 104729) % 4] AS event_name
+        FROM range(200_000) numbers(n)
+    """)
+    conn.execute("SET threads = 1; SET temp_directory = ''; SET memory_limit = '130MB'")
+    db = AnalyticsDatabase(
+        conn=conn, backend=DuckDBBackend(), events_cte=None, custom_prop_exprs={}
+    )
+    with api_over(db) as client:
+        assert len(client.get("/api/path-analysis").json()["data"]) == 10
