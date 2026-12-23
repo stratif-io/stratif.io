@@ -3,9 +3,8 @@
 Two strategies are provided:
 
 DuckDB (fast path)
-    Uses DuckDB-specific array operations: ``LIST``, array slicing with
-    ``[i:j]``, ``LATERAL``/``UNNEST(range(...))``, ``EPOCH()``,
-    ``list_max``, ``list_transform``, ``ARRAY_TO_STRING``, etc.
+    One pass over the events: a window gives each event the ones that follow
+    it, and DuckDB's lists (``[i:j]``, ``UNNEST(range(...))``) cut the paths.
     Selected automatically when ``sql_dialect == "duckdb"``.
 
 Standard SQL (portable path)
@@ -79,7 +78,7 @@ class PathAnalyzer:
     ) -> str | exp.Expr:
         """Generate a SQL query that identifies the most common event paths.
 
-        For DuckDB connections the fast array-based strategy is used.
+        DuckDB connections use the fast strategy.
         All other dialects use the portable self-join strategy.
 
         Always uses contains semantics:
@@ -263,7 +262,7 @@ class PathAnalyzer:
         return ""
 
     # ------------------------------------------------------------------
-    # Strategy 1: DuckDB — fast array-based approach (contains semantics)
+    # Strategy 1: DuckDB — window approach
     # ------------------------------------------------------------------
 
     def _build_duckdb_query(
@@ -282,6 +281,11 @@ class PathAnalyzer:
         extra_where_conditions: list[str] | None,
         session_timeout_minutes: int,
     ) -> str:
+        """Read the paths from a window: each event, and the ones that follow it.
+
+        Nothing gathers the whole history of a user, which is what a small
+        server has no memory for.
+        """
         where_conditions = self._build_where_conditions(
             date_range, event_filters, table_name, extra_where_conditions, "duckdb"
         )
@@ -291,11 +295,14 @@ class PathAnalyzer:
 
         start_end_conditions = self._duckdb_start_end_conditions(start_event, end_event)
         session_cte = self._duckdb_session_cte(session_timeout_minutes)
-        sequences_group_by = (
-            "session_id, user_id" if group_by == "session_id" else "user_id"
+        # DuckDB skips the sessions when nothing reads them.
+        source, partition = (
+            ("events_sessionized", "user_id, session_id")
+            if group_by == "session_id"
+            else ("filtered_events", "user_id")
         )
-        subsequence_cte = self._duckdb_subsequence_cte_notimed(
-            min_path_length, max_path_length
+        next_events = ", ".join(
+            f"LEAD(event_name, {n}) OVER following" for n in range(1, max_path_length)
         )
 
         return f"""
@@ -305,60 +312,30 @@ WITH filtered_events AS (
     {where_clause}
 ),
 {session_cte},
-user_sequences AS (
-    SELECT
-        user_id,
-        LIST(event_name ORDER BY timestamp, event_name) AS events,
-        LIST(session_id ORDER BY timestamp, event_name) AS session_ids
-    FROM events_sessionized
-    GROUP BY {sequences_group_by}
+event_runs AS (
+    SELECT user_id, [event_name, {next_events}] AS events
+    FROM {source}
+    WINDOW following AS (PARTITION BY {partition} ORDER BY timestamp, event_name)
 ),
-{subsequence_cte},
-valid_paths AS (
-    SELECT user_id, path, path_session_ids
-    FROM all_subsequences
-    WHERE ARRAY_LENGTH(path) >= {min_path_length}
-      AND ARRAY_LENGTH(path) <= {max_path_length}
+all_paths AS (
+    SELECT user_id, events[1:path_length] AS path
+    FROM event_runs,
+    UNNEST(range({min_path_length + 1}, {max_path_length + 1})) AS lengths(path_length)
+    WHERE events[path_length] IS NOT NULL
     {start_end_conditions}
-),
-exact_counts AS (
-    SELECT path, COUNT(*) AS exact_count
-    FROM valid_paths
-    GROUP BY path
-    ORDER BY exact_count DESC
-    LIMIT {top_n}
-),
-contains_matches AS (
-    SELECT path, user_id, match_count
-    FROM (
-        SELECT
-            ec.path,
-            us.user_id,
-            (
-                SELECT COUNT(*)
-                FROM generate_series(
-                    1,
-                    GREATEST(1, ARRAY_LENGTH(us.events) - ARRAY_LENGTH(ec.path) + 1)
-                ) t(i)
-                WHERE us.events[i : i + ARRAY_LENGTH(ec.path) - 1] = ec.path
-            ) AS match_count
-        FROM exact_counts ec
-        CROSS JOIN user_sequences us
-    ) sub
-    WHERE match_count > 0
 )
 SELECT
     ARRAY_TO_STRING(path, ' -> ')                          AS path,
     ARRAY_LENGTH(path)                                      AS path_length,
-    SUM(match_count)                                        AS occurrence_count,
+    COUNT(*)                                                AS occurrence_count,
     COUNT(DISTINCT user_id)                                 AS unique_users,
     COUNT(DISTINCT user_id)                                 AS unique_sessions,
     ROUND(100.0 * COUNT(DISTINCT user_id) / (
-        SELECT COUNT(DISTINCT user_id) FROM user_sequences
+        SELECT COUNT(DISTINCT user_id) FROM filtered_events
     ), 2)                                                   AS percentage_of_total,
     NULL::DOUBLE                                            AS avg_time_to_complete,
     NULL::DOUBLE                                            AS median_time_to_complete
-FROM contains_matches
+FROM all_paths
 GROUP BY path
 ORDER BY occurrence_count DESC
 LIMIT {top_n}
@@ -385,30 +362,16 @@ events_sessionized AS (
     FROM events_with_prev
 )"""
 
-    def _duckdb_subsequence_cte_notimed(self, min_length: int, max_length: int) -> str:
-        """Subsequence CTE without timestamp columns (for contains mode)."""
-        return f"""all_subsequences AS (
-    SELECT
-        user_id,
-        events[i:j]           AS path,
-        session_ids[i:j]      AS path_session_ids
-    FROM user_sequences,
-    LATERAL (SELECT UNNEST(range(1, ARRAY_LENGTH(events) + 1)) AS i),
-    LATERAL (SELECT UNNEST(range(i + 1, LEAST(ARRAY_LENGTH(events) + 1, i + {max_length}))) AS j)
-    WHERE j - i >= {min_length}
-      AND j - i <= {max_length}
-)"""
-
     def _duckdb_start_end_conditions(
         self, start_event: str | None, end_event: str | None
     ) -> str:
         conditions = []
         if start_event:
             safe = start_event.replace("'", "''")
-            conditions.append(f"path[1] = '{safe}'")
+            conditions.append(f"events[1] = '{safe}'")
         if end_event:
             safe = end_event.replace("'", "''")
-            conditions.append(f"path[ARRAY_LENGTH(path)] = '{safe}'")
+            conditions.append(f"events[path_length] = '{safe}'")
         return ("AND " + " AND ".join(conditions)) if conditions else ""
 
     def _duckdb_time_validation(self, max_time: int | None, time_unit: str) -> str:
