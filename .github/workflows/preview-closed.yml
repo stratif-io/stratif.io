@@ -1,0 +1,33 @@
+name: Preview closed
+
+# Takes down the preview of a pull request once it is merged or closed.
+
+on:
+  # Not pull_request, which ignores the pull requests in conflict. Nothing of the
+  # pull request runs here: the checkout is the one of main.
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  contents: read
+
+# The group of ci.yml: a CI still running would put the preview back.
+concurrency:
+  group: ci-refs/pull/${{ github.event.number }}/merge
+  cancel-in-progress: true
+
+jobs:
+  stop:
+    name: Stop
+    if: github.event.pull_request.user.login != 'dependabot[bot]' # they have none
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: preview
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/deploy-demo
+        with:
+          command: stop ${{ github.event.number }}
+          key: ${{ secrets.DEPLOY_KEY }}

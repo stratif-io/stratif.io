@@ -91,7 +91,7 @@ install.sh, Dockerfile, docker-compose.yml
 
 ## Releases
 
-Merging into `main` deploys the demo to staging, https://demo.stg.stratif.io (`ci.yml`). The `Promote` workflow then puts in production what staging runs, without building it again: the demo, a version of stratif.io if there is something new, the documentation. The version is computed from the commits (`cliff.toml`). Every step can run again, and giving it an older version goes back.
+A pull request has a preview of the demo, https://demo-<number>.pr.stratif.io. Merging into `main` deploys the demo to staging, https://demo.stg.stratif.io (`ci.yml`). The `Promote` workflow then puts in production what staging runs, without building it again: the demo, a version of stratif.io if there is something new, the documentation. The version is computed from the commits (`cliff.toml`). Every step can run again, and giving it an older version goes back.
 
 `Published version` installs what users get, after each promotion and every Monday.
 
