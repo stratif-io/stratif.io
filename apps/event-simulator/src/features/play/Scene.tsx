@@ -13,7 +13,7 @@ import {
   people as inPeople,
   percent,
 } from "@/features/shared/format";
-import type { JourneyStep, Session } from "@/model/journey";
+import type { JourneyStep } from "@/model/journey";
 import { ACTIVE, AWAY, GONE, type People } from "@/model/people";
 import {
   awayOf,
@@ -28,6 +28,7 @@ import {
   type State,
 } from "./chain";
 import { FOLLOWED, HOME, LEFT, ON } from "./colors";
+import { luckOf, stopAt, stopsOf } from "./stops";
 import { columnOf, deepest, type Today, type View } from "./today";
 import type { Clock } from "./usePlayer";
 import { usePaint } from "./usePaint";
@@ -37,13 +38,8 @@ const POSE_MS = 700;
 /** The time to follow one arrow. */
 const HOP_MS = 260;
 const FLYING_HOP_MS = 130;
-/** A step done ten times is shown three times. */
-const MOST_AGAIN = 3;
 
 const fraction = (value: number) => value - Math.floor(value);
-
-/** Between 0 and 1, without any order from one person to the next. */
-const luckOf = (i: number) => fraction(Math.sin(i + 1) * 43_758.5453);
 
 /** Even places for any number of people, always the same for each. */
 function placeIn({ x, y, halfWidth, halfHeight }: State, i: number) {
@@ -61,15 +57,6 @@ function placeIn({ x, y, halfWidth, halfHeight }: State, i: number) {
     y + far * Math.sin(v * 2 * Math.PI),
   ];
 }
-
-/** The states that a day goes through, in order. */
-const stopsOf = (sessions: Session[], away: number) =>
-  sessions.flatMap((session) => [
-    away,
-    ...session
-      .filter((step, i) => step !== session[i - MOST_AGAIN])
-      .map((step) => step + 1),
-  ]);
 
 /** What the canvas remembers of each person, on their way along the arrows. */
 interface Walk {
@@ -197,12 +184,10 @@ export function Scene(props: Props) {
           goal = 1 + Math.max(...sessions.map(deepest));
         } else if (sessions) {
           const stops = stopsOf(sessions, away);
-          // Not all at the same time, and all are home before the day ends.
-          const spent = (time - luckOf(i + 0.25) * 0.2) / 0.7;
-          const current = Math.floor(spent * stops.length);
-          goal = stops[current] ?? away;
+          const current = stopAt(time, stops.length, i);
+          goal = stops[current]?.state ?? away;
           hop = Math.min(HOP_MS, (length * 0.6) / stops.length);
-          again = current > stop[i] && stops[current - 1] === goal;
+          again = current > stop[i] && stops[current - 1]?.state === goal;
           stop[i] = current;
         } else {
           stop[i] = -1;

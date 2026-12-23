@@ -18,6 +18,10 @@ export function change(now: number, before: number): string {
 /** 1016.4 → "1,016" */
 export const people = (count: number) => Math.round(count).toLocaleString("en");
 
+/** "1 day", "3 days" */
+export const plural = (count: number, name: string) =>
+  `${count} ${name}${count === 1 ? "" : "s"}`;
+
 /** What is expected of a few people is often less than one: 0.62, 3.1, 1,016. */
 export function amount(count: number): string {
   if (count >= 99.5) return people(count);

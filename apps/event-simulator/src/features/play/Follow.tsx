@@ -1,10 +1,13 @@
-import { useMemo } from "react";
+import { useMemo, type MutableRefObject } from "react";
 import { nameDay } from "@/features/shared/dates";
+import { plural } from "@/features/shared/format";
 import type { Scenario } from "@/features/shared/scenario";
 import { sessionsOn } from "@/model/journey";
-import { ACTIVE, AWAY, NOT_YET, type People } from "@/model/people";
+import { ACTIVE, AWAY, GONE, NOT_YET, type People } from "@/model/people";
 import { FOLLOWED } from "./colors";
+import { EventLog } from "./EventLog";
 import { columnOf, deepest, type View } from "./today";
+import type { Clock } from "./usePlayer";
 
 interface Props {
   people: People;
@@ -12,13 +15,13 @@ interface Props {
   start: string | null;
   day: number;
   view: View;
+  clock: MutableRefObject<Clock>;
+  playing: boolean;
 }
 
-const plural = (count: number, name: string) =>
-  `${count} ${name}${count === 1 ? "" : "s"}`;
-
-/** The life of the first person, in words. */
-export function Follow({ people, scenario, start, day, view }: Props) {
+/** The life of the first person, in words, and as their data tells it. */
+export function Follow(props: Props) {
+  const { people, scenario, start, day, view, clock, playing } = props;
   const { status, seeds, joined, gone, days } = people;
   const column = columnOf(people, 0, day, view);
   const until = column < 0 ? days - 1 : column;
@@ -50,24 +53,36 @@ export function Follow({ people, scenario, start, day, view }: Props) {
   };
 
   return (
-    <section aria-label="The person we follow" className="min-h-10 text-sm">
-      <span
-        aria-hidden
-        className="mr-1.5 inline-block size-2.5 rounded-full"
-        style={{ background: FOLLOWED }}
+    <>
+      <section aria-label="The person we follow" className="min-h-10 text-sm">
+        <span
+          aria-hidden
+          className="mr-1.5 inline-block size-2.5 rounded-full"
+          style={{ background: FOLLOWED }}
+        />
+        <strong className="font-semibold">
+          {people.size === 1 ? "One person" : "The person we follow"},{" "}
+          {nameDay(start, until)}.
+        </strong>{" "}
+        {today()}{" "}
+        {sessions.length > 0 && (
+          <span className="text-muted-foreground">
+            So far:{" "}
+            {plural(so.filter((s) => s.length > 0).length, "active day")},{" "}
+            {plural(sessions.length, "session")}, {last} reached {reached}{" "}
+            {reached === 1 ? "time" : "times"}.
+          </span>
+        )}
+      </section>
+      <EventLog
+        life={all}
+        day={until}
+        journey={scenario.journey}
+        start={start}
+        hasLeft={now === GONE}
+        clock={clock}
+        playing={playing}
       />
-      <strong className="font-semibold">
-        {people.size === 1 ? "One person" : "The person we follow"},{" "}
-        {nameDay(start, until)}.
-      </strong>{" "}
-      {today()}{" "}
-      {sessions.length > 0 && (
-        <span className="text-muted-foreground">
-          So far: {plural(so.filter((s) => s.length > 0).length, "active day")},{" "}
-          {plural(sessions.length, "session")}, {last} reached {reached}{" "}
-          {reached === 1 ? "time" : "times"}.
-        </span>
-      )}
-    </section>
+    </>
   );
 }

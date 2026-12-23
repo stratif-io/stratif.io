@@ -112,3 +112,26 @@ it("leads back to the story, with as many people", async () => {
     screen.getByRole("link", { name: "Back to the story" }),
   ).toHaveAttribute("href", "/play?story=netflix&people=10");
 });
+
+it("writes the events of the person we follow", async () => {
+  open(`?story=online_store${FAITHFUL}`);
+  const log = step("Event log");
+  const rows = () =>
+    within(log)
+      .getAllByRole("row")
+      .slice(1, 4)
+      .map((row) => row.textContent);
+  // The latest first. They come every day, so days and sessions go together.
+  expect(rows()).toEqual([
+    expect.stringMatching(/^Day 59#\d+Buy$/),
+    expect.stringMatching(/^Day 59#\d+Visit$/),
+    expect.stringMatching(/^Day 58#\d+Buy$/),
+  ]);
+});
+
+it("shows that a log does not say who left", () => {
+  open("?story=netflix");
+  expect(step("Event log")).toHaveTextContent(
+    /No event for \d+ days?.*They left for good, but the log cannot say it/,
+  );
+});

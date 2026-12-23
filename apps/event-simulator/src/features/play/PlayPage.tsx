@@ -237,6 +237,8 @@ export function PlayPage() {
             start={story.start}
             day={day}
             view={view}
+            clock={player.clock}
+            playing={player.playing}
           />
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2 text-sm">
