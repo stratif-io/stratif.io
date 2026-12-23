@@ -1,4 +1,4 @@
-import { StrictMode, lazy } from 'react'
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider, Navigate } from 'react-router-dom'
 import { QueryClientProvider } from '@tanstack/react-query'
@@ -8,15 +8,11 @@ import { ToastProvider } from '@/components/ui/toast-provider'
 import { AnalyticsProvider, loggingAdapter } from '@/lib/analytics'
 import { reloadOnNewVersion } from '@/lib/new-version'
 import { DashboardLayout } from '@/components/layout'
-import { pages } from '@/pages'
+import { NotFoundPage, pages } from '@/pages'
 import { RootLayout } from './App'
 import './index.css'
 
 const adapter = import.meta.env.VITE_ANALYTICS_DEBUG === 'true' ? loggingAdapter : undefined
-
-const NotFoundPage = lazy(() =>
-  import('@/features/not-found/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
-)
 
 const router = createBrowserRouter([
   {

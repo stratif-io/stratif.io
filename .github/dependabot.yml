@@ -1,32 +1,38 @@
-# One pull request a month and per tool, with every minor and patch update.
+# Every minor and patch update in one pull request a month. It merges by itself
+# once the tests pass: see "merge" in ci.yml. The actions have their own, that a
+# person merges.
 # Major versions are a decision: `bun outdated` and `uv tree --outdated` list them.
 version: 2
+
+# Only one, because main refuses a pull request that is behind it: when the first
+# of several was merged, the others would wait for a person.
+multi-ecosystem-groups:
+  dependencies:
+    schedule: { interval: monthly }
+    commit-message: { prefix: chore, include: scope }
 
 updates:
   - package-ecosystem: bun
     directory: /
-    schedule: { interval: monthly }
-    commit-message: { prefix: chore, include: scope }
-    groups:
-      web: { patterns: ["*"], update-types: [minor, patch] }
+    multi-ecosystem-group: dependencies
+    patterns: ["*"]
+    cooldown: { default-days: 7 }
     ignore:
       - { dependency-name: "*", update-types: [version-update:semver-major] }
 
   - package-ecosystem: uv
     directory: /
-    schedule: { interval: monthly }
-    commit-message: { prefix: chore, include: scope }
-    groups:
-      api: { patterns: ["*"], update-types: [minor, patch] }
+    multi-ecosystem-group: dependencies
+    patterns: ["*"]
+    cooldown: { default-days: 7 }
     ignore:
       - { dependency-name: "*", update-types: [version-update:semver-major] }
 
   - package-ecosystem: docker
     directory: /
-    schedule: { interval: monthly }
-    commit-message: { prefix: chore, include: scope }
-    groups:
-      docker: { patterns: ["*"], update-types: [minor, patch] }
+    multi-ecosystem-group: dependencies
+    patterns: ["*"]
+    cooldown: { default-days: 7 }
     ignore:
       - { dependency-name: "*", update-types: [version-update:semver-major] }
       # So is the version of Python. The one of bun follows package.json.

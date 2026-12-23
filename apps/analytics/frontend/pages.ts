@@ -41,3 +41,8 @@ export const pages = [
   ),
   page('/query-log', () => import('@/features/query-log/QueryLogPage').then((m) => m.QueryLogPage)),
 ]
+
+/** Any other address, without the sidebar. The demo opens its dashboard instead. */
+export const NotFoundPage = lazy(() =>
+  import('@/features/not-found/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+)
