@@ -1,44 +1,40 @@
 ---
-title: User Journey and Path Analysis — stratif.io
-description: Trace the routes users take through your product, forward and backward from any event. Warehouse-native path analysis running directly on DuckDB, Snowflake, ClickHouse, or Postgres events.
+title: Path analysis on your data warehouse
+description: See which ways people take through your product, after any event or before it. Path analysis computed on your DuckDB, Snowflake, ClickHouse, Databricks or PostgreSQL warehouse.
 ---
 
-Paths answers: **what do users actually do, in what order?** Unlike funnels — which test a predefined sequence — paths discover sequences from your data.
+Paths shows what people do before and after an event, in the order they did it.
 
-![Paths view showing the top 20 user journeys ranked by occurrence](/screenshots/journey.png)
+> Which way do people go from **ProductViewed** to **anywhere**, in up to **5 steps**, between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 
-## How paths work
+![Paths: what people do after an event, step by step](/screenshots/paths.webp)
 
-stratif.io groups events into sessions, then counts every unique sequence of events that appears. The result is a ranked list of the most common user journeys.
+A [funnel](/analytics/funnel/) checks a way that you have in mind. Paths finds the ones that people take.
 
-Each row shows:
+## After an event, or before it
 
-- **The sequence** — the ordered chain of event names
-- **Occurrences** — how many times this exact sequence appeared
-- **Users** — how many distinct users followed it
-- **Sessions** — how many sessions contained it
-- **% of paths** — what share of all paths this sequence represents
+Choose the event where the ways start and leave the other end at **anywhere**. Each column is one step later, and the height of a box is how many times people got there.
 
-## Start and end anchors
+To look backwards, choose where the ways end. From **anywhere** to **PurchaseCompleted** shows what comes just before a purchase.
 
-Use **Any start** and **Any end** to discover paths freely. Or anchor one end — "paths that start with AddToCart" shows you everything users did after putting something in the cart. "Paths that end with Purchase" shows you the routes that led to conversion.
+## From one event to another
 
-## Step range filter
+Choose both ends to get a list: the ways between them, starting with the one that most people take. When most of the ways go through the same step, the answer names it.
 
-The **2–5 steps** filter controls the minimum and maximum length of paths shown. Short paths (2 steps) reveal common two-event interactions. Longer paths (5+ steps) reveal power-user workflows.
+Click a way to see it as a [funnel](/analytics/funnel/).
 
-## Clicking a path
+## How ways are counted
 
-Click any path row to view its conversion funnel — how many of the users who started this path completed it, and where they dropped off.
+- The steps of a way come right after each other, and every event is a step. In a funnel, what people do in between does not matter: here it does.
+- Somebody who takes the same way twice is one person and two times.
+- Conditions apply to every step. With "on mobile", what people do on a computer is left out, as if it had not happened.
 
-## Why paths matter
+**Table** has the 100 most common ways, with the people, the times, and the average time from the first step to the last.
 
-Funnels tell you where users drop off on a path _you designed_. Paths tell you what path users _actually take_. The difference is often surprising. You might discover that 25% of users reach checkout via a route that bypasses your main navigation — meaning your "optimised" funnel analysis was missing a quarter of your conversions. Paths surface these surprises.
+## Set limits
 
-## View the SQL
+The menu next to the dates opens with **+** and adds a limit to the question:
 
-Every metric and chart on this page has a **SQL** badge. Click it to open the exact query stratif.io ran against your warehouse to produce that number — joins, window functions, filters and all.
-
-![SQL viewer button on a chart](/screenshots/sql-viewer.png)
-
-You can copy the query into [SQL Studio](/analytics/sql-studio/) to modify it, run variations, or use it as a starting point for your own analysis. This makes stratif.io a learning tool as much as an analytics tool: you can see how product metrics are actually computed in SQL, not just consume the results.
+- a smallest number of steps, when both ends are chosen
+- a longest time between two steps
+- everything in one visit

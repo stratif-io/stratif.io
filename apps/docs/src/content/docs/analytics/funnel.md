@@ -1,40 +1,39 @@
 ---
-title: Funnel Analysis on Your Data Warehouse — stratif.io
-description: Build conversion funnels across any sequence of events, directly on your DuckDB, Snowflake, ClickHouse, Databricks, or Postgres warehouse. SQL visible, filterable, auditable.
+title: Funnel analysis on your data warehouse
+description: See where people stop on the way from one event to another. Funnels of 2 to 10 steps, computed on your DuckDB, Snowflake, ClickHouse, Databricks or PostgreSQL warehouse.
 ---
 
-A funnel measures how many users complete a sequence of steps — and where they drop off.
+A funnel shows how many people go from one step to the next, and where they stop.
 
-![Conversion funnel showing Home → Search → ProductView with step-by-step breakdown](/screenshots/funnel.png)
+> How many people did **ProductViewed**, then **AddToCart**, then **CheckoutStarted**, then **PurchaseCompleted** between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 
-## Building a funnel
+![A funnel of the sample store: the place where most people stop is in red](/screenshots/funnel.webp)
 
-Add steps using the step picker at the top. Each step is an event name from your warehouse. The funnel calculates, for each user who completed step 1, what fraction also completed step 2, then step 3, and so on — in order, within the session window.
+The answer names the step that loses the most people. This is usually the first one to look at.
 
-## Reading the results
+## Choose the steps
 
-- **Started:** users who fired the first event in the window
-- **Completed all steps:** users who fired every step in sequence
-- **Biggest drop:** the step where the most users abandoned the funnel, with the exact drop percentage
+Click a step to replace it, and **+** to add one, up to ten. With three steps or more, the menu of a step can also remove it.
 
-The step-by-step breakdown shows the absolute user count and cumulative conversion at each step. The green bars represent the fraction that continued; the drop labels show how many left.
+The first time, stratif.io suggests a few steps found in your events. After that, it starts from the last funnel you looked at on this connection.
 
-## Why the order matters
+## How people are counted
 
-Funnels are ordered — a user must fire Home before Search before ProductView to count. This reflects real intent: you're measuring a deliberate journey, not just whether a user ever touched each page.
+- Each person counts once, however many times they did a step.
+- The steps are in order. What people do in between does not matter.
+- All the steps are inside the period. There is no other time limit: two steps can be a minute or a month apart.
+- A condition applies to every step. With "on mobile", a step done on a computer does not count.
 
-## Filtering by segment
+The time starts at the first time somebody did the first step in the period.
 
-Combined with global filters, funnels become segmentation tools. Set **country = UK** and compare conversion to **country = FR**. If UK users convert at 70% and FR users at 40%, you have a localisation or UX problem in France.
+## Read the table
 
-## When to use Funnels
+**Table** has the same funnel in numbers: how many people reached each step, their share of the step before and of the first step, how many stopped before it, and how many times the event was done in all.
 
-Use funnels when you have a defined critical path — onboarding, checkout, activation, upgrade — and you want to know exactly which step is causing the most abandonment. Fix the biggest drop first: it has the highest leverage on overall conversion.
+## Compare two groups
 
-## View the SQL
+Change a condition and look at what moves: the same funnel in France, then in Germany. The address keeps each question, so you can open them in two tabs.
 
-Every metric and chart on this page has a **SQL** badge. Click it to open the exact query stratif.io ran against your warehouse to produce that number — joins, window functions, filters and all.
+## What they did instead
 
-![SQL viewer button on a chart](/screenshots/sql-viewer.png)
-
-You can copy the query into [SQL Studio](/analytics/sql-studio/) to modify it, run variations, or use it as a starting point for your own analysis. This makes stratif.io a learning tool as much as an analytics tool: you can see how product metrics are actually computed in SQL, not just consume the results.
+The button under the answer opens the [paths](/analytics/paths/) between the first step and the last: every way that people took to get there.

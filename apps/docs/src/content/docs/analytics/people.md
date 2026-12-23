@@ -1,42 +1,28 @@
 ---
-title: User Profiles and Event History — stratif.io
-description: Browse individual user profiles, properties, and full event timelines directly from your warehouse data. Search, filter, and audit instrumentation per user.
+title: Individual people and their event history
+description: Find a person in your data warehouse and read everything they did, visit by visit, down to the properties of each event.
 ---
 
-People gives you a user-level view of your data — individual profiles, event timelines, and properties for any user in your warehouse.
+People shows who is behind the numbers, one person at a time.
 
-![People page showing user list on left and individual event timeline with properties on right](/screenshots/people.png)
+> Who was here between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 
-## User list
+![People: everything that somebody did, visit by visit](/screenshots/people.webp)
 
-The left panel lists all users in your events table, ordered by most recent activity. Each row shows the user ID, a count of total events, and how long ago they were last seen.
+It helps when a number is hard to explain: look at what a few of these people did.
 
-Use the search box to look up a specific user by ID.
+## Find somebody
 
-## Event timeline
+The list has everybody who matches the question, the last ones first, with how many events each of them did in the period. The names are the user IDs of your table.
 
-Select any user to see their full chronological event history — every event they fired, with its timestamp, event name, and properties. The timeline reads top to bottom from most recent to oldest.
+Type a part of an ID to search. In [Events](/analytics/events/), a click on a user ID opens the same page.
 
-**Why it matters:** Aggregate metrics show you what the crowd does. The People view shows you what a real person does. When a metric looks wrong, look at a few individual users who are driving it — you'll often find the explanation in their specific behaviour.
+## Read what they did
 
-## Properties panel
+Here the period no longer matters: you see everything this person did, from their first event to the last.
 
-The right panel shows the properties associated with the most recent event: device, OS, location, and any custom properties stored in your events table. This is the equivalent of a CRM record built entirely from your warehouse data — no separate data entry required.
+- **The line** has all their events. The first time they did each step of your [funnel](/analytics/funnel/) is in red, with its date.
+- **The visits** are below, the last one first. Click one to see its events, and click an event to see all its properties.
+- **The properties** of their last event are on the side: country, device, and the others that you [mapped](/analytics/connecting-a-warehouse/#event-properties).
 
-## Filtering carries through
-
-Global filters apply to the People list. Set **country = UK** and you see only UK users. Set a date range and you see only users active in that window. This makes People a fast qualitative research tool: filter to your target segment, then read individual journeys to understand the behaviour behind the numbers.
-
-## When to use People
-
-- **Debugging:** a user reports a bug — look up their exact event sequence to reproduce it
-- **Qualitative research:** after finding a retention drop, read the timelines of churned users to see what happened before they stopped coming back
-- **Sales/support:** understand what a specific customer has done in your product before a call
-
-## View the SQL
-
-Every metric and chart on this page has a **SQL** badge. Click it to open the exact query stratif.io ran against your warehouse to produce that number — joins, window functions, filters and all.
-
-![SQL viewer button on a chart](/screenshots/sql-viewer.png)
-
-You can copy the query into [SQL Studio](/analytics/sql-studio/) to modify it, run variations, or use it as a starting point for your own analysis. This makes stratif.io a learning tool as much as an analytics tool: you can see how product metrics are actually computed in SQL, not just consume the results.
+A visit ends after 30 minutes without an event. You can change this in the [settings of the connection](/analytics/connecting-a-warehouse/#advanced-options).
