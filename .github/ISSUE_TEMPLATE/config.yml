@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A question, or an idea to talk about
+    url: https://github.com/stratif-io/stratif.io/discussions
+    about: Discussions are open to everyone, and nothing is too small for them.
+  - name: A security problem
+    url: https://github.com/stratif-io/stratif.io/security/policy
+    about: Please do not write it in public. The policy says who to write to.

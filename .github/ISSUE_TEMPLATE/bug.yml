@@ -1,0 +1,56 @@
+name: Something is broken
+description: A wrong number, an error, a page that does not load
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screenshot helps. Hide what is private in it, and never paste a password or a token.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      description: The page, the filters, and what you clicked. If it also happens on the sample store, say so.
+    validations:
+      required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: Which database?
+      options:
+        - The sample store
+        - DuckDB
+        - SQLite
+        - PostgreSQL
+        - ClickHouse
+        - Snowflake
+        - Databricks
+        - None yet, it does not start or connect
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - The install script
+        - Docker
+        - From the source
+        - demo.stratif.io
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version?
+      description: Read it at http://localhost:6870/api/health
+      placeholder: v0.42.0
+  - type: textarea
+    id: logs
+    attributes:
+      label: What does the server say?
+      description: The last lines of the terminal, or of `docker logs`
+      render: text
