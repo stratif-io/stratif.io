@@ -8,6 +8,7 @@ Only Docker is needed. What the test creates is removed at the end.
 import os
 import subprocess
 import time
+from datetime import date, timedelta
 
 import httpx2
 import pytest
@@ -58,3 +59,11 @@ def test_it_shows_the_last_week(demo):
     query = f"{demo}/api/query-studio/execute"
     answer = httpx2.post(query, json={"sql": sql}, timeout=30).json()
     assert answer["rows"][0][0] > 10_000
+
+
+def test_a_year_of_paths_fits_in_its_memory(demo):
+    today = date.today()
+    year = {"start_date": str(today - timedelta(days=365)), "end_date": str(today)}
+    answer = httpx2.get(f"{demo}/api/path-analysis", params=year, timeout=60)
+    assert answer.status_code == 200, answer.text
+    assert len(answer.json()["data"]) == 10

@@ -79,6 +79,7 @@ def test_the_catalogue_lists_tables_and_columns(api, connection):
         ("retention", {}),
         ("conversion", {}),
         ("paths", {"target_event": "purchase"}),
+        ("path-analysis", {}),
         ("pivot", {"measures": "unique_users"}),
         ("sessions/summary", {}),
         ("raw/events", {}),

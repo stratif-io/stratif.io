@@ -61,18 +61,6 @@ class TestPathAnalyzerQuery:
         with pytest.raises(PathAnalyzerError, match="Invalid group_by"):
             generate_path_analysis_query(table_name="events", group_by="session")
 
-    def test_basic_query_generation(self):
-        query = generate_path_analysis_query(
-            table_name="events",
-            min_path_length=2,
-            max_path_length=5,
-            top_n=10,
-        )
-        assert "WITH filtered_events AS" in query
-        assert "user_sequences" in query
-        assert "all_subsequences" in query
-        assert "valid_paths" in query
-
     def test_query_with_date_range(self):
         query = generate_path_analysis_query(
             table_name="events",
@@ -80,21 +68,6 @@ class TestPathAnalyzerQuery:
         )
         assert "2026-01-01 00:00:00" in query
         assert "2026-01-31 23:59:59" in query
-
-    def test_query_with_start_event(self):
-        query = generate_path_analysis_query(
-            table_name="events",
-            start_event="Home",
-        )
-        assert "path[1] = 'Home'" in query
-
-    def test_query_with_end_event(self):
-        query = generate_path_analysis_query(
-            table_name="events",
-            end_event="Purchase",
-        )
-        assert "ARRAY_LENGTH(path)" in query
-        assert "'Purchase'" in query
 
     def test_query_with_time_constraint(self):
         # Standard SQL (non-DuckDB) path applies time constraints inline
@@ -157,54 +130,6 @@ class TestPathsLimitSQL:
             query = self._paths_query(limit=limit)
             assert f"LIMIT {limit}" in query
 
-    def test_produces_exact_counts_cte(self):
-        query = generate_path_analysis_query(table_name="events")
-        assert "exact_counts" in query
-        assert "contains_matches" in query
-
-    def test_has_user_sequences(self):
-        query = generate_path_analysis_query(table_name="events")
-        assert "user_sequences" in query
-
-    def test_null_timing(self):
-        query = generate_path_analysis_query(table_name="events")
-        assert "NULL" in query  # avg/median are NULL in contains mode
-
-    def test_has_cross_join_and_match_count(self):
-        query = generate_path_analysis_query(table_name="events")
-        assert "CROSS JOIN" in query
-        assert "match_count" in query
-        assert "WHERE match_count > 0" in query
-        assert "SUM(match_count)" in query
-
-    def test_has_generate_series(self):
-        query = generate_path_analysis_query(table_name="events")
-        assert "generate_series" in query
-
-
-class TestPathAnalysisCountingModeAPI:
-    def test_api_produces_contains_query(self):
-        db = CapturingDB()
-        from services.analytics.api.paths import get_path_analysis
-
-        get_path_analysis(
-            db=db,
-            start_event=None,
-            end_event=None,
-            min_path_length=2,
-            max_path_length=5,
-            max_time_between_events=None,
-            time_unit="seconds",
-            top_n=10,
-            group_by="user_id",
-            start_date=None,
-            end_date=None,
-            filters=None,
-            event_filters=None,
-        )
-        query = db.calls[0][0]
-        assert "contains_matches" in query
-
 
 class TestPathCountingModeCounts:
     """Integration tests running real DuckDB queries against toy data.
@@ -244,13 +169,14 @@ class TestPathCountingModeCounts:
         """)
         return c
 
-    def _run(self, conn):
+    def _run(self, conn, **options):
         pa = PathAnalyzer(dialect="duckdb")
         q = pa.generate_path_analysis_query(
             "events",
             min_path_length=2,
             max_path_length=5,
             top_n=20,
+            **options,
         )
         rows = conn.execute(q).fetchall()
         # columns: path, path_length, occurrence_count, unique_users, ...
@@ -279,9 +205,8 @@ class TestPathCountingModeCounts:
         has Home→Search→ProductView→Home (4 events), so the 3-event count must
         be >= the 4-event count.
 
-        Note: the minimum returned path length is 3 events (not 2) because the
-        subsequence CTE uses `j - i >= min_path_length` where length = j-i+1,
-        so 2-event paths are not emitted when min_path_length=2.
+        Note: the minimum returned path length is 3 events (not 2): DuckDB
+        starts at min_path_length + 1.
         """
         result = self._run(conn)
 
@@ -293,3 +218,27 @@ class TestPathCountingModeCounts:
         """unique_users for Home→Search→ProductView should be 2 (both users)."""
         result = self._run(conn)
         assert result["Home -> Search -> ProductView"]["users"] == 2
+
+    def test_a_path_counts_each_place_it_starts(self, conn):
+        assert self._run(conn) == {
+            "Home -> Search -> ProductView": {"occ": 2, "users": 2},
+            "Search -> ProductView -> Home": {"occ": 1, "users": 1},
+            "ProductView -> Home -> Search": {"occ": 1, "users": 1},
+            "Home -> Search -> ProductView -> Home": {"occ": 1, "users": 1},
+            "Search -> ProductView -> Home -> Search": {"occ": 1, "users": 1},
+            "Home -> Search -> ProductView -> Home -> Search": {"occ": 1, "users": 1},
+        }
+
+    def test_paths_between_two_events(self, conn):
+        assert self._run(conn, start_event="Search", end_event="Home") == {
+            "Search -> ProductView -> Home": {"occ": 1, "users": 1},
+        }
+
+    def test_by_session_a_path_stops_when_the_visit_ends(self, conn):
+        conn.execute("""
+            INSERT INTO events VALUES  -- an hour after the last event of u2
+              ('u2', 's3', 'Purchase', TIMESTAMPTZ '2024-01-01 12:02:00', '{}')
+        """)
+        by_user = self._run(conn, end_event="Purchase", group_by="user_id")
+        by_session = self._run(conn, end_event="Purchase", group_by="session_id")
+        assert (len(by_user), len(by_session)) == (2, 0)

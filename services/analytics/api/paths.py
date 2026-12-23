@@ -143,7 +143,7 @@ def get_path_analysis(
 ) -> dict[str, Any]:
     """Analyze user paths through events.
 
-    Works on all supported database engines. DuckDB uses a fast array-based strategy;
+    Works on all supported database engines. DuckDB uses a fast strategy of its own;
     other engines use a portable self-join strategy (median_time_to_complete is NULL
     for non-DuckDB connections, and paths are always session-scoped).
     """
