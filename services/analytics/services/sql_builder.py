@@ -2,9 +2,9 @@
 
 Use these helpers instead of raw SQL strings whenever a construct differs
 between database engines. Each function returns a SQL string fragment that
-is correct for the specified dialect — no transpilation step required.
+is correct for the specified dialect.
 
-Supported dialects (mirrors SQLGlot + common targets):
+Supported dialects:
     "duckdb", "sqlite", "postgres", "mysql",
     "bigquery", "snowflake", "redshift", "tsql"
 
@@ -355,69 +355,6 @@ def lag_expr(col_expr: str, offset: int = 1, dialect: str = "duckdb") -> str:
 
 
 # ---------------------------------------------------------------------------
-# JSON column access
-# ---------------------------------------------------------------------------
-
-
-def json_extract_string(col: str, key: str, dialect: str = "duckdb") -> str:
-    """Extract a **string** value from a JSON column.
-
-    Supports simple keys (``"device_type"``) and dot-separated nested paths
-    (``"campaign.source"``).
-
-    Args:
-        col:     Column name containing JSON data (e.g. ``"properties"``)
-        key:     Property key or dot-path (e.g. ``"device_type"``)
-        dialect: Target SQL dialect
-
-    Dialect rendering:
-        DuckDB:    json_extract_string(properties, '$.device_type')
-        SQLite:    json_extract(properties, '$.device_type')
-        Postgres:  properties->>'device_type'
-        MySQL:     JSON_UNQUOTE(JSON_EXTRACT(properties, '$.device_type'))
-        BigQuery:  JSON_EXTRACT_SCALAR(properties, '$.device_type')
-        Snowflake: properties:device_type::STRING
-        Redshift/TSQL: JSON_EXTRACT_PATH_TEXT(properties, 'device_type')
-
-    Note: DuckDB uses json_extract_string() (not ->>) because the ->> operator
-    on DuckDB JSON/VARCHAR columns returns a JSON type rather than VARCHAR, which
-    causes type-conversion errors when the result is compared to a bound parameter.
-    """
-    parts = key.split(".")
-    json_path = "$." + ".".join(parts)
-
-    if dialect == "sqlite":
-        return f"json_extract({col}, '{json_path}')"
-    if dialect == "mysql":
-        return f"JSON_UNQUOTE(JSON_EXTRACT({col}, '{json_path}'))"
-    if dialect == "bigquery":
-        return f"JSON_EXTRACT_SCALAR({col}, '{json_path}')"
-    if dialect == "snowflake":
-        path = ":".join(parts)
-        return f"{col}:{path}::STRING"
-    if dialect in ("redshift", "tsql"):
-        extract_key = ".".join(parts)
-        return f"JSON_EXTRACT_PATH_TEXT({col}, '{extract_key}')"
-    if dialect == "postgres":
-        # PostgreSQL ->> returns text from JSON/JSONB
-        if len(parts) == 1:
-            return f"{col}->>'{key}'"
-        path_args = ", ".join(f"'{p}'" for p in parts)
-        return f"json_extract_path_text({col}, {path_args})"
-    if dialect == "databricks":
-        # For JSON / VARIANT string columns use get_json_object
-        return f"get_json_object({col}, '{json_path}')"
-    if dialect == "clickhouse":
-        if len(parts) == 1:
-            return f"JSONExtractString({col}, '{key}')"
-        return f"JSONExtractString({col}, {', '.join(repr(p) for p in parts)})"
-    # DuckDB: always use json_extract_string() which explicitly returns VARCHAR.
-    # The ->> operator on DuckDB JSON columns returns a JSON type (not VARCHAR),
-    # which causes ConversionException when compared to a bound string parameter.
-    return f"json_extract_string({col}, '{json_path}')"
-
-
-# ---------------------------------------------------------------------------
 # Timestamp part extraction
 # ---------------------------------------------------------------------------
 
@@ -442,81 +379,3 @@ def extract_hour(col_expr: str, dialect: str = "duckdb") -> str:
     if dialect == "tsql":
         return f"DATEPART(hour, {col_expr})"
     return f"CAST(EXTRACT(HOUR FROM {col_expr}) AS INTEGER)"
-
-
-def extract_year(col_expr: str, dialect: str = "duckdb") -> str:
-    """Extract the year as an integer (e.g. 2024)."""
-    if dialect == "sqlite":
-        return f"CAST(STRFTIME('%Y', {col_expr}) AS INTEGER)"
-    if dialect == "mysql":
-        return f"YEAR({col_expr})"
-    if dialect == "bigquery":
-        return f"EXTRACT(YEAR FROM {col_expr})"
-    if dialect == "tsql":
-        return f"DATEPART(year, {col_expr})"
-    return f"CAST(EXTRACT(YEAR FROM {col_expr}) AS INTEGER)"
-
-
-def extract_quarter(col_expr: str, dialect: str = "duckdb") -> str:
-    """Extract the quarter as an integer (1–4)."""
-    if dialect == "sqlite":
-        return f"CAST((CAST(STRFTIME('%m', {col_expr}) AS INTEGER) + 2) / 3 AS INTEGER)"
-    if dialect == "mysql":
-        return f"QUARTER({col_expr})"
-    if dialect == "bigquery":
-        return f"EXTRACT(QUARTER FROM {col_expr})"
-    if dialect == "tsql":
-        return f"DATEPART(quarter, {col_expr})"
-    return f"CAST(EXTRACT(QUARTER FROM {col_expr}) AS INTEGER)"
-
-
-def extract_month(col_expr: str, dialect: str = "duckdb") -> str:
-    """Extract the month as an integer (1–12)."""
-    if dialect == "sqlite":
-        return f"CAST(STRFTIME('%m', {col_expr}) AS INTEGER)"
-    if dialect == "mysql":
-        return f"MONTH({col_expr})"
-    if dialect == "bigquery":
-        return f"EXTRACT(MONTH FROM {col_expr})"
-    if dialect == "tsql":
-        return f"DATEPART(month, {col_expr})"
-    return f"CAST(EXTRACT(MONTH FROM {col_expr}) AS INTEGER)"
-
-
-def extract_week(col_expr: str, dialect: str = "duckdb") -> str:
-    """Extract the ISO week number as an integer (1–53)."""
-    if dialect == "sqlite":
-        return f"CAST(STRFTIME('%W', {col_expr}) AS INTEGER)"
-    if dialect == "mysql":
-        return f"WEEK({col_expr}, 3)"
-    if dialect == "bigquery":
-        return f"EXTRACT(ISOWEEK FROM {col_expr})"
-    if dialect == "tsql":
-        return f"DATEPART(iso_week, {col_expr})"
-    # DuckDB, Postgres, Snowflake, Redshift
-    return f"CAST(EXTRACT(WEEK FROM {col_expr}) AS INTEGER)"
-
-
-def extract_day_of_week(col_expr: str, dialect: str = "duckdb") -> str:
-    """Extract day of week from a timestamp (0 = Sunday, 6 = Saturday).
-
-    Dialect rendering:
-        DuckDB:   CAST(EXTRACT(DAYOFWEEK FROM timestamp) AS INTEGER)
-        Postgres: CAST(EXTRACT(DOW FROM timestamp) AS INTEGER)
-        SQLite:   CAST(STRFTIME('%w', timestamp) AS INTEGER)
-        MySQL:    (DAYOFWEEK(timestamp) - 1)   ← MySQL 1-indexes from Sunday
-        BigQuery: EXTRACT(DAYOFWEEK FROM timestamp) - 1
-        TSQL:     (DATEPART(weekday, timestamp) - 1)
-    """
-    if dialect == "sqlite":
-        return f"CAST(STRFTIME('%w', {col_expr}) AS INTEGER)"
-    if dialect == "mysql":
-        return f"(DAYOFWEEK({col_expr}) - 1)"
-    if dialect == "bigquery":
-        return f"(EXTRACT(DAYOFWEEK FROM {col_expr}) - 1)"
-    if dialect == "postgres":
-        return f"CAST(EXTRACT(DOW FROM {col_expr}) AS INTEGER)"
-    if dialect == "tsql":
-        return f"(DATEPART(weekday, {col_expr}) - 1)"
-    # DuckDB, Snowflake, Redshift
-    return f"CAST(EXTRACT(DAYOFWEEK FROM {col_expr}) AS INTEGER)"

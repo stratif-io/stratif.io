@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState, useEffect } from "react";
+import { ChevronDown } from "lucide-react";
 import { LineChart, Line, ResponsiveContainer, Tooltip } from "recharts";
 import { CardLoadingBar } from "@stratif-io/design-system";
 import { cn } from "@/lib/cn";
 import { formatNum } from "@/lib/format";
 import type { SimEvent } from "@/types/simulation";
 import { AnomalyChartOverlay } from "@/features/anomalies/AnomalyChartOverlay";
+import { isLong, weeklyMean } from "@/features/preview/weekly";
 
 export interface Band {
   start: number;
@@ -29,7 +31,6 @@ interface Props {
   valueSuffix?: string;
   className?: string;
   isLoading?: boolean;
-  isPrimary?: boolean;
   startDate?: Date;
   endDate?: Date;
   zoomRange?: [number, number] | null;
@@ -56,16 +57,24 @@ export function KpiCard({
   valueSuffix = "",
   className,
   isLoading = false,
-  isPrimary = false,
   startDate,
   endDate,
   zoomRange,
 }: Props) {
-  const data = useMemo(() => {
-    const slice =
-      zoomRange != null ? values.slice(zoomRange[0], zoomRange[1] + 1) : values;
-    return slice.map((v, i) => ({ i, v: v === null ? undefined : v }));
-  }, [values, zoomRange]);
+  const days = useMemo(
+    () => (zoomRange ? values.slice(zoomRange[0], zoomRange[1] + 1) : values),
+    [values, zoomRange],
+  );
+  const firstDay = zoomRange?.[0] ?? 0;
+  const isWeekly = isLong(days.length);
+  const data = useMemo(
+    () =>
+      (isWeekly ? weeklyMean(days) : days).map((v, i) => ({
+        i,
+        v: v ?? undefined,
+      })),
+    [isWeekly, days],
+  );
 
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerSize, setContainerSize] = useState({ w: 0, h: 0 });
@@ -100,47 +109,47 @@ export function KpiCard({
       aria-expanded={expanded}
       onClick={onExpand}
       className={cn(
-        "flex flex-col gap-1 p-3 rounded-lg border bg-card text-left cursor-pointer transition-colors w-full overflow-hidden relative",
-        expanded
-          ? "border-primary ring-1 ring-primary/30"
-          : isPrimary
-            ? "border-primary/30 hover:border-primary/50"
-            : "border-border hover:border-muted-foreground/40",
+        "flex flex-col gap-0.5 p-4 rounded-lg border bg-card text-left cursor-pointer transition-colors w-full overflow-hidden relative",
+        expanded ? "border-foreground" : "border-border hover:border-mark",
         className,
       )}
     >
       <CardLoadingBar loading={isLoading} />
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-foreground">{title}</span>
-        <span aria-hidden="true" className="text-[10px] text-muted-foreground">
-          {expanded ? "▲" : "▼"}
-        </span>
+        <span className="text-sm font-semibold text-foreground">{title}</span>
+        <ChevronDown
+          aria-hidden="true"
+          size={14}
+          className={cn(
+            "text-faint transition-transform duration-150",
+            expanded && "rotate-180",
+          )}
+        />
       </div>
-      <span className="text-[11px] text-muted-foreground font-mono">
-        {headline}
-      </span>
+      <span className="text-xs text-muted-foreground">{headline}</span>
       <div
         ref={containerRef}
         className={cn(
-          "h-16 w-full mt-1 relative transition-opacity duration-300",
+          "h-20 w-full mt-2 relative transition-opacity duration-300",
           isLoading && "opacity-40",
         )}
       >
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={CM}>
             <Tooltip
-              cursor={{
-                stroke: "currentColor",
-                strokeDasharray: "2 2",
-                opacity: 0.4,
-              }}
+              cursor={{ stroke: "hsl(var(--mark))" }}
+              separator=": "
               contentStyle={{
-                fontSize: 11,
-                padding: "4px 8px",
-                borderRadius: 5,
+                fontSize: 12,
+                padding: "6px 10px",
+                borderRadius: 9,
                 background: "hsl(var(--popover))",
+                border: 0,
+                boxShadow: "var(--lift)",
+              }}
+              itemStyle={{
                 color: "hsl(var(--popover-foreground))",
-                border: "1px solid hsl(var(--border))",
+                padding: 0,
               }}
               formatter={(v: number) => [
                 `${formatNum(v)}${valueSuffix}`,
@@ -148,18 +157,19 @@ export function KpiCard({
               ]}
               labelFormatter={(i: number) => {
                 if (!startDate || !endDate || values.length < 2) return "";
-                const rel = i / (values.length - 1);
+                const rel = (firstDay + i) / (values.length - 1);
                 const ms =
                   startDate.getTime() +
                   rel * (endDate.getTime() - startDate.getTime());
-                return fmtTooltipDate(new Date(ms));
+                const date = fmtTooltipDate(new Date(ms));
+                return isWeekly ? `${date}, 7-day average` : date;
               }}
             />
             <Line
               type="monotone"
               dataKey="v"
               stroke={color}
-              strokeWidth={1.5}
+              strokeWidth={2}
               dot={false}
               isAnimationActive={false}
             />
@@ -181,8 +191,9 @@ export function KpiCard({
               <AnomalyChartOverlay
                 offset={overlayOffset}
                 anomalies={anomalies!}
-                windowDays={windowDays!}
+                windowDays={zoomRange ? days.length : windowDays!}
                 windowStart={startDate}
+                dayOffset={firstDay}
                 onAnomalyChange={onAnomalyChange ?? (() => {})}
                 onSelect={onAnomalySelect}
                 readOnly={!onAnomalyChange}

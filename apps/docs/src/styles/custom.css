@@ -37,3 +37,11 @@ table td:first-child code,
 table th:first-child code {
   white-space: nowrap;
 }
+
+/* ── Screenshots ─────────────────────────────────────────────────────────── */
+
+/* The page of the app is white too: this says where it starts. */
+img[src^="/screenshots/"] {
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 8px;
+}

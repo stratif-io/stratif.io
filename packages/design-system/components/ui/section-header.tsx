@@ -15,7 +15,9 @@ export function SectionHeader({
   return (
     <div className={cn("flex flex-col gap-1", className)}>
       <h2 className={TYPOGRAPHY.sectionTitle}>{title}</h2>
-      {subtitle && <p className={TYPOGRAPHY.muted}>{subtitle}</p>}
+      {subtitle && (
+        <p className="text-[15px] text-muted-foreground">{subtitle}</p>
+      )}
     </div>
   );
 }

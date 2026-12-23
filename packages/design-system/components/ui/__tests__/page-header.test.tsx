@@ -9,10 +9,10 @@ describe("PageHeader", () => {
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
   });
 
-  it("applies TYPOGRAPHY.pageLabel classes to h1", () => {
+  it("applies TYPOGRAPHY.pageTitle classes to h1", () => {
     render(<PageHeader title="Dashboard" />);
     const h1 = screen.getByRole("heading", { level: 1 });
-    expect(h1.className).toBe(TYPOGRAPHY.pageLabel);
+    expect(h1.className).toBe(TYPOGRAPHY.pageTitle);
   });
 
   it("renders the title text", () => {

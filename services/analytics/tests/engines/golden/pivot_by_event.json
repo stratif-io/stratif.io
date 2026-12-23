@@ -1,10 +1,27 @@
 {
-  "dimensions": [],
+  "dimensions": ["event_name"],
   "column_dimensions": [],
   "measures": ["count_events"],
   "data": [
     {
-      "count_events": 2448
+      "event_name": "add_to_cart",
+      "count_events": 504
+    },
+    {
+      "event_name": "checkout",
+      "count_events": 288
+    },
+    {
+      "event_name": "page_view",
+      "count_events": 720
+    },
+    {
+      "event_name": "purchase",
+      "count_events": 288
+    },
+    {
+      "event_name": "signup",
+      "count_events": 648
     }
   ],
   "pivoted": false

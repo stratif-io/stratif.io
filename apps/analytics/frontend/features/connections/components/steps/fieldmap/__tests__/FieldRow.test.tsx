@@ -23,32 +23,26 @@ describe('FieldRow', () => {
     expect(screen.getByText('User ID')).toBeInTheDocument()
   })
 
-  it('shows red dashed style when required and empty', () => {
-    render(<FieldRow {...base} />)
-    const row = screen.getByTestId('field-row-userIdField')
-    expect(row.className).toMatch(/border-red/)
-    expect(screen.getByText(/required · missing/i)).toBeInTheDocument()
+  it.each([
+    ['required and empty', {}, 'required · missing'],
+    ['mapped', { value: 'user_id' }, 'mapped'],
+    ['optional and empty', { required: false }, 'optional'],
+  ])('says when a field is %s', (_, props, words) => {
+    render(<FieldRow {...base} {...props} />)
+    expect(screen.getByRole('button', { name: /^User ID:/ })).toHaveAccessibleDescription(words)
+    expect(screen.getByTestId('field-row-userIdField')).not.toHaveAttribute('data-suggested')
   })
 
-  it('shows green style when mapped', () => {
-    render(<FieldRow {...base} value="user_id" />)
-    const row = screen.getByTestId('field-row-userIdField')
-    expect(row.className).toMatch(/border-green/)
-    expect(screen.getByText(/✓ mapped/i)).toBeInTheDocument()
-  })
-
-  it('shows amber style and proposed column when pending', () => {
+  it('shows the column that is suggested, and that it waits for an answer', () => {
     render(
       <FieldRow
         {...base}
         pending={{ fieldKey: 'userIdField', label: 'User ID', proposedColumn: 'uid' }}
       />
     )
-    const row = screen.getByTestId('field-row-userIdField')
-    expect(row).toHaveAttribute('data-suggested', 'true')
-    expect(row.className).toMatch(/border-amber/)
+    expect(screen.getByTestId('field-row-userIdField')).toHaveAttribute('data-suggested', 'true')
     expect(screen.getByText('uid')).toBeInTheDocument()
-    expect(screen.getByText(/suggestion pending/i)).toBeInTheDocument()
+    expect(screen.getByText('suggestion pending')).toBeInTheDocument()
   })
 
   it('calls onAccept when ✓ clicked on pending row', async () => {
@@ -77,12 +71,19 @@ describe('FieldRow', () => {
     expect(onReject).toHaveBeenCalled()
   })
 
-  it('shows neutral style for optional empty field', () => {
-    render(<FieldRow {...base} required={false} />)
-    const row = screen.getByTestId('field-row-userIdField')
-    expect(row.className).not.toMatch(/border-red/)
-    expect(row.className).not.toMatch(/border-green/)
-    expect(row.className).not.toMatch(/border-amber/)
+  it('names its list after the field', () => {
+    render(<FieldRow {...base} value="user_id" />)
+    expect(screen.getByRole('button', { name: 'User ID: user_id' })).toBeInTheDocument()
+  })
+
+  it('has a filter that is on or off, and none without a column', () => {
+    const filter = () => screen.getByRole('switch', { name: 'Filter on User ID' })
+    const { rerender } = render(<FieldRow {...base} value="user_id" filterEnabled />)
+    expect(filter()).toBeChecked()
+    rerender(<FieldRow {...base} value="user_id" />)
+    expect(filter()).not.toBeChecked()
+    rerender(<FieldRow {...base} />)
+    expect(filter()).toBeDisabled()
   })
 
   it('shows clear button when onClear provided and value set', () => {

@@ -51,10 +51,16 @@ def get(connection_id: str, *parts: Any) -> Any | None:
 
 
 def set(connection_id: str, value: Any, *parts: Any, ttl: int = TTL_SECONDS) -> None:  # noqa: A001
-    """Store value under (connection_id, *parts) with the given TTL in seconds."""
+    """Store value under (connection_id, *parts) with the given TTL in seconds.
+
+    What has expired is forgotten here: nobody asks twice for a period that ends now.
+    """
+    now = time.monotonic()
     bucket = _store.setdefault(connection_id, {})
-    key = _digest(*parts)
-    bucket[key] = (value, time.monotonic() + ttl)
+    for key, (_, exp) in list(bucket.items()):
+        if now > exp:
+            bucket.pop(key, None)
+    bucket[_digest(*parts)] = (value, now + ttl)
 
 
 def invalidate(connection_id: str) -> None:

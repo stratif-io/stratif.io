@@ -38,6 +38,15 @@ describe("ANOMALY_SPEC", () => {
     expect(anomalyTypeColor("unknown")).toBe("hsl(var(--muted-foreground))");
   });
 
+  it("knows the two kinds that only the presets use, warm for the shock", () => {
+    expect(anomalyTypeColor("external_shock")).toBe(
+      "hsl(var(--anomaly-outage))",
+    );
+    expect(anomalyTypeColor("viral_event")).toBe(
+      "hsl(var(--anomaly-marketing-campaign))",
+    );
+  });
+
   it("includes total_outage type", () => {
     expect(ANOMALY_SPEC["total_outage"]).toBeDefined();
   });

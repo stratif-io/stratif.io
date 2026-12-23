@@ -3,6 +3,12 @@ import starlight from "@astrojs/starlight";
 
 export default defineConfig({
   site: "https://docs.stratif.io",
+  // Pages that changed names: their old addresses are in bookmarks and search engines.
+  redirects: {
+    "/analytics/global-filters": "/analytics/asking-a-question/",
+    "/analytics/mission-control": "/analytics/overview/",
+    "/analytics/sql-studio": "/analytics/sql/",
+  },
   integrations: [
     starlight({
       title: "stratif.io",
@@ -26,29 +32,32 @@ export default defineConfig({
           label: "Analytics",
           items: [
             {
-              label: "Getting Started",
+              label: "Get started",
               items: [
                 { label: "Installation", slug: "analytics/installation" },
                 { label: "Configuration", slug: "analytics/configuration" },
                 {
-                  label: "Connecting a Warehouse",
+                  label: "Connecting a warehouse",
                   slug: "analytics/connecting-a-warehouse",
                 },
               ],
             },
             {
-              label: "Features",
+              label: "Ask questions",
               items: [
-                { label: "Global Filters", slug: "analytics/global-filters" },
-                { label: "Mission Control", slug: "analytics/mission-control" },
+                {
+                  label: "Asking a question",
+                  slug: "analytics/asking-a-question",
+                },
+                { label: "Overview", slug: "analytics/overview" },
                 { label: "Trends", slug: "analytics/trends" },
-                { label: "Retention", slug: "analytics/retention" },
                 { label: "Funnel", slug: "analytics/funnel" },
-                { label: "Paths (Journey)", slug: "analytics/paths" },
+                { label: "Retention", slug: "analytics/retention" },
+                { label: "Paths", slug: "analytics/paths" },
                 { label: "People", slug: "analytics/people" },
-                { label: "Events Explorer", slug: "analytics/events" },
+                { label: "Events", slug: "analytics/events" },
                 { label: "Pivot", slug: "analytics/pivot" },
-                { label: "SQL Studio", slug: "analytics/sql-studio" },
+                { label: "SQL", slug: "analytics/sql" },
               ],
             },
           ],
@@ -56,9 +65,9 @@ export default defineConfig({
         {
           label: "Event Simulator",
           items: [
-            { label: "Sample Data", slug: "event-simulator/sample-data" },
+            { label: "Sample data", slug: "event-simulator/sample-data" },
             {
-              label: "Generating Sample Data",
+              label: "Generating sample data",
               slug: "event-simulator/seeding",
             },
           ],

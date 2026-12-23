@@ -9,9 +9,11 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, subtitle, className }: PageHeaderProps) {
   return (
-    <div className={cn("flex flex-col gap-1", className)}>
-      <h1 className={TYPOGRAPHY.pageLabel}>{title}</h1>
-      {subtitle && <p className={TYPOGRAPHY.muted}>{subtitle}</p>}
+    <div className={cn("flex flex-col gap-[7px]", className)}>
+      <h1 className={TYPOGRAPHY.pageTitle}>{title}</h1>
+      {subtitle && (
+        <p className="text-[15.5px] text-muted-foreground">{subtitle}</p>
+      )}
     </div>
   );
 }

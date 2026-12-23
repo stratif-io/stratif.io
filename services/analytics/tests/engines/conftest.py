@@ -6,7 +6,8 @@ Snowflake a simulator. README.md says how to use a real account.
 
 import asyncio
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
+from contextlib import AbstractContextManager, contextmanager
 
 import pytest
 from starlette.testclient import TestClient
@@ -15,8 +16,8 @@ from services.analytics.backends import get_backend
 from services.analytics.config import settings
 from services.analytics.main import app
 from services.analytics.product_db.database import init_product_db, reset_engine
-from services.analytics.tests.engines.dataset import TABLE_NAME
-from services.analytics.tests.engines.loader import dataset_loaded
+from services.analytics.tests.engines.dataset import EVENTS, TABLE_NAME, EventRow
+from services.analytics.tests.engines.loader import events_loaded
 from services.event_simulator.connections_config import load_connections_yaml
 
 # One xdist worker per engine, so that each database starts only once.
@@ -157,30 +158,76 @@ def api(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
 
 
 @pytest.fixture(scope="session")
-def connection(api: TestClient, engine: str, credentials: dict) -> Iterator[str]:
+def connected(
+    api: TestClient, engine: str, credentials: dict
+) -> Callable[[str, list[EventRow]], AbstractContextManager[str]]:
+    """Connects to events of your own: ``with connected("test_orders", events)``.
+
+    The table is dropped at the end, on a real account too: keep the ``test_``.
+    """
+
+    @contextmanager
+    def connected(table: str, events: list[EventRow]) -> Generator[str]:
+        with events_loaded(engine, credentials, table, events):
+            created = api.post(
+                "/api/connections/",
+                json={"name": engine, "db_type": engine, "credentials": credentials},
+            )
+            assert created.status_code == 201, created.text
+            connection = created.json()["id"]
+            url = f"/api/connections/{connection}/schema"
+            found = api.get(f"{url}/detect", params={"events_table": table})
+            assert found.status_code == 200, found.text
+            detected = found.json()
+            configured = api.put(
+                url,
+                json={
+                    "events_table": detected["events_table"],
+                    "custom_properties": detected["proposed_custom_properties"],
+                    **detected["suggestions"],
+                },
+            )
+            assert configured.status_code == 200, configured.text
+            yield connection
+            api.delete(f"/api/connections/{connection}")
+
+    return connected
+
+
+@pytest.fixture(scope="session")
+def connection(connected) -> Iterator[str]:
     """A connection to the dataset, configured as the setup screen does it."""
-    with dataset_loaded(engine, credentials):
-        created = api.post(
-            "/api/connections/",
-            json={"name": engine, "db_type": engine, "credentials": credentials},
-        )
-        assert created.status_code == 201, created.text
-        connection = created.json()["id"]
-        url = f"/api/connections/{connection}/schema"
-        found = api.get(f"{url}/detect", params={"events_table": TABLE_NAME})
-        assert found.status_code == 200, found.text
-        detected = found.json()
-        configured = api.put(
-            url,
-            json={
-                "events_table": detected["events_table"],
-                "custom_properties": detected["proposed_custom_properties"],
-                **detected["suggestions"],
-            },
-        )
-        assert configured.status_code == 200, configured.text
+    with connected(TABLE_NAME, EVENTS) as connection:
         yield connection
-        api.delete(f"/api/connections/{connection}")
+
+
+@pytest.fixture
+def ask(api: TestClient, connection: str) -> Callable[..., dict]:
+    """The answer of a page: ``ask("users", search="ann")``."""
+
+    def ask(page: str, **params: str) -> dict:
+        asked = {"connection_id": connection, **params}
+        response = api.get(f"/api/{page}", params=asked)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    return ask
+
+
+@pytest.fixture
+def run(api: TestClient, connection: str) -> Callable[[str], list[list]]:
+    """The rows of a query, as the Query Studio gives them."""
+
+    def run(sql: str) -> list[list]:
+        answer = api.post(
+            "/api/query-studio/execute",
+            params={"connection_id": connection},
+            json={"sql": sql},
+        ).json()
+        assert not answer["error"], answer["error"]
+        return answer["rows"]
+
+    return run
 
 
 # ── Backends alone ───────────────────────────────────────────────────────────

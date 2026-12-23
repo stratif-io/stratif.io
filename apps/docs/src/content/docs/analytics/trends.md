@@ -1,40 +1,35 @@
 ---
-title: Event Trends over Time — stratif.io
-description: Visualize event counts and active users across any date range, with daily, weekly, or monthly granularity. Runs on your warehouse events with no ingestion pipeline.
+title: Event trends over time
+description: Follow events, active users or any number over time, and split them by event, country, plan or any other property of the events in your warehouse.
 ---
 
-Trends answers the most fundamental product question: **is this going up or down?**
+Trends answers "Is this going up or down?".
 
-![Trend analysis chart showing event count broken down by OS over time](/screenshots/trend.png)
+> How many **events** per **week**, **by event**, between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 
-## What you can measure
+![Trends: events per week, one layer for each event](/screenshots/trends.webp)
 
-By default, Trends plots **Event Count** — the number of times any event (or a filtered subset) was fired per time bucket. You can also measure unique users who performed an event, or any numeric property aggregation (sum, average, percentile).
+The answer gives the total and how it changed since the period before. Then it names what comes first and, by week or longer, the biggest jump, which is marked on the chart.
 
-## Breakdown
+## What you can count
 
-The **Os** chip in the example above breaks the trend line into one band per operating system. You can break down by any string property in your events table — country, device type, plan, campaign source, A/B variant.
+The first word of the question is the measure:
 
-**Why it matters:** An overall flat trend can hide a collapsing desktop cohort being offset by a growing mobile cohort. Breakdown reveals the composition of your trend, not just the direction.
+- **events**: every row of your table
+- **people**: each person once
+- the **average**, **total**, **smallest** or **largest** value of a number, such as a price
+- how many **different values** a property has, such as cities
 
-## Chart types
+Only the properties that you [mapped as numbers](/analytics/connecting-a-warehouse/#event-properties) can be added up or averaged.
 
-- **Area** — best for seeing proportional composition when broken down
-- **Line** — best for comparing multiple series without occlusion
-- **Bar** — best for discrete time buckets (weekly or monthly comparisons)
+## Split it
 
-## Run in Pivot Explorer
+**by event** separates the total into layers, one for each event. Choose any other property, the hour of the day or the day of the week, or **all together** for a single line.
 
-The **Run in Pivot Explorer** button sends your current query to the Pivot table with rows as time periods and columns as breakdown values — useful when you want a tabular view of the same data for export or deeper inspection.
+The most common values have their own layer, and the rest are put together at the top.
 
-## When to use Trends
+Layers add up to the total, so they are only used when that is true. A person can use two devices in the same week, and an average is never a sum: stratif.io then draws a small chart for each value, with its own scale.
 
-Use Trends when you want to monitor a single behaviour over time — feature adoption after a launch, error rate after a deployment, purchase volume after a price change, or any leading indicator you track weekly.
+## Take it further
 
-## View the SQL
-
-Every metric and chart on this page has a **SQL** badge. Click it to open the exact query stratif.io ran against your warehouse to produce that number — joins, window functions, filters and all.
-
-![SQL viewer button on a chart](/screenshots/sql-viewer.png)
-
-You can copy the query into [SQL Studio](/analytics/sql-studio/) to modify it, run variations, or use it as a starting point for your own analysis. This makes stratif.io a learning tool as much as an analytics tool: you can see how product metrics are actually computed in SQL, not just consume the results.
+**Table** has every number of the chart, the latest first. From there, **Open as a pivot** asks the same question in a [pivot table](/analytics/pivot/), with as many rows, columns and measures as you want.

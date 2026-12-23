@@ -110,14 +110,15 @@ class TestClickHouseDialect:
         assert backend.cast_to_text("x") == "toString(x)"
 
     def test_json_extract_string(self, backend):
-        result = backend.json_extract_string("props", "key")
-        assert "JSONExtractString" in result
+        """A missing key gives NULL, like everywhere else."""
+        result = backend.json_extract_string("props", "page.url")
+        assert result == "nullIf(JSONExtractString(props, 'page', 'url'), '')"
 
     def test_extract_hour(self, backend):
         assert backend.extract_hour("ts") == "toHour(ts)"
 
     def test_extract_day_of_week(self, backend):
-        assert backend.extract_day_of_week("ts") == "toDayOfWeek(ts)"
+        assert backend.extract_day_of_week("ts") == "MOD(toDayOfWeek(ts), 7)"
 
     def test_extract_year(self, backend):
         assert backend.extract_year("ts") == "toYear(ts)"
@@ -145,11 +146,6 @@ class TestClickHouseSQLFragments:
         result = backend.date_diff_days("a", "b")
         assert "a" in result and "b" in result
         assert any(x in result for x in ("dateDiff", "toRelativeDayNum", "DATEDIFF"))
-
-    def test_json_extract_string(self, backend):
-        result = backend.json_extract_string("props", "device")
-        assert "props" in result and "device" in result
-        assert "JSONExtract" in result or "visitParamExtractString" in result
 
     def test_string_concat(self, backend):
         result = backend.string_concat("a", "b")

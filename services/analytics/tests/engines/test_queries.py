@@ -42,6 +42,17 @@ def test_trend_shape(backend_and_conn, stored):
     assert rows[0][1] >= 1
 
 
+def test_a_step_of_a_query_can_have_the_name_of_the_table(backend_and_conn, stored):
+    backend, conn = backend_and_conn
+    names = map(stored, ("test_events", "user_id", "timestamp", "event_name"))
+    people = """
+        WITH test_events AS (SELECT DISTINCT user_id FROM events)
+        SELECT COUNT(*) FROM test_events
+    """
+    query = backend.prepend_events_cte(backend.build_events_cte(*names, []), people)
+    assert backend.execute(conn, query, None)[0][0] == 2
+
+
 def test_string_concat_executes(backend_and_conn):
     backend, conn = backend_and_conn
     expr = backend.string_concat("user_id", "'-'", "event_name")

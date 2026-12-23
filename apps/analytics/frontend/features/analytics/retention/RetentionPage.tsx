@@ -1,145 +1,86 @@
-import { useState, useEffect } from 'react'
-import type { Granularity } from '@/types'
-import {
-  Card,
-  CardContent,
-  CardLoadingBar,
-  EmptyState,
-  QueryError,
-  Slider,
-  TableSkeleton,
-} from '@stratif-io/design-system'
-import { PageTransition } from '@/components/layout/PageTransition'
-import { BookOpen, Users } from 'lucide-react'
-import { useAppStore } from '@/stores'
-import { useRetentionData, type RetentionGranularity } from './hooks/useRetentionData'
-import { RetentionTable } from './components/RetentionTable'
-import { RetentionLearnPanel } from './components/RetentionLearnPanel'
-import { SPACING, TYPOGRAPHY } from '@/lib/constants'
-import { NoConnectionGuard } from '@/components/ui/no-connection-guard'
-import { DevCard } from '@/components/dev'
-import { cn } from '@/lib/utils'
-import { useAnalytics } from '@/lib/analytics'
+import { Cohorts, Curves } from '@stratif-io/design-system'
+import { addDays, subDays } from 'date-fns'
+import { Ending } from '@/features/question/components/Ending'
+import { QuestionPage } from '@/features/question/components/QuestionPage'
+import { UnitWord } from '@/features/question/components/UnitWord'
+import { useAsk } from '@/features/question/hooks/useAsk'
+import { useScope } from '@/features/question/hooks/useScope'
+import { literal, useSqlWords } from '@/features/question/hooks/useSqlWords'
+import { bestUnit } from '@/lib/period'
+import { PEOPLE } from '../trends/measures'
+import { useRetention } from './hooks/useRetention'
+import { cohortUnit, cohortUnits, type Unit } from './units'
 
-function toRetentionGranularity(g: Granularity): RetentionGranularity {
-  if (g === 'hour') return 'day'
-  return g
-}
+/** How many days to look at before a change, and after it. */
+const AROUND: Record<Unit, number> = { day: 7, week: 28, month: 91, quarter: 182, year: 365 }
 
 export function RetentionPage() {
-  const { track } = useAnalytics()
-  const [learnOpen, setLearnOpen] = useState(false)
+  const { unit: last, period } = useScope()
+  const days = period?.days ?? null
+  const unit = cohortUnit(last, days)
+  const { query, shown, retention } = useRetention(unit)
+  const ask = useAsk()
 
-  useEffect(() => {
-    track('chart_viewed', { chart_type: 'retention' })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    document.title = 'Retention — stratif.io'
-  }, [])
-
-  const { dateRange, granularity: globalGranularity } = useAppStore()
-  const granularity = toRetentionGranularity(globalGranularity)
-  const [cohortLimit, setCohortLimit] = useState(10)
-
-  const { retentionData, milestones, isLoading, isError, error, refetch, totalAvailable, sql } =
-    useRetentionData({ dateRange, granularity })
-
-  const effectiveLimit = totalAvailable > 0 ? Math.min(cohortLimit, totalAvailable) : cohortLimit
-  const visibleData = retentionData.slice(0, effectiveLimit)
-  const isEmpty = !isLoading && retentionData.length === 0
-
+  const seeTheChange = (since: string, by: Unit) => {
+    const day = new Date(`${since}T00:00`)
+    ask({
+      path: '/trends',
+      words: { measure: PEOPLE.value },
+      range: { from: subDays(day, AROUND[by]), to: addDays(day, AROUND[by] - 1) },
+      unit: bestUnit(2 * AROUND[by]),
+    })
+  }
   return (
-    <PageTransition>
-      <NoConnectionGuard>
-        <div className={cn(SPACING.page, 'flex flex-col h-full')}>
-          <div className={cn(SPACING.section, 'flex flex-col flex-1 min-h-0')}>
-            {/* Header */}
-            <div className="flex items-center justify-between gap-4 flex-wrap">
-              <h1 className={TYPOGRAPHY.pageLabel}>Retention</h1>
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                {totalAvailable > 1 && (
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm text-muted-foreground whitespace-nowrap">
-                      {effectiveLimit} / {totalAvailable} cohorts
-                    </span>
-                    <Slider
-                      min={1}
-                      max={totalAvailable}
-                      step={1}
-                      value={[effectiveLimit]}
-                      onValueChange={([v]) => setCohortLimit(v)}
-                      className="w-24 sm:w-32"
-                    />
-                  </div>
-                )}
-                {/* Learn */}
-                <button
-                  onClick={() => setLearnOpen((v) => !v)}
-                  aria-pressed={learnOpen}
-                  className={cn(
-                    'flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-all',
-                    learnOpen
-                      ? 'border-primary bg-primary/10 text-primary font-medium'
-                      : 'border-border text-muted-foreground hover:border-primary/50 hover:text-foreground'
-                  )}
-                >
-                  <BookOpen className="h-3 w-3" />
-                  Learn
-                </button>
-              </div>
-            </div>
-
-            {/* Cohort table + Learn panel */}
-            <div className="flex flex-1 overflow-hidden">
-              <DevCard sql={sql} className="flex-1 min-w-0">
-                <Card className="relative overflow-hidden h-full">
-                  <CardLoadingBar loading={isLoading} />
-                  <CardContent className="p-0 pb-0 h-full">
-                    {isError ? (
-                      <div className="p-6">
-                        <QueryError error={error} onRetry={refetch} />
-                      </div>
-                    ) : isLoading ? (
-                      <div className="p-6">
-                        <TableSkeleton />
-                      </div>
-                    ) : isEmpty ? (
-                      <div className="p-6">
-                        <EmptyState
-                          icon={Users}
-                          title="No cohorts to show"
-                          description="No new users were found in this date range. Try widening it to see retention cohorts."
-                        />
-                      </div>
-                    ) : (
-                      <RetentionTable
-                        data={visibleData}
-                        granularity={granularity}
-                        milestones={milestones}
-                      />
-                    )}
-                  </CardContent>
-                </Card>
-              </DevCard>
-
-              {/* Learn panel */}
-              <div
-                className={cn(
-                  'shrink-0 border-l border-border bg-card overflow-hidden',
-                  'transition-[width] duration-300 ease-out',
-                  learnOpen ? 'w-80' : 'w-0'
-                )}
-              >
-                <div className="w-80 h-full">
-                  <RetentionLearnPanel onClose={() => setLearnOpen(false)} />
-                </div>
-              </div>
-            </div>
+    <QuestionPage
+      chart="retention"
+      query={query}
+      answer={
+        shown &&
+        retention && {
+          title: retention.title,
+          detail: retention.detail,
+          next: retention.since
+            ? {
+                label: 'See what else changed then',
+                onSelect: () => seeTheChange(retention.since, shown.unit),
+              }
+            : undefined,
+        }
+      }
+      isEmpty={retention?.rows.length === 0}
+      views={['chart', 'sql']}
+      sql={shown?.sql}
+      words={useSqlWords({ Unit: [literal(unit)] })}
+      sentence={
+        <>
+          How many people came back each <UnitWord unit={unit} units={cohortUnits(days)} end="," />{' '}
+          of those who arrived <Ending />
+        </>
+      }
+    >
+      {shown && retention && (
+        <div className="grid grid-cols-[minmax(0,1fr)_330px] gap-[46px] max-[1180px]:grid-cols-1 max-[1180px]:gap-7">
+          <Cohorts rows={retention.rows} unit={shown.unit} turn={retention.turn} />
+          <div className="max-w-[520px] text-[15px] text-muted-foreground *:[h2]:text-[15px] *:[h2]:font-semibold *:[h2]:text-foreground">
+            <h2>
+              {retention.turn < 0
+                ? `Everybody, ${shown.unit} after ${shown.unit}`
+                : 'Before and since'}
+            </h2>
+            <Curves
+              sets={retention.sets}
+              unit={shown.unit}
+              className="mb-10 mt-3 h-[300px] max-desk:h-[250px]"
+            />
+            {retention.example && (
+              <>
+                <h2>How to read it</h2>
+                <p className="mt-2">{retention.example}</p>
+              </>
+            )}
           </div>
         </div>
-      </NoConnectionGuard>
-    </PageTransition>
+      )}
+    </QuestionPage>
   )
 }

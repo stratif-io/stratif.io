@@ -1,17 +1,18 @@
 import type { MarkovConfig } from "@/types/simulation";
+import { colorEvents } from "@/lib/eventColors";
 
 export const MARKOV_PRESETS: Record<string, MarkovConfig> = {
   casual_game: {
-    events: [
-      { name: "AppOpen", color: "#6366f1" },
-      { name: "TutorialStarted", color: "#8b5cf6" },
-      { name: "TutorialCompleted", color: "#3b82f6" },
-      { name: "LevelStarted", color: "#0ea5e9" },
-      { name: "LevelCompleted", color: "#10b981" },
-      { name: "LevelFailed", color: "#ef4444" },
-      { name: "AdWatched", color: "#f59e0b" },
-      { name: "PurchaseMade", color: "#e11d48" },
-    ],
+    events: colorEvents([
+      { name: "AppOpen" },
+      { name: "TutorialStarted" },
+      { name: "TutorialCompleted" },
+      { name: "LevelStarted" },
+      { name: "LevelCompleted" },
+      { name: "LevelFailed" },
+      { name: "AdWatched" },
+      { name: "PurchaseMade" },
+    ]),
     start: { AppOpen: 0.7, LevelStarted: 0.3 },
     transitions: {
       AppOpen: { TutorialStarted: 0.4, LevelStarted: 0.5, "[end]": 0.1 },
@@ -31,16 +32,16 @@ export const MARKOV_PRESETS: Record<string, MarkovConfig> = {
   },
 
   gaming_hardcore: {
-    events: [
-      { name: "Login", color: "#6366f1" },
-      { name: "MatchStarted", color: "#8b5cf6" },
-      { name: "MatchWon", color: "#10b981" },
-      { name: "MatchLost", color: "#ef4444" },
-      { name: "ItemCrafted", color: "#f59e0b" },
-      { name: "GuildJoined", color: "#3b82f6" },
-      { name: "LeaderboardViewed", color: "#0ea5e9" },
-      { name: "PurchaseMade", color: "#e11d48" },
-    ],
+    events: colorEvents([
+      { name: "Login" },
+      { name: "MatchStarted" },
+      { name: "MatchWon" },
+      { name: "MatchLost" },
+      { name: "ItemCrafted" },
+      { name: "GuildJoined" },
+      { name: "LeaderboardViewed" },
+      { name: "PurchaseMade" },
+    ]),
     start: { Login: 1.0 },
     transitions: {
       Login: {
@@ -70,19 +71,19 @@ export const MARKOV_PRESETS: Record<string, MarkovConfig> = {
   },
 
   saas: {
-    events: [
-      { name: "SignUp", color: "#6366f1" },
-      { name: "EmailVerified", color: "#8b5cf6" },
-      { name: "Onboarded", color: "#3b82f6" },
-      { name: "ProjectCreated", color: "#0ea5e9" },
-      { name: "ItemCreated", color: "#10b981" },
-      { name: "InviteSent", color: "#f59e0b" },
-      { name: "InviteAccepted", color: "#84cc16" },
-      { name: "UpgradePromptShown", color: "#ec4899" },
-      { name: "PlanUpgraded", color: "#e11d48" },
-      { name: "PlanDowngraded", color: "#f97316" },
-      { name: "Cancelled", color: "#6b7280" },
-    ],
+    events: colorEvents([
+      { name: "SignUp" },
+      { name: "EmailVerified" },
+      { name: "Onboarded" },
+      { name: "ProjectCreated" },
+      { name: "ItemCreated" },
+      { name: "InviteSent" },
+      { name: "InviteAccepted" },
+      { name: "UpgradePromptShown" },
+      { name: "PlanUpgraded" },
+      { name: "PlanDowngraded" },
+      { name: "Cancelled" },
+    ]),
     start: { SignUp: 0.6, ItemCreated: 0.4 },
     transitions: {
       SignUp: { EmailVerified: 0.8, "[end]": 0.2 },
@@ -106,15 +107,15 @@ export const MARKOV_PRESETS: Record<string, MarkovConfig> = {
   },
 
   ecommerce: {
-    events: [
-      { name: "SessionStarted", color: "#6366f1" },
-      { name: "ProductViewed", color: "#8b5cf6" },
-      { name: "SearchPerformed", color: "#3b82f6" },
-      { name: "AddedToCart", color: "#0ea5e9" },
-      { name: "CheckoutStarted", color: "#f59e0b" },
-      { name: "OrderPlaced", color: "#10b981" },
-      { name: "ReviewLeft", color: "#84cc16" },
-    ],
+    events: colorEvents([
+      { name: "SessionStarted" },
+      { name: "ProductViewed" },
+      { name: "SearchPerformed" },
+      { name: "AddedToCart" },
+      { name: "CheckoutStarted" },
+      { name: "OrderPlaced" },
+      { name: "ReviewLeft" },
+    ]),
     start: { SessionStarted: 0.7, SearchPerformed: 0.3 },
     transitions: {
       SessionStarted: {
@@ -137,15 +138,15 @@ export const MARKOV_PRESETS: Record<string, MarkovConfig> = {
   },
 
   retail: {
-    events: [
-      { name: "StoreVisit", color: "#6366f1" },
-      { name: "ProductScanned", color: "#8b5cf6" },
-      { name: "CouponApplied", color: "#f59e0b" },
-      { name: "AddedToCart", color: "#0ea5e9" },
-      { name: "PurchaseCompleted", color: "#10b981" },
-      { name: "LoyaltyPointsEarned", color: "#84cc16" },
-      { name: "ReturnInitiated", color: "#ef4444" },
-    ],
+    events: colorEvents([
+      { name: "StoreVisit" },
+      { name: "ProductScanned" },
+      { name: "CouponApplied" },
+      { name: "AddedToCart" },
+      { name: "PurchaseCompleted" },
+      { name: "LoyaltyPointsEarned" },
+      { name: "ReturnInitiated" },
+    ]),
     start: { StoreVisit: 1.0 },
     transitions: {
       StoreVisit: { ProductScanned: 0.6, CouponApplied: 0.15, "[end]": 0.25 },
@@ -167,16 +168,16 @@ export const MARKOV_PRESETS: Record<string, MarkovConfig> = {
   },
 
   marketplace: {
-    events: [
-      { name: "Browse", color: "#6366f1" },
-      { name: "ListingViewed", color: "#8b5cf6" },
-      { name: "SellerContacted", color: "#3b82f6" },
-      { name: "OfferMade", color: "#f59e0b" },
-      { name: "OfferAccepted", color: "#10b981" },
-      { name: "PaymentSent", color: "#e11d48" },
-      { name: "ReviewLeft", color: "#84cc16" },
-      { name: "ListingCreated", color: "#0ea5e9" },
-    ],
+    events: colorEvents([
+      { name: "Browse" },
+      { name: "ListingViewed" },
+      { name: "SellerContacted" },
+      { name: "OfferMade" },
+      { name: "OfferAccepted" },
+      { name: "PaymentSent" },
+      { name: "ReviewLeft" },
+      { name: "ListingCreated" },
+    ]),
     start: { Browse: 0.65, ListingCreated: 0.35 },
     transitions: {
       Browse: { ListingViewed: 0.6, "[end]": 0.4 },
@@ -191,15 +192,15 @@ export const MARKOV_PRESETS: Record<string, MarkovConfig> = {
   },
 
   dating: {
-    events: [
-      { name: "ProfileViewed", color: "#6366f1" },
-      { name: "LikeSent", color: "#ec4899" },
-      { name: "SuperLikeSent", color: "#e11d48" },
-      { name: "Matched", color: "#10b981" },
-      { name: "MessageSent", color: "#3b82f6" },
-      { name: "DateScheduled", color: "#f59e0b" },
-      { name: "PremiumUpgraded", color: "#8b5cf6" },
-    ],
+    events: colorEvents([
+      { name: "ProfileViewed" },
+      { name: "LikeSent" },
+      { name: "SuperLikeSent" },
+      { name: "Matched" },
+      { name: "MessageSent" },
+      { name: "DateScheduled" },
+      { name: "PremiumUpgraded" },
+    ]),
     start: { ProfileViewed: 1.0 },
     transitions: {
       ProfileViewed: {
@@ -218,16 +219,16 @@ export const MARKOV_PRESETS: Record<string, MarkovConfig> = {
   },
 
   streaming: {
-    events: [
-      { name: "AppOpened", color: "#6366f1" },
-      { name: "ContentBrowsed", color: "#8b5cf6" },
-      { name: "ContentStarted", color: "#3b82f6" },
-      { name: "ContentCompleted", color: "#10b981" },
-      { name: "ContentPaused", color: "#f59e0b" },
-      { name: "SearchPerformed", color: "#0ea5e9" },
-      { name: "WatchlistUpdated", color: "#84cc16" },
-      { name: "SubscriptionUpgraded", color: "#e11d48" },
-    ],
+    events: colorEvents([
+      { name: "AppOpened" },
+      { name: "ContentBrowsed" },
+      { name: "ContentStarted" },
+      { name: "ContentCompleted" },
+      { name: "ContentPaused" },
+      { name: "SearchPerformed" },
+      { name: "WatchlistUpdated" },
+      { name: "SubscriptionUpgraded" },
+    ]),
     start: { AppOpened: 0.7, ContentBrowsed: 0.3 },
     transitions: {
       AppOpened: { ContentBrowsed: 0.55, SearchPerformed: 0.3, "[end]": 0.15 },
@@ -259,16 +260,16 @@ export const MARKOV_PRESETS: Record<string, MarkovConfig> = {
   },
 
   social: {
-    events: [
-      { name: "FeedViewed", color: "#6366f1" },
-      { name: "PostCreated", color: "#10b981" },
-      { name: "PostLiked", color: "#ec4899" },
-      { name: "CommentLeft", color: "#3b82f6" },
-      { name: "UserFollowed", color: "#8b5cf6" },
-      { name: "StoryViewed", color: "#f59e0b" },
-      { name: "MessageSent", color: "#0ea5e9" },
-      { name: "NotificationOpened", color: "#84cc16" },
-    ],
+    events: colorEvents([
+      { name: "FeedViewed" },
+      { name: "PostCreated" },
+      { name: "PostLiked" },
+      { name: "CommentLeft" },
+      { name: "UserFollowed" },
+      { name: "StoryViewed" },
+      { name: "MessageSent" },
+      { name: "NotificationOpened" },
+    ]),
     start: { FeedViewed: 0.6, NotificationOpened: 0.4 },
     transitions: {
       FeedViewed: {
@@ -290,16 +291,16 @@ export const MARKOV_PRESETS: Record<string, MarkovConfig> = {
   },
 
   fintech: {
-    events: [
-      { name: "AppOpened", color: "#6366f1" },
-      { name: "BalanceChecked", color: "#8b5cf6" },
-      { name: "TransferInitiated", color: "#3b82f6" },
-      { name: "TransferCompleted", color: "#10b981" },
-      { name: "BillPaid", color: "#f59e0b" },
-      { name: "InvestmentViewed", color: "#0ea5e9" },
-      { name: "InvestmentMade", color: "#e11d48" },
-      { name: "SupportContacted", color: "#6b7280" },
-    ],
+    events: colorEvents([
+      { name: "AppOpened" },
+      { name: "BalanceChecked" },
+      { name: "TransferInitiated" },
+      { name: "TransferCompleted" },
+      { name: "BillPaid" },
+      { name: "InvestmentViewed" },
+      { name: "InvestmentMade" },
+      { name: "SupportContacted" },
+    ]),
     start: { AppOpened: 1.0 },
     transitions: {
       AppOpened: {

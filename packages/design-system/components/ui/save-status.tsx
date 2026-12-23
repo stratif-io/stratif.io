@@ -52,9 +52,9 @@ export function SaveStatus({ status, onRetry, className }: Props) {
             <button
               type="button"
               onClick={onRetry}
-              className="text-primary underline-offset-2 hover:underline ml-1"
+              className="ml-1 rounded-sm font-medium underline underline-offset-2 max-desk:-my-3 max-desk:min-h-11 max-desk:px-1.5"
             >
-              retry
+              Retry
             </button>
           )}
         </>

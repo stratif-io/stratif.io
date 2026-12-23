@@ -1,50 +1,33 @@
 ---
-title: Retention Cohorts on Your Data Warehouse — stratif.io
-description: Cohort retention tables running directly on warehouse events. Group users by first-action date, then track return rates — day, week, or month cohorts, on your SQL warehouse.
+title: Cohort retention on your data warehouse
+description: Of the people who arrived in the same week, how many came back in the next ones? Daily, weekly, monthly, quarterly and yearly cohorts, computed on your own events.
 ---
 
-Retention is the most important metric for any product that depends on repeat usage. It answers: **of the users who did X in month N, what fraction came back and did anything in month N+1, N+2, N+6?**
+Retention answers "Do they come back?".
 
-![Retention cohort table showing monthly cohorts and M1–M6 return rates](/screenshots/retention.png)
+> How many people came back each **week**, of those who arrived between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 
-## How cohorts work
+![Retention: one row for each week of arrival, and the curve of everybody](/screenshots/retention.webp)
 
-Each row is a **cohort** — all users whose first qualifying event fell within that calendar period (month, in the example above). The columns show what fraction of that cohort was still active 1, 2, 3, and 6 months later.
+## Read the table
 
-The **Average** row at the bottom averages all cohorts, giving you a stable benchmark that smooths out seasonal variation.
+- A row is the people who arrived in the same week, with how many they are.
+- A column is a week after that: 1 is the next one.
+- A cell is the share of them who came back that week, and did anything. The darker it is, the more of them there were.
+- A week that is not over yet stays empty.
 
-## Reading the colour coding
+Under **How to read it**, one of the rows is written out in full.
 
-- **Green cells** meet or exceed the "good" threshold for that column (shown in the column header, e.g. ≥35% is good for M1).
-- **Red/orange cells** fall below the threshold.
-- **"soon"** means that time period hasn't elapsed yet — the cohort is too recent for data.
+People arrive with their first event of all time, even when the period starts later. With a condition, it is their first event that meets it.
 
-## The Trend sparkline
+## What changed
 
-The small chart in the Trend column shows the retention curve shape for each cohort at a glance. A steep drop in M1 and then stability is normal. A continuous decline through M6 indicates users are not building habits.
+stratif.io looks for a date after which people come back more, or less, than those who arrived before. When there is one, the answer says so, the table marks its row, and the chart next to it draws both groups: **before**, and **since**.
 
-## ΔM2 column
+**See what else changed then** opens the [trends](/analytics/trends/) around that date. It is a good time to remember what you shipped.
 
-The rightmost column shows the change in M2 retention compared to the previous cohort. A positive ΔM2 means your recent cohorts are better retained at the two-month mark than older ones — a sign that product improvements are working.
+When nothing stands out, the answer is the share of people who come back the week after they arrive, and the chart follows everybody.
 
-## Why retention matters more than acquisition
+## How far it goes
 
-Acquiring a new user costs money. Retaining them costs almost nothing. A product with 40% M1 retention and 1,000 new users per month compounds into a much larger active base than one with 10% M1 retention and 5,000 new users per month. Retention is the multiplier on everything else.
-
-## Benchmark numbers
-
-Industry benchmarks vary by product type:
-
-- **Consumer social/content:** M1 25–40%, M6 15–25%
-- **B2B SaaS:** M1 40–60%, M6 30–50%
-- **E-commerce:** M1 10–20%, M6 5–15%
-
-The sample dataset in the demo shows ~6–10% M1 retention, typical for a lightweight e-commerce browsing product where most visits are one-off searches.
-
-## View the SQL
-
-Every metric and chart on this page has a **SQL** badge. Click it to open the exact query stratif.io ran against your warehouse to produce that number — joins, window functions, filters and all.
-
-![SQL viewer button on a chart](/screenshots/sql-viewer.png)
-
-You can copy the query into [SQL Studio](/analytics/sql-studio/) to modify it, run variations, or use it as a starting point for your own analysis. This makes stratif.io a learning tool as much as an analytics tool: you can see how product metrics are actually computed in SQL, not just consume the results.
+People can be followed by day (30 days), week (12), month (6), quarter (4) or year (3). The menu only has the units that suit the period: it takes several weeks to compare weeks.

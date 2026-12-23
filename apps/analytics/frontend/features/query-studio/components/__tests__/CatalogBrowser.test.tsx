@@ -1,115 +1,101 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { createElement } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useAppStore } from '@/stores'
-
-vi.mock('@/lib/api', () => ({
-  fetchConnectionTables: vi.fn(),
-  fetchConnectionColumns: vi.fn(),
-}))
-
-import { fetchConnectionTables, fetchConnectionColumns } from '@/lib/api'
+import { screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { openPage, type Answer } from '@/test/app'
+import type { TableEntry } from '@/types'
 import { CatalogBrowser } from '../CatalogBrowser'
 
-const mockFetchTables = vi.mocked(fetchConnectionTables)
-const mockFetchColumns = vi.mocked(fetchConnectionColumns)
-
-// Use tables without a schema so they render directly (no collapsed schema node)
-const TABLES_NO_SCHEMA = [
-  { catalog: null, table_schema: null, name: 'events', full_name: 'events' },
-  { catalog: null, table_schema: null, name: 'sessions', full_name: 'sessions' },
-]
-
-// Tables with a schema — require clicking the schema node to expand
-const TABLES_WITH_SCHEMA = [
-  { catalog: null, table_schema: 'main', name: 'events', full_name: 'main.events' },
-  { catalog: null, table_schema: 'main', name: 'sessions', full_name: 'main.sessions' },
-]
-
-function makeWrapper() {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: 0 } },
+const table = (name: string, table_schema = 'main', catalog: string | null = null): TableEntry => ({
+  catalog,
+  table_schema,
+  name,
+  full_name: [catalog, table_schema, name].filter(Boolean).join('.'),
+})
+const onTable = vi.fn()
+const onColumn = vi.fn()
+const open = (tables: TableEntry[], answers?: Record<string, Answer>) =>
+  openPage(<CatalogBrowser onTable={onTable} onColumn={onColumn} />, '/query-studio', {
+    '/api/connections/one/schema': { events_table: 'events', custom_properties: [] },
+    '/api/connections/one/tables': { tables },
+    '/api/connections/one/columns': (asked) => ({ columns: [`id of ${asked.get('table')}`] }),
+    ...answers,
   })
-  return ({ children }: { children: React.ReactNode }) =>
-    createElement(QueryClientProvider, { client: queryClient }, children)
-}
+const button = (name: string | RegExp) => screen.findByRole('button', { name })
 
-function renderBrowser(
-  overrides: { onTableClick?: (name: string) => void; onColumnClick?: (name: string) => void } = {}
-) {
-  const onTableClick = overrides.onTableClick ?? vi.fn()
-  const onColumnClick = overrides.onColumnClick ?? vi.fn()
-  const result = render(createElement(CatalogBrowser, { onTableClick, onColumnClick }), {
-    wrapper: makeWrapper(),
-  })
-  return { ...result, onTableClick, onColumnClick }
-}
-
-beforeEach(() => {
+afterEach(() => {
+  vi.useRealTimers()
   vi.clearAllMocks()
-  useAppStore.setState({ activeConnectionId: 'conn-1' })
-  mockFetchTables.mockResolvedValue({ tables: TABLES_NO_SCHEMA })
-  mockFetchColumns.mockResolvedValue({ columns: ['user_id', 'timestamp', 'event_name'] })
 })
 
 describe('CatalogBrowser', () => {
-  it('renders table names after data loads', async () => {
-    renderBrowser()
-    expect(await screen.findByText('events')).toBeInTheDocument()
-    expect(screen.getByText('sessions')).toBeInTheDocument()
+  it('shows the columns of the events at once, and the other tables', async () => {
+    open([table('orders'), table('events')])
+    expect(await button('id of main.events')).toBeVisible()
+    expect(await button('orders')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'id of main.orders' })).not.toBeInTheDocument()
   })
 
-  it('clicking the table name button calls onTableClick with full_name', async () => {
-    const { onTableClick } = renderBrowser()
-    await screen.findByText('events')
-    const tableBtn = screen.getAllByTitle('Insert SELECT')[0]
-    fireEvent.click(tableBtn)
-    expect(onTableClick).toHaveBeenCalledWith('events')
+  it('shows the tables of a connection that has no settings yet', async () => {
+    open([table('orders')], { '/api/connections/one/schema': () => null as unknown as object })
+    expect(await button('orders')).toBeVisible()
   })
 
-  it('clicking the chevron/expand button does NOT call onTableClick', async () => {
-    const { onTableClick } = renderBrowser()
-    await screen.findByText('events')
-    const expandBtn = screen.getAllByTitle('Expand columns')[0]
-    fireEvent.click(expandBtn)
-    expect(onTableClick).not.toHaveBeenCalled()
+  it('opens and closes a table, without writing its name', async () => {
+    const { user } = open([table('orders'), table('events')])
+    await user.click(await button('Columns of orders'))
+    expect(await button('id of main.orders')).toBeVisible()
+    await user.click(await button('Columns of orders'))
+    expect(screen.queryByRole('button', { name: 'id of main.orders' })).not.toBeInTheDocument()
+    expect(onTable).not.toHaveBeenCalled()
   })
 
-  it('search input filters the table list', async () => {
-    renderBrowser()
-    await screen.findByText('events')
-    const input = screen.getByPlaceholderText('Search tables…')
-    fireEvent.change(input, { target: { value: 'sess' } })
-    expect(screen.queryByText('events')).not.toBeInTheDocument()
-    expect(screen.getByText('sessions')).toBeInTheDocument()
+  it('gives the full name of a table, and the name of a column', async () => {
+    const { user } = open([table('events')])
+    await user.click(await button('events'))
+    await user.click(await button('id of main.events'))
+    expect([onTable.mock.calls, onColumn.mock.calls]).toEqual([
+      [['main.events']],
+      [['id of main.events']],
+    ])
   })
 
-  it('expanding a table fetches and renders columns', async () => {
-    useAppStore.setState({ activeConnectionId: 'conn-1' })
-    mockFetchTables.mockResolvedValue({ tables: TABLES_WITH_SCHEMA })
-    renderBrowser()
-    // Wait for schema node to appear, then expand it
-    const schemaBtn = await screen.findByText('main')
-    fireEvent.click(schemaBtn)
-    // Now table is visible — expand it to see columns
-    await screen.findByText('events')
-    fireEvent.click(screen.getAllByTitle('Expand columns')[0])
-    await waitFor(() => {
-      expect(mockFetchColumns).toHaveBeenCalledWith('conn-1', 'main.events', expect.anything())
-      expect(screen.getByText('user_id')).toBeInTheDocument()
-      expect(screen.getByText('timestamp')).toBeInTheDocument()
+  it('has a level for the schemas when there are several, open on the events', async () => {
+    const { user } = open([table('events'), table('invoices', 'finance')])
+    expect(await button('events')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'invoices' })).not.toBeInTheDocument()
+    await user.click(await button('finance'))
+    expect(await button('invoices')).toBeVisible()
+  })
+
+  it('has a level for the catalogs too', async () => {
+    const { user } = open([
+      table('events', 'web', 'prod'),
+      table('invoices', 'finance', 'prod'),
+      table('events_copy', 'web', 'dev'),
+    ])
+    await user.click(await button('dev'))
+    await user.click(await button('events_copy'))
+    expect(onTable).toHaveBeenCalledWith('dev.web.events_copy')
+  })
+
+  it('finds a table when there are many, wherever it is', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => table(`table ${i}`))
+    const { user } = open([...many, table('invoices', 'finance')])
+    const field = await screen.findByPlaceholderText('Search tables…')
+    await user.type(field, 'INVO')
+    expect(await button('invoices')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'table 1' })).not.toBeInTheDocument()
+  })
+
+  it('says it when the tables cannot be listed', async () => {
+    openPage(<CatalogBrowser onTable={onTable} onColumn={onColumn} />, '/query-studio')
+    expect(await screen.findByText('Your tables could not be listed.')).toBeVisible()
+  })
+
+  it('says it when the columns cannot be listed', async () => {
+    openPage(<CatalogBrowser onTable={onTable} onColumn={onColumn} />, '/query-studio', {
+      '/api/connections/one/schema': { events_table: 'events', custom_properties: [] },
+      '/api/connections/one/tables': { tables: [table('events')] },
     })
-  })
-
-  it('table name button calls onTableClick with schema-qualified full_name', async () => {
-    mockFetchTables.mockResolvedValue({ tables: TABLES_WITH_SCHEMA })
-    const { onTableClick } = renderBrowser()
-    // Expand schema first
-    const schemaBtn = await screen.findByText('main')
-    fireEvent.click(schemaBtn)
-    await screen.findByText('events')
-    fireEvent.click(screen.getAllByTitle('Insert SELECT')[0])
-    expect(onTableClick).toHaveBeenCalledWith('main.events')
+    expect(await screen.findByText('Its columns could not be listed.')).toBeVisible()
   })
 })

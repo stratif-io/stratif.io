@@ -78,6 +78,22 @@ export const ANOMALY_SPEC: Record<string, AnomalyTypeSpec> = {
       { key: "arrivals", label: "arrivals ×", default: 0.05, min: 0, max: 1 },
     ],
   },
+  external_shock: {
+    type: "external_shock",
+    label: "External shock",
+    cssVar: "--anomaly-outage",
+    effectFields: [
+      { key: "arrivals", label: "arrivals ×", default: 0.3, min: 0, max: 20 },
+    ],
+  },
+  viral_event: {
+    type: "viral_event",
+    label: "Viral event",
+    cssVar: "--anomaly-marketing-campaign",
+    effectFields: [
+      { key: "arrivals", label: "arrivals ×", default: 5, min: 0.1, max: 100 },
+    ],
+  },
   feature_regression: {
     type: "feature_regression",
     label: "Feature regression",

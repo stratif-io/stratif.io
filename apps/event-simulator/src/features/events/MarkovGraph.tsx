@@ -17,6 +17,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { cn } from "@stratif-io/design-system";
+import { eventPaint } from "@/lib/eventColors";
 import type { MarkovConfig } from "@/types/simulation";
 
 interface Props {
@@ -28,12 +29,13 @@ interface Props {
 const NODE_WIDTH = 148;
 const NODE_HEIGHT = 38;
 const END_NODE_ID = "__end__";
+const EDGE_COLOR = "hsl(var(--muted-foreground) / 0.8)";
 
 // ── Custom node ─────────────────────────────────────────────────────────────
 
 type EventNodeData = {
   label: string;
-  color: string;
+  color?: string | null;
   selected: boolean;
   isEnd?: boolean;
   isStart?: boolean;
@@ -46,8 +48,7 @@ function EventNode({ data }: NodeProps) {
     return (
       <div
         className={cn(
-          "flex items-center justify-center rounded-md border-2 border-dashed text-xs font-medium transition-all",
-          "bg-background/60 border-border text-muted-foreground",
+          "flex items-center justify-center rounded-md border border-dashed border-mark bg-background text-xs text-muted-foreground",
         )}
         style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
       >
@@ -57,29 +58,24 @@ function EventNode({ data }: NodeProps) {
       </div>
     );
   }
+  const { fill, ink } = eventPaint(d.color);
   return (
     <div
       className={cn(
-        "flex items-center gap-2 rounded-md px-3 text-xs font-semibold transition-all shadow-sm relative",
-        d.selected
-          ? "ring-2 ring-offset-1 ring-white/80 shadow-md"
-          : "hover:shadow-md",
+        "relative flex items-center gap-2 rounded-md px-3 text-xs font-semibold",
+        d.selected &&
+          "ring-2 ring-foreground ring-offset-2 ring-offset-background",
       )}
       style={{
         width: NODE_WIDTH,
         height: NODE_HEIGHT,
-        background: d.color,
-        color: "#fff",
-        boxShadow: d.selected
-          ? `0 0 0 3px ${d.color}66, 0 4px 12px ${d.color}44`
-          : d.isStart
-            ? `0 0 0 2px ${d.color}, 0 0 0 4px ${d.color}66, 0 4px 16px ${d.color}55`
-            : undefined,
+        background: fill,
+        color: ink,
       }}
     >
       <Handle type="target" position={Position.Left} className="opacity-0" />
-      {d.isStart ? (
-        // Filled play triangle — session entry point indicator
+      {/* Filled play triangle — session entry point indicator */}
+      {d.isStart && (
         <svg
           width="8"
           height="10"
@@ -87,17 +83,12 @@ function EventNode({ data }: NodeProps) {
           className="shrink-0"
           aria-hidden
         >
-          <polygon points="0,0 8,5 0,10" fill="rgba(255,255,255,0.9)" />
+          <polygon points="0,0 8,5 0,10" fill="currentColor" />
         </svg>
-      ) : (
-        <span
-          className="size-2 rounded-full bg-white/30 shrink-0"
-          aria-hidden
-        />
       )}
       <span className="truncate">{d.label}</span>
       {d.isStart && d.startWeight != null && d.startWeight < 1 && (
-        <span className="ml-auto text-[9px] font-bold text-white/70 shrink-0">
+        <span className="ml-auto text-[11px] font-medium shrink-0">
           {Math.round(d.startWeight * 100)}%
         </span>
       )}
@@ -150,9 +141,9 @@ function EdgeLabel({
         style={{
           position: "absolute",
           transform: `translate(-50%, -50%) translate(${x}px,${y}px)`,
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: 500,
-          color: "#6b7280",
+          color: "hsl(var(--muted-foreground))",
           background: "hsl(var(--background))",
           padding: "2px 5px",
           borderRadius: 3,
@@ -190,8 +181,7 @@ function SelfLoopEdge({
   // Tangent at t=1 for cubic bezier: 3*(P3 - C2)
   const arrowDx = p3x - c2x;
   const arrowDy = p3y - c2y;
-  const stroke =
-    (style as React.CSSProperties)?.stroke ?? "rgba(107,114,128,0.8)";
+  const stroke = (style as React.CSSProperties)?.stroke ?? EDGE_COLOR;
   const lpad = (labelBgPadding as number[] | undefined) ?? [5, 3];
   return (
     <>
@@ -210,9 +200,9 @@ function SelfLoopEdge({
             style={{
               position: "absolute",
               transform: `translate(-50%, -50%) translate(${ncx}px,${ncy - r * 2.6}px)`,
-              fontSize: 10,
+              fontSize: 11,
               fontWeight: 500,
-              color: "#6b7280",
+              color: "hsl(var(--muted-foreground))",
               background: "hsl(var(--background))",
               padding: `${lpad[1]}px ${lpad[0]}px`,
               borderRadius: 3,
@@ -266,8 +256,7 @@ function BiEdge({
   // Tangent at t=1 for quadratic bezier: 2*(endpoint - control)
   const arrowDx = tx - cx;
   const arrowDy = targetY - cy;
-  const stroke =
-    (style as React.CSSProperties)?.stroke ?? "rgba(107,114,128,0.8)";
+  const stroke = (style as React.CSSProperties)?.stroke ?? EDGE_COLOR;
 
   return (
     <>
@@ -300,8 +289,7 @@ function StraightEdge({
   const ly = (sourceY + targetY) / 2;
   const arrowDx = targetX - sourceX;
   const arrowDy = targetY - sourceY;
-  const stroke =
-    (style as React.CSSProperties)?.stroke ?? "rgba(107,114,128,0.8)";
+  const stroke = (style as React.CSSProperties)?.stroke ?? EDGE_COLOR;
 
   return (
     <>
@@ -342,7 +330,7 @@ function layoutNodes(
     // which reduces crossings in cyclic Markov graphs
     acyclicer: "greedy",
     nodesep: 52,
-    ranksep: 112,
+    ranksep: 64,
     marginx: 24,
     marginy: 24,
   });
@@ -379,7 +367,7 @@ function layoutNodes(
       position: { x: x - NODE_WIDTH / 2, y: y - NODE_HEIGHT / 2 },
       data: {
         label: ev.name,
-        color: ev.color ?? "#6366f1",
+        color: ev.color,
         selected: ev.name === selected,
         isStart: startWeight != null && startWeight > 0,
         startWeight: startWeight ?? 0,
@@ -393,7 +381,7 @@ function layoutNodes(
       id: END_NODE_ID,
       type: "eventNode",
       position: { x: x - NODE_WIDTH / 2, y: y - NODE_HEIGHT / 2 },
-      data: { label: "[end]", color: "", selected: false, isEnd: true },
+      data: { label: "[end]", selected: false, isEnd: true },
     });
   }
 
@@ -420,8 +408,8 @@ function buildEdges(config: MarkovConfig, showEnd: boolean): Edge[] {
       const isEnd = to === "[end]";
       if (isEnd && !showEnd) continue;
       const targetId = isEnd ? END_NODE_ID : to;
-      const strokeWidth = 1 + prob * 6;
-      const opacity = 0.3 + prob * 0.6;
+      const strokeWidth = 1 + prob * 3;
+      const opacity = 0.5 + prob * 0.5;
       const isSelf = from === targetId;
       const isBidi = !isSelf && pairSet.has([from, targetId].sort().join("||"));
       const sign = isBidi ? (from < targetId ? 1 : -1) : 0;
@@ -434,10 +422,9 @@ function buildEdges(config: MarkovConfig, showEnd: boolean): Edge[] {
         label: `${(prob * 100).toFixed(0)}%`,
         labelBgPadding: [3, 5] as [number, number],
         style: {
-          stroke: `rgba(107,114,128,${opacity})`,
+          stroke: `hsl(var(--muted-foreground) / ${opacity})`,
           strokeWidth,
         },
-        animated: prob >= 0.6,
       });
     }
   }
@@ -511,25 +498,25 @@ function MarkovGraphInner({
       onNodeClick={handleNodeClick}
       onPaneClick={handlePaneClick}
       fitView
-      fitViewOptions={{ padding: 0.25 }}
+      fitViewOptions={{ padding: 0.1, maxZoom: 1.25 }}
       proOptions={{ hideAttribution: true }}
       className="bg-background"
     >
       <Background gap={20} color="hsl(var(--border))" />
       <Controls
         showInteractive={false}
-        className="!shadow-none !border !border-border !rounded-md overflow-hidden"
+        className="border rounded-md overflow-hidden"
       />
       <Panel position="top-right" className="flex items-center gap-2">
         <button
           onClick={onToggleEnd}
-          className="text-[10px] px-2.5 py-1 rounded-md border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+          className="text-xs font-medium px-2.5 py-1.5 rounded-md border bg-background text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
         >
           {showEnd ? "Hide [end]" : "Show [end]"}
         </button>
       </Panel>
       <Panel position="bottom-center">
-        <p className="text-[10px] text-muted-foreground bg-background/80 px-2 py-0.5 rounded-full border border-border">
+        <p className="text-xs text-faint bg-background px-2 py-0.5 rounded-md">
           Click a node to inspect transitions · drag to rearrange
         </p>
       </Panel>
@@ -544,7 +531,7 @@ export function MarkovGraph({ config, selectedNode, onNodeSelect }: Props) {
 
   if (config.events.length === 0) {
     return (
-      <div className="flex h-full items-center justify-center bg-muted/20">
+      <div className="flex h-full items-center justify-center">
         <div className="text-center space-y-1">
           <p className="text-sm font-medium text-foreground">No events yet</p>
           <p className="text-xs text-muted-foreground">

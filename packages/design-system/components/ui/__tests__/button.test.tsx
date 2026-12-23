@@ -40,7 +40,7 @@ describe("Button", () => {
       render(<Button variant="outline">Outline</Button>);
       const button = screen.getByRole("button");
       expect(button).toHaveClass("border");
-      expect(button).toHaveClass("border-input");
+      expect(button).toHaveClass("border-mark");
     });
 
     it("applies secondary variant styles", () => {
@@ -64,32 +64,14 @@ describe("Button", () => {
   });
 
   describe("sizes", () => {
-    it("applies default size", () => {
-      render(<Button size="default">Default Size</Button>);
-      const button = screen.getByRole("button");
-      expect(button).toHaveClass("h-11");
-      expect(button).toHaveClass("px-4");
-    });
-
-    it("applies small size", () => {
-      render(<Button size="sm">Small</Button>);
-      const button = screen.getByRole("button");
-      expect(button).toHaveClass("h-10");
-      expect(button).toHaveClass("px-3");
-    });
-
-    it("applies large size", () => {
-      render(<Button size="lg">Large</Button>);
-      const button = screen.getByRole("button");
-      expect(button).toHaveClass("h-12");
-      expect(button).toHaveClass("px-8");
-    });
-
-    it("applies icon size", () => {
-      render(<Button size="icon">Icon</Button>);
-      const button = screen.getByRole("button");
-      expect(button).toHaveClass("h-11");
-      expect(button).toHaveClass("w-11");
+    it.each([
+      ["default", "h-9", "max-desk:h-11"],
+      ["sm", "h-8", "max-desk:h-10"],
+      ["lg", "h-10", "max-desk:h-12"],
+      ["icon", "h-9", "max-desk:h-11"],
+    ] as const)("%s is taller for a finger", (size, height, onPhone) => {
+      render(<Button size={size}>Go</Button>);
+      expect(screen.getByRole("button")).toHaveClass(height, onPhone);
     });
   });
 

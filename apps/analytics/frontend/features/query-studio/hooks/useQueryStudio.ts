@@ -1,68 +1,74 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { create } from 'zustand'
+import { useScope } from '@/features/question/hooks/useScope'
 import { executeQueryStudio } from '@/lib/api'
 import { useAppStore } from '@/stores'
 import type { QueryStudioResponse } from '@/types'
+import { dedent, firstQuery, limited } from '../sql'
 
-const MAX_HISTORY = 20
+const LAST = 20 // queries
 
-export interface UseQueryStudioReturn {
-  sql: string
-  setSql: (sql: string) => void
-  result: QueryStudioResponse | null
-  isRunning: boolean
-  history: string[]
-  execute: (limit: number | null) => Promise<void>
-  restoreFromHistory: (sql: string) => void
+/** Where the query comes from: another page, a query that we propose, or an empty editor. */
+export type Origin = 'question' | 'proposal' | 'nothing'
+
+interface Draft {
+  /** What is being written. Nothing until somebody writes. */
+  sql: string | null
+  origin: Origin
+  /** The last queries, the latest first. */
+  last: string[]
 }
 
-export function useQueryStudio(): UseQueryStudioReturn {
-  const activeConnectionId = useAppStore((s) => s.activeConnectionId)
-  const pendingQueryStudioSql = useAppStore((s) => s.pendingQueryStudioSql)
-  const setPendingQueryStudioSql = useAppStore((s) => s.setPendingQueryStudioSql)
-  const [sql, setSql] = useState(() => useAppStore.getState().pendingQueryStudioSql ?? '')
+/** It waits here while other pages are open. */
+export const useDraft = create<Draft>(() => ({ sql: null, origin: 'proposal', last: [] }))
 
+const failed = (error: string): QueryStudioResponse => ({
+  columns: [],
+  rows: [],
+  execution_time_ms: 0,
+  error,
+})
+
+export function useQueryStudio() {
+  const { connection, asked } = useScope()
+  const sent = useAppStore((state) => state.pendingQueryStudioSql)
+  const setSent = useAppStore((state) => state.setPendingQueryStudioSql)
+  const { sql: written, origin, last } = useDraft()
+  const [result, setResult] = useState<QueryStudioResponse>()
+
+  // Another page sent its query here.
   useEffect(() => {
-    if (pendingQueryStudioSql) {
-      setSql(pendingQueryStudioSql)
-      setPendingQueryStudioSql(null)
-    }
-  }, [pendingQueryStudioSql, setPendingQueryStudioSql])
-  const [result, setResult] = useState<QueryStudioResponse | null>(null)
-  const [isRunning, setIsRunning] = useState(false)
-  const [history, setHistory] = useState<string[]>([])
+    if (sent === null) return
+    useDraft.setState({ sql: dedent(sent), origin: 'question' })
+    setSent(null)
+  }, [sent, setSent])
 
-  const execute = useCallback(
-    async (limit: number | null) => {
-      if (!sql.trim()) return
-      const trimmed = sql.trim()
-      const hasLimit = /\blimit\b/i.test(trimmed)
-      const finalSql = limit !== null && !hasLimit ? `${trimmed}\nLIMIT ${limit}` : trimmed
-      setIsRunning(true)
-      try {
-        const response = await executeQueryStudio(
-          {
-            sql: finalSql,
-            connection_id: activeConnectionId ?? undefined,
-          },
-          {
-            meta: {
-              cardName: 'SQL Studio',
-              querySnippet: trimmed.slice(0, 80),
-            },
-          }
-        )
-        setResult(response)
-        setHistory((prev) => [trimmed, ...prev].slice(0, MAX_HISTORY))
-      } finally {
-        setIsRunning(false)
-      }
+  const sql = sent === null ? (written ?? firstQuery(asked)) : dedent(sent)
+  const { mutate, isPending } = useMutation({
+    mutationFn: ({ sql, isLimited }: { sql: string; isLimited: boolean }) =>
+      executeQueryStudio(
+        { sql: isLimited ? limited(sql) : sql, connection_id: connection ?? undefined },
+        { meta: { cardName: 'SQL', querySnippet: sql.slice(0, 80) } }
+      ),
+    onMutate: ({ sql }) => {
+      const others = last.filter((one) => one !== sql)
+      useDraft.setState({ last: [sql, ...others].slice(0, LAST) })
     },
-    [sql, activeConnectionId]
-  )
+    onSuccess: setResult,
+    onError: (error) => setResult(failed(error.message)),
+  })
 
-  const restoreFromHistory = useCallback((historySql: string) => {
-    setSql(historySql)
-  }, [])
-
-  return { sql, setSql, result, isRunning, history, execute, restoreFromHistory }
+  return {
+    sql,
+    origin: sent === null ? origin : 'question',
+    write: (sql: string) => useDraft.setState(sql.trim() ? { sql } : { sql, origin: 'nothing' }),
+    last,
+    takeAgain: (sql: string) => useDraft.setState({ sql, origin: 'proposal' }),
+    result,
+    isRunning: isPending,
+    run: (isLimited: boolean) => {
+      if (sql.trim() && !isPending) mutate({ sql: sql.trim(), isLimited })
+    },
+  }
 }

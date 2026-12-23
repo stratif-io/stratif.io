@@ -1,7 +1,8 @@
 import { lazy, type ComponentType } from 'react'
+import { matchPath } from 'react-router-dom'
 
-function page(path: string, load: () => Promise<ComponentType>) {
-  return { path, load, Component: lazy(async () => ({ default: await load() })) }
+function page(path: string, name: string, load: () => Promise<ComponentType>) {
+  return { path, name, load, Component: lazy(async () => ({ default: await load() })) }
 }
 
 /**
@@ -9,38 +10,44 @@ function page(path: string, load: () => Promise<ComponentType>) {
  * demo uses this list too: a page added here appears in both.
  */
 export const pages = [
-  page('/dashboard', () =>
-    import('@/features/dashboard/DashboardPage').then((m) => m.DashboardPage)
+  page('/dashboard', 'Overview', () =>
+    import('@/features/overview/OverviewPage').then((m) => m.OverviewPage)
   ),
-  page('/trends', () => import('@/features/analytics/trends/TrendsPage').then((m) => m.TrendsPage)),
-  page('/retention', () =>
+  page('/trends', 'Trends', () =>
+    import('@/features/analytics/trends/TrendsPage').then((m) => m.TrendsPage)
+  ),
+  page('/funnel', 'Funnel', () =>
+    import('@/features/analytics/funnel/FunnelPage').then((m) => m.FunnelPage)
+  ),
+  page('/retention', 'Retention', () =>
     import('@/features/analytics/retention/RetentionPage').then((m) => m.RetentionPage)
   ),
-  page('/paths', () =>
-    import('@/features/analytics/paths/PathsExplorerPage').then((m) => m.PathsExplorerPage)
+  page('/paths', 'Paths', () =>
+    import('@/features/analytics/paths/PathsPage').then((m) => m.PathsPage)
   ),
-  page('/people', () => import('@/features/people/PeoplePage').then((m) => m.PeoplePage)),
-  page('/funnel', () =>
-    import('@/features/analytics/paths/FunnelDetailPage').then((m) => m.FunnelDetailPage)
-  ),
-  page('/pivot', () =>
-    import('@/features/analytics/pivot/NewPivotPage').then((m) => m.NewPivotPage)
-  ),
-  page('/events', () => import('@/features/events/EventsPage').then((m) => m.EventsPage)),
-  page('/connections', () =>
-    import('@/features/connections/ConnectionsPage').then((m) => m.ConnectionsPage)
-  ),
-  page('/connections/new', () =>
-    import('@/features/connections/NewConnectionPage').then((m) => m.NewConnectionPage)
-  ),
-  page('/connections/:id/:tab?', () =>
-    import('@/features/connections/ConnectionDetailPage').then((m) => m.ConnectionDetailPage)
-  ),
-  page('/query-studio', () =>
+  page('/people', 'People', () => import('@/features/people/PeoplePage').then((m) => m.PeoplePage)),
+  page('/events', 'Events', () => import('@/features/events/EventsPage').then((m) => m.EventsPage)),
+  page('/query-studio', 'SQL', () =>
     import('@/features/query-studio/QueryStudioPage').then((m) => m.QueryStudioPage)
   ),
-  page('/query-log', () => import('@/features/query-log/QueryLogPage').then((m) => m.QueryLogPage)),
+  page('/pivot', 'Pivot', () =>
+    import('@/features/analytics/pivot/PivotPage').then((m) => m.PivotPage)
+  ),
+  page('/connections', 'Connections', () =>
+    import('@/features/connections/ConnectionsPage').then((m) => m.ConnectionsPage)
+  ),
+  page('/connections/new', 'New connection', () =>
+    import('@/features/connections/NewConnectionPage').then((m) => m.NewConnectionPage)
+  ),
+  page('/connections/:id/:tab?', 'Connection', () =>
+    import('@/features/connections/ConnectionDetailPage').then((m) => m.ConnectionDetailPage)
+  ),
+  page('/query-log', 'Query log', () =>
+    import('@/features/query-log/QueryLogPage').then((m) => m.QueryLogPage)
+  ),
 ]
+
+export const pageAt = (pathname: string) => pages.find(({ path }) => matchPath(path, pathname))
 
 /** Any other address, without the sidebar. The demo opens its dashboard instead. */
 export const NotFoundPage = lazy(() =>

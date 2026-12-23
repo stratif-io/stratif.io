@@ -1,228 +1,101 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import type { Connection } from '@/types'
+import { openPage, type Answer } from '@/test/app'
 import { CredentialsStep } from '../CredentialsStep'
 
-vi.mock('../../../hooks/useConnectionsData', () => ({
-  useTestConnection: vi.fn(),
-  useUpdateConnection: vi.fn(() => ({
-    mutate: vi.fn(),
-    isPending: false,
-    isSuccess: false,
-    isError: false,
-    error: null,
-  })),
-  useConnectionCredentials: vi.fn(() => ({ data: { fields: {} } })),
-  useConnectionString: vi.fn(() => ({ data: null })),
-}))
+afterEach(() => vi.useRealTimers())
 
-import { useTestConnection, useUpdateConnection } from '../../../hooks/useConnectionsData'
+const SHOP = { id: 'shop', name: 'Shop', db_type: 'postgresql' } as Connection
+const TESTS = '/api/connections/shop/test'
 
-const mockConnection = Object.freeze({
-  id: 'conn-1',
-  name: 'my-db',
-  db_type: 'postgresql',
-  created_at: '2024-01-01T00:00:00Z',
-})
-
-function renderStep(overrides: Partial<Parameters<typeof CredentialsStep>[0]> = {}) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={qc}>
-      <CredentialsStep
-        connection={mockConnection}
-        onTestStatusChange={vi.fn()}
-        onNext={vi.fn()}
-        {...overrides}
-      />
-    </QueryClientProvider>
-  )
+function open(answers?: Record<string, Answer>) {
+  const onNext = vi.fn()
+  const page = openPage(<CredentialsStep connection={SHOP} onNext={onNext} />, '/connections', {
+    '/api/connections/shop': SHOP,
+    '/api/connections/shop/credentials': {
+      fields: { host: 'db.example.com', port: 5432, password: null },
+    },
+    [TESTS]: { ok: true, db_type: 'postgresql' },
+    ...answers,
+  })
+  return { ...page, onNext, saved: () => page.sent('/api/connections/shop') }
 }
 
-beforeEach(() => {
-  vi.clearAllMocks()
-  vi.mocked(useTestConnection).mockReturnValue({
-    mutate: vi.fn(),
-    isPending: false,
-    data: undefined,
-    error: null,
-    reset: vi.fn(),
-  } as unknown as ReturnType<typeof useTestConnection>)
+const state = () => screen.getByTestId('credentials-test-state')
+const next = () => screen.getByRole('button', { name: 'Next' })
+const isConnected = () => waitFor(() => expect(state()).toHaveTextContent('Connected'))
+
+it('tests the connection when it opens, then lets go on', async () => {
+  const { user, onNext, asked } = open()
+  expect(state()).toHaveTextContent('Testing connection…')
+  expect(next()).toBeDisabled()
+
+  await isConnected()
+  expect(asked(TESTS)).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: 'Re-test' })).not.toBeInTheDocument()
+  await user.click(next())
+  expect(onNext).toHaveBeenCalled()
 })
 
-describe('CredentialsStep', () => {
-  it('shows testing state while auto-test is pending', () => {
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: true,
-      data: undefined,
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep()
-    expect(screen.getByTestId('credentials-test-state')).toHaveTextContent(/testing/i)
+it('says why the database does not answer, and tests again', async () => {
+  let isUp = false
+  const { user } = open({
+    [TESTS]: () => {
+      if (!isUp) throw new Error('password authentication failed')
+      return { ok: true }
+    },
   })
+  await waitFor(() => expect(state()).toHaveTextContent('Connection failed'))
+  expect(state()).toHaveTextContent('password authentication failed')
+  expect(next()).toBeDisabled()
 
-  it('shows success banner when test passes', () => {
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false,
-      data: { ok: true, db_type: 'postgresql' },
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep()
-    expect(screen.getByTestId('credentials-test-state')).toHaveTextContent(/connected/i)
-  })
+  isUp = true
+  await user.click(screen.getByRole('button', { name: 'Re-test' }))
+  await isConnected()
+})
 
-  it('shows failure banner when test fails', () => {
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false,
-      data: { ok: false },
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep()
-    expect(screen.getByTestId('credentials-test-state')).toHaveTextContent(/failed/i)
-  })
+it('saves what was typed, once the typing stops, then tests again', async () => {
+  const { user, saved, asked } = open()
+  await isConnected()
+  await user.type(screen.getByLabelText('User'), 'reader')
+  expect(saved()).toEqual([])
+  await waitFor(() => expect(saved()).toEqual([{ credentials: { user: 'reader' } }]))
+  await waitFor(() => expect(asked(TESTS)).toHaveLength(2))
+  expect(await screen.findByTestId('save-status')).toHaveTextContent('Saved')
+})
 
-  it('calls onTestStatusChange with "testing" when test is pending', () => {
-    const onTestStatusChange = vi.fn()
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: true,
-      data: undefined,
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep({ onTestStatusChange })
-    expect(onTestStatusChange).toHaveBeenCalledWith('testing')
-  })
+it('saves at once what was typed when the page is left', async () => {
+  const { user, close, saved } = open()
+  await isConnected()
+  await user.type(screen.getByLabelText('Password'), 'secret')
+  close()
+  await waitFor(() => expect(saved()).toEqual([{ credentials: { password: 'secret' } }]))
+})
 
-  it('calls onTestStatusChange with "connected" when test succeeds', () => {
-    const onTestStatusChange = vi.fn()
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false,
-      data: { ok: true },
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep({ onTestStatusChange })
-    expect(onTestStatusChange).toHaveBeenCalledWith('connected')
-  })
+it('gives the connection another name', async () => {
+  const { user, saved } = open()
+  await isConnected()
+  const name = screen.getByLabelText('Connection name')
+  expect(name).toHaveValue('Shop')
+  await user.clear(name)
+  await user.type(name, 'Big shop')
+  await waitFor(() => expect(saved()).toEqual([{ name: 'Big shop' }]))
+})
 
-  it('calls onTestStatusChange with "failed" when test fails', () => {
-    const onTestStatusChange = vi.fn()
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false,
-      data: { ok: false },
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep({ onTestStatusChange })
-    expect(onTestStatusChange).toHaveBeenCalledWith('failed')
-  })
+it('saves nothing when nothing has changed', async () => {
+  const { user, close, saved } = open()
+  await isConnected()
+  const name = screen.getByLabelText('Connection name')
+  await user.type(name, '!')
+  await user.type(name, '{Backspace}')
+  close()
+  expect(saved()).toEqual([])
+})
 
-  it('disables Next button while test is pending', () => {
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: true,
-      data: undefined,
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep()
-    expect(screen.getByRole('button', { name: /next/i })).toBeDisabled()
-  })
-
-  it('enables Next button when test passes', () => {
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false,
-      data: { ok: true },
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep()
-    expect(screen.getByRole('button', { name: /next/i })).not.toBeDisabled()
-  })
-
-  it('shows Re-test button when test fails', () => {
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false,
-      data: { ok: false },
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep()
-    expect(screen.getByRole('button', { name: /re-test/i })).toBeInTheDocument()
-  })
-
-  it('calls mutate with connection.id on mount (auto-test)', () => {
-    const mutate = vi.fn()
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate,
-      isPending: false,
-      data: undefined,
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep()
-    expect(mutate).toHaveBeenCalledWith(mockConnection.id)
-  })
-
-  it('does NOT show Re-test button when test passes', () => {
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false,
-      data: { ok: true },
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep()
-    expect(screen.queryByRole('button', { name: /re-test/i })).not.toBeInTheDocument()
-  })
-
-  it('debounces credential save: does not call update.mutate immediately on form input, only after 1000ms', () => {
-    vi.useFakeTimers()
-    const updateMutate = vi.fn()
-    vi.mocked(useUpdateConnection).mockReturnValue({
-      mutate: updateMutate,
-      isPending: false,
-      isSuccess: false,
-      isError: false,
-      error: null,
-    } as unknown as ReturnType<typeof useUpdateConnection>)
-    renderStep()
-    const form = document.querySelector('form')!
-    form.dispatchEvent(new Event('input', { bubbles: true }))
-    // Should NOT fire synchronously
-    expect(updateMutate).not.toHaveBeenCalled()
-    // Advance past debounce window
-    vi.advanceTimersByTime(999)
-    expect(updateMutate).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(1)
-    // At this point the debounce fires; saveCredentials skips mutate for empty fields,
-    // but the important thing is it was NOT called before the debounce elapsed
-    vi.useRealTimers()
-  })
-
-  it('calls onNext when Next button is clicked', async () => {
-    const onNext = vi.fn()
-    vi.mocked(useTestConnection).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false,
-      data: { ok: true },
-      error: null,
-      reset: vi.fn(),
-    } as unknown as ReturnType<typeof useTestConnection>)
-    renderStep({ onNext })
-    await userEvent.click(screen.getByRole('button', { name: /next/i }))
-    expect(onNext).toHaveBeenCalled()
-  })
+it('says why a change could not be saved', async () => {
+  const { user } = open({ '/api/connections/shop': undefined as unknown as Answer })
+  await isConnected()
+  await user.type(screen.getByLabelText('User'), 'reader')
+  expect(await screen.findByRole('alert')).toHaveTextContent('No answer for /api/connections/shop')
 })

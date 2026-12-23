@@ -1,194 +1,203 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, expect, it, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes } from 'react-router-dom'
+import { useAppStore } from '@/stores'
+import { openAt, type Answer } from '@/test/app'
 import { ConnectionDetailPage } from '../ConnectionDetailPage'
 
-const mockSetActiveConnectionId = vi.fn()
-vi.mock('@/stores', () => ({
-  useAppStore: (
-    selector?: (s: { setActiveConnectionId: typeof mockSetActiveConnectionId }) => unknown
-  ) =>
-    selector
-      ? selector({ setActiveConnectionId: mockSetActiveConnectionId })
-      : { setActiveConnectionId: mockSetActiveConnectionId },
+// It needs the router of the app. The dialog that it opens has its own tests.
+vi.mock('react-router-dom', async (load) => ({
+  ...(await load<typeof import('react-router-dom')>()),
+  useBlocker: () => ({ state: 'unblocked' }),
 }))
+afterEach(() => vi.useRealTimers())
 
-vi.mock('../hooks/useConnectionsData', () => ({
-  useConnection: vi.fn(),
-  useTestConnection: vi.fn(() => ({
-    mutate: vi.fn(),
-    isPending: false,
-    data: undefined,
-    error: null,
-    reset: vi.fn(),
-  })),
-  useUpdateConnection: vi.fn(() => ({
-    mutate: vi.fn(),
-    isPending: false,
-    isSuccess: false,
-    error: null,
-  })),
-  useConnectionCredentials: vi.fn(() => ({ data: { fields: {} } })),
-  useConnectionString: vi.fn(() => ({ data: null })),
-  useSchemaConfig: vi.fn(() => ({ data: null, isLoading: false })),
-  useUpsertSchemaConfig: vi.fn(() => ({
-    mutate: vi.fn(),
-    isPending: false,
-    isSuccess: false,
-    isError: false,
-  })),
-  useFilterConfig: vi.fn(() => ({ data: { filter_fields: [] }, isLoading: false })),
-  useUpsertFilterConfig: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
-  useFilterOptions: vi.fn(() => ({ data: null })),
-  useConnectionTables: vi.fn(() => ({ data: null, isLoading: false })),
-  useDetectSchema: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
-  useConnections: vi.fn(() => ({ data: [], isLoading: false, error: null })),
-  useDeleteConnection: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
-}))
-
-vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-router-dom')>()
-  return {
-    ...actual,
-    useBlocker: vi.fn(() => ({ state: 'idle', proceed: vi.fn(), reset: vi.fn() })),
-  }
-})
-
-vi.mock('../hooks/useSchemaForm', () => ({
-  useSchemaForm: vi.fn(() => ({
-    form: {
-      userIdField: '',
-      eventNameField: '',
-      timestampField: '',
-      eventsTable: '',
-      customProps: [],
-      userIdentityFields: {
-        email_field: null,
-        first_name_field: null,
-        last_name_field: null,
-        date_of_birth_field: null,
-        phone_field: null,
-      },
-      sessionTimeoutMinutes: 30,
-      resurrectionWindowDays: 30,
-      powerUserThresholdDays: 4,
-    },
-    updateForm: vi.fn(),
-    pendingDetections: [],
-    setPendingDetections: vi.fn(),
-    detectedColumns: [],
-    enabledFields: {},
-    setEnabledFields: vi.fn(),
-    detect: { isPending: false },
-    handleDetect: vi.fn(),
-    acceptDetection: vi.fn(),
-    rejectDetection: vi.fn(),
-    acceptAllDetections: vi.fn(),
-    upsert: { isPending: false, isSuccess: false, isError: false },
-    upsertFilter: { mutate: vi.fn(), isPending: false },
-  })),
-}))
-
-import { useConnection, useSchemaConfig } from '../hooks/useConnectionsData'
-
-const baseConn = Object.freeze({
-  id: 'conn-1',
-  name: 'My DB',
-  db_type: 'postgresql',
-  created_at: '2024-01-01T00:00:00Z',
-  updated_at: '2024-01-01T00:00:00Z',
-  schema_config: null,
-})
-
-function renderPage(step?: string) {
-  const path = step ? `/connections/conn-1/${step}` : '/connections/conn-1'
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/connections/:id/:tab?" element={<ConnectionDetailPage />} />
-          <Route path="/connections" element={<div>connections list</div>} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>
-  )
+const SCHEMA = {
+  user_id_field: 'uid',
+  event_name_field: 'event',
+  timestamp_field: 'at',
+  events_table: 'main.events',
+  custom_properties: [{ id: 'p1', name: 'plan', path: 'traits.plan', type: 'string' }],
+  session_timeout_minutes: 45,
+  resurrection_window_days: 60,
+  power_user_threshold_days: 6,
+  query_timeout_seconds: 90,
+  max_concurrent_queries: 2,
+  email_field: 'traits.email',
 }
 
-beforeEach(() => {
-  vi.clearAllMocks()
-  vi.mocked(useConnection).mockReturnValue({
-    data: baseConn,
-    isLoading: false,
-    error: null,
-  } as ReturnType<typeof useConnection>)
+const open = (step: string, answers?: Record<string, Answer>) =>
+  openAt(
+    `/connections/shop${step}`,
+    <Routes>
+      <Route path="/connections/:id/:tab?" element={<ConnectionDetailPage />} />
+      <Route path="*" element={null} />
+    </Routes>,
+    {
+      '/api/connections/shop': { id: 'shop', name: 'Shop', db_type: 'postgresql' },
+      '/api/connections/shop/test': { ok: true, db_type: 'postgresql' },
+      '/api/connections/shop/schema': SCHEMA,
+      '/api/connections/shop/filters': { filter_fields: [] },
+      '/api/connections/shop/credentials': { fields: { host: 'db.example.com' } },
+      '/api/connections/shop/tables': { tables: [] },
+      '/api/connections/shop/browse': {
+        items: [{ name: 'orders', full_name: 'main.orders', kind: 'table' }],
+      },
+      ...answers,
+    }
+  )
+
+/** What the server answers, one time after the other. */
+const inTurn =
+  (...says: (() => object)[]) =>
+  () =>
+    (says.length > 1 ? says.shift()! : says[0])()
+const refuse = () => {
+  throw new Error('The disk is full')
+}
+
+const heading = (name: string) => screen.findByRole('heading', { level: 2, name })
+const status = () => screen.getByTestId('conn-status')
+
+it('is titled with the name of the connection', async () => {
+  open('')
+  expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Shop')
+  expect(screen.getByText('PostgreSQL')).toBeInTheDocument()
 })
 
-describe('ConnectionDetailPage — default step routing', () => {
-  it('lands on credentials step for a new connection (no schema_config)', () => {
-    renderPage()
-    expect(screen.getByTestId('step-nav-credentials')).toHaveAttribute('data-active', 'true')
-  })
-
-  it('lands on table step when schema_config exists but events_table is empty', () => {
-    vi.mocked(useSchemaConfig).mockReturnValue({
-      data: { events_table: '' },
-      isLoading: false,
-    } as ReturnType<typeof useSchemaConfig>)
-    renderPage()
-    expect(screen.getByTestId('step-nav-table')).toHaveAttribute('data-active', 'true')
-  })
-
-  it('lands on fieldmap step when table is set', () => {
-    vi.mocked(useSchemaConfig).mockReturnValue({
-      data: { events_table: 'public.events' },
-      isLoading: false,
-    } as ReturnType<typeof useSchemaConfig>)
-    renderPage()
-    expect(screen.getByTestId('step-nav-fieldmap')).toHaveAttribute('data-active', 'true')
-  })
-
-  it('respects explicit step URL param', () => {
-    vi.mocked(useSchemaConfig).mockReturnValue({
-      data: { events_table: 'public.events' },
-      isLoading: false,
-    } as ReturnType<typeof useSchemaConfig>)
-    renderPage('advanced')
-    expect(screen.getByTestId('step-nav-advanced')).toHaveAttribute('data-active', 'true')
-  })
+it.each([
+  ['the credentials, when nothing else is known', null, 'Credentials'],
+  ['the table, when it is missing', { ...SCHEMA, events_table: '' }, 'Select the events table'],
+  ['the columns otherwise', SCHEMA, 'Field map'],
+])('opens %s', async (_, schema, name) => {
+  open('', { '/api/connections/shop/schema': () => schema as object })
+  expect(await heading(name)).toBeInTheDocument()
 })
 
-describe('ConnectionDetailPage — sets active connection', () => {
-  it('sets activeConnectionId to the connection being edited so GlobalFilters shows its filters', () => {
-    renderPage('fieldmap')
-    expect(mockSetActiveConnectionId).toHaveBeenCalledWith('conn-1')
-  })
+it('opens the step of the address', async () => {
+  open('/advanced')
+  expect(await heading('Advanced options')).toBeInTheDocument()
+  expect(screen.getByTestId('step-nav-advanced')).toHaveAttribute('aria-current', 'step')
 })
 
-describe('ConnectionDetailPage — layout', () => {
-  it('renders the sidebar with conn-status', () => {
-    renderPage()
-    expect(screen.getByTestId('conn-status')).toBeInTheDocument()
-  })
+it('goes from step to step', async () => {
+  const { user, path } = open('/advanced')
+  await heading('Advanced options')
+  await user.click(screen.getByTestId('step-nav-credentials'))
+  expect(await heading('Credentials')).toBeInTheDocument()
+  expect(path()).toBe('/connections/shop/credentials')
+})
 
-  it('shows loading state while connection is fetching', () => {
-    vi.mocked(useConnection).mockReturnValue({
-      data: undefined,
-      isLoading: true,
-      error: null,
-    } as ReturnType<typeof useConnection>)
-    renderPage()
-    expect(screen.getByText(/loading connection/i)).toBeInTheDocument()
-  })
+it('says which steps are done', async () => {
+  open('', { '/api/connections/shop/schema': { ...SCHEMA, timestamp_field: '' } })
+  await heading('Field map')
+  const steps = within(screen.getByRole('navigation', { name: 'Setup steps' })).getAllByRole(
+    'button'
+  )
+  expect(steps.map((step) => step.dataset.completed)).toEqual(['true', 'true', 'false', 'false'])
+})
 
-  it('shows error state when connection not found', () => {
-    vi.mocked(useConnection).mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      error: new Error('not found'),
-    } as ReturnType<typeof useConnection>)
-    renderPage()
-    expect(screen.getByText(/not found/i)).toBeInTheDocument()
+it('becomes the connection that the pages ask', async () => {
+  open('')
+  await heading('Field map')
+  expect(useAppStore.getState().activeConnectionId).toBe('shop')
+})
+
+it('tells whether the database answers', async () => {
+  open('/fieldmap')
+  await heading('Field map')
+  await waitFor(() => expect(status()).toHaveTextContent('Connected'))
+})
+
+it('tells that the database does not answer', async () => {
+  open('/fieldmap', { '/api/connections/shop/test': undefined as unknown as Answer })
+  await heading('Field map')
+  await waitFor(() => expect(status()).toHaveTextContent('Failed'))
+})
+
+it('changes the table, and keeps the other settings', async () => {
+  const { user, path, sent } = open('/table')
+  await user.click(await screen.findByRole('button', { name: 'orders' }))
+  await user.click(screen.getByRole('button', { name: /confirm table/i }))
+  await waitFor(() => expect(path()).toBe('/connections/shop/fieldmap'))
+  expect(sent('/api/connections/shop/schema')).toEqual([
+    expect.objectContaining({
+      ...SCHEMA,
+      custom_properties: [expect.objectContaining(SCHEMA.custom_properties[0])],
+      events_table: 'main.orders',
+    }),
+  ])
+})
+
+it('says why the table could not be changed', async () => {
+  const { user, path } = open('/table', {
+    '/api/connections/shop/schema': inTurn(() => SCHEMA, refuse),
   })
+  await user.click(await screen.findByRole('button', { name: 'orders' }))
+  await user.click(screen.getByRole('button', { name: /confirm table/i }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('The disk is full')
+  expect(path()).toBe('/connections/shop/table')
+})
+
+it('sends a refused filter again', async () => {
+  const filters = () => ({ filter_fields: [] })
+  const { user, sent } = open('/fieldmap', {
+    '/api/connections/shop/filters': inTurn(filters, refuse, filters),
+  })
+  await user.click(await screen.findByRole('switch', { name: 'Filter on User ID' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('The disk is full')
+  await user.click(screen.getByRole('button', { name: /retry/i }))
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  const change = { filter_fields: [expect.objectContaining({ label: 'User ID' })] }
+  expect(sent('/api/connections/shop/filters')).toEqual([change, change])
+})
+
+it('sends a refused option again', async () => {
+  const { user, sent } = open('/advanced', {
+    '/api/connections/shop/schema': inTurn(
+      () => SCHEMA,
+      refuse,
+      () => SCHEMA
+    ),
+  })
+  await user.type(await screen.findByLabelText('Max concurrent queries'), '0')
+  expect(await screen.findByRole('alert')).toHaveTextContent('The disk is full')
+  await user.click(screen.getByRole('button', { name: /retry/i }))
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  const change = expect.objectContaining({ max_concurrent_queries: 20 })
+  expect(sent('/api/connections/shop/schema')).toEqual([change, change])
+})
+
+it('keeps a change of the last second when another step opens', async () => {
+  const { user, sent } = open('/advanced')
+  await heading('Advanced options')
+  const field = screen.getByLabelText(/max concurrent queries/i)
+  await waitFor(() => expect(field).toHaveValue(2))
+  await user.clear(field)
+  await user.type(field, '7')
+  await user.click(screen.getByTestId('step-nav-fieldmap'))
+  await heading('Field map')
+  await user.click(screen.getByTestId('step-nav-advanced'))
+  expect(await screen.findByLabelText(/max concurrent queries/i)).toHaveValue(7)
+  await waitFor(() =>
+    expect(sent('/api/connections/shop/schema')).toEqual([
+      expect.objectContaining({ max_concurrent_queries: 7, user_id_field: 'uid' }),
+    ])
+  )
+})
+
+it.each([
+  ['Done', 'button', /^done/i, '/advanced'],
+  ['the way back', 'link', 'Connections', '/fieldmap'],
+])('goes back to the list with %s', async (_, role, name, step) => {
+  const { user, path } = open(step)
+  await user.click(await screen.findByRole(role, { name }))
+  expect(path()).toBe('/connections')
+})
+
+it('says that a connection is not there', async () => {
+  const { user, path } = open('', { '/api/connections/shop': undefined as unknown as Answer })
+  expect(await screen.findByRole('alert')).toHaveTextContent('No answer for /api/connections/shop')
+  await user.click(screen.getByRole('button', { name: 'Back to connections' }))
+  expect(path()).toBe('/connections')
 })

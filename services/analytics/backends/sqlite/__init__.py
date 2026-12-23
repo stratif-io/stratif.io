@@ -19,14 +19,6 @@ from services.analytics.backends.sqlite.credentials import SQLiteCredentials
 
 _EVENTS_REF_RE = re.compile(r"\b(FROM|JOIN)\s+events\b", re.IGNORECASE)
 
-_SQLITE_NUMERIC_CAST = (
-    "CASE WHEN {expr} GLOB '[0-9]*'"
-    " OR {expr} GLOB '-[0-9]*'"
-    " OR {expr} GLOB '[0-9]*.[0-9]*'"
-    " OR {expr} GLOB '-[0-9]*.[0-9]*'"
-    " THEN 1.0 ELSE NULL END"
-)
-
 
 class SQLiteBackend:
     @property
@@ -40,6 +32,10 @@ class SQLiteBackend:
     @property
     def use_pool(self) -> bool:
         return False
+
+    @property
+    def dates_are_texts(self) -> bool:
+        return True
 
     def parse_credentials(self, raw: dict) -> SQLiteCredentials:
         return SQLiteCredentials.model_validate(raw)
@@ -186,7 +182,7 @@ class SQLiteBackend:
                 lambda sql: conn.execute(sql).fetchall(),
                 events_table,
                 prop_exprs,
-                _SQLITE_NUMERIC_CAST,
+                self.to_number,
             )
             for p in proposed:
                 if p["name"] in upgrades:
@@ -231,7 +227,8 @@ class SQLiteBackend:
         extras = (
             (", " + ", ".join(f"{q}{c}{q}" for c in extra_cols)) if extra_cols else ""
         )
-        return f'(SELECT {core}{extras} FROM "{source_table}")'
+        # ``main``: the table, not a step of the query that has the same name.
+        return f'(SELECT {core}{extras} FROM main."{source_table}")'
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         return _EVENTS_REF_RE.sub(lambda m: f"{m.group(1)} {cte_body}", query.strip())
@@ -242,9 +239,19 @@ class SQLiteBackend:
             "day": f"DATE({col})",
             "week": f"DATE({col}, 'weekday 0', '-6 days')",
             "month": f"STRFTIME('%Y-%m-01', {col})",
+            "quarter": (
+                f"DATE({col}, 'start of month', "
+                f"-((STRFTIME('%m', {col}) - 1) % 3) || ' months')"
+            ),
             "year": f"STRFTIME('%Y-01-01', {col})",
         }
         return _map.get(unit, f"DATE({col})")
+
+    def add_days(self, day: str, days: str) -> str:
+        return f"DATE({day}, {days} || ' days')"
+
+    def lead(self, column: str, rows: int, window: str) -> str:
+        return f"LEAD({column}, {rows}) OVER ({window})"
 
     def date_diff_days(self, start: str, end: str) -> str:
         return f"CAST(julianday({end}) - julianday({start}) AS INTEGER)"
@@ -260,6 +267,15 @@ class SQLiteBackend:
 
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
+
+    def contains(self, expr: str) -> str:
+        return f"INSTR(LOWER({self.cast_to_text(expr)}), LOWER(?)) > 0"
+
+    def to_number(self, expr: str) -> str:
+        # Compared with a REAL, a text that is a number becomes one. Any other text is
+        # above all numbers.
+        limits = "CAST(-1.7e308 AS REAL) AND CAST(1.7e308 AS REAL)"
+        return f"CASE WHEN {expr} BETWEEN {limits} THEN CAST({expr} AS REAL) END"
 
     def json_extract_string(self, col: str, key: str) -> str:
         parts = key.split(".")

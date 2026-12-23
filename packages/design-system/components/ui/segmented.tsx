@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -18,6 +19,8 @@ interface SegmentedProps {
   onChange: (value: string) => void;
   className?: string;
   defaultValue?: string;
+  /** What is chosen here, for people who cannot see it. */
+  label?: string;
 }
 
 export function Segmented({
@@ -26,13 +29,15 @@ export function Segmented({
   onChange,
   className,
   defaultValue,
+  label,
 }: SegmentedProps) {
   return (
     <TooltipProvider delayDuration={200}>
       <div
         role="radiogroup"
+        aria-label={label}
         className={cn(
-          "inline-flex items-center gap-1 rounded-md border bg-background p-1",
+          "inline-flex items-center rounded-[9px] bg-muted p-[3px]",
           className,
         )}
       >
@@ -48,10 +53,10 @@ export function Segmented({
               data-active={active}
               onClick={() => onChange(opt.value)}
               className={cn(
-                "rounded px-2 py-1 text-xs transition-colors",
+                "h-7 grow rounded-md px-3 text-sm font-[560] transition-colors max-desk:h-9",
                 active
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  ? "bg-background text-foreground dark:bg-selected"
+                  : "text-muted-foreground hover:text-foreground",
                 isDefault && "ring-1 ring-muted-foreground/40",
               )}
             >
@@ -64,7 +69,7 @@ export function Segmented({
               <TooltipContent side="bottom">{opt.tooltip}</TooltipContent>
             </Tooltip>
           ) : (
-            <span key={opt.value}>{button}</span>
+            <Fragment key={opt.value}>{button}</Fragment>
           );
         })}
       </div>

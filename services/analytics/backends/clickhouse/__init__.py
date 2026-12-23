@@ -49,6 +49,10 @@ class ClickHouseBackend:
     def use_pool(self) -> bool:
         return False
 
+    @property
+    def dates_are_texts(self) -> bool:
+        return False
+
     def parse_credentials(self, raw: dict) -> ClickHouseCredentials:
         return ClickHouseCredentials.model_validate(raw)
 
@@ -126,8 +130,6 @@ class ClickHouseBackend:
             {"name": r[0], "full_name": f"{schema}.{r[0]}", "kind": "table"}
             for r in result.result_rows
         ]
-
-    _CH_NUMERIC_CAST = "multiIf(isNull(toFloat64OrNull(toString({expr}))), NULL, 1.0)"
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
         tables = self.get_tables(conn)
@@ -231,7 +233,7 @@ class ClickHouseBackend:
                         for p in string_props
                     }
                     upgrades = sample_property_types(
-                        _ch_execute, events_table, prop_exprs, self._CH_NUMERIC_CAST
+                        _ch_execute, events_table, prop_exprs, self.to_number
                     )
                     for p in string_props:
                         if p["name"] in upgrades:
@@ -315,6 +317,13 @@ class ClickHouseBackend:
             return f"{fn}({col}, 1)"
         return f"{fn}({col})"
 
+    def add_days(self, day: str, days: str) -> str:
+        return f"({day} + {days})"
+
+    def lead(self, column: str, rows: int, window: str) -> str:
+        whole = "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING"
+        return f"leadInFrame({column}, {rows}) OVER ({window} {whole})"
+
     def date_diff_days(self, start: str, end: str) -> str:
         return f"dateDiff('day', {start}, {end})"
 
@@ -330,14 +339,23 @@ class ClickHouseBackend:
     def cast_to_text(self, expr: str) -> str:
         return f"toString({expr})"
 
+    def contains(self, expr: str) -> str:
+        return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"
+
+    def to_number(self, expr: str) -> str:
+        return f"ifNotFinite(toFloat64OrNull({self.cast_to_text(expr)}), NULL)"
+
     def json_extract_string(self, col: str, key: str) -> str:
-        return f"JSONExtractString({col}, '{key}')"
+        # A missing key gives an empty text. The other engines give NULL.
+        path = ", ".join(f"'{part}'" for part in key.split("."))
+        return f"nullIf(JSONExtractString({col}, {path}), '')"
 
     def extract_hour(self, col: str) -> str:
         return f"toHour({col})"
 
     def extract_day_of_week(self, col: str) -> str:
-        return f"toDayOfWeek({col})"
+        # From 1 for Monday to 7 for Sunday. The driver would read a "%" as a value.
+        return f"MOD(toDayOfWeek({col}), 7)"
 
     def extract_year(self, col: str) -> str:
         return f"toYear({col})"

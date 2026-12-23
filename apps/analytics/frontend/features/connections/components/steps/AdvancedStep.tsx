@@ -1,116 +1,137 @@
+import { useState } from 'react'
 import { Button, Input, Label } from '@stratif-io/design-system'
-import { useSchemaForm } from '../../hooks/useSchemaForm'
+import type { SchemaForm } from '../../hooks/useSchemaForm'
+import type { SchemaFormState } from '../../utils/schema'
+import { Step } from '../Step'
+
+interface Option {
+  id: string
+  name: keyof SchemaFormState &
+    (
+      | 'sessionTimeoutMinutes'
+      | 'resurrectionWindowDays'
+      | 'powerUserThresholdDays'
+      | 'queryTimeoutSeconds'
+      | 'maxConcurrentQueries'
+    )
+  label: string
+  help: string
+  unit: string
+  max?: number
+}
+
+const OPTIONS: Option[] = [
+  {
+    id: 'session-timeout',
+    name: 'sessionTimeoutMinutes',
+    label: 'Visit timeout',
+    help: 'A visit ends when nothing happens for longer than this.',
+    unit: 'minutes',
+  },
+  {
+    id: 'resurrection-window',
+    name: 'resurrectionWindowDays',
+    label: 'Resurrection window',
+    help: 'On the overview, “Back after a break” counts the people who did nothing in this many days before the period.',
+    unit: 'days',
+  },
+  {
+    id: 'power-user-threshold',
+    name: 'powerUserThresholdDays',
+    label: 'Power user threshold',
+    help: 'On how many different days of the period people must come to be power users.',
+    unit: 'days',
+  },
+  {
+    id: 'query-timeout',
+    name: 'queryTimeoutSeconds',
+    label: 'Query timeout',
+    help: 'How long the overview waits for an answer.',
+    unit: 'seconds',
+    max: 600,
+  },
+  {
+    id: 'max-concurrent-queries',
+    name: 'maxConcurrentQueries',
+    label: 'Max concurrent queries',
+    help: 'How many queries one open tab sends to your warehouse at once.',
+    unit: 'queries',
+    max: 50,
+  },
+]
+
+interface OptionRowProps extends Option {
+  value: number
+  onChange: (value: number) => void
+}
+
+function OptionRow({ id, label, help, unit, max = Infinity, value, onChange }: OptionRowProps) {
+  const [draft, setDraft] = useState<string>()
+  const isRight = (text: string) => /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= max
+  const text = draft ?? String(value)
+
+  return (
+    <div className="flex items-start justify-between gap-x-6 gap-y-3 border-b py-4 max-desk:flex-col">
+      <div>
+        <Label htmlFor={id}>{label}</Label>
+        <p id={`${id}-help`} className="mt-1.5 text-sm text-muted-foreground">
+          {help}
+          {!isRight(text) && (
+            <span className="text-hot-ink">
+              {max < Infinity ? ` From 1 to ${max}.` : ' At least 1.'}
+            </span>
+          )}
+        </p>
+      </div>
+      <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
+        <Input
+          id={id}
+          type="number"
+          min={1}
+          max={max < Infinity ? max : undefined}
+          value={text}
+          aria-invalid={!isRight(text)}
+          aria-describedby={`${id}-help`}
+          onChange={({ target }) => {
+            setDraft(target.value)
+            if (isRight(target.value)) onChange(Number(target.value))
+          }}
+          onBlur={() => setDraft(undefined)}
+          className="w-24 text-foreground"
+        />
+        <span className="w-14">{unit}</span>
+      </div>
+    </div>
+  )
+}
 
 interface AdvancedStepProps {
-  connId: string
+  settings: Pick<SchemaForm, 'form' | 'updateForm' | 'upsert' | 'retry'>
   onDone: () => void
 }
 
-export function AdvancedStep({ connId, onDone }: AdvancedStepProps) {
-  const { form, updateForm } = useSchemaForm(connId)
-
+export function AdvancedStep({ settings, onDone }: AdvancedStepProps) {
+  const { form, updateForm, upsert, retry } = settings
   return (
-    <div className="p-5 flex flex-col gap-4">
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 className="text-sm font-bold text-foreground">Advanced Settings</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Fine-tune session and engagement parameters.
-          </p>
-        </div>
+    <Step
+      title="Advanced options"
+      line="Nothing to do here, unless one of the usual values does not suit you."
+      saves={[upsert]}
+      onRetry={retry}
+    >
+      <div className="mt-4 border-t">
+        {OPTIONS.map((option) => (
+          <OptionRow
+            key={option.id}
+            {...option}
+            value={form[option.name]}
+            onChange={(value) => updateForm({ [option.name]: value })}
+          />
+        ))}
       </div>
-
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="session-timeout" className="text-xs">
-            Session Timeout Minutes
-          </Label>
-          <p className="text-[11px] text-muted-foreground">
-            A gap ≥ this many minutes between events splits them into separate sessions.
-          </p>
-          <Input
-            id="session-timeout"
-            type="number"
-            value={form.sessionTimeoutMinutes}
-            onChange={(e) => updateForm({ sessionTimeoutMinutes: Number(e.target.value) })}
-            className="h-9 w-40"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="resurrection-window" className="text-xs">
-            Resurrection Window Days
-          </Label>
-          <p className="text-[11px] text-muted-foreground">
-            Users inactive longer than this are treated as churned and re-counted on return.
-          </p>
-          <Input
-            id="resurrection-window"
-            type="number"
-            value={form.resurrectionWindowDays}
-            onChange={(e) => updateForm({ resurrectionWindowDays: Number(e.target.value) })}
-            className="h-9 w-40"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="power-user-threshold" className="text-xs">
-            Power User Threshold Days
-          </Label>
-          <p className="text-[11px] text-muted-foreground">
-            Users active on at least this many days per period are flagged as power users.
-          </p>
-          <Input
-            id="power-user-threshold"
-            type="number"
-            value={form.powerUserThresholdDays}
-            onChange={(e) => updateForm({ powerUserThresholdDays: Number(e.target.value) })}
-            className="h-9 w-40"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="query-timeout" className="text-xs">
-            Query Timeout (seconds)
-          </Label>
-          <p className="text-[11px] text-muted-foreground">
-            Cancels queries that run longer than this duration. Range: 1–600 s.
-          </p>
-          <Input
-            id="query-timeout"
-            type="number"
-            min={1}
-            max={600}
-            value={form.queryTimeoutSeconds}
-            onChange={(e) => updateForm({ queryTimeoutSeconds: Number(e.target.value) })}
-            className="h-9 w-40"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="max-concurrent-queries" className="text-xs">
-            Max Concurrent Queries
-          </Label>
-          <p className="text-[11px] text-muted-foreground">
-            Limits simultaneous queries to your warehouse to avoid overload. Range: 1–50.
-          </p>
-          <Input
-            id="max-concurrent-queries"
-            type="number"
-            min={1}
-            max={50}
-            value={form.maxConcurrentQueries}
-            onChange={(e) => updateForm({ maxConcurrentQueries: Number(e.target.value) })}
-            className="h-9 w-40"
-          />
-        </div>
-      </div>
-
-      <div className="flex justify-end pt-3 border-t">
-        <Button type="button" variant="outline" size="sm" onClick={onDone}>
-          Done — Back to Connections
-        </Button>
-      </div>
-    </div>
+      <Button variant="outline" className="mt-6" onClick={onDone}>
+        Done, back to connections
+      </Button>
+    </Step>
   )
 }

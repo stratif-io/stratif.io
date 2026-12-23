@@ -1,33 +1,30 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, matchRoutes, useLocation } from 'react-router-dom'
-import { TooltipProvider } from '@stratif-io/design-system'
-import { Sidebar } from '@/components/layout'
+import { fireEvent, screen } from '@testing-library/react'
+import { matchRoutes, useLocation } from 'react-router-dom'
+import { Sidebar } from '@/components/layout/Sidebar'
 import { pages } from '@/pages'
+import { openAt } from '@/test/app'
 
 function CurrentPage() {
   return <output>{matchRoutes(pages, useLocation())?.[0].route.path}</output>
 }
 
 it.each([
-  ['Mission Control', '/dashboard'],
+  ['Overview', '/dashboard'],
   ['Trends', '/trends'],
-  ['Retention', '/retention'],
-  ['Journey', '/paths'],
   ['Funnel', '/funnel'],
+  ['Retention', '/retention'],
+  ['Paths', '/paths'],
   ['People', '/people'],
   ['Events', '/events'],
-  ['Pivot', '/pivot'],
-  ['SQL Studio', '/query-studio'],
-  ['Connections', '/connections'],
-])('opens %s from the sidebar', (title, path) => {
-  render(
-    <MemoryRouter initialEntries={['/']}>
-      <TooltipProvider>
-        <Sidebar />
-        <CurrentPage />
-      </TooltipProvider>
-    </MemoryRouter>
+  ['SQL', '/query-studio'],
+])('opens %s from the menu', (name, path) => {
+  openAt(
+    '/',
+    <>
+      <Sidebar />
+      <CurrentPage />
+    </>
   )
-  fireEvent.click(screen.getByRole('button', { name: title }))
+  fireEvent.click(screen.getByRole('link', { name }))
   expect(screen.getByRole('status')).toHaveTextContent(path)
 })

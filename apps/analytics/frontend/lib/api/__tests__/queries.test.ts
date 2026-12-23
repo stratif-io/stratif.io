@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/api/semaphore', () => ({
   fetchWithSemaphore: vi.fn(),
@@ -6,10 +6,11 @@ vi.mock('@/lib/api/semaphore', () => ({
 }))
 
 import {
+  fetchConnections,
   fetchPathAnalysis,
   fetchMissionControlMetric,
   fetchMissionControlTrend,
-  fetchMissionControl,
+  testConnection,
 } from '@/lib/api/queries'
 import { fetchWithSemaphore } from '@/lib/api/semaphore'
 
@@ -72,14 +73,28 @@ describe('mission-control fetchers forward task opts', () => {
     expect(opts?.timeoutMs).toBe(5000)
     expect(opts?.meta?.cardName).toBe('WAU')
   })
+})
 
-  it('fetchMissionControl passes task opts through', async () => {
-    await fetchMissionControl(
-      { start_date: '2024-01-01', end_date: '2024-01-31' },
-      { groupKey: 'mc:all', timeoutMs: 9000, meta: { cardName: 'Overview', querySnippet: 's' } }
+it('says in plain words that the server is not there: each browser has its own', async () => {
+  vi.mocked(fetchWithSemaphore).mockRejectedValue(new TypeError('Failed to fetch'))
+  await expect(fetchConnections()).rejects.toThrow('stratif.io could not reach its server.')
+})
+
+describe('testConnection', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('waits for a warehouse that was asleep, for as long as the server does', async () => {
+    const awake = { ...mockResponse, json: async () => ({ ok: true }) } as unknown as Response
+    vi.mocked(fetchWithSemaphore).mockImplementation(
+      (_, init) =>
+        new Promise((answer, stop) => {
+          init?.signal?.addEventListener('abort', () => stop(init.signal!.reason))
+          setTimeout(() => answer(awake), 60_000)
+        })
     )
-    const opts = vi.mocked(fetchWithSemaphore).mock.calls[0][2]
-    expect(opts?.groupKey).toBe('mc:all')
-    expect(opts?.timeoutMs).toBe(9000)
+    const answer = expect(testConnection('one')).resolves.toEqual({ ok: true })
+    await vi.advanceTimersByTimeAsync(60_000)
+    await answer
   })
 })

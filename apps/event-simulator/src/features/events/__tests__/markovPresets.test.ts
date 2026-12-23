@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { MARKOV_PRESETS } from "@/features/events/markovPresets";
 import { validateMarkovConfig } from "@/features/events/markovValidation";
+import { EVENT_COLORS } from "@/lib/eventColors";
 
 describe("MARKOV_PRESETS", () => {
   it("has entries for all 10 built-in domains", () => {
@@ -19,6 +20,11 @@ describe("MARKOV_PRESETS", () => {
     for (const key of expected) {
       expect(MARKOV_PRESETS[key], `missing preset: ${key}`).toBeDefined();
     }
+  });
+
+  it("gives the eight tones to the events, in their order", () => {
+    const colors = MARKOV_PRESETS.casual_game.events.map((e) => e.color);
+    expect(colors).toEqual(EVENT_COLORS);
   });
 
   it("every preset passes validation", () => {

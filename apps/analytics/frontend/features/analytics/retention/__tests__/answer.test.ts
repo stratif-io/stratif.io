@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest'
+import { retentionOf } from '../answer'
+
+/** What the server says about the autumn of the sample warehouse, the latest week first. */
+const AUTUMN = [
+  ['2026-12-07', 405, []],
+  ['2026-11-30', 413, [62.7]],
+  ['2026-11-23', 386, [71.5, 63.0]],
+  ['2026-11-16', 358, [66.8, 60.1, 53.1]],
+  ['2026-11-09', 397, [66.2, 53.7, 48.4, 46.1]],
+  ['2026-11-02', 399, [65.9, 58.6, 51.4, 43.6, 42.9]],
+  ['2026-10-26', 386, [59.3, 47.7, 36.3, 29.5, 29.8, 25.4]],
+  ['2026-10-19', 713, [59.6, 45.4, 37.4, 32.3, 25.4, 22.9, 20.8]],
+  ['2026-10-12', 327, [58.7, 49.8, 41.9, 36.1, 28.1, 25.4, 24.8, 22.9]],
+  ['2026-10-05', 333, [56.2, 48.0, 38.1, 29.1, 26.1, 22.2, 20.4, 17.4, 17.4]],
+] as const
+
+const cohort = (date: string, size: number, back: readonly (number | null)[], units = 12) => ({
+  cohort_date: date,
+  cohort_size: size,
+  retention_series: [100, ...back, ...Array<null>(units - back.length).fill(null)],
+})
+const autumn = AUTUMN.map(([date, size, back]) => cohort(date, size, back))
+/** The same people every week. */
+const weeks = (count: number, back: number[]) =>
+  Array.from({ length: count }, (_, k) =>
+    cohort(`2026-11-${String(2 + 7 * k).padStart(2, '0')}`, 100, back)
+  ).reverse()
+
+describe('retentionOf', () => {
+  it('finds since when people come back more', () => {
+    expect(retentionOf(autumn, 'week')).toMatchObject({
+      title: 'People who arrived since Nov 2 come back more',
+      detail:
+        'Four weeks later, 45% of them are here again, against 32% of those who arrived before.',
+      since: '2026-11-02',
+      turn: 4,
+    })
+  })
+
+  it('says it when they come back less', () => {
+    const less = autumn.map((row, i) => ({ ...autumn[autumn.length - 1 - i], ...dates(row) }))
+    expect(retentionOf(less, 'week').title).toMatch(/^People who arrived since .* come back less$/)
+  })
+
+  it('gives each row its people, the first ones to arrive on top', () => {
+    const { rows } = retentionOf(autumn, 'week')
+    expect([rows[0], rows[9]]).toEqual([
+      {
+        label: 'Oct 5',
+        size: 333,
+        shares: [187, 160, 127, 97, 87, 74, 68, 58, 58].map((back) => back / 333),
+      },
+      { label: 'Dec 7', size: 405, shares: Array(9).fill(null) },
+    ])
+  })
+
+  it('draws the people of before, and those since', () => {
+    const { sets } = retentionOf(autumn, 'week')
+    expect(sets.map(({ name, kind, shares }) => [name, kind, shares.length])).toEqual([
+      ['before', 'before', 8],
+      ['since Nov 2', 'since', 4],
+    ])
+  })
+
+  it('counts everybody together when nothing changes', () => {
+    expect(retentionOf(weeks(4, [60, 45, 35, 30]), 'week')).toMatchObject({
+      title: '60% of people come back the week after they arrive',
+      detail: 'Four weeks later, 30% of them are still here.',
+      since: undefined,
+      turn: -1,
+      sets: [{ name: 'everybody', kind: 'since', shares: [0.6, 0.45, 0.35, 0.3] }],
+    })
+  })
+
+  it('stops at the last week that somebody has lived', () => {
+    expect(retentionOf(weeks(3, [60, 45]), 'week')).toMatchObject({
+      detail: 'Two weeks later, 45% of them are still here.',
+      rows: [{ shares: [0.6, 0.45] }, {}, {}],
+    })
+  })
+
+  it('does not guess before a whole week has passed', () => {
+    expect(retentionOf([cohort('2026-12-07', 40, [])], 'week')).toMatchObject({
+      title: 'It is too early to tell',
+      detail: 'The week after they arrived is not over yet.',
+      example: undefined,
+    })
+  })
+
+  it('explains one row in full', () => {
+    expect(retentionOf(autumn, 'week').example).toBe(
+      '386 people arrived in the week of Nov 23. Two weeks later, 243 of them came back: 63%. A week that is not over stays empty.'
+    )
+  })
+
+  it('speaks of days, months and quarters', () => {
+    const rows = (dates: string[]) => dates.map((date) => cohort(date, 100, [50, 40])).reverse()
+    expect([
+      retentionOf(rows(['2026-12-07', '2026-12-08']), 'day').example,
+      retentionOf(rows(['2026-10-01', '2026-11-01']), 'month').title,
+      retentionOf(rows(['2026-07-01', '2026-10-01']), 'quarter').example,
+    ]).toEqual([
+      '100 people arrived on Dec 8. Two days later, 40 of them came back: 40%. A day that is not over stays empty.',
+      '50% of people come back the month after they arrive',
+      '100 people arrived in Q4 2026. Two quarters later, 40 of them came back: 40%. A quarter that is not over stays empty.',
+    ])
+  })
+
+  it('follows days for a month, not for three', () => {
+    const day = cohort('2026-08-01', 10, Array(90).fill(20), 90)
+    expect(retentionOf([day], 'day').rows[0].shares).toHaveLength(30)
+  })
+})
+
+function dates({ cohort_date }: { cohort_date: string }) {
+  return { cohort_date }
+}

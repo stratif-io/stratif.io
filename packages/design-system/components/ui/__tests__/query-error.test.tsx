@@ -3,6 +3,18 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { QueryError } from "../query-error";
 
 describe("QueryError", () => {
+  it("says first that there is no answer", () => {
+    render(<QueryError error={new Error("Boom")} />);
+    expect(
+      screen.getByRole("heading", { name: "This question has no answer yet" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says what is missing when it is not an answer", () => {
+    render(<QueryError title="No connections" error={new Error("Boom")} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("No connectionsBoom");
+  });
+
   it("renders the underlying error message for generic errors", () => {
     render(<QueryError error={new Error("Boom")} />);
     expect(screen.getByText("Boom")).toBeInTheDocument();
@@ -12,14 +24,15 @@ describe("QueryError", () => {
     // Matches the error thrown by fetchWithSemaphore on semaphore timeout.
     const err = new DOMException("Query timeout", "TimeoutError");
     render(<QueryError error={err} timeoutSeconds={10} onRetry={() => {}} />);
-    expect(screen.getByText(/Query timed out after 10s/i)).toBeInTheDocument();
-    expect(screen.getByText(/click to retry/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/took more than 10 seconds, so it was stopped/),
+    ).toBeInTheDocument();
   });
 
   it("treats AbortError as a timeout too", () => {
     const err = new DOMException("aborted", "AbortError");
     render(<QueryError error={err} timeoutSeconds={5} />);
-    expect(screen.getByText(/Query timed out after 5s/i)).toBeInTheDocument();
+    expect(screen.getByText(/took more than 5 seconds/)).toBeInTheDocument();
   });
 
   it("invokes onRetry when the retry button is clicked", () => {

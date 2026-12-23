@@ -1,41 +1,25 @@
 ---
-title: Events Explorer — Inspect Raw Warehouse Events
-description: Inspect every raw event in your warehouse, filter by any property, and audit your event taxonomy. stratif.io gives you a read-only SQL event explorer over your data.
+title: Raw events of your data warehouse
+description: Read the rows of your events table behind every chart. Filter and sort them, choose the columns, and download them as CSV or Excel.
 ---
 
-Events Explorer gives you direct access to the raw rows in your events table — the ground truth underneath every chart and metric.
+Events shows the rows of your table as they are in the warehouse.
 
-![Events Explorer showing raw event rows with user ID, event name, country, city, and timestamp](/screenshots/event.png)
+> What were the last **events** between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 
-## What you see
+![Events: the last rows of the events table](/screenshots/events.webp)
 
-Each row is a single event record from your warehouse:
+It is the place to check that a new event arrives with the right properties, or to see what a number is made of.
 
-- **User ID** — the user who fired the event
-- **Event Name** — what happened (Search, Home, Purchase, etc.)
-- **Country / City** — location properties if present
-- **Timestamp** — the exact moment the event was recorded
+The answer says how many rows match, and when the last one happened.
 
-The **5 values** chip at the top controls how many property columns are shown alongside the core fields.
+## Choose what you see
 
-## Filtering and search
+- Click **events** in the question to keep one event, or a few.
+- **Columns** adds and removes properties. Your choice is kept in this browser, for each connection.
+- Click `timestamp`, `event_name` or `user_id` at the top of the table to sort by it.
+- Click a user ID to see [everything this person did](/analytics/people/).
 
-Global filters apply here too. Add a date range, a country filter, or a specific event type to narrow the stream. The row count updates to show how many events match.
+## Download the rows
 
-## Export
-
-Click **CSV** or **XLSX** to export the filtered event stream directly from your warehouse. Useful for ad-hoc analysis in spreadsheets or feeding into other tools.
-
-## When to use Events Explorer
-
-- **Verify tracking:** after deploying new event instrumentation, check that events are arriving with the right properties
-- **Debug anomalies:** when a metric looks wrong, inspect the raw events that feed it
-- **Data quality:** spot unexpected event names, missing properties, or malformed user IDs before they corrupt your aggregate metrics
-
-## View the SQL
-
-Every metric and chart on this page has a **SQL** badge. Click it to open the exact query stratif.io ran against your warehouse to produce that number — joins, window functions, filters and all.
-
-![SQL viewer button on a chart](/screenshots/sql-viewer.png)
-
-You can copy the query into [SQL Studio](/analytics/sql-studio/) to modify it, run variations, or use it as a starting point for your own analysis. This makes stratif.io a learning tool as much as an analytics tool: you can see how product metrics are actually computed in SQL, not just consume the results.
+**Download** gives a CSV or an Excel file with the columns of the table, in the same order. A file has the first 1,000 rows.

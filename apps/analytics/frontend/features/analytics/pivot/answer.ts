@@ -1,0 +1,173 @@
+import { count } from '@stratif-io/design-system'
+import { COLUMN, bucketNames, bucketOf } from '@/lib/buckets'
+import { valueName, type Property } from '@/lib/conditions'
+import { capital, listed } from '@/lib/words'
+import type { Granularity } from '@/types'
+import { saidMeasure, type Measure } from '../trends/measures'
+
+type Row = Record<string, unknown>
+/** What a cell holds: nothing, when nobody knows. */
+type Cell = number | null
+
+/** What the server is asked for, the highest first. */
+export const MOST = { rows: 5000, columns: 50, cells: 10_000 }
+
+export interface PivotInput {
+  measures: Measure[]
+  rows: Property[]
+  columns: Property[]
+  /** The measures of everything there is. */
+  total: Row
+  byRow: Row[]
+  byColumn: Row[]
+  /** Those of each row in each column. */
+  cells: Row[]
+}
+
+export interface Head {
+  key: string
+  name: string
+  /** Several numbers of the same column. */
+  group?: string
+  /** What a number is. The others are the name of a row. */
+  measure?: Measure
+}
+
+export interface Line {
+  names: string[]
+  /** The same, to put them in order. */
+  ranks: (string | number)[]
+  numbers: Cell[]
+}
+
+const UNITS = Object.fromEntries(
+  Object.entries(COLUMN).map(([unit, name]) => [name, unit as Granularity])
+)
+
+/** When a value takes place. Most of them do not. */
+function timeOf({ name }: Property, value: unknown): string | number | null {
+  if (name in UNITS) return bucketOf(value, UNITS[name])
+  if (name === 'day_of_week') return (Number(value) + 6) % 7 // a week starts on Monday
+  return name === 'hour' ? Number(value) : null
+}
+
+const compare = (a: string | number, b: string | number) =>
+  typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b))
+
+/** Values that take place at some time follow each other. The others stay as they are. */
+function inTime(rows: Row[], [first]: Property[], isLastFirst = false): Row[] {
+  if (!first || timeOf(first, 0) === null) return rows
+  const way = isLastFirst && first.name in UNITS ? -1 : 1
+  const time = (row: Row) => timeOf(first, row[first.name])!
+  return [...rows].sort((a, b) => way * compare(time(a), time(b)))
+}
+
+/** How people read the values of these properties. */
+function readerOf(rows: Row[], properties: Property[]) {
+  const readers = properties.map((property) => {
+    const { name } = property
+    if (!(name in UNITS)) return (value: unknown) => valueName(property, value)
+    const dates = [...new Set(rows.map((row) => bucketOf(row[name], UNITS[name])))]
+    const { ticks } = bucketNames(dates, UNITS[name])
+    const said = new Map(dates.map((date, i) => [date, ticks[i]]))
+    return (value: unknown) => said.get(bucketOf(value, UNITS[name]))!
+  })
+  return (row: Row) => properties.map(({ name }, i) => readers[i](row[name]))
+}
+
+/** The numbers of a pivot, in a table and in a sentence. */
+export function pivotOf(input: PivotInput) {
+  const { measures, rows, columns, total, byRow, byColumn, cells } = input
+  const isCut = cells.length >= MOST.cells
+
+  /** An event that never happened counts for 0, but nobody knows its price. */
+  const numbersOf = (row: Row | undefined): Cell[] =>
+    measures.map(({ column, isLevel }) => {
+      if (!row) return isLevel || isCut ? null : 0
+      return row[column] === null || row[column] === undefined ? null : Number(row[column])
+    })
+
+  const placeOf = (properties: Property[], row: Row) =>
+    JSON.stringify(properties.map(({ name }) => row[name]))
+  const across = inTime(byColumn, columns)
+  const cellAt = new Map(
+    cells.map((row) => [placeOf(rows, row) + placeOf(columns, row), numbersOf(row)])
+  )
+  const missing = numbersOf(undefined)
+
+  const namesOf = readerOf(byRow, rows)
+  const lines = inTime(byRow, rows, true).map((row): Line => {
+    const names = namesOf(row)
+    return {
+      names,
+      ranks: rows.map((property, i) => timeOf(property, row[property.name]) ?? names[i]),
+      numbers: [
+        ...numbersOf(row),
+        ...across.flatMap(
+          (column) => cellAt.get(placeOf(rows, row) + placeOf(columns, column)) ?? missing
+        ),
+      ],
+    }
+  })
+
+  const titlesOf = readerOf(byColumn, columns)
+  const groups = [
+    { key: '', name: 'All' },
+    ...across.map((column) => ({
+      key: `${columns.map(({ name }) => column[name]).join(' ')} `,
+      name: titlesOf(column).join(', '),
+    })),
+  ]
+  const heads: Head[] = [
+    ...rows.map(({ name, label }) => ({ key: name, name: capital(label) })),
+    ...groups.flatMap(({ key, name }) =>
+      measures.map((measure) => {
+        const head = { key: key + measure.value, name: capital(measure.word), measure }
+        if (columns.length === 0) return head
+        return measures.length > 1 ? { ...head, group: name } : { ...head, name }
+      })
+    ),
+  ]
+
+  const [measure] = measures
+  const [top] = byRow
+  const highest = byRow.length > 1 && top[measure.column] !== null
+  return {
+    title: capital(
+      measures
+        .slice(0, 2)
+        .filter(({ column }) => total[column] !== null)
+        .map((one) => saidMeasure(one, Number(total[one.column])))
+        .join(' and ')
+    ),
+    detail: [
+      highest &&
+        `The top ${listed(rows.map(({ label }) => label))} is ${namesOf(top).join(', ')}, with ${saidMeasure(measure, Number(top[measure.column]))}.`,
+      byRow.length >= MOST.rows && `Only the top ${count(MOST.rows)} are here.`,
+      byColumn.length >= MOST.columns && `Only the top ${MOST.columns} columns are here.`,
+      isCut && 'The smallest numbers are left out.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+    isEmpty: Number(total.count_events) === 0,
+    heads,
+    total: [...numbersOf(total), ...across.flatMap(numbersOf)],
+    lines,
+  }
+}
+
+export type Pivot = ReturnType<typeof pivotOf>
+
+/** The lines by one of the columns: "week", or "-week" for the last one first. */
+export function arranged({ heads, lines }: Pick<Pivot, 'heads' | 'lines'>, word: string | null) {
+  const at = heads.findIndex(({ key }) => key === word?.replace(/^-/, ''))
+  if (at < 0) return lines
+  const way = word!.startsWith('-') ? -1 : 1
+  const valueOf = ({ ranks, numbers }: Line) => [...ranks, ...numbers][at]
+  return [...lines].sort((a, b) => {
+    const [x, y] = [valueOf(a), valueOf(b)]
+    // What nobody knows comes last, both ways.
+    if (x === null || y === null) return Number(x === null) - Number(y === null)
+    return way * compare(x, y)
+  })
+}

@@ -26,7 +26,7 @@ const SYSTEM_FIELD_KEYS = [
  */
 export function migrateFilterFields(
   filterFields: FilterField[],
-  schemaConfig: SchemaConfig
+  schemaConfig: SchemaConfig | null
 ): FilterField[] {
   return filterFields.flatMap((ff) => {
     // Already migrated
@@ -36,14 +36,14 @@ export function migrateFilterFields(
     if (!legacyPath) return [] // nothing to match against
 
     // Try to match against custom properties by path
-    const customProp = schemaConfig.custom_properties?.find((p) => p.path === legacyPath && p.id)
+    const customProp = schemaConfig?.custom_properties?.find((p) => p.path === legacyPath && p.id)
     if (customProp) {
       return [{ ...ff, ref: customProp.id!, field: '' }]
     }
 
     // Try to match against system/identity fields by value
     for (const key of SYSTEM_FIELD_KEYS) {
-      const value = (schemaConfig as unknown as Record<string, unknown>)[key]
+      const value = schemaConfig?.[key]
       if (typeof value === 'string' && value === legacyPath) {
         return [{ ...ff, ref: `$${key}`, field: '' }]
       }

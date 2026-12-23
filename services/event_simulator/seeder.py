@@ -187,19 +187,27 @@ COUNTRIES: dict[str, Any] = {
 }
 
 
-BROWSERS = [
-    ("Chrome", 0.65),
-    ("Safari", 0.20),
-    ("Firefox", 0.08),
-    ("Edge", 0.05),
-    ("Opera", 0.02),
-]
-
-
-DEVICE_TYPES = [
-    ("Desktop", 0.45),
-    ("Mobile", 0.40),
-    ("Tablet", 0.15),
+# What people hold: the share of them, the device, its system, its screen, and the
+# browsers that run there.
+DEVICES = [
+    (
+        0.30,
+        ("Desktop", "Windows", "1920x1080"),
+        [("Chrome", 0.66), ("Edge", 0.24), ("Firefox", 0.10)],
+    ),
+    (
+        0.18,
+        ("Desktop", "macOS", "1512x982"),
+        [("Chrome", 0.55), ("Safari", 0.38), ("Firefox", 0.07)],
+    ),
+    (
+        0.24,
+        ("Mobile", "Android", "412x915"),
+        [("Chrome", 0.84), ("Samsung Internet", 0.16)],
+    ),
+    (0.20, ("Mobile", "iOS", "393x852"), [("Safari", 0.82), ("Chrome", 0.18)]),
+    (0.06, ("Tablet", "iPadOS", "820x1180"), [("Safari", 0.88), ("Chrome", 0.12)]),
+    (0.02, ("Tablet", "Android", "800x1280"), [("Chrome", 1.0)]),
 ]
 
 

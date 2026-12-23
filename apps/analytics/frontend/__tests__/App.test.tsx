@@ -1,31 +1,16 @@
-import { lazy, type ComponentType } from 'react'
-import { render } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { render, screen } from '@testing-library/react'
+import { RouterProvider, createMemoryRouter } from 'react-router-dom'
 import { RootLayout } from '../App'
 
-const downloadOtherPage = vi.hoisted(() => vi.fn())
-vi.mock('@/pages', () => ({ pages: [{ load: downloadOtherPage }] }))
-
-function open(FirstPage: ComponentType) {
-  render(
-    <MemoryRouter>
-      <Routes>
-        <Route element={<RootLayout />}>
-          <Route index element={<FirstPage />} />
-        </Route>
-      </Routes>
-    </MemoryRouter>
-  )
+function Broken(): never {
+  throw new Error('No rows')
 }
 
-afterEach(() => downloadOtherPage.mockClear())
-
-it('does not download the other pages while the first one is on its way', () => {
-  open(lazy(() => new Promise<never>(() => {})))
-  expect(downloadOtherPage).not.toHaveBeenCalled()
-})
-
-it('downloads the other pages once the first one is there', () => {
-  open(() => <p>First page</p>)
-  expect(downloadOtherPage).toHaveBeenCalledOnce()
+it('has its own words for a crash, not those of the router', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const children = [{ path: '*', element: <Broken /> }]
+  render(<RouterProvider router={createMemoryRouter([{ element: <RootLayout />, children }])} />)
+  expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
+    'This page stopped working'
+  )
 })

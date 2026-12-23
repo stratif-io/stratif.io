@@ -1,122 +1,47 @@
-import { useNavigate, useLocation, Link } from 'react-router-dom'
-import { AppSidebar } from '@stratif-io/design-system'
-import type { SidebarSection } from '@stratif-io/design-system'
-import { useAppStore } from '@/stores'
-import { cn } from '@/lib/utils'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { AppSidebar, cn, type SidebarSection } from '@stratif-io/design-system'
 import {
+  Activity,
   LayoutDashboard,
-  TrendingUp,
-  Users,
   Repeat2,
   Route,
-  Activity,
-  Settings,
-  Table,
-  Database,
   Terminal,
+  TrendingUp,
+  Users,
+  type LucideIcon,
 } from 'lucide-react'
+import { useScope } from '@/features/question/hooks/useScope'
+import { writeScope } from '@/lib/scope'
+import { pageAt } from '@/pages'
+import { useAppStore } from '@/stores'
+import { ConnectionMenu } from './ConnectionMenu'
+import { ThemeMenu } from './ThemeMenu'
 
-function FunnelIcon({ className }: { className?: string }) {
+function Funnel({ size }: { size: number }) {
   return (
     <svg
-      width="16"
-      height="16"
+      width={size}
+      height={size}
       viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.75"
+      strokeWidth="1.4"
       strokeLinecap="round"
-      className={className}
     >
-      <line x1="1" y1="4" x2="15" y2="4" />
-      <line x1="3" y1="8" x2="13" y2="8" />
-      <line x1="5" y1="12" x2="11" y2="12" />
+      <path d="M1.5 4h13M4 8h8M6.5 12h3" />
     </svg>
   )
 }
 
-interface NavItem {
-  title: string
-  href: string
-  icon: React.ElementType
-  badge?: string
-}
-
-interface NavGroup {
-  title: string
-  icon: React.ElementType
-  items: NavItem[]
-}
-
-const navGroups: NavGroup[] = [
-  {
-    title: 'Analytics',
-    icon: LayoutDashboard,
-    items: [
-      {
-        title: 'Mission Control',
-        href: '/dashboard',
-        icon: LayoutDashboard,
-      },
-      {
-        title: 'Trends',
-        href: '/trends',
-        icon: TrendingUp,
-      },
-      {
-        title: 'Retention',
-        href: '/retention',
-        icon: Repeat2,
-      },
-      {
-        title: 'Journey',
-        href: '/paths',
-        icon: Route,
-      },
-      {
-        title: 'Funnel',
-        href: '/funnel',
-        icon: FunnelIcon,
-      },
-      {
-        title: 'People',
-        href: '/people',
-        icon: Users,
-      },
-    ],
-  },
-  {
-    title: 'Explore',
-    icon: Database,
-    items: [
-      {
-        title: 'Events',
-        href: '/events',
-        icon: Activity,
-      },
-      {
-        title: 'Pivot',
-        href: '/pivot',
-        icon: Table,
-      },
-      {
-        title: 'SQL Studio',
-        href: '/query-studio',
-        icon: Terminal,
-      },
-    ],
-  },
-  {
-    title: 'Configuration',
-    icon: Settings,
-    items: [
-      {
-        title: 'Connections',
-        href: '/connections',
-        icon: Database,
-      },
-    ],
-  },
+const MENU: [path: string, Icon: LucideIcon | typeof Funnel][] = [
+  ['/dashboard', LayoutDashboard],
+  ['/trends', TrendingUp],
+  ['/funnel', Funnel],
+  ['/retention', Repeat2],
+  ['/paths', Route],
+  ['/people', Users],
+  ['/events', Activity],
+  ['/query-studio', Terminal],
 ]
 
 export interface SidebarProps {
@@ -126,53 +51,64 @@ export interface SidebarProps {
   hidden?: string[]
 }
 
-export function Sidebar({ footerSections, hidden = [] }: SidebarProps) {
+interface Props extends SidebarProps {
+  /** On a phone, the menu goes away once something is chosen. */
+  onLeave?: () => void
+}
+
+/** The pages, each with the question in its address, then the warehouse and the theme. */
+export function Sidebar({ footerSections, hidden = [], onLeave }: Props) {
   const navigate = useNavigate()
-  const location = useLocation()
-  const sidebarOpen = useAppStore((s) => s.sidebarOpen)
+  const { pathname } = useLocation()
+  const scope = useScope()
+  const words = useAppStore((state) => state.pageWords)
+  const isOpen = useAppStore((state) => state.sidebarOpen) || Boolean(onLeave)
+  const setOpen = useAppStore((state) => state.setSidebarOpen)
 
-  const sections: SidebarSection[] = navGroups
-    .map((group) => ({
-      label: group.title,
-      items: group.items
-        .filter((item) => !hidden.includes(item.href))
-        .map((item) => ({
-          key: item.href,
-          label: item.title,
-          icon: <item.icon size={16} aria-hidden />,
-          active: location.pathname === item.href || location.pathname.startsWith(item.href + '/'),
-          onClick: () => navigate(item.href),
-        })),
-    }))
-    .filter((section) => section.items.length > 0)
-
-  const setSidebarOpen = useAppStore((s) => s.setSidebarOpen)
+  const items = MENU.filter(([path]) => !hidden.includes(path)).map(([path, Icon]) => {
+    const href = `${path}?${writeScope(new URLSearchParams(words[path]), scope)}`
+    return {
+      key: path,
+      label: pageAt(path)!.name,
+      icon: <Icon size={16} aria-hidden />,
+      active: pathname === path,
+      href,
+      onClick: () => {
+        navigate(href)
+        onLeave?.()
+      },
+    }
+  })
 
   return (
     <AppSidebar
-      sections={sections}
+      sections={[{ label: '', items }]}
       footerSections={footerSections}
-      collapsed={!sidebarOpen}
-      onCollapse={(v) => setSidebarOpen(!v)}
+      collapsed={!isOpen}
+      onCollapse={(collapsed) => setOpen(!collapsed)}
+      className={onLeave ? 'w-full' : 'max-desk:hidden'}
       brand={
         <Link
           to="/dashboard"
-          className={cn(
-            'flex items-center min-w-0 w-full',
-            sidebarOpen ? 'gap-2.5' : 'justify-center gap-0'
-          )}
+          onClick={onLeave}
+          className="flex w-full min-w-0 items-center gap-2.25"
         >
-          <img src="/favicon-color.svg" alt="stratif.io" className="h-8 w-8 shrink-0" />
-          <span
-            className={cn(
-              'transition-[opacity,max-width] duration-200 overflow-hidden',
-              sidebarOpen ? 'opacity-100 max-w-xs' : 'opacity-0 max-w-0'
-            )}
-          >
-            <img src="/text-light.svg" alt="" className="h-5 w-auto shrink-0 dark:hidden" />
-            <img src="/text-dark.svg" alt="" className="h-5 w-auto shrink-0 hidden dark:block" />
+          <img src="/favicon-color.svg" alt="stratif.io" className="size-6 shrink-0" />
+          <span className={cn(!isOpen && 'hidden')}>
+            <img src="/text-light.svg" alt="" className="w-[104px] dark:hidden" />
+            <img src="/text-dark.svg" alt="" className="hidden w-[104px] dark:block" />
           </span>
         </Link>
+      }
+      footer={
+        <>
+          <ConnectionMenu
+            collapsed={!isOpen}
+            canManage={!hidden.includes('/connections')}
+            onLeave={onLeave}
+          />
+          <ThemeMenu collapsed={!isOpen} />
+        </>
       }
     />
   )

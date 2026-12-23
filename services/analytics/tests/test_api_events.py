@@ -73,6 +73,55 @@ class TestRawEventsCustomProperties:
         assert row["properties"].get("device_type") == "Mobile"
         assert row["properties"].get("country") == "US"
 
+    @pytest.mark.parametrize("page", ["raw/events", "users/user-E/events"])
+    def test_a_column_that_is_only_a_filter(self, filterable_client, page):
+        """It is none of the properties of the connection."""
+        events = filterable_client.get(f"/api/{page}").json()["data"]
+        assert events[0]["properties"] == {"country": "US"}
+
+    def test_the_column_of_the_properties_is_not_one_of_them(self):
+        """Even when the connection says that it is a property, and a filter."""
+        conn = duckdb.connect(":memory:")
+        conn.execute("""
+            CREATE TABLE events AS
+            SELECT
+                'ann' AS user_id,
+                TIMESTAMP '2024-01-15 10:00:00' AS timestamp,
+                'Home' AS event_name,
+                '{"plan": "free"}' AS properties
+        """)
+        column = {"properties": '"properties"'}
+        db = AnalyticsDatabase(
+            conn,
+            DuckDBBackend(),
+            events_cte=None,
+            custom_prop_exprs=column,
+            filter_exprs=column,
+        )
+        with api_over(db) as client:
+            events = client.get("/api/raw/events").json()["data"]
+        assert [event["properties"] for event in events] == [{"plan": "free"}]
+
+
+@pytest.mark.parametrize(
+    ("asked", "order"),
+    [
+        ({}, "timestamp DESC, user_id, event_name"),
+        ({"sort_order": "asc"}, "timestamp ASC, user_id, event_name"),
+        ({"sort_field": "user_id"}, "user_id DESC, timestamp DESC, event_name"),
+        (
+            {"sort_field": "event_name", "sort_order": "asc"},
+            "event_name ASC, timestamp DESC, user_id",
+        ),
+        # The events have three fields to be sorted by.
+        ({"sort_field": "price"}, "timestamp DESC, user_id, event_name"),
+    ],
+)
+def test_the_order_of_the_events(client, asked, order):
+    """Each field is there once: people read this SQL."""
+    sql = client.get("/api/raw/events", params=asked).json()["sql"][1]
+    assert f"ORDER BY {order}\n" in sql
+
 
 class TestEventsEndpoint:
     def test_top_events_returns_200(self, client):

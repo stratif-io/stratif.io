@@ -1,0 +1,239 @@
+"""An event can lack a property, and a property can be a number, on every engine.
+
+What is not a number counts as absent.
+"""
+
+import json
+from collections.abc import Callable, Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from services.analytics.tests.engines.dataset import EventRow
+
+PRICES = {
+    "FR": [10, 2.5, "20.5"],
+    "UK": ["free", "", "12abc", "NaN", "Infinity", "1e999", None, [1, 2]],
+    "US": [-4, 1e3],
+}
+EVENTS = [
+    EventRow(
+        user_id=f"user_{country}",
+        timestamp="2024-01-01 10:00:00",
+        event_name="order",
+        properties=json.dumps({"country": country, "price": price}),
+    )
+    for country, prices in PRICES.items()
+    for price in prices
+] + [
+    EventRow(
+        user_id="user_FR",
+        timestamp="2024-01-01 11:00:00",
+        event_name="visit",
+        properties='{"country": "FR", "page": {"url": "/home"}, "order": "first"}',
+    ),
+    EventRow(
+        user_id="user_from_nowhere",
+        timestamp="2024-01-01 00:30:00",
+        event_name="visit",
+        properties="{}",
+    ),
+]
+
+
+@pytest.fixture(scope="module")
+def connection(connected) -> Iterator[str]:
+    with connected("test_orders", EVENTS) as connection:
+        yield connection
+
+
+@pytest.fixture
+def declare(api: TestClient, connection: str) -> Iterator[Callable[[str, str], None]]:
+    """Says what a property is, as in the setup screen: a "number", or a "string"."""
+    url = f"/api/connections/{connection}/schema"
+    before = api.get(url).json()
+
+    def declare(name: str, kind: str) -> None:
+        others = [p for p in before["custom_properties"] if p["name"] != name]
+        prop = {"name": name, "path": f"properties.{name}", "type": kind}
+        schema = {**before, "custom_properties": [*others, prop]}
+        assert api.put(url, json=schema).status_code == 200
+
+    yield declare
+    assert api.put(url, json=before).status_code == 200
+
+
+@pytest.fixture
+def filter_by(api: TestClient, connection: str) -> Iterator[Callable[..., None]]:
+    """Says which fields are filters, as in the setup screen."""
+    url = f"/api/connections/{connection}/filters"
+
+    def filter_by(*fields: dict) -> None:
+        body = {"filter_fields": [{"label": "Any", **field} for field in fields]}
+        assert api.put(url, json=body).status_code == 200
+
+    yield filter_by
+    filter_by()
+
+
+ALL = {"sum": 1029, "avg": 205.8, "min": -4, "max": 1000}
+FR = {"sum": 33, "avg": 11, "min": 2.5, "max": 20.5}
+UK = {"sum": None, "avg": None, "min": None, "max": None}
+US = {"sum": 996, "avg": 498, "min": -4, "max": 1000}
+
+
+def prices(numbers: dict) -> dict:
+    return {f"{aggregate}_price": number for aggregate, number in numbers.items()}
+
+
+def test_the_numbers_of_all_events(ask):
+    measures = "sum:price,avg:price,min:price,max:price"
+    assert ask("pivot", measures=measures)["data"] == [prices(ALL)]
+
+
+def test_the_numbers_of_each_group(ask):
+    """A group without a number comes last."""
+    measures = "sum:price,avg:price,min:price,max:price"
+    question = {"row_dimensions": "country", "event_filter": "order"}
+    assert ask("pivot", measures=measures, **question)["data"] == [
+        {"country": "US", **prices(US)},
+        {"country": "FR", **prices(FR)},
+        {"country": "UK", **prices(UK)},
+    ]
+
+
+def test_an_event_without_the_property(ask):
+    """It is in a group of its own, and it is not one more value."""
+    answer = ask("pivot", row_dimensions="country", measures="count_events")
+    assert {row["country"]: row["count_events"] for row in answer["data"]} == {
+        "UK": 8,
+        "FR": 4,
+        "US": 2,
+        None: 1,
+    }
+    answer = ask("pivot", measures="count_distinct:country")
+    assert answer["data"] == [{"count_distinct_country": 3}]
+
+
+def test_an_event_does_not_name_the_properties_it_lacks(ask):
+    events = ask("raw/events", user_id="user_from_nowhere")["data"]
+    assert [event["properties"] for event in events] == [{}]
+
+
+@pytest.mark.parametrize("name", ["page.url", "order"])
+def test_a_property_has_any_name(ask, declare, name):
+    """Even inside another one, even a word of SQL."""
+    declare(name, "string")
+    value = "/home" if name == "page.url" else "first"
+    answer = ask(
+        "pivot",
+        row_dimensions=name,
+        measures=f"count_events,count_distinct:{name}",
+        filters=json.dumps({name: value}),
+    )
+    assert answer["data"] == [
+        {name: value, "count_events": 1, f"count_distinct_{name}": 1}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("column", "counts"),
+    [
+        ("country", {"-": 1, "FR": 4, "UK": 8, "US": 2}),
+        ("hour", {"0": 1, "10": 13, "11": 1}),
+    ],
+)
+def test_a_column_for_each_value(ask, column, counts):
+    answer = ask("pivot", column_dimensions=column, measures="count_events")
+    assert answer["data"] == [
+        {f"{value}_count_events": count for value, count in counts.items()}
+    ]
+
+
+def test_the_numbers_in_columns(ask):
+    """Nothing counts for zero, but nothing has no price."""
+    answer = ask(
+        "pivot",
+        row_dimensions="event_name",
+        column_dimensions="country",
+        measures="sum:price,count_events",
+    )
+    assert sorted(answer["data"], key=lambda row: row["event_name"]) == [
+        {
+            "event_name": "order",
+            "-_sum:price": None,
+            "-_count_events": 0,
+            "FR_sum:price": 33,
+            "FR_count_events": 3,
+            "UK_sum:price": None,
+            "UK_count_events": 8,
+            "US_sum:price": 996,
+            "US_count_events": 2,
+        },
+        {
+            "event_name": "visit",
+            "-_sum:price": None,
+            "-_count_events": 1,
+            "FR_sum:price": None,
+            "FR_count_events": 1,
+            "UK_sum:price": None,
+            "UK_count_events": 0,
+            "US_sum:price": None,
+            "US_count_events": 0,
+        },
+    ]
+
+
+def test_the_numbers_in_columns_only(ask):
+    answer = ask("pivot", column_dimensions="country", measures="avg:price")
+    assert answer["data"] == [
+        {
+            "-_avg:price": None,
+            "FR_avg:price": 11,
+            "UK_avg:price": None,
+            "US_avg:price": 498,
+        }
+    ]
+
+
+@pytest.mark.parametrize("page", ["raw/events", "users/user_FR/events"])
+def test_a_property_that_is_a_filter_is_there_once(
+    api, connection, ask, filter_by, page
+):
+    """A filter has the id of a property, or of a field that every event has.
+
+    An older one has the name or the path of its field.
+    """
+    before = ask(page)
+    schema = api.get(f"/api/connections/{connection}/schema").json()
+    properties = schema["custom_properties"]
+    ids = [prop["id"] for prop in properties]
+    ids += ["$user_id_field", "$event_name_field", "$timestamp_field"]
+    fields = [prop["path"] for prop in properties] + ["country", "user_id"]
+    filter_by(*({"ref": id} for id in ids), *({"field": field} for field in fields))
+    assert ask(page) == before
+
+
+@pytest.mark.parametrize("kind", ["number", "string"])
+def test_the_properties_that_are_numbers(ask, declare, kind):
+    """What is in the events counts as much as what was declared."""
+    declare("price", kind)
+    numbers = ask("pivot/options")["numeric_dimensions"]
+    assert [number["value"] for number in numbers] == ["price"]
+
+
+@pytest.mark.parametrize(
+    ("price", "orders"),
+    [
+        ({"price_gte": 2.5}, 3),
+        ({"price_gt": 2.5}, 2),
+        ({"price_lt": 10}, 1),
+        ({"price": 20.5}, 1),
+    ],
+)
+def test_a_path_through_the_orders_of_this_price(ask, price, orders):
+    kept = json.dumps({"order": price, "visit": {}})
+    paths = ask("path-analysis", event_filters=kept, max_path_length=2)["data"]
+    times = {path["path"]: path["occurrence_count"] for path in paths}
+    assert times.pop("order -> visit") == 1
+    assert sum(times.values()) == orders - 1
