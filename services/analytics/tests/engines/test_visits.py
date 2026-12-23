@@ -38,3 +38,13 @@ def test_the_visits_of_a_person(ask):
         (2, 0),
         (2, 1800),
     ]
+
+
+@pytest.mark.parametrize(("day", "number"), [("02", 2), ("03", 0)])
+def test_a_visit_counts_on_the_day_it_starts(ask, day, number):
+    """Even when only the next day is asked for."""
+    question = {"metric": "total_sessions", "end_date": f"2024-01-{day}"}
+    alone = ask("mission-control/metric", start_date=f"2024-01-{day}", **question)
+    line = ask("mission-control/trend", start_date=f"2024-01-{day}", **question)
+    assert alone["current"] == number
+    assert sum(point["value"] for point in line["data"]) == number

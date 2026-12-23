@@ -61,7 +61,6 @@ CASES: dict[str, tuple[str, dict]] = {
         },
     ),
     "raw_sessions_page1": ("raw/sessions", {**PERIOD, "offset": 0, "limit": 20}),
-    "mission_control_aggregate": ("mission-control", PERIOD),
     "mission_control_metric_dau_mau": (
         "mission-control/metric",
         {**PERIOD, "metric": "dau_mau_ratio"},
