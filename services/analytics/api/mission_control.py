@@ -653,6 +653,7 @@ SUPPORTED_METRICS = {
     "avg_active_days",
     "power_users",
 }
+SUPPORTED_GRANULARITIES = ("hour", "day", "week", "month", "quarter", "year")
 
 
 @router.get("/mission-control/metric")
@@ -848,6 +849,12 @@ def get_mission_control_trend(
         raise HTTPException(
             status_code=400,
             detail=f"Unsupported metric '{metric}'. Supported: {sorted(SUPPORTED_METRICS)}",
+        )
+    if granularity not in SUPPORTED_GRANULARITIES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported granularity '{granularity}'. "
+            f"Supported: {', '.join(SUPPORTED_GRANULARITIES)}",
         )
 
     cached = query_cache.get(

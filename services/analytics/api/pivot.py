@@ -6,7 +6,7 @@ import traceback as _traceback
 from datetime import date, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from services.analytics.core.auth import get_current_user
@@ -137,7 +137,7 @@ def _get_dim_expr(
                 return custom_prop_exprs[field]
             if filter_exprs and field in filter_exprs:
                 return filter_exprs[field]
-            return f'"{field}"'
+            raise HTTPException(status_code=400, detail=f"Unknown property: {field!r}")
 
 
 def _cast_key(field: str, key: Any) -> int | str:
@@ -198,10 +198,12 @@ def _build_ag_filter_clauses(
     # Combined AND / OR condition
     if "operator" in filter_cfg and "condition1" in filter_cfg:
         op = filter_cfg["operator"]
+        if op not in ("AND", "OR"):
+            raise HTTPException(status_code=400, detail=f"Unknown operator: {op!r}")
         c1_cls, c1_ps = _build_ag_filter_clauses(field_expr, filter_cfg["condition1"])
         c2_cls, c2_ps = _build_ag_filter_clauses(field_expr, filter_cfg["condition2"])
         if c1_cls and c2_cls:
-            clauses.append(f"({' AND '.join(c1_cls)}) {op} ({' AND '.join(c2_cls)})")
+            clauses.append(f"(({' AND '.join(c1_cls)}) {op} ({' AND '.join(c2_cls)}))")
             params.extend(c1_ps)
             params.extend(c2_ps)
         return clauses, params
@@ -818,9 +820,9 @@ def get_pivot_grid_rows(
 
     try:
         return _pivot_grid_rows_impl(body, db)
+    except HTTPException:
+        raise
     except Exception:
-        from fastapi import HTTPException
-
         err = _traceback.format_exc()
         raise HTTPException(status_code=500, detail=err) from None
 
