@@ -44,6 +44,8 @@ export interface Expected {
   joined: number[];
   daily: number[];
   monthly: number[];
+  /** Chance of leaving for good on each day, whatever their age. */
+  leaving: number[];
   byAge: Age[];
 }
 
@@ -70,6 +72,8 @@ export function expectAudience(
   );
   const leaves = comes.map((_, day) => leavingOn(settings.moments, day));
   const active = new Float64Array(days);
+  const were = new Float64Array(days);
+  const left = new Float64Array(days);
 
   joined.forEach((users, first) => {
     if (users === 0) return;
@@ -91,6 +95,10 @@ export function expectAudience(
 
       daily[day] += users * active[day];
       monthly[day] += users * seen;
+      if (day > first) {
+        were[day] += users * before;
+        left[day] += users * (before - here);
+      }
       const age = byAge[day - first];
       age.known += users;
       age.before += users * before;
@@ -99,5 +107,8 @@ export function expectAudience(
       before = here;
     }
   });
-  return { joined, daily, monthly, byAge };
+  const leaving = Array.from(left, (users, day) =>
+    were[day] > 0 ? users / were[day] : 0,
+  );
+  return { joined, daily, monthly, leaving, byAge };
 }

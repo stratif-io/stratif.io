@@ -54,3 +54,11 @@ describe("the same users, by age", () => {
     expect(byAge[60].known).toBeCloseTo(20);
   });
 });
+
+it("gives the chance of leaving on a day, whatever the age", () => {
+  const alike = { ...mixed, difference: 0, arrivals: 20, invites: 0 };
+  const { leaving } = expectAudience(alike, 30);
+  expect(leaving[0]).toBe(0);
+  expect(leaving[1]).toBeCloseTo(0.3);
+  expect(leaving[30]).toBeCloseTo(0.3);
+});

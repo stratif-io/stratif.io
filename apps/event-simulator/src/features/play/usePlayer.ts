@@ -13,6 +13,8 @@ const READABLE_MS = 600;
 export interface Clock {
   /** From 0 to 1, how much of the day is over. */
   time: number;
+  /** How long the day lasts, in milliseconds. */
+  length: number;
   /** One can see people act: else they stand where the day led them. */
   readable: boolean;
 }
@@ -33,7 +35,11 @@ interface Story {
 export function usePlayer({ days, first, last, isBusy }: Story) {
   const [day, setDay] = useState(() => (prefersStill() ? last : first));
   const [playing, setPlaying] = useState(() => !prefersStill());
-  const clock = useRef<Clock>({ time: 0, readable: playing });
+  const clock = useRef<Clock>({
+    time: 0,
+    length: FIRST_DAY_MS,
+    readable: playing,
+  });
   const current = useRef(day);
   current.current = day;
   const busy = useRef(isBusy);
@@ -61,7 +67,7 @@ export function usePlayer({ days, first, last, isBusy }: Story) {
         length = lengthOf(next);
         time /= length;
       }
-      clock.current = { time, readable: length > READABLE_MS };
+      clock.current = { time, length, readable: length > READABLE_MS };
       if (next !== current.current) setDay(next);
       if (time >= 1) {
         clock.current.readable = false;
@@ -74,7 +80,7 @@ export function usePlayer({ days, first, last, isBusy }: Story) {
   }, [playing, days, last]);
 
   const play = (from: number) => {
-    clock.current = { time: 0, readable: true };
+    clock.current = { time: 0, length: FIRST_DAY_MS, readable: true };
     setDay(from);
     setPlaying(true);
   };

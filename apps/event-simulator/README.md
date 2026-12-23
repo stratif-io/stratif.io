@@ -11,8 +11,8 @@ bun run dev:simulator   # http://localhost:5180
 | `/`     | Nine stories of known products: growth, churn, a funnel                         |
 | `/play` | The people of a story, from one to 10,000, and the formulas that add up to them |
 
-On `/play`, one dot is a person: they come, use the product step after step, go home, come
-back, and leave for good. Below, one line is their life. Read by date, the lines add up to DAU
+On `/play`, people are a Markov chain. One dot is a person: they come from the left, follow the
+arrows from step to step, go away, come back, and leave for good. Each arrow has its chance. Below, one line is their life. Read by date, the lines add up to DAU
 and MAU. All moved to the same first day, they add up to retention.
 
 The story, the number of people and what was changed are in the address, so a link opens the

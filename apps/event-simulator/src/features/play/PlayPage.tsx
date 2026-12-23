@@ -4,6 +4,7 @@ import { Button, Segmented, Slider } from "@stratif-io/design-system";
 import { useTheme } from "@/hooks/useTheme";
 import { expectAudience, type Expected } from "@/model/audience";
 import type { JourneyStep } from "@/model/journey";
+import { activityOn } from "@/model/moments";
 import { countPeople, drawPeople, type People } from "@/model/people";
 import { ConceptSliders } from "@/features/shared/ConceptSliders";
 import { ageTicks, dateTicks, nameDay } from "@/features/shared/dates";
@@ -153,6 +154,13 @@ export function PlayPage() {
   );
   const activeOn = (expected: Expected) =>
     byDate ? expected.daily[day] : expected.byAge[day].active;
+  const age = now.byAge[day];
+  const dayChances = byDate
+    ? { comes: activityOn(settings, day), leaves: now.leaving[day] }
+    : {
+        comes: ratio(age.active, age.here),
+        leaves: 1 - ratio(age.here, age.before),
+      };
   const formulas = { day, now, then, people: counted, settings };
 
   const adjust = (i: number, change: Partial<JourneyStep>) =>
@@ -216,9 +224,15 @@ export function PlayPage() {
             day={day}
             view={view}
             journey={journey}
+            daily={dayChances}
             clock={player.clock}
             playing={player.playing}
           />
+          <p className="text-xs text-muted-foreground">
+            A Markov chain: the next arrow only depends on where they are. One
+            exception, the exit: the longer people have stayed, the less they
+            leave.
+          </p>
           <Follow
             people={people}
             scenario={scenario}

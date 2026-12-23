@@ -40,7 +40,7 @@ export function Follow({ people, scenario, start, day, view }: Props) {
 
   const today = () => {
     if (now === NOT_YET) return "They have not heard of the product yet.";
-    if (now === AWAY) return "They are away, and will come back.";
+    if (now === AWAY) return "They are away. Will they come back?";
     if (now !== ACTIVE) {
       return `They left for good after ${plural(gone[0] - joined[0], "day")}.`;
     }
