@@ -49,7 +49,6 @@ _SORT_KEYS: dict[str, list[str]] = {
     "trend_monthly": ["date"],
     "retention": ["cohort_date"],
     "conversion": [],  # single-row list
-    "paths": ["path", "device_type", "count"],
     "pivot_by_event": ["dimension_value"],
     "pivot_by_country": ["dimension_value"],
     "pivot_by_device": ["dimension_value"],

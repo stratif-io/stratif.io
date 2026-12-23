@@ -35,7 +35,6 @@ CASES: dict[str, tuple[str, dict]] = {
         "conversion",
         {**PERIOD, "entry_event": "page_view", "goal_event": "purchase"},
     ),
-    "paths": ("paths", {**PERIOD, "target_event": "purchase"}),
     "pivot_by_event": (
         "pivot",
         {**PERIOD, "dimension": "event_name", "measures": "count_events"},

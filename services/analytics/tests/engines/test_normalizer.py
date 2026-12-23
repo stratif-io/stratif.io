@@ -80,17 +80,6 @@ def test_sorts_raw_events_by_timestamp_user_event():
     assert result["data"][0]["event_name"] == "page_view"
 
 
-def test_sorts_paths_by_path_string():
-    resp = {
-        "data": [
-            {"path": "signup > purchase", "count": 5},
-            {"path": "page_view > signup", "count": 10},
-        ]
-    }
-    result = normalize("paths", resp)
-    assert result["data"][0]["path"] == "page_view > signup"
-
-
 def test_empty_data_list():
     resp = {"data": [], "total": 0}
     result = normalize("raw_events_page1", resp)

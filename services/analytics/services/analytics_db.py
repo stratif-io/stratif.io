@@ -175,13 +175,6 @@ class AnalyticsDatabase:
         except Exception:
             return []
 
-    def get_device_type_expr(self) -> str:
-        if "device_type" in self._custom_prop_exprs:
-            return self._custom_prop_exprs["device_type"]
-        if self.has_column("properties"):
-            return self._backend.json_extract_string("properties", "device_type")
-        return "NULL"
-
     def has_column(self, col: str) -> bool:
         if self._events_cte is not None:
             # CTE is active — available_columns reflects the underlying table, not what

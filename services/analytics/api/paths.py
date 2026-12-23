@@ -13,108 +13,12 @@ from services.analytics.services.validators import (
     parse_date,
     to_sql_datetime,
 )
-from services.analytics.services.views import path_analysis_ctes
 
 router = APIRouter(
     prefix="/api", tags=["paths"], dependencies=[Depends(get_current_user)]
 )
 
 COMPARISONS = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
-
-
-@router.get("/paths")
-def get_paths(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
-    target_event: str = Query(..., description="Target event to analyze paths to"),
-    device_type: str | None = Query(
-        None, description="Filter by device type (Mobile/Desktop)"
-    ),
-    limit: int = Query(5, description="Number of top paths to return", ge=1, le=20),
-    start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
-) -> dict:
-    """Get popular paths leading to a target event.
-
-    Returns the most common 3-event sequences that preceded the target.
-    Uses dialect-aware CTEs so it works on DuckDB and SQLite.
-    """
-    start_date = parse_date(start_date)
-    end_date = parse_date(end_date)
-    where_clauses = ["target_event = ?"]
-    params = [target_event]
-
-    if device_type:
-        where_clauses.append("device_type = ?")
-        params.append(device_type)
-
-    date_subquery = ""
-    date_params: list = []
-    if start_date or end_date:
-        date_conditions = []
-        if start_date:
-            date_conditions.append("timestamp >= ?")
-            date_params.append(to_sql_datetime(start_date, "00:00:00"))
-        if end_date:
-            date_conditions.append("timestamp <= ?")
-            date_params.append(to_sql_datetime(end_date, "23:59:59"))
-        date_filter = " AND ".join(date_conditions)
-        date_subquery = (
-            f"AND user_id IN (SELECT DISTINCT user_id FROM events WHERE {date_filter})"
-        )
-
-    where_clause = " AND ".join(where_clauses) + (
-        " " + date_subquery if date_subquery else ""
-    )
-    params = params + date_params
-
-    timeout = db.get_session_timeout_minutes()
-    dialect = db.get_dialect()
-    ctes = path_analysis_ctes(
-        timeout, dialect, device_type_expr=db.get_device_type_expr()
-    )
-
-    query = f"""
-        WITH {ctes}
-        SELECT
-            COALESCE(step_minus_3, 'Start') AS step_3,
-            COALESCE(step_minus_2, 'Start') AS step_2,
-            COALESCE(step_minus_1, 'Start') AS step_1,
-            target_event,
-            device_type,
-            COUNT(*) AS path_count
-        FROM derived_path_analysis
-        WHERE {where_clause}
-        GROUP BY step_minus_3, step_minus_2, step_minus_1, target_event, device_type
-        ORDER BY path_count DESC
-        LIMIT {limit}
-    """
-    result = db.execute(query, params)
-
-    total_query = f"""
-        WITH {ctes}
-        SELECT COUNT(*) FROM derived_path_analysis WHERE {where_clause}
-    """
-    total = db.execute(total_query, params)[0][0]
-
-    return {
-        "sql": [interpolate_sql(query, params), interpolate_sql(total_query, params)],
-        "target_event": target_event,
-        "device_type": device_type,
-        "total_occurrences": total,
-        "data": [
-            {
-                "path": f"{row[0]} → {row[1]} → {row[2]} → {row[3]}",
-                "step_3": row[0],
-                "step_2": row[1],
-                "step_1": row[2],
-                "target": row[3],
-                "device_type": row[4],
-                "count": row[5],
-                "percentage": round((row[5] / total) * 100, 1) if total > 0 else 0,
-            }
-            for row in result
-        ],
-    }
 
 
 def _event_filters_clause(
