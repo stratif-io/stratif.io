@@ -1,7 +1,11 @@
 """Integration tests for /api/retention endpoint."""
 
+from contextlib import AbstractContextManager
+from datetime import date, timedelta
+
 import duckdb
 import pytest
+from starlette.testclient import TestClient
 
 from services.analytics.backends.duckdb import DuckDBBackend
 from services.analytics.main import app
@@ -111,190 +115,55 @@ class TestRetentionEndpoint:
             },
         )
         assert response.status_code == 200
-        data = response.json()["data"]
-        milestones = response.json()["milestones"]
-
-        # Find the cohort that contains user-retained (Jan 10)
-        jan10_cohorts = [r for r in data if r["cohort_date"].startswith("2024-01-10")]
-        assert len(jan10_cohorts) == 1
-        cohort = jan10_cohorts[0]
-
-        # Day 1 is the first milestone
-        day1_idx = milestones.index(1)
-        day1_pct = cohort["milestone_values"][day1_idx]
-        assert day1_pct == 100.0, (
-            f"user-retained returned on Day 1, expected 100% Day-1 retention, got {day1_pct}%"
-        )
+        [cohort] = [
+            row for row in response.json()["data"] if row["cohort_date"] == "2024-01-10"
+        ]
+        assert cohort["retention_series"][1] == 100.0
 
 
-def _make_db_bracket() -> AnalyticsDatabase:
-    """DB designed to distinguish bracket from exact-day semantics.
-
-    Cohort: user-a and user-b both sign up on 2024-01-01.
-    user-a: returns on day 3 only (within D7 bracket, NOT on day 7 exactly)
-    user-b: returns on day 8 only (outside D7 bracket, within D30 bracket)
-    user-c: never returns
-
-    Expected bracket D7 (days 1–7): 1/3 = 33.3% (user-a hit it)
-    Expected bracket D30 (days 1–30): 2/3 = 66.7% (user-a + user-b hit it)
-    """
+def _api_with(events: list[tuple]) -> AbstractContextManager[TestClient]:
+    """The API on top of these events, each one a person and a time."""
     conn = duckdb.connect(":memory:")
-    conn.execute("""
-        CREATE TABLE events (
-            user_id VARCHAR,
-            timestamp TIMESTAMP,
-            event_name VARCHAR,
-            properties VARCHAR
-        )
-    """)
-    conn.execute("""
-        INSERT INTO events VALUES
-            ('user-a', '2024-01-01 08:00:00', 'signup', '{}'),
-            ('user-a', '2024-01-04 08:00:00', 'pageview', '{}'),
-            ('user-b', '2024-01-01 09:00:00', 'signup', '{}'),
-            ('user-b', '2024-01-09 09:00:00', 'pageview', '{}'),
-            ('user-c', '2024-01-01 10:00:00', 'signup', '{}')
-    """)
-    return AnalyticsDatabase(conn=conn, backend=DuckDBBackend(), events_cte=None)
+    conn.execute(
+        "CREATE TABLE events (user_id VARCHAR, timestamp TIMESTAMP, event_name VARCHAR)"
+    )
+    conn.executemany("INSERT INTO events VALUES (?, ?, 'Home')", events)
+    backend = DuckDBBackend()
+    return api_over(AnalyticsDatabase(conn=conn, backend=backend, events_cte=None))
 
 
-@pytest.fixture()
-def client_bracket():
-    with api_over(_make_db_bracket()) as client:
-        yield client
-
-
-def _make_db_today_cohort() -> AnalyticsDatabase:
-    """DB with a user who just signed up today. D7/D30/D90 milestones are unreached."""
-    from datetime import date
-
-    today_str = date.today().isoformat()
-    conn = duckdb.connect(":memory:")
-    conn.execute("""
-        CREATE TABLE events (
-            user_id VARCHAR,
-            timestamp TIMESTAMP,
-            event_name VARCHAR,
-            properties VARCHAR
-        )
-    """)
-    conn.execute(f"""
-        INSERT INTO events VALUES
-            ('user-today', '{today_str} 08:00:00', 'signup', '{{}}')
-    """)
-    return AnalyticsDatabase(conn=conn, backend=DuckDBBackend(), events_cte=None)
-
-
-@pytest.fixture()
-def client_today_cohort():
-    with api_over(_make_db_today_cohort()) as client:
-        yield client
-
-
-class TestBracketRetention:
-    def test_user_returning_within_bracket_counts_for_d7(self, client_bracket):
-        """user-a returned on day 3 — must count for D7 bracket (days 1–7)."""
-        response = client_bracket.get(
-            "/api/retention",
-            params={
-                "start_date": "2024-01-01",
-                "end_date": "2024-01-01",
-                "granularity": "day",
+class TestUnitsThatAreNotOver:
+    def test_today_is_not_over(self):
+        today = date.today()
+        yesterday = today - timedelta(days=1)
+        with _api_with([("a", yesterday), ("a", today), ("b", today)]) as api:
+            cohorts = api.get("/api/retention").json()["data"]
+        assert cohorts == [
+            {
+                "cohort_date": str(today),
+                "cohort_size": 1,
+                "retention_series": [None] * 91,
             },
-        )
-        assert response.status_code == 200
-        body = response.json()
-        cohort = body["data"][0]
-        milestones = body["milestones"]
-        d7_idx = milestones.index(7)
-        d7_pct = cohort["milestone_values"][d7_idx]
-        assert d7_pct == pytest.approx(33.3, abs=0.2), (
-            f"user-a returned on day 3 → should count for D7 bracket. Got {d7_pct}%"
-        )
-
-    def test_user_returning_after_bracket_does_not_count_for_d7(self, client_bracket):
-        """user-b returned on day 8 — must NOT count for D7 bracket."""
-        response = client_bracket.get(
-            "/api/retention",
-            params={
-                "start_date": "2024-01-01",
-                "end_date": "2024-01-01",
-                "granularity": "day",
+            {
+                "cohort_date": str(yesterday),
+                "cohort_size": 1,
+                "retention_series": [100.0] + [None] * 90,
             },
-        )
-        assert response.status_code == 200
-        body = response.json()
-        cohort = body["data"][0]
-        milestones = body["milestones"]
-        d7_idx = milestones.index(7)
-        d7_pct = cohort["milestone_values"][d7_idx]
-        assert d7_pct == pytest.approx(33.3, abs=0.2), (
-            f"D7 bracket should count only user-a (33.3%), not user-b. Got {d7_pct}%"
-        )
+        ]
 
-    def test_user_returning_on_day_8_counts_for_d30(self, client_bracket):
-        """user-b returned on day 8 — must count for D30 bracket (days 1–30)."""
-        response = client_bracket.get(
-            "/api/retention",
-            params={
-                "start_date": "2024-01-01",
-                "end_date": "2024-01-01",
-                "granularity": "day",
-            },
-        )
-        assert response.status_code == 200
-        body = response.json()
-        cohort = body["data"][0]
-        milestones = body["milestones"]
-        d30_idx = milestones.index(30)
-        d30_pct = cohort["milestone_values"][d30_idx]
-        assert d30_pct == pytest.approx(66.7, abs=0.2), (
-            f"user-a + user-b both hit D30 bracket → 66.7%. Got {d30_pct}%"
-        )
+    @pytest.mark.parametrize("filters", ["{}", '{"user_id": "a"}'])
+    def test_nothing_is_known_after_the_last_event_of_the_warehouse(self, filters):
+        events = [("a", "2024-01-01"), ("a", "2024-01-02"), ("b", "2024-01-03")]
+        with _api_with(events) as api:
+            answer = api.get("/api/retention", params={"filters": filters}).json()
+        first_cohort = answer["data"][-1]
+        assert first_cohort["retention_series"] == [100.0, 100.0, 0.0] + [None] * 88
 
-    def test_unreached_milestone_returns_null(self, client_bracket):
-        """milestone_values must contain only floats or None — never other types.
 
-        Note: the null-for-unreached behavior is date-dependent and verified
-        by the frontend type system. This test verifies structural correctness.
-        """
-        response = client_bracket.get(
-            "/api/retention",
-            params={
-                "start_date": "2024-01-01",
-                "end_date": "2024-01-01",
-                "granularity": "day",
-            },
-        )
-        assert response.status_code == 200
-        body = response.json()
-        cohort = body["data"][0]
-        assert len(cohort["milestone_values"]) == len(body["milestones"])
-        for v in cohort["milestone_values"]:
-            assert v is None or isinstance(v, (int, float))
-
-    def test_unreached_milestones_are_null_for_today_cohort(self, client_today_cohort):
-        """A cohort from today has not reached D7/D30/D90 — those must be None."""
-        from datetime import date
-
-        today = date.today().isoformat()
-        response = client_today_cohort.get(
-            "/api/retention",
-            params={"start_date": today, "end_date": today, "granularity": "day"},
-        )
-        assert response.status_code == 200
-        body = response.json()
-        assert len(body["data"]) == 1
-        cohort = body["data"][0]
-        milestones = body["milestones"]
-
-        # D1 may or may not be None depending on exact timing (day 0 vs day 1),
-        # but D7, D30, D90 are definitely unreached for a cohort from today.
-        for m, v in zip(milestones, cohort["milestone_values"], strict=False):
-            if m >= 7:
-                assert v is None, (
-                    f"Milestone D{m} should be None for today's cohort, got {v}"
-                )
+def test_an_event_without_a_person_makes_no_cohort():
+    with _api_with([(None, "2024-01-01"), ("a", "2024-01-02")]) as api:
+        cohorts = api.get("/api/retention").json()["data"]
+    assert [cohort["cohort_date"] for cohort in cohorts] == ["2024-01-02"]
 
 
 # ---------------------------------------------------------------------------
@@ -331,7 +200,6 @@ def client_clickhouse_fake(monkeypatch):
         yield fake_db
 
     app.dependency_overrides[get_analytics_db] = override_db
-    from starlette.testclient import TestClient
 
     with TestClient(app) as c:
         yield c, fake_db
