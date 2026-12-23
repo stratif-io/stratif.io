@@ -27,6 +27,10 @@ updates:
     cooldown: { default-days: 7 }
     ignore:
       - { dependency-name: "*", update-types: [version-update:semver-major] }
+      # fakesnow wants one exact sqlglot, and DuckDB 2 since 0.14. Dependabot
+      # tries each of them alone, fails, and then proposes nothing at all.
+      - { dependency-name: fakesnow }
+      - { dependency-name: sqlglot }
 
   - package-ecosystem: docker
     directory: /
