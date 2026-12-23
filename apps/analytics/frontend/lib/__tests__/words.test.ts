@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { brief, duration, signed, versus } from '../words'
+
+describe('signed', () => {
+  it.each([
+    [0.489, '+49%'],
+    [-0.03, '−3%'],
+    [-1, '−100%'],
+    [-0.998, '−99%'], // there is somebody left
+    [0.004, 'no change'],
+    [null, ''],
+    [12.4, '+1,240%'],
+  ])('%s is "%s"', (change, words) => {
+    expect(signed(change)).toBe(words)
+  })
+})
+
+describe('versus', () => {
+  it.each([
+    [0.49, 91, ', 49% more than in the 13 weeks before'],
+    [-0.1, 7, ', 10% fewer than in the week before'],
+    [0.001, 30, ', as many as in the 30 days before'],
+    [0.12, 1, ', 12% more than the day before'],
+    [null, 91, ''],
+  ])('%s over %i days is "%s"', (change, days, words) => {
+    expect(versus(change, days)).toBe(words)
+  })
+
+  it('takes other words for what is not a number of things', () => {
+    expect(versus(0.2, 7, { up: 'higher', down: 'lower', same: 'the same' })).toBe(
+      ', 20% higher than in the week before'
+    )
+  })
+})
+
+describe('brief', () => {
+  it.each([
+    [0, '0 ms'],
+    [412.3, '412 ms'],
+    [999.6, '1.0 s'],
+    [1449, '1.4 s'],
+    [75_000, '75.0 s'],
+  ])('%s milliseconds are "%s"', (ms, words) => {
+    expect(brief(ms)).toBe(words)
+  })
+})
+
+describe('duration', () => {
+  it.each([
+    [45.4, '45s'],
+    [185, '3m 05s'],
+    [7500, '2h 05m'],
+    [200000, '2.3 days'],
+    [59.7, '1m 00s'],
+  ])('%s seconds are "%s"', (seconds, words) => {
+    expect(duration(seconds)).toBe(words)
+  })
+})

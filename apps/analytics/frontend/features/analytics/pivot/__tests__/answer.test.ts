@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest'
+import type { Property } from '@/lib/conditions'
+import { measuresOf } from '../../trends/measures'
+import { MOST, arranged, pivotOf, type PivotInput } from '../answer'
+
+const [EVENTS, PEOPLE, AVERAGE] = measuresOf([{ value: 'price', label: 'Price' }], [])
+const WEEK: Property = { name: 'week', label: 'week', category: 'time' }
+const WEEKDAY: Property = { name: 'day_of_week', label: 'day of the week', category: 'time' }
+const COUNTRY: Property = { name: 'country', label: 'country', category: 'geography' }
+
+const pivot = (input: Partial<PivotInput> = {}) =>
+  pivotOf({
+    measures: [EVENTS, PEOPLE],
+    rows: [WEEK],
+    columns: [],
+    total: { count_events: 300, unique_users: 40 },
+    byRow: [
+      { week: '2026-11-30', count_events: 200, unique_users: 35 },
+      { week: '2026-12-07', count_events: 100, unique_users: 20 },
+    ],
+    byColumn: [],
+    cells: [],
+    ...input,
+  })
+
+/** Events per week and per country: nothing in Spain in the week of Dec 7. */
+const byCountry = (input: Partial<PivotInput> = {}) =>
+  pivot({
+    measures: [EVENTS],
+    columns: [COUNTRY],
+    byColumn: [
+      { country: 'FR', count_events: 210 },
+      { country: 'ES', count_events: 90 },
+    ],
+    cells: [
+      { week: '2026-11-30', country: 'FR', count_events: 110 },
+      { week: '2026-11-30', country: 'ES', count_events: 90 },
+      { week: '2026-12-07', country: 'FR', count_events: 100 },
+    ],
+    ...input,
+  })
+
+const names = ({ heads }: ReturnType<typeof pivot>) =>
+  heads.map(({ name, group }) => (group ? `${group}: ${name}` : name))
+const table = ({ lines }: ReturnType<typeof pivot>) =>
+  lines.map((line) => [...line.names, ...line.numbers])
+
+describe('the answer', () => {
+  it('says how many there are, and which row has the most', () => {
+    expect(pivot()).toMatchObject({
+      title: '300 events and 40 people',
+      detail: 'The top week is Nov 30, with 200 events.',
+    })
+  })
+
+  it('says how high a number is', () => {
+    const { title, detail } = pivot({
+      measures: [AVERAGE],
+      rows: [COUNTRY],
+      total: { avg_price: 12.5 },
+      byRow: [
+        { country: 'FR', avg_price: 20 },
+        { country: 'ES', avg_price: 10 },
+      ],
+    })
+    expect([title, detail]).toEqual([
+      'An average price of 12.5',
+      'The top country is France, with an average price of 20.',
+    ])
+  })
+
+  it('has nothing to compare in a single row', () => {
+    expect(pivot({ rows: [], byRow: [] }).detail).toBe('')
+  })
+
+  it('is empty when nothing happened', () => {
+    expect(pivot({ total: { count_events: 0, unique_users: 0 }, byRow: [] }).isEmpty).toBe(true)
+  })
+
+  it('says when there was too much to show', () => {
+    const byRow = Array.from({ length: MOST.rows }, (_, i) => ({
+      country: `${i}`,
+      count_events: 1,
+    }))
+    expect(pivot({ rows: [COUNTRY], byRow }).detail).toBe(
+      'The top country is 0, with 1 event. Only the top 5,000 are here.'
+    )
+  })
+})
+
+describe('the table', () => {
+  it('starts with the last week', () => {
+    expect(names(pivot())).toEqual(['Week', 'Events', 'People'])
+    expect(table(pivot())).toEqual([
+      ['Dec 7', 100, 20],
+      ['Nov 30', 200, 35],
+    ])
+  })
+
+  it('starts a week on Monday', () => {
+    const byRow = [0, 1, 6].map((day_of_week) => ({ day_of_week, count_events: 1 }))
+    expect(pivot({ rows: [WEEKDAY], byRow }).lines.map((line) => line.names[0])).toEqual([
+      'Monday',
+      'Saturday',
+      'Sunday',
+    ])
+  })
+
+  it('has a column for each value, after the one for all of them', () => {
+    expect(names(byCountry())).toEqual(['Week', 'All', 'France', 'Spain'])
+    expect(table(byCountry())).toEqual([
+      ['Dec 7', 100, 100, 0],
+      ['Nov 30', 200, 110, 90],
+    ])
+    expect(byCountry().total).toEqual([300, 210, 90])
+  })
+
+  it('has several numbers under each value', () => {
+    expect(names(byCountry({ measures: [EVENTS, PEOPLE] }))).toEqual([
+      'Week',
+      'All: Events',
+      'All: People',
+      'France: Events',
+      'France: People',
+      'Spain: Events',
+      'Spain: People',
+    ])
+  })
+
+  it('puts the weeks of its columns in order', () => {
+    const { heads } = pivot({
+      rows: [COUNTRY],
+      columns: [WEEK],
+      byColumn: [
+        { week: '2026-12-07', count_events: 9 },
+        { week: '2026-11-30', count_events: 3 },
+      ],
+    })
+    expect(heads.map(({ group }) => group)).toEqual([
+      undefined,
+      'All',
+      'All',
+      'Nov 30',
+      'Nov 30',
+      'Dec 7',
+      'Dec 7',
+    ])
+  })
+
+  it('does not take what it was not told for nothing', () => {
+    const cells = Array.from({ length: MOST.cells }, () => ({
+      week: '2026-11-30',
+      country: 'FR',
+      count_events: 5,
+    }))
+    const { detail, lines } = byCountry({ cells })
+    expect(lines[0].numbers).toEqual([100, null, null])
+    expect(detail).toMatch(/The smallest numbers are left out\.$/)
+  })
+})
+
+describe('another order', () => {
+  const order = (word: string | null) => arranged(byCountry(), word).map((line) => line.names[0])
+
+  it('goes by any column, both ways', () => {
+    expect([order('ES count_events'), order('-ES count_events')]).toEqual([
+      ['Dec 7', 'Nov 30'],
+      ['Nov 30', 'Dec 7'],
+    ])
+  })
+
+  it('goes by date, not by the name of the date', () => {
+    expect(order('week')).toEqual(['Nov 30', 'Dec 7'])
+  })
+
+  it('stays as it was for a column that is not there', () => {
+    expect(order('-IT count_events')).toEqual(['Dec 7', 'Nov 30'])
+  })
+})

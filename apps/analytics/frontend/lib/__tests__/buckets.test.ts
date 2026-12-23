@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { bucketNames, bucketOf, buckets, cutEnds, sameMoment } from '../buckets'
+
+const at = (text: string) => new Date(text.includes('T') ? text : `${text}T00:00`)
+const period = (from: string, to: string) => ({
+  from: at(from),
+  to: at(`${to}T23:59:59`),
+  days: 0,
+  open: false,
+})
+
+describe('buckets', () => {
+  it('gives every week of thirteen, from Monday to Monday', () => {
+    const weeks = buckets(period('2026-09-14', '2026-12-13'), 'week')
+    expect([weeks.length, weeks[0], weeks[12]]).toEqual([13, '2026-09-14', '2026-12-07'])
+  })
+
+  it.each([
+    ['month', ['2026-09-01', '2026-10-01', '2026-11-01', '2026-12-01']],
+    ['quarter', ['2026-07-01', '2026-10-01']],
+    ['year', ['2026-01-01']],
+  ] as const)('starts with the %s of the first day', (unit, starts) => {
+    expect(buckets(period('2026-09-14', '2026-12-13'), unit)).toEqual(starts)
+  })
+
+  it('gives 24 hours to the day the clocks change', () => {
+    const hours = buckets(period('2026-03-29', '2026-03-29'), 'hour')
+    expect([hours.length, hours[2]]).toEqual([24, '2026-03-29T02'])
+  })
+})
+
+describe('bucketOf', () => {
+  it.each([
+    ['2026-12-07', 'week', '2026-12-07'],
+    ['2026-12-07T00:00:00', 'week', '2026-12-07'],
+    ['2026-12-13 09:00:00', 'hour', '2026-12-13T09'],
+    ['2026-12-13T09:00:00+00:00', 'hour', '2026-12-13T09'],
+  ] as const)('%s by %s is %s', (value, unit, bucket) => {
+    expect(bucketOf(value, unit)).toBe(bucket)
+  })
+})
+
+describe('cutEnds', () => {
+  const autumn = period('2026-09-14', '2026-12-13')
+
+  it('says which ends are not whole', () => {
+    expect([
+      cutEnds(autumn, 'week', at('2026-12-23')),
+      cutEnds(autumn, 'month', at('2027-02-01')),
+    ]).toEqual([
+      { first: false, last: false, isNow: false },
+      { first: true, last: true, isNow: false },
+    ])
+  })
+
+  it('knows a month that is still going on', () => {
+    expect(cutEnds(autumn, 'month', at('2026-12-23')).isNow).toBe(true)
+  })
+
+  it('cuts a day that is not over', () => {
+    const now = at('2026-12-23T10:05')
+    expect(cutEnds({ from: at('2026-12-23'), to: now, days: 1, open: true }, 'day', now)).toEqual({
+      first: false,
+      last: true,
+      isNow: true,
+    })
+  })
+})
+
+describe('sameMoment', () => {
+  it.each([
+    ['2026-12-10', 'day', 7, '2026-12-03'],
+    ['2026-12-13T09', 'hour', 1, '2026-12-12T09'],
+    ['2026-12-07', 'week', 91, '2026-09-07'],
+    ['2026-09-28', 'week', 90, '2026-06-29'], // Tuesday, June 30 is in that week
+    ['2026-03-01', 'month', 90, '2025-12-01'],
+    ['2026-01-01', 'year', 365, '2025-01-01'],
+  ] as const)('%s, by %s, %s days earlier was in %s', (bucket, unit, days, then) => {
+    expect(sameMoment(bucket, unit, days)).toBe(then)
+  })
+})
+
+describe('bucketNames', () => {
+  it.each([
+    ['day', ['2026-10-19'], 'Oct 19', 'Oct 19'],
+    ['week', ['2026-10-19'], 'week of Oct 19', 'Oct 19'],
+    ['month', ['2026-10-01'], 'October', 'Oct'],
+    ['month', ['2026-01-01', '2025-12-01'], 'January 2026', 'Jan 2026'],
+    ['quarter', ['2026-10-01'], 'Q4 2026', 'Q4 2026'],
+    ['year', ['2026-01-01'], '2026', '2026'],
+    ['hour', ['2026-12-13T09'], 'Dec 13, 09:00', '09:00'],
+    ['hour', ['2026-12-13T09', '2026-12-14T09'], 'Dec 13, 09:00', 'Dec 13, 09:00'],
+    ['week', ['2026-10-19', '2024-10-21'], 'week of Oct 19, 2026', 'Oct 19, 2026'],
+  ] as const)('a %s of %j is "%s", or "%s"', (unit, starts, label, tick) => {
+    const names = bucketNames([...starts], unit)
+    expect([names.labels[0], names.ticks[0]]).toEqual([label, tick])
+  })
+})

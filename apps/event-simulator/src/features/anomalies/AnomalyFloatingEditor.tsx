@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { X } from "lucide-react";
 import type { SimEvent } from "@/types/simulation";
 import {
   Input,
@@ -51,47 +52,43 @@ export function AnomalyFloatingEditor({
 
   const clampedX = Math.min(
     x,
-    (typeof window !== "undefined" ? window.innerWidth : 800) - 296,
+    (typeof window !== "undefined" ? window.innerWidth : 800) - 272,
   );
   const clampedY = Math.min(
     y,
-    (typeof window !== "undefined" ? window.innerHeight : 600) - 296,
+    (typeof window !== "undefined" ? window.innerHeight : 600) - 344,
   );
 
   return (
     <div
       data-floating-editor
       style={{ position: "fixed", left: clampedX, top: clampedY, zIndex: 50 }}
-      className="rounded-lg border bg-popover text-popover-foreground shadow-md p-3 w-56 flex flex-col gap-2"
+      className="rounded-xl bg-popover text-popover-foreground shadow-lift p-4 w-64 flex flex-col gap-3"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5">
           <span
-            className="w-2 h-2 rounded-full shrink-0"
+            className="size-2.5 rounded-[3px] shrink-0"
             style={{ backgroundColor: color }}
             aria-hidden
           />
-          <span className="text-xs font-semibold">Edit event</span>
+          <span className="text-sm font-semibold">Edit event</span>
         </div>
         <button
           aria-label="close"
-          className="text-muted-foreground hover:text-foreground"
+          className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           onClick={onClose}
         >
-          ✕
+          <X size={14} aria-hidden />
         </button>
       </div>
 
-      <div className="flex flex-col gap-0.5">
-        <Label htmlFor="fe-type" className="text-[10px] text-muted-foreground">
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="fe-type" className="text-xs text-muted-foreground">
           Type
         </Label>
         <Select value={local.type} onValueChange={setType}>
-          <SelectTrigger
-            id="fe-type"
-            aria-label="type"
-            className="h-8 text-[11px]"
-          >
+          <SelectTrigger id="fe-type" aria-label="type" className="h-8 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -104,8 +101,8 @@ export function AnomalyFloatingEditor({
         </Select>
       </div>
 
-      <div className="flex flex-col gap-0.5">
-        <Label htmlFor="fe-name" className="text-[10px] text-muted-foreground">
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="fe-name" className="text-xs text-muted-foreground">
           Name
         </Label>
         <Input
@@ -113,15 +110,15 @@ export function AnomalyFloatingEditor({
           aria-label="name"
           value={local.name ?? ""}
           onChange={(e) => emit({ ...local, name: e.target.value })}
-          className="h-8 text-[11px]"
+          className="h-8 text-xs"
         />
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <div className="flex flex-col gap-0.5">
+        <div className="flex flex-col gap-1">
           <Label
             htmlFor="fe-start-date"
-            className="text-[10px] text-muted-foreground"
+            className="text-xs text-muted-foreground"
           >
             Start date
           </Label>
@@ -131,13 +128,13 @@ export function AnomalyFloatingEditor({
             type="date"
             value={local.start_date ?? ""}
             onChange={(e) => emit({ ...local, start_date: e.target.value })}
-            className="h-8 text-[11px]"
+            className="h-8 text-xs"
           />
         </div>
-        <div className="flex flex-col gap-0.5">
+        <div className="flex flex-col gap-1">
           <Label
             htmlFor="fe-end-date"
-            className="text-[10px] text-muted-foreground"
+            className="text-xs text-muted-foreground"
           >
             End date
           </Label>
@@ -147,16 +144,16 @@ export function AnomalyFloatingEditor({
             type="date"
             value={local.end_date ?? ""}
             onChange={(e) => emit({ ...local, end_date: e.target.value })}
-            className="h-8 text-[11px]"
+            className="h-8 text-xs"
           />
         </div>
       </div>
 
       {spec.effectFields.map((f) => (
-        <div key={f.key} className="flex flex-col gap-0.5">
+        <div key={f.key} className="flex flex-col gap-1">
           <Label
             htmlFor={`fe-${f.key}`}
-            className="text-[10px] text-muted-foreground"
+            className="text-xs text-muted-foreground"
           >
             {f.label}
           </Label>
@@ -174,7 +171,7 @@ export function AnomalyFloatingEditor({
                 effect: { ...local.effect, [f.key]: Number(e.target.value) },
               })
             }
-            className="h-8 text-[11px]"
+            className="h-8 text-xs"
           />
         </div>
       ))}
@@ -182,9 +179,9 @@ export function AnomalyFloatingEditor({
       <button
         type="button"
         onClick={onDelete}
-        className="mt-0.5 text-[10px] text-destructive hover:text-destructive/80 text-left transition-colors"
+        className="self-start text-xs font-medium text-destructive hover:underline"
       >
-        delete
+        Delete
       </button>
     </div>
   );

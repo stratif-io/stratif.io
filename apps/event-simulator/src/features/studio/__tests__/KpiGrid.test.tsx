@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { KpiCard } from "../KpiCard";
 import { KpiCardExpanded } from "../KpiCardExpanded";
 import { useSeederStore, blankConfig } from "@/stores/seederStore";
+import { SizedResizeObserver } from "@/test/sized";
 import { KpiGrid } from "../KpiGrid";
 
 const mockPreviewResult = {
@@ -22,13 +23,17 @@ const mockPreviewResult = {
 const values = Array.from({ length: 30 }, (_, i) => i * 10);
 
 describe("KpiCard", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("renders title and headline", () => {
     render(
       <KpiCard
         title="New users/day"
         values={values}
         headline="peak 290 · avg 145 · min 0"
-        color="hsl(var(--chart-3))"
+        color="hsl(var(--data))"
         expanded={false}
         onExpand={vi.fn()}
       />,
@@ -37,13 +42,44 @@ describe("KpiCard", () => {
     expect(screen.getByText(/peak 290/)).toBeInTheDocument();
   });
 
+  it("moves the bands of the events along with the zoom", () => {
+    vi.stubGlobal("ResizeObserver", SizedResizeObserver);
+    render(
+      <KpiCard
+        title="New users/day"
+        values={values}
+        headline=""
+        color="hsl(var(--data))"
+        expanded={false}
+        onExpand={vi.fn()}
+        startDate={new Date("2026-01-01")}
+        windowDays={30}
+        zoomRange={[10, 19]}
+        anomalies={[
+          {
+            type: "outage",
+            name: "Outage",
+            start_date: "2026-01-11",
+            end_date: "2026-01-21",
+            effect: {},
+          },
+        ]}
+      />,
+    );
+    const band = screen.getByTestId("chart-pill-body");
+    expect([band.getAttribute("x"), band.getAttribute("width")]).toEqual([
+      "2",
+      "596",
+    ]);
+  });
+
   it("shows a loading indicator when isLoading is true", () => {
     render(
       <KpiCard
         title="New users/day"
         values={values}
         headline="peak 290 · avg 145 · min 0"
-        color="hsl(var(--chart-3))"
+        color="hsl(var(--data))"
         expanded={false}
         onExpand={vi.fn()}
         isLoading={true}
@@ -58,7 +94,7 @@ describe("KpiCard", () => {
         title="New users/day"
         values={values}
         headline="peak 290"
-        color="hsl(var(--chart-3))"
+        color="hsl(var(--data))"
         expanded={false}
         onExpand={vi.fn()}
         isLoading={false}
@@ -74,7 +110,7 @@ describe("KpiCard", () => {
         title="Events/day"
         values={values}
         headline="peak 290"
-        color="hsl(var(--chart-6))"
+        color="hsl(var(--data))"
         expanded={false}
         onExpand={onExpand}
       />,
@@ -89,7 +125,7 @@ describe("KpiCard", () => {
         title="Events/day"
         values={values}
         headline="peak 290"
-        color="hsl(var(--chart-6))"
+        color="hsl(var(--data))"
         expanded={true}
         onExpand={vi.fn()}
       />,

@@ -13,34 +13,12 @@ import {
 } from "@stratif-io/design-system";
 import { Plus, Trash2, AlertCircle } from "lucide-react";
 import { useSeederStore } from "@/stores/seederStore";
+import { eventPaint, nextEventColor } from "@/lib/eventColors";
 import { MARKOV_PRESETS, MARKOV_PRESET_LABELS } from "./markovPresets";
 import { MarkovGraph } from "./MarkovGraph";
 import { MarkovMatrix } from "./MarkovMatrix";
 import { validateMarkovConfig } from "./markovValidation";
 import type { MarkovConfig } from "@/types/simulation";
-
-const EVENT_COLORS = [
-  "#6366f1",
-  "#ec4899",
-  "#14b8a6",
-  "#f59e0b",
-  "#10b981",
-  "#3b82f6",
-  "#8b5cf6",
-  "#ef4444",
-  "#06b6d4",
-  "#84cc16",
-  "#f97316",
-  "#e11d48",
-];
-
-function nextColor(events: { color?: string | null }[]): string {
-  const used = new Set(events.map((e) => e.color));
-  return (
-    EVENT_COLORS.find((c) => !used.has(c)) ??
-    EVENT_COLORS[events.length % EVENT_COLORS.length]
-  );
-}
 
 function inferMarkovKey(configName: string): string {
   const n = configName.toLowerCase();
@@ -94,7 +72,7 @@ export function EventsTab() {
   function addEvent() {
     const name = newName.trim();
     if (!name || markov.events.some((e) => e.name === name)) return;
-    const color = nextColor(markov.events);
+    const color = nextEventColor(markov.events);
     const updated: MarkovConfig = {
       ...markov,
       events: [...markov.events, { name, color }],
@@ -132,17 +110,15 @@ export function EventsTab() {
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
       {/* ── Left panel ─────────────────────────────────────── */}
-      <div className="flex flex-col w-52 shrink-0 border-r border-border bg-muted/30">
+      <div className="flex flex-col w-56 shrink-0 border-r">
         {/* Preset */}
         <div className="px-3 pt-3 pb-2">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-            Flow template
-          </p>
+          <p className="text-xs text-faint mb-1.5">Flow template</p>
           <Select
             value={presetKey || undefined}
             onValueChange={handlePresetChange}
           >
-            <SelectTrigger className="h-7 text-xs w-full">
+            <SelectTrigger className="h-8 text-xs w-full">
               <SelectValue placeholder="Load a template…" />
             </SelectTrigger>
             <SelectContent>
@@ -159,9 +135,7 @@ export function EventsTab() {
 
         {/* Event list */}
         <div className="flex flex-col flex-1 min-h-0 px-3 pt-2 pb-1">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-            Events
-          </p>
+          <p className="text-xs text-faint mb-1.5">Events</p>
           <ScrollArea className="flex-1 min-h-0 -mx-1">
             <div className="px-1 space-y-0.5">
               {markov.events.length === 0 && (
@@ -176,15 +150,15 @@ export function EventsTab() {
                     setSelectedEvent((s) => (s === ev.name ? null : ev.name))
                   }
                   className={cn(
-                    "group w-full flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs transition-colors",
+                    "group w-full flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors",
                     selectedEvent === ev.name
-                      ? "bg-accent text-accent-foreground"
-                      : "hover:bg-muted text-foreground",
+                      ? "bg-selected"
+                      : "hover:bg-muted",
                   )}
                 >
                   <span
-                    className="size-2.5 rounded-full shrink-0"
-                    style={{ background: ev.color ?? "#6366f1" }}
+                    className="size-2.5 rounded-[3px] shrink-0"
+                    style={{ background: eventPaint(ev.color).fill }}
                   />
                   <span className="flex-1 truncate font-medium">{ev.name}</span>
                   <span
@@ -201,9 +175,9 @@ export function EventsTab() {
                         removeEvent(ev.name);
                       }
                     }}
-                    className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity cursor-pointer"
+                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive transition-opacity cursor-pointer"
                   >
-                    <Trash2 size={11} />
+                    <Trash2 size={13} />
                   </span>
                 </button>
               ))}
@@ -218,14 +192,14 @@ export function EventsTab() {
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && addEvent()}
               placeholder="Event name…"
-              className="h-7 text-xs flex-1 min-w-0"
+              className="h-8 text-xs flex-1 min-w-0"
             />
             <Button
               size="sm"
               variant="outline"
               onClick={addEvent}
               disabled={!newName.trim()}
-              className="h-7 w-7 p-0 shrink-0"
+              className="h-8 w-8 p-0 shrink-0"
               aria-label="Add event"
             >
               <Plus size={13} />
@@ -237,9 +211,7 @@ export function EventsTab() {
 
         {/* Start distribution */}
         <div className="px-3 py-2 shrink-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-            Start distribution
-          </p>
+          <p className="text-xs text-faint mb-1.5">Start distribution</p>
           {Object.keys(markov.start).length === 0 ? (
             <p className="text-xs text-muted-foreground">—</p>
           ) : (
@@ -250,7 +222,7 @@ export function EventsTab() {
                   className="flex items-center justify-between gap-2"
                 >
                   <span className="text-xs truncate text-foreground">{ev}</span>
-                  <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">
+                  <span className="text-xs text-muted-foreground shrink-0">
                     {(prob * 100).toFixed(0)}%
                   </span>
                 </div>
@@ -272,7 +244,7 @@ export function EventsTab() {
         </div>
 
         {/* Matrix */}
-        <div className="shrink-0 border-t border-border bg-muted/20">
+        <div className="shrink-0 border-t">
           {errors.length > 0 && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 border-b border-border text-destructive">
               <AlertCircle size={12} className="shrink-0" />

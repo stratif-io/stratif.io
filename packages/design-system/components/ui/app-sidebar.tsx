@@ -1,4 +1,11 @@
-import type { ReactNode } from "react";
+import {
+  forwardRef,
+  type ButtonHTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { ChevronRight, PanelLeft } from "lucide-react";
+import { isForBrowser } from "../../lib/is-for-browser";
 import { cn } from "../../lib/utils";
 import {
   Tooltip,
@@ -13,6 +20,8 @@ export interface SidebarItem {
   icon: ReactNode;
   active?: boolean;
   onClick: () => void;
+  /** Where it goes, for those who open it in a new tab. */
+  href?: string;
   badge?: string;
   sparkline?: string;
   children?: SidebarItem[];
@@ -25,16 +34,19 @@ export interface SidebarSection {
   items: SidebarItem[];
 }
 
+type ItemWrapper = (item: SidebarItem, button: ReactNode) => ReactNode;
+
 export interface AppSidebarProps {
   sections: SidebarSection[];
   collapsed: boolean;
   onCollapse: (v: boolean) => void;
   brand?: ReactNode;
-  /** Nav items pinned to the bottom of the sidebar, above the collapse button. Supports tooltips when collapsed. */
+  /** Items at the bottom, above the footer. */
   footerSections?: SidebarSection[];
+  /** The very bottom, collapsed or not: `SidebarButton`s fit there. */
   footer?: ReactNode;
   className?: string;
-  itemWrapper?: (item: SidebarItem, button: ReactNode) => ReactNode;
+  itemWrapper?: ItemWrapper;
 }
 
 export function AppSidebar({
@@ -42,129 +54,147 @@ export function AppSidebar({
   collapsed,
   onCollapse,
   brand,
-  footerSections,
+  footerSections = [],
   footer,
   className,
   itemWrapper,
 }: AppSidebarProps) {
+  const list = (all: SidebarSection[]) =>
+    all.map((section, i) => (
+      <div key={section.label || i} className="grid gap-0.5">
+        {!collapsed && section.label && (
+          <p className="px-2.5 pb-1 text-[12.5px] text-faint">
+            {section.label}
+          </p>
+        )}
+        {section.items.map((item) => (
+          <SidebarNavItem
+            key={item.key}
+            item={item}
+            collapsed={collapsed}
+            itemWrapper={itemWrapper}
+          />
+        ))}
+      </div>
+    ));
+
   return (
     <aside
       data-testid="app-sidebar"
       className={cn(
-        "flex flex-col shrink-0 bg-background border-r border-border overflow-hidden transition-[width] duration-200",
-        collapsed ? "w-[60px]" : "w-[220px]",
+        "group/sidebar flex h-full shrink-0 flex-col overflow-y-auto overflow-x-hidden bg-background px-3 pb-3.5 pt-[18px] transition-[width] duration-200",
+        collapsed
+          ? "w-[var(--sidebar-collapsed)] px-2.5"
+          : "w-[var(--sidebar-expanded)]",
         className,
       )}
     >
-      {brand && (
-        <div
-          className={cn(
-            "min-h-14 py-3 flex items-center border-b border-border shrink-0 overflow-hidden",
-            collapsed ? "justify-center px-0" : "px-4",
-          )}
-        >
-          {brand}
-        </div>
-      )}
-
-      <nav className="flex-1 overflow-y-auto py-2">
-        <TooltipProvider delayDuration={0}>
-          {sections.map((section, i) => (
-            <div key={section.label || i}>
-              {!collapsed && section.label && (
-                <p className="px-4 py-2 text-[10px] font-bold tracking-widest uppercase text-muted-foreground/70">
-                  {section.label}
-                </p>
-              )}
-              {section.items.map((item) => (
-                <SidebarNavItem
-                  key={item.key}
-                  item={item}
-                  collapsed={collapsed}
-                  itemWrapper={itemWrapper}
-                />
-              ))}
-            </div>
-          ))}
-        </TooltipProvider>
-      </nav>
-
-      {footerSections && footerSections.length > 0 && (
-        <div className="shrink-0 border-t border-border py-2">
-          <TooltipProvider delayDuration={0}>
-            {footerSections.map((section, i) => (
-              <div key={section.label || i}>
-                {!collapsed && section.label && (
-                  <p className="px-4 py-2 text-[10px] font-bold tracking-widest uppercase text-muted-foreground/70">
-                    {section.label}
-                  </p>
-                )}
-                {section.items.map((item) => (
-                  <SidebarNavItem
-                    key={item.key}
-                    item={item}
-                    collapsed={collapsed}
-                    itemWrapper={itemWrapper}
-                  />
-                ))}
-              </div>
-            ))}
-          </TooltipProvider>
-        </div>
-      )}
-
       <div
         className={cn(
-          "py-2 border-t border-border",
-          collapsed ? "flex justify-center" : "px-3",
+          "mb-[22px] flex shrink-0 items-center gap-2",
+          collapsed ? "flex-col" : "pl-2.5",
         )}
       >
+        {brand && <div className="min-w-0 flex-1">{brand}</div>}
         <button
+          type="button"
           onClick={() => onCollapse(!collapsed)}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand" : "Collapse"}
           className={cn(
-            "flex items-center gap-2 px-2 py-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors text-xs",
-            collapsed ? "w-9 justify-center" : "w-full",
+            "ml-auto grid size-7 shrink-0 place-items-center rounded-md text-faint transition hover:bg-accent hover:text-foreground focus-visible:opacity-100 max-desk:hidden",
+            collapsed ? "ml-0" : "opacity-0 group-hover/sidebar:opacity-100",
           )}
         >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 14 14"
-            fill="none"
-            aria-hidden="true"
-            className="shrink-0"
-          >
-            {collapsed ? (
-              <path
-                d="M3 7h8M8 4l3 3-3 3"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ) : (
-              <path
-                d="M11 7H3M6 4L3 7l3 3"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            )}
-          </svg>
-          {!collapsed && <span>Collapse</span>}
+          <PanelLeft className="size-4" aria-hidden="true" />
         </button>
       </div>
 
-      {footer && !collapsed && (
-        <div className="px-4 py-3 border-t border-border text-[11px] text-muted-foreground">
+      <TooltipProvider delayDuration={0}>
+        <nav className="grid gap-4">{list(sections)}</nav>
+        <div className="mt-auto grid gap-1 pt-6">
+          {list(footerSections)}
           {footer}
         </div>
-      )}
+      </TooltipProvider>
     </aside>
   );
 }
+
+export interface SidebarButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  icon: ReactNode;
+  label: string;
+  /** A second line, smaller. */
+  note?: ReactNode;
+  badge?: ReactNode;
+  active?: boolean;
+  /** Only room for the icon. */
+  collapsed?: boolean;
+  href?: string;
+}
+
+/** One line of the sidebar. */
+export const SidebarButton = forwardRef<HTMLButtonElement, SidebarButtonProps>(
+  (
+    {
+      icon,
+      label,
+      note,
+      badge,
+      active,
+      collapsed,
+      href,
+      className,
+      onClick,
+      ...props
+    },
+    ref,
+  ) => {
+    // To the types, a link takes the props of a button.
+    const Line = (href ? "a" : "button") as "button";
+    return (
+      <Line
+        ref={ref}
+        {...(href ? { href } : { type: "button" })}
+        aria-current={active ? "page" : undefined}
+        aria-label={collapsed ? label : undefined}
+        className={cn(
+          "flex min-h-8 w-full items-center gap-[11px] rounded-[7px] px-2.5 py-1 text-left text-sm transition-colors max-desk:min-h-11 max-desk:text-base",
+          collapsed && "justify-center px-0",
+          active
+            ? "bg-selected font-semibold text-foreground"
+            : "font-medium text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground",
+          className,
+        )}
+        onClick={(event) => {
+          if (href && isForBrowser(event)) return;
+          if (href) event.preventDefault();
+          onClick?.(event);
+        }}
+        {...props}
+      >
+        <span
+          aria-hidden="true"
+          className="grid size-4 shrink-0 place-items-center"
+        >
+          {icon}
+        </span>
+        {!collapsed && (
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{label}</span>
+            {note && (
+              <span className="block truncate text-xs font-normal text-faint">
+                {note}
+              </span>
+            )}
+          </span>
+        )}
+        {!collapsed && badge}
+      </Line>
+    );
+  },
+);
+SidebarButton.displayName = "SidebarButton";
 
 function SidebarNavItem({
   item,
@@ -174,131 +204,92 @@ function SidebarNavItem({
 }: {
   item: SidebarItem;
   collapsed: boolean;
-  itemWrapper?: (item: SidebarItem, button: ReactNode) => ReactNode;
+  itemWrapper?: ItemWrapper;
   indent?: boolean;
 }) {
-  const hasChildren = !collapsed && item.children && item.children.length > 0;
-
   const button = (
-    <button
+    <SidebarButton
+      icon={item.icon}
+      label={item.label}
+      note={indent ? item.badge : undefined}
+      badge={
+        indent ? (
+          item.sparkline && <Spark points={item.sparkline} />
+        ) : item.badge ? (
+          <span className="shrink-0 text-xs font-normal text-faint">
+            {item.badge}
+          </span>
+        ) : undefined
+      }
+      active={item.active}
+      collapsed={collapsed}
+      href={item.href}
       onClick={item.onClick}
-      aria-current={item.active ? "page" : undefined}
-      className={cn(
-        "flex items-center gap-3 w-full px-3 py-2 rounded-md text-sm transition-colors",
-        collapsed && "justify-center",
-        indent && "pl-6",
-        item.active
-          ? "bg-primary/10 text-primary font-medium"
-          : "text-foreground/70 hover:bg-muted/50 hover:text-foreground",
-      )}
-    >
-      <span className="shrink-0 flex items-center justify-center w-5 h-5 text-base">
-        {item.icon}
-      </span>
-      {!collapsed && (
-        <span className="flex-1 min-w-0 text-left">
-          <span className="block truncate">{item.label}</span>
-          {indent && item.badge && (
-            <span className="block truncate text-[10px] text-muted-foreground font-normal mt-0.5">
-              {item.badge}
-            </span>
-          )}
-        </span>
-      )}
-      {!collapsed && indent && item.sparkline && (
-        <svg
-          viewBox="0 0 52 28"
-          width={28}
-          height={28}
-          aria-hidden="true"
-          className="shrink-0 text-primary"
-        >
-          <polyline
-            points={item.sparkline}
-            stroke="currentColor"
-            strokeWidth={1.5}
-            fill="none"
-          />
-        </svg>
-      )}
-      {!collapsed && item.badge && !indent && (
-        <span className="text-[10px] bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full font-medium shrink-0">
-          {item.badge}
-        </span>
-      )}
-    </button>
+      className={indent ? "pl-5" : undefined}
+    />
   );
 
-  const wrappedButton = itemWrapper ? itemWrapper(item, button) : button;
+  if (collapsed)
+    return (
+      <Tooltip>
+        {/* The button itself: a wrapper may be a popover that needs to own it. */}
+        <TooltipTrigger asChild>{button}</TooltipTrigger>
+        <TooltipContent side="right">{item.label}</TooltipContent>
+      </Tooltip>
+    );
 
-  const chevron =
-    !collapsed && hasChildren && item.onToggleExpand ? (
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          item.onToggleExpand?.();
-        }}
-        aria-label={
-          item.expanded ? `Collapse ${item.label}` : `Expand ${item.label}`
-        }
-        className="p-1 rounded hover:bg-muted/50 text-muted-foreground shrink-0"
-      >
-        <svg
-          width="10"
-          height="10"
-          viewBox="0 0 10 10"
-          fill="none"
-          aria-hidden="true"
-          className={cn(
-            "transition-transform duration-150",
-            item.expanded && "rotate-90",
-          )}
-        >
-          <path
-            d="M3 2l4 3-4 3"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
-    ) : null;
-
-  const row = chevron ? (
-    <div className="flex items-center gap-0.5">
-      <div className="flex-1 min-w-0">{wrappedButton}</div>
-      <div className="pr-1">{chevron}</div>
-    </div>
-  ) : (
-    wrappedButton
-  );
-
-  const withTooltip = collapsed ? (
-    <Tooltip>
-      {/* Use raw button (not wrappedButton) in collapsed mode — children are hidden,
-          and PopoverTrigger requires direct button ownership */}
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent side="right">{item.label}</TooltipContent>
-    </Tooltip>
-  ) : (
-    row
-  );
-
+  const line = itemWrapper ? itemWrapper(item, button) : button;
+  const { children = [], expanded, onToggleExpand } = item;
   return (
     <>
-      <div className="px-2 py-0.5">{withTooltip}</div>
-      {hasChildren &&
-        item.expanded &&
-        item.children!.map((child) => (
+      {children.length > 0 && onToggleExpand ? (
+        <div className="flex items-center gap-0.5">
+          <div className="min-w-0 flex-1">{line}</div>
+          <button
+            type="button"
+            onClick={(event: MouseEvent) => {
+              event.stopPropagation();
+              onToggleExpand();
+            }}
+            aria-label={`${expanded ? "Collapse" : "Expand"} ${item.label}`}
+            className="grid size-6 shrink-0 place-items-center rounded-md text-faint transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <ChevronRight
+              aria-hidden="true"
+              className={cn(
+                "size-3.5 transition-transform duration-150",
+                expanded && "rotate-90",
+              )}
+            />
+          </button>
+        </div>
+      ) : (
+        line
+      )}
+      {expanded &&
+        children.map((child) => (
           <SidebarNavItem
             key={child.key}
             item={child}
             collapsed={collapsed}
             itemWrapper={itemWrapper}
-            indent={true}
+            indent
           />
         ))}
     </>
+  );
+}
+
+function Spark({ points }: { points: string }) {
+  return (
+    <svg
+      viewBox="0 0 52 28"
+      width={28}
+      height={28}
+      aria-hidden="true"
+      className="shrink-0 fill-none stroke-data"
+    >
+      <polyline points={points} strokeWidth={2} />
+    </svg>
   );
 }

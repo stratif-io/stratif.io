@@ -1,4 +1,4 @@
-import { createContext, type ReactNode } from 'react'
+import { createContext, useMemo, type ReactNode } from 'react'
 import type { AnalyticsAdapter } from './types'
 
 const noop: AnalyticsAdapter = {
@@ -15,5 +15,13 @@ interface AnalyticsProviderProps {
 }
 
 export function AnalyticsProvider({ adapter = noop, children }: AnalyticsProviderProps) {
-  return <AnalyticsContext.Provider value={adapter}>{children}</AnalyticsContext.Provider>
+  // Umami answers a promise. Given back by an effect, React takes it for its clean-up.
+  const silent = useMemo<AnalyticsAdapter>(
+    () => ({
+      track: (...event) => void adapter.track(...event),
+      page: (...path) => void adapter.page(...path),
+    }),
+    [adapter]
+  )
+  return <AnalyticsContext.Provider value={silent}>{children}</AnalyticsContext.Provider>
 }

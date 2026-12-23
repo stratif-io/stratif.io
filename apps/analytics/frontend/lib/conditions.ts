@@ -1,0 +1,148 @@
+import type { DimensionOption, FilterField } from '@/types'
+import { categoryOf } from './categories'
+
+/** Something a question can be about: "in France", "on mobile", "with plan Team". */
+export interface Property {
+  /** What the server calls it. */
+  name: string
+  /** What the sentence calls it. */
+  label: string
+  category: string
+  /** The addresses of older versions use this one. */
+  id?: string
+  /** Its place among the filters chosen for this connection. */
+  filter?: number
+}
+
+export interface Condition {
+  property: Property
+  values: string[]
+}
+
+/** A field as the address and the server take it: "France|Germany". */
+export type Filters = Record<string, string | null>
+
+const TIME = ['date', 'week', 'month', 'quarter', 'year', 'hour_bucket', 'hour', 'day_of_week']
+const LABELS: Record<string, string> = { event_name: 'event', user_id: 'person' }
+const SYSTEM: Record<string, string> = {
+  $event_name_field: 'event_name',
+  $user_id_field: 'user_id',
+}
+/** How many filters of the connection are in every sentence, even before they have a value. */
+export const ALWAYS_SAID = 2
+
+const INITIALS = /\b(api|id|ip|os|sdk|url|utm)\b/g
+
+/** "Device Type" in a sentence: "device type". "MRR" stays, and "Os" becomes "OS". */
+export const inSentence = (label: string) =>
+  label
+    .replace(/\b[A-Z][a-z]+/g, (word) => word.toLowerCase())
+    .replace(INITIALS, (word) => word.toUpperCase())
+
+export function propertiesFrom({
+  dimensions,
+  custom = [],
+  filters = [],
+}: {
+  dimensions: DimensionOption[]
+  custom?: { id?: string; name: string }[]
+  filters?: Pick<FilterField, 'ref' | 'label' | 'field'>[]
+}): Property[] {
+  const idOf = new Map(custom.map((property) => [property.name, property.id]))
+  const nameOf = new Map(custom.map((property) => [property.id, property.name]))
+  const chosen = filters
+    .filter((filter) => filter.ref !== '$timestamp_field')
+    .map((filter) => ({
+      label: filter.label,
+      name: nameOf.get(filter.ref) ?? SYSTEM[filter.ref] ?? (filter.ref || filter.field),
+    }))
+
+  const known = dimensions.filter((dimension) => !TIME.includes(dimension.value))
+  const missing = chosen
+    .filter(({ name }) => !known.some((dimension) => dimension.value === name))
+    .map(({ name, label }) => ({ value: name, label, category: 'user' }))
+
+  return [...known, ...missing].map((dimension) => {
+    const name = dimension.value
+    const filter = chosen.findIndex((one) => one.name === name)
+    const id = idOf.get(name)
+    return {
+      name,
+      label: LABELS[name] ?? inSentence(chosen[filter]?.label ?? dimension.label),
+      category: categoryOf(dimension),
+      ...(id && { id }),
+      ...(filter >= 0 && { filter }),
+    }
+  })
+}
+
+/** The property of an address, even before we know them all. */
+export const propertyNamed = (name: string, known: Property[]): Property =>
+  known.find((property) => property.name === name) ?? {
+    name,
+    label: name.replace(/_/g, ' '),
+    category: 'other',
+  }
+
+function plural(word: string): string {
+  if (word === 'person') return 'people'
+  if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`
+  return /(s|x|z|ch|sh)$/i.test(word) ? `${word}es` : `${word}s`
+}
+
+export const allOf = (label: string) => `all ${plural(label)}`
+
+const COUNTRIES = new Intl.DisplayNames('en', { type: 'region' })
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** A value as people read it. */
+export function valueName({ name, label }: Property, value: unknown): string {
+  if (value === null || value === undefined || value === '') return `no ${label}`
+  const text = String(value)
+  if (name === 'day_of_week') return DAYS[Number(value)] ?? text
+  if (name === 'hour') return `${text}:00`
+  return /country/i.test(name) && /^[A-Z]{2}$/.test(text) ? (COUNTRIES.of(text) ?? text) : text
+}
+
+const withArticle = (place: string) =>
+  /^(United |Netherlands|Philippines)/.test(place) ? `the ${place}` : place
+
+/** The small word in front of a kind of property. */
+const BEFORE: Record<string, string> = { geography: 'in', device: 'on', marketing: 'from' }
+
+/** A condition in the sentence: a small word, then the ones that can change. */
+export function saidValues(
+  property: Property,
+  values: string[]
+): { before: string; words: string } {
+  const { name, label, category } = property
+  const names = values.map((value) => withArticle(valueName(property, value)))
+  const some = values.length > 2 ? `${values.length} ${plural(label)}` : names.join(' or ')
+  if (name === 'user_id') return { before: 'by', words: some || 'anybody' }
+  if (name === 'event_name' && some) return { before: 'only', words: some }
+
+  const before = BEFORE[category]
+  if (before === 'in' || before === 'on') return { before, words: some || allOf(label) }
+  if (!some) return { before: before ?? 'with', words: `any ${label}` }
+  if (before || values.length > 2) return { before: before ?? 'with', words: some }
+  return { before: `with ${label}`, words: some }
+}
+
+/** What the sentence says: the first filters of the connection, and all that has a value. */
+export function conditionsOf(properties: Property[], filters: Filters): Condition[] {
+  const last = properties.length
+  return properties
+    .map((property) => {
+      const value = filters[property.name] ?? (property.id && filters[property.id])
+      return { property, values: value ? value.split('|') : [] }
+    })
+    .filter(({ property, values }) => values.length > 0 || (property.filter ?? last) < ALWAYS_SAID)
+    .sort((a, b) => (a.property.filter ?? last) - (b.property.filter ?? last))
+}
+
+export function withCondition(filters: Filters, property: Property, values: string[]): Filters {
+  const others = Object.entries(filters).filter(
+    ([key]) => key !== property.name && key !== property.id
+  )
+  return Object.fromEntries(values.length ? [[property.name, values.join('|')], ...others] : others)
+}

@@ -1,6 +1,7 @@
 import type { MetricKey } from "@/features/preview/formulaRegistry";
 import type { TwinOutput } from "@/lib/api/simulation";
 import { formatNum } from "@/lib/format";
+import { LINE_COLOR } from "./lineColors";
 
 const fn = (v: number) => formatNum(Math.round(v));
 
@@ -40,7 +41,7 @@ export const METRIC_PIPELINES: Partial<
         lineKey: "g_growth",
         label: "Growth curve",
         latex: "G(t)",
-        color: "hsl(var(--chart-2))",
+        color: LINE_COLOR.growth,
         tooltipVarSymbols: ["t", "G(t)", "U", "T"],
         tooltipParamSyms: ["U", "T"],
         axisVarMap: { "G(t)": "growth", U: "scale", T: "scale" },
@@ -50,7 +51,7 @@ export const METRIC_PIPELINES: Partial<
         label: "Seasonality",
         latex:
           "S(t) = G(t) \\cdot \\dfrac{\\mathrm{dow}(t)\\cdot\\mathrm{cal}(t)}{\\bar{w}},\\quad \\bar{w}=\\tfrac{1}{T}\\sum_d \\mathrm{dow}(d)\\cdot\\mathrm{cal}(d)",
-        color: "hsl(var(--chart-7))",
+        color: LINE_COLOR.seasonality,
         tooltipVarSymbols: [
           "G(t)",
           "S(t)",
@@ -66,14 +67,14 @@ export const METRIC_PIPELINES: Partial<
         lineKey: "g_anom",
         label: "Anomaly multipliers",
         latex: "A(t) = S(t) \\cdot \\prod_k m_k(t)",
-        color: "hsl(var(--chart-5))",
+        color: LINE_COLOR.anomalies,
         tooltipVarSymbols: ["t", "S(t)", "A(t)"],
       },
       {
         lineKey: "g_jitter",
         label: "Stochastic jitter",
         latex: "J(t) = A(t)\\,(1 + \\sigma Z),\\quad Z \\sim \\mathcal{N}(0,1)",
-        color: "hsl(var(--chart-6))",
+        color: LINE_COLOR.jitter,
         tooltipVarSymbols: ["A(t)", "J(t)", "\\sigma", "Z"],
         tooltipParamSyms: ["σ"],
         axisVarMap: { "\\sigma": "noise" },
@@ -82,7 +83,7 @@ export const METRIC_PIPELINES: Partial<
         lineKey: "g_viral",
         label: "Viral amplification",
         latex: "V(t) = J(t) + K \\cdot \\mathrm{DAU}(t{-}1)",
-        color: "hsl(var(--chart-4))",
+        color: LINE_COLOR.virality,
         tooltipVarSymbols: ["J(t)", "V(t)", "K"],
         tooltipParamSyms: ["K"],
         axisVarMap: { K: "virality" },
@@ -108,38 +109,38 @@ export const METRIC_PIPELINES: Partial<
       {
         stepKey: "g_growth",
         label: "G(t)",
-        color: "hsl(var(--chart-2))",
+        color: LINE_COLOR.growth,
         getValue: (out, i) => out.pipeline.growth[i]?.toFixed(1) ?? "—",
       },
       {
         stepKey: "g_season",
         label: "S(t)",
-        color: "hsl(var(--chart-7))",
+        color: LINE_COLOR.seasonality,
         getValue: (out, i) => out.pipeline.seasonality[i]?.toFixed(1) ?? "—",
       },
       {
         stepKey: "g_anom",
         label: "A(t)",
-        color: "hsl(var(--chart-5))",
+        color: LINE_COLOR.anomalies,
         getValue: (out, i) => out.pipeline.anomalies[i]?.toFixed(1) ?? "—",
       },
       {
         stepKey: "g_jitter",
         label: "J(t)",
-        color: "hsl(var(--chart-6))",
+        color: LINE_COLOR.jitter,
         getValue: (out, i) => out.pipeline.jitter[i]?.toFixed(1) ?? "—",
       },
       {
         stepKey: "g_viral",
         label: "DAU(t-1)",
-        color: "hsl(var(--chart-8))",
+        color: LINE_COLOR.activeUsers,
         getValue: (out, i) =>
           i === 0 ? "0" : formatNum(Math.round(out.activeUsers[i - 1])),
       },
       {
         stepKey: "g_viral",
         label: "V(t)",
-        color: "hsl(var(--chart-4))",
+        color: LINE_COLOR.virality,
         getValue: (out, i) => out.pipeline.virality[i]?.toFixed(1) ?? "—",
       },
     ],
@@ -153,7 +154,7 @@ export const METRIC_PIPELINES: Partial<
         lineKey: "g_new",
         label: "New users",
         latex: "N(t) \\sim \\operatorname{Poisson}(\\lambda(t))",
-        color: "hsl(var(--chart-3))",
+        color: LINE_COLOR.newUsers,
         tooltipVarSymbols: ["t", "c", "N_c"],
       },
       {
@@ -161,7 +162,7 @@ export const METRIC_PIPELINES: Partial<
         label: "Churn",
         latex:
           "\\text{Churn}(t) = \\sum_c \\operatorname{Poisson}\\!\\left(N_c \\cdot (S[t{-}c{-}1]-S[t{-}c])\\right)",
-        color: "hsl(var(--destructive))",
+        color: LINE_COLOR.churnedUsers,
         tooltipVarSymbols: [
           "N_c",
           "S[t{-}c]",
@@ -178,7 +179,7 @@ export const METRIC_PIPELINES: Partial<
         label: "Reactivation",
         latex:
           "\\text{React}(t) = \\sum_c \\operatorname{Poisson}\\!\\left(C_c \\cdot r \\cdot \\delta^{n-1}\\right)",
-        color: "hsl(var(--chart-4))",
+        color: LINE_COLOR.reactivatedUsers,
         tooltipVarSymbols: ["t - c"],
         tooltipParamSyms: ["r", "δ", "D"],
       },
@@ -196,19 +197,19 @@ export const METRIC_PIPELINES: Partial<
       {
         stepKey: "g_new",
         label: "N(t)",
-        color: "hsl(var(--chart-3))",
+        color: LINE_COLOR.newUsers,
         getValue: (out, i) => fn(out.newUsers[i]),
       },
       {
         stepKey: "g_churn",
         label: "Churn(t)",
-        color: "hsl(var(--destructive))",
+        color: LINE_COLOR.churnedUsers,
         getValue: (out, i) => fn(out.churnedUsers[i]),
       },
       {
         stepKey: "g_react",
         label: "React(t)",
-        color: "hsl(var(--chart-4))",
+        color: LINE_COLOR.reactivatedUsers,
         getValue: (out, i) => fn(out.reactivatedUsers[i]),
       },
     ],
@@ -220,7 +221,7 @@ export const METRIC_PIPELINES: Partial<
         lineKey: "g_dau",
         label: "Daily active users",
         latex: "\\text{DAU}(t)",
-        color: "hsl(var(--chart-8))",
+        color: LINE_COLOR.activeUsers,
         tooltipVarSymbols: ["t", "\\text{DAU}(t)"],
       },
       {
@@ -238,7 +239,7 @@ export const METRIC_PIPELINES: Partial<
       {
         stepKey: "g_dau",
         label: "DAU(t)",
-        color: "hsl(var(--chart-8))",
+        color: LINE_COLOR.activeUsers,
         getValue: (out, i) => fn(out.activeUsers[i]),
       },
     ],
@@ -253,7 +254,7 @@ export const METRIC_PIPELINES: Partial<
         label: "Daily active users",
         latex:
           "\\text{DAU}(t) = \\sum_c \\operatorname{Poisson}\\!\\left(N_c \\cdot S[t{-}c]\\right)",
-        color: "hsl(var(--chart-8))",
+        color: LINE_COLOR.activeUsers,
         tooltipVarSymbols: ["t", "\\text{DAU}(t)"],
       },
       {
@@ -261,7 +262,7 @@ export const METRIC_PIPELINES: Partial<
         label: "Monthly active users",
         latex:
           "\\text{MAU}(t) = \\sum_c N_c \\cdot \\left(1 - \\prod_{k=0}^{W-1}(1-S[t{-}c{-}k])\\right)",
-        color: "hsl(var(--chart-2))",
+        color: LINE_COLOR.mau,
         tooltipVarSymbols: ["\\text{MAU}(t)", "W"],
         tooltipParamSyms: ["W"],
       },
@@ -279,13 +280,13 @@ export const METRIC_PIPELINES: Partial<
       {
         stepKey: "g_dau",
         label: "DAU(t)",
-        color: "hsl(var(--chart-8))",
+        color: LINE_COLOR.activeUsers,
         getValue: (out, i) => fn(out.activeUsers[i]),
       },
       {
         stepKey: "g_mau",
         label: "MAU(t)",
-        color: "hsl(var(--chart-2))",
+        color: LINE_COLOR.mau,
         getValue: (out, i) => {
           const s = out.stickiness[i];
           return s !== null && s > 0
@@ -302,7 +303,7 @@ export const METRIC_PIPELINES: Partial<
         lineKey: "g_new",
         label: "New users/day",
         latex: "N(t) \\sim \\operatorname{Poisson}(\\lambda(t))",
-        color: "hsl(var(--chart-3))",
+        color: LINE_COLOR.newUsers,
         tooltipVarSymbols: ["t", "c", "N_c"],
       },
       {
@@ -319,7 +320,7 @@ export const METRIC_PIPELINES: Partial<
       {
         stepKey: "g_new",
         label: "N(t)",
-        color: "hsl(var(--chart-3))",
+        color: LINE_COLOR.newUsers,
         getValue: (out, i) => fn(out.newUsers[i]),
       },
     ],
@@ -350,7 +351,7 @@ export const METRIC_PIPELINES: Partial<
         label: "Reactivation",
         latex:
           "\\text{React}(t) = \\sum_c \\operatorname{Poisson}\\!\\left(C_c \\cdot r \\cdot \\delta^{n-1}\\right)",
-        color: "hsl(var(--chart-4))",
+        color: LINE_COLOR.reactivatedUsers,
         tooltipParamSyms: ["r", "δ", "D"],
       },
     ],
@@ -359,7 +360,7 @@ export const METRIC_PIPELINES: Partial<
       {
         stepKey: "g_react",
         label: "React(t)",
-        color: "hsl(var(--chart-4))",
+        color: LINE_COLOR.reactivatedUsers,
         getValue: (out, i) => fn(out.reactivatedUsers[i]),
       },
     ],
@@ -372,7 +373,7 @@ export const METRIC_PIPELINES: Partial<
         label: "Churn",
         latex:
           "\\text{Churn}(t) = \\sum_c \\operatorname{Poisson}\\!\\left(N_c \\cdot (S[t{-}c{-}1]-S[t{-}c])\\right)",
-        color: "hsl(var(--destructive))",
+        color: LINE_COLOR.churnedUsers,
         tooltipParamSyms: ["θ₀", "θ∞", "τ"],
       },
       {
@@ -390,7 +391,7 @@ export const METRIC_PIPELINES: Partial<
       {
         stepKey: "g_churn",
         label: "Churn(t)",
-        color: "hsl(var(--destructive))",
+        color: LINE_COLOR.churnedUsers,
         getValue: (out, i) => fn(out.churnedUsers[i]),
       },
     ],

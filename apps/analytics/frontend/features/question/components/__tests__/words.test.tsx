@@ -1,0 +1,166 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Sentence } from '@stratif-io/design-system'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { openPage } from '@/test/app'
+import { Ending } from '../Ending'
+import { EventWord } from '../EventWord'
+import { PeriodWord } from '../PeriodWord'
+import { UnitWord } from '../UnitWord'
+
+const AUTUMN = '/trends?from=2026-09-14&to=2026-12-13&per=week'
+const word = (name: string | RegExp) => screen.getByRole('button', { name })
+const options = () => screen.getAllByRole('option').map((option) => option.textContent)
+const sentence = () => document.querySelector('p')!.textContent
+
+afterEach(() => vi.useRealTimers())
+
+describe('PeriodWord', () => {
+  const page = () =>
+    openPage(
+      <Sentence>
+        Events, <PeriodWord />
+      </Sentence>,
+      AUTUMN
+    )
+
+  it('reads as a part of the sentence', () => {
+    page()
+    expect(sentence()).toBe('Events, between Sep 14 and Dec 13')
+  })
+
+  it('offers the usual periods', async () => {
+    const { user, words } = page()
+    await user.click(word(/^Period/))
+    await user.click(word('Last 30 days'))
+    expect(words()).toMatchObject({ from: '2026-11-24', to: '2026-12-23', per: 'day' })
+    expect(screen.queryByRole('button', { name: 'Last 30 days' })).not.toBeInTheDocument()
+  })
+
+  it('takes exact days and hours', async () => {
+    const { user, words } = page()
+    await user.click(word(/^Period/))
+    fireEvent.change(screen.getByLabelText('First day'), { target: { value: '2026-12-01' } })
+    fireEvent.change(screen.getByLabelText('from'), { target: { value: '09:30' } })
+    fireEvent.change(screen.getByLabelText('Last day'), { target: { value: '2026-12-02' } })
+    await user.click(word('Show these days'))
+    expect(words()).toMatchObject({ from: '2026-12-01T09:30', to: '2026-12-02' })
+  })
+
+  it('refuses a period that ends before it starts', async () => {
+    const { user } = page()
+    await user.click(word(/^Period/))
+    fireEvent.change(screen.getByLabelText('Last day'), { target: { value: '2026-01-01' } })
+    expect(word('Show these days')).toBeDisabled()
+  })
+})
+
+describe('UnitWord', () => {
+  it('offers the units that make sense for the period', async () => {
+    const { user, words } = openPage(<UnitWord />, AUTUMN)
+    await user.click(word('Unit: week'))
+    expect(options()).toEqual(['day', 'week', 'month'])
+    await user.click(screen.getByRole('option', { name: 'month' }))
+    expect(words().per).toBe('month')
+  })
+})
+
+describe('EventWord', () => {
+  it('offers every event, with its colour', async () => {
+    const onChange = vi.fn()
+    const { user } = openPage(
+      <EventWord name="Step 1" value="Signed up" onChange={onChange} />,
+      '/'
+    )
+    await user.click(word('Step 1: Signed up'))
+    await user.click(await screen.findByRole('option', { name: 'Opened project' }))
+    expect(onChange).toHaveBeenCalledWith('Opened project')
+  })
+})
+
+describe('Ending', () => {
+  const people = (property: string, rows: [string, number][]) => ({
+    [`/api/pivot?${property}`]: {
+      data: rows.map(([value, unique_users]) => ({ [property]: value, unique_users })),
+    },
+  })
+  const COUNTRIES = people('country', [
+    ['France', 1204],
+    ['Germany', 860],
+  ])
+  const page = (address = AUTUMN, answers = {}) =>
+    openPage(
+      <Sentence>
+        Events, <Ending />
+      </Sentence>,
+      address,
+      { ...COUNTRIES, ...answers }
+    )
+
+  it('always says the first two filters, and asks', async () => {
+    page()
+    await screen.findByRole('button', { name: 'Country: all countries' })
+    expect(sentence()).toBe('Events, between Sep 14 and Dec 13, in all countries, on all devices? ')
+  })
+
+  it('ends with the period when the warehouse has no filter', async () => {
+    page(AUTUMN, { '/api/connections/one/filters': [], '/api/pivot/options': { dimensions: [] } })
+    await waitFor(() => expect(sentence()).toBe('Events, between Sep 14 and Dec 13? '))
+  })
+
+  it('offers the values that are there, with the number of people', async () => {
+    const { user, words, asked } = page(`${AUTUMN}&f_plan=Team`)
+    await user.click(await screen.findByRole('button', { name: /^Country/ }))
+    await screen.findByRole('option', { name: /France/ })
+    expect(options()).toEqual(['all countries', 'France1,204 people', 'Germany860 people'])
+    expect(asked('/api/pivot')[0]).toMatchObject({
+      row_dimensions: 'country',
+      start_date: '2026-09-14',
+      filters: '{"plan":"Team"}',
+      limit: '200',
+    })
+    await user.click(screen.getByRole('option', { name: /France/ }))
+    expect(words().f_country).toBe('France')
+  })
+
+  it('counts everybody again, whatever the condition was', async () => {
+    const { user, asked } = page(`${AUTUMN}&f_country=France`)
+    await user.click(await screen.findByRole('button', { name: 'Country: France' }))
+    await screen.findByRole('option', { name: /Germany/ })
+    expect(asked('/api/pivot')[0].filters).toBeUndefined()
+  })
+
+  it('keeps a value that nobody has in this period', async () => {
+    const { user } = page(`${AUTUMN}&f_country=Peru`)
+    await user.click(await screen.findByRole('button', { name: 'Country: Peru' }))
+    await screen.findByRole('option', { name: /France/ })
+    expect(options()).toContain('Peru')
+  })
+
+  it('takes several values', async () => {
+    const { user, words } = page(`${AUTUMN}&f_country=France`)
+    await user.click(await screen.findByRole('button', { name: 'Country: France' }))
+    await user.click(await screen.findByTestId('box-Germany'))
+    expect(words().f_country).toBe('France|Germany')
+  })
+
+  it('adds a condition: which property, then which value', async () => {
+    const { user, words } = page(AUTUMN, people('plan', [['Team', 40]]))
+    await screen.findByRole('button', { name: /^Country/ })
+    await user.click(word('Add a condition'))
+    const list = screen.getByRole('listbox')
+    expect(within(list).queryByRole('option', { name: 'country' })).not.toBeInTheDocument()
+    await user.click(within(list).getByRole('option', { name: 'plan' }))
+    await user.click(await screen.findByRole('option', { name: /Team/ }))
+    await waitFor(() => expect(words().f_plan).toBe('Team'))
+    expect(sentence()).toBe(
+      'Events, between Sep 14 and Dec 13, in all countries, on all devices, with plan Team? '
+    )
+  })
+
+  it('takes away a condition that was added', async () => {
+    const { user, words } = page(`${AUTUMN}&f_plan=Team`, people('plan', [['Team', 40]]))
+    await user.click(await screen.findByRole('button', { name: 'Plan: Team' }))
+    await user.click(word('Remove this condition'))
+    expect(words().f_plan).toBeUndefined()
+  })
+})

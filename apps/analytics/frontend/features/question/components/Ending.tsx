@@ -1,0 +1,171 @@
+import { useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { WordOptions, WordPopover, count } from '@stratif-io/design-system'
+import categories from '@/config/dimension-categories.json'
+import { useAnalytics } from '@/lib/analytics'
+import { fetchPivot } from '@/lib/api'
+import {
+  allOf,
+  conditionsOf,
+  saidValues,
+  valueName,
+  withCondition,
+  type Condition,
+  type Property,
+} from '@/lib/conditions'
+import { QUERY_STALE_TIME } from '@/lib/constants'
+import { capital } from '@/lib/words'
+import { useAsk } from '../hooks/useAsk'
+import { useScope } from '../hooks/useScope'
+import { EVENT, useProperties } from '../hooks/useWarehouse'
+import { PeriodWord } from './PeriodWord'
+
+const MOST = 200 // values in a menu. The others can still be typed
+const MANY = 8 // properties, before they need headings
+
+/**
+ * How every question ends: "between Sep 14 and Dec 13, in France, on all devices? +". `every`
+ * event has its part in the answer of some pages: they do not offer to keep only one.
+ */
+export function Ending({ every = false }: { every?: boolean }) {
+  const { filters } = useScope()
+  const known = useProperties()
+  const properties = every ? known.filter(({ name }) => name !== EVENT.name) : known
+  const conditions = conditionsOf(properties, filters)
+  const others = properties.filter(({ name }) => !conditions.some((c) => c.property.name === name))
+  const end = <>? {others.length > 0 && <AddCondition properties={others} />}</>
+  return (
+    <>
+      <PeriodWord end={conditions.length > 0 ? ',' : end} />
+      {conditions.map((condition, i) => (
+        <ConditionWord
+          key={condition.property.name}
+          {...condition}
+          end={i < conditions.length - 1 ? ',' : end}
+        />
+      ))}
+    </>
+  )
+}
+
+const isAlwaysSaid = ({ filter }: Property) => filter === 0 || filter === 1
+
+function ConditionWord({ property, values, end }: Condition & { end: ReactNode }) {
+  const ask = useAsk()
+  const { filters } = useScope()
+  const { before, words } = saidValues(property, values)
+  return (
+    <>
+      {` ${before} `}
+      <WordPopover name={capital(property.label)} word={words} end={end}>
+        {(close) => (
+          <Values
+            property={property}
+            values={values}
+            close={close}
+            last={
+              isAlwaysSaid(property)
+                ? undefined
+                : {
+                    label: 'Remove this condition',
+                    onSelect: () => ask({ filters: withCondition(filters, property, []) }),
+                  }
+            }
+          />
+        )}
+      </WordPopover>
+    </>
+  )
+}
+
+function AddCondition({ properties }: { properties: Property[] }) {
+  return (
+    <WordPopover name="Add a condition">
+      {(close) => <NewCondition properties={properties} close={close} />}
+    </WordPopover>
+  )
+}
+
+const HEADINGS = new Map(categories.map(({ id, label }) => [id, label]))
+
+/** First which property, then which of its values. */
+function NewCondition({ properties, close }: { properties: Property[]; close: () => void }) {
+  const [property, setProperty] = useState<Property>()
+  if (property) return <Values property={property} values={[]} close={close} />
+  return (
+    <WordOptions
+      name="Property"
+      options={properties.map(({ name, label, category }) => ({
+        value: name,
+        label,
+        group: properties.length > MANY ? HEADINGS.get(category) : undefined,
+      }))}
+      values={[]}
+      onChange={([name]) => setProperty(properties.find((one) => one.name === name))}
+      close={() => {}}
+    />
+  )
+}
+
+interface ValuesProps extends Condition {
+  close: () => void
+  last?: { label: string; onSelect: () => void }
+}
+
+/** The values that are there in this period, the most common first. */
+function Values({ property, values, close, last }: ValuesProps) {
+  const { asked, filters } = useScope()
+  const { track } = useAnalytics()
+  const ask = useAsk()
+
+  // Each person is one person: what tells them apart is how much they did.
+  const [measure, unit] =
+    property.name === 'user_id' ? ['count_events', 'events'] : ['unique_users', 'people']
+  const question = {
+    ...asked,
+    row_dimensions: [property.name],
+    measures: [measure],
+    filters: withCondition(filters, property, []),
+    limit: MOST,
+  }
+  const { data, isLoading } = useQuery({
+    queryKey: ['condition', question],
+    queryFn: () =>
+      fetchPivot(question, {
+        meta: {
+          cardName: 'Conditions',
+          querySnippet: `the values of ${property.label}`,
+          auxiliary: true,
+        },
+      }),
+    staleTime: QUERY_STALE_TIME.default,
+  })
+  const rows = (data?.data ?? []).filter((row) => row[property.name] !== null)
+  const there = rows.map((row) => ({
+    value: String(row[property.name]),
+    label: valueName(property, row[property.name]),
+    note: `${count(Number(row[measure]))} ${unit}`,
+  }))
+  const gone = values.filter((value) => !there.some((option) => option.value === value))
+
+  return (
+    <WordOptions
+      name={capital(property.label)}
+      options={[
+        ...(isAlwaysSaid(property) ? [{ value: '', label: allOf(property.label) }] : []),
+        ...there,
+        ...gone.map((value) => ({ value, label: valueName(property, value) })),
+      ]}
+      values={values}
+      onChange={(next) => {
+        track('breakdown_applied', { dimension: property.name })
+        ask({ filters: withCondition(filters, property, next) })
+      }}
+      several
+      open={rows.length >= MOST}
+      loading={isLoading}
+      last={last}
+      close={close}
+    />
+  )
+}

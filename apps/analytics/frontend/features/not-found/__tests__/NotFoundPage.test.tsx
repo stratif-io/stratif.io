@@ -1,31 +1,33 @@
-import { render, screen } from '@testing-library/react'
+import { beforeEach, expect, it } from 'vitest'
+import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { useAppStore } from '@/stores'
 import { NotFoundPage } from '../NotFoundPage'
 
-function wrapper({ children }: { children: React.ReactNode }) {
-  return <MemoryRouter>{children}</MemoryRouter>
-}
-
-describe('NotFoundPage', () => {
-  it('renders the witty heading', () => {
-    render(<NotFoundPage />, { wrapper })
-    expect(screen.getByText('Nothing to chart here')).toBeInTheDocument()
+beforeEach(() => {
+  render(<NotFoundPage />, {
+    wrapper: ({ children }) => (
+      <MemoryRouter initialEntries={['/trend?per=week']}>{children}</MemoryRouter>
+    ),
   })
+})
 
-  it('renders the subtext', () => {
-    render(<NotFoundPage />, { wrapper })
-    expect(screen.getByText(/This page has zero data points/i)).toBeInTheDocument()
-  })
+it('says which address is wrong', () => {
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('There is nothing at /trend')
+  expect(document.title).toBe('Not found — stratif.io')
+})
 
-  it('renders a link back to dashboard', () => {
-    render(<NotFoundPage />, { wrapper })
-    const link = screen.getByRole('link', { name: /back to dashboard/i })
-    expect(link).toBeInTheDocument()
-    expect(link).toHaveAttribute('href', '/dashboard')
-  })
+it('has the theme of the app', () => {
+  act(() => useAppStore.setState({ theme: 'dark' }))
+  expect(document.documentElement).toHaveClass('dark')
+})
 
-  it('renders a link to docs', () => {
-    render(<NotFoundPage />, { wrapper })
-    expect(screen.getByRole('link', { name: /view docs/i })).toBeInTheDocument()
-  })
+it('leads to the overview and to the documentation, and nowhere else', () => {
+  const links = screen
+    .getAllByRole('link')
+    .map((link) => [link.textContent, link.getAttribute('href')])
+  expect(links).toEqual([
+    ['Back to the overview', '/dashboard'],
+    ['Read the documentation', 'https://docs.stratif.io'],
+  ])
 })

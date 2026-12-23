@@ -46,7 +46,7 @@ export function SavePanel({ yaml, defaultOpen = false }: SavePanelProps) {
         type="button"
         aria-label={open ? "collapse save panel" : "expand save panel"}
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center justify-center w-8 shrink-0 text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-colors"
+        className="flex items-center justify-center w-8 shrink-0 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
       >
         {open ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
       </button>
@@ -60,9 +60,7 @@ export function SavePanel({ yaml, defaultOpen = false }: SavePanelProps) {
           className="flex flex-col gap-3 p-3 overflow-y-auto h-full"
           style={{ width: PANEL_WIDTH }}
         >
-          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Save
-          </span>
+          <span className="text-sm font-semibold">Save</span>
           <div className="flex flex-col gap-1">
             <Label htmlFor="preset-name" className="text-xs">
               Name
@@ -71,7 +69,7 @@ export function SavePanel({ yaml, defaultOpen = false }: SavePanelProps) {
               id="preset-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="h-8 text-xs focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-8 text-xs"
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -88,7 +86,7 @@ export function SavePanel({ yaml, defaultOpen = false }: SavePanelProps) {
           </div>
           <div className="flex flex-col gap-1">
             <Label className="text-xs">YAML</Label>
-            <pre className="text-[10px] bg-muted rounded p-2 overflow-x-auto whitespace-pre font-mono max-h-48 overflow-y-auto">
+            <pre className="text-[11px] bg-muted rounded-md p-2 overflow-x-auto whitespace-pre font-mono max-h-48 overflow-y-auto">
               {yaml}
             </pre>
             <Button

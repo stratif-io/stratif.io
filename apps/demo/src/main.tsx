@@ -2,7 +2,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider, createBrowserRouter } from "react-router-dom";
-import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ToastProvider } from "@/components/ui/toast-provider";
 import { AnalyticsProvider, type AnalyticsAdapter } from "@/lib/analytics";
 import { queryClient } from "@/lib/api";
@@ -27,12 +26,10 @@ reloadOnNewVersion();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <ErrorBoundary>
-        <AnalyticsProvider adapter={umami}>
-          <RouterProvider router={createBrowserRouter(routes)} />
-          <ToastProvider />
-        </AnalyticsProvider>
-      </ErrorBoundary>
+      <AnalyticsProvider adapter={umami}>
+        <RouterProvider router={createBrowserRouter(routes)} />
+        <ToastProvider />
+      </AnalyticsProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

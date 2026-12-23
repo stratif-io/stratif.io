@@ -1,21 +1,34 @@
-import { useEffect } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { useAppStore } from '@/stores'
-import { Sidebar, type SidebarProps } from './Sidebar'
-import { Header } from './Header'
-import { TooltipProvider } from '@stratif-io/design-system'
-import { cn } from '@/lib/utils'
-import { useUrlSync } from '@/hooks'
+import { Drawer, QueryError, TooltipProvider } from '@stratif-io/design-system'
+import { Menu } from 'lucide-react'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { NoConnectionScreen } from '@/components/ui/no-connection-screen'
 import { useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
+import { useActiveConnection, useUrlSync } from '@/hooks'
 import { getSemaphore } from '@/lib/api/semaphore'
+import { pageAt, pages } from '@/pages'
+import { useAppStore } from '@/stores'
+import { PageSkeleton } from './PageSkeleton'
+import { Sidebar, type SidebarProps } from './Sidebar'
 
-const FULL_BLEED_ROUTES = ['/query-studio', '/people']
+/** The pages where connections are made: they need none. */
+const isSetup = (pathname: string) => pathname.startsWith('/connections')
 
-function isFullBleed(pathname: string, activeConnectionId: string | null): boolean {
-  if (FULL_BLEED_ROUTES.includes(pathname) && !!activeConnectionId) return true
-  // Connection detail pages (/connections/:id/...) but not the list or new form
-  if (pathname.startsWith('/connections/') && pathname !== '/connections/new') return true
-  return false
+/** Asks a warehouse no more than it was set to answer at once. */
+function useQueryLimit() {
+  const active = useAppStore((state) => state.activeConnectionId)
+  const { data: schema } = useSchemaConfig(active ?? '')
+  const limit = schema?.max_concurrent_queries ?? 5
+  useEffect(() => getSemaphore().setMax(limit), [limit])
+}
+
+/** Goes inside the Suspense, whose effects wait for the first page. */
+function OtherPages() {
+  useEffect(() => {
+    pages.forEach((page) => page.load())
+  }, [])
+  return null
 }
 
 /**
@@ -23,44 +36,61 @@ function isFullBleed(pathname: string, activeConnectionId: string | null): boole
  * adds to stratif.io, or leaves out.
  */
 export function DashboardLayout(sidebar: SidebarProps) {
-  useUrlSync()
-  const activeConnectionId = useAppStore((state) => state.activeConnectionId)
-  const { data: schemaConfig } = useSchemaConfig(activeConnectionId ?? '')
-  const maxConcurrent = schemaConfig?.max_concurrent_queries ?? 5
+  const { pathname, key } = useLocation()
+  const isSettled = useUrlSync()
+  const connections = useActiveConnection()
+  useQueryLimit()
+
+  const [isMenuOpen, setMenuOpen] = useState(false)
+  const name = pageAt(pathname)?.name
   useEffect(() => {
-    try {
-      getSemaphore().setMax(maxConcurrent)
-    } catch {
-      // semaphore not yet initialized — ignore
-    }
-  }, [maxConcurrent])
-  const location = useLocation()
-  const fullBleed = isFullBleed(location.pathname, activeConnectionId)
+    document.title = name ? `${name} — stratif.io` : 'stratif.io'
+  }, [name])
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="flex h-screen overflow-hidden bg-background">
+      <div className="flex h-dvh bg-background max-desk:flex-col">
         <Sidebar {...sidebar} />
-        <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <Header />
-          <main
-            id="main-content"
-            className={cn(
-              'relative flex-1 overflow-hidden',
-              !fullBleed && 'overflow-y-auto p-4 sm:p-6 lg:p-8'
-            )}
+        <header className="flex h-12 shrink-0 items-center gap-1 px-1 desk:hidden">
+          <button
+            type="button"
+            aria-label="Menu"
+            onClick={() => setMenuOpen(true)}
+            className="grid size-11 place-items-center rounded-md"
           >
-            {fullBleed ? (
-              <div className="h-full">
-                <Outlet />
-              </div>
-            ) : (
-              <div className="mx-auto w-full max-w-[var(--content-max-width)]">
-                <Outlet />
-              </div>
-            )}
-          </main>
-        </div>
+            <Menu className="size-5" aria-hidden="true" />
+          </button>
+          <b className="text-[15px] font-[640]">{name}</b>
+        </header>
+        <Drawer open={isMenuOpen} onOpenChange={setMenuOpen} title="Menu">
+          <Sidebar {...sidebar} onLeave={() => setMenuOpen(false)} />
+        </Drawer>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto pb-7 pl-7 pr-10 pt-6 outline-none max-[1180px]:pr-7 max-desk:px-4 max-desk:pb-8 max-desk:pt-1.5"
+        >
+          <ErrorBoundary at={key}>
+            <Suspense fallback={<PageSkeleton />}>
+              {connections.isLoadingError && !isSetup(pathname) ? (
+                <QueryError
+                  title="Your connections did not load"
+                  error={connections.error}
+                  onRetry={() => void connections.refetch()}
+                />
+              ) : connections.data?.length === 0 && !isSetup(pathname) ? (
+                <NoConnectionScreen />
+              ) : (
+                isSettled && (
+                  <>
+                    <Outlet />
+                    <OtherPages />
+                  </>
+                )
+              )}
+            </Suspense>
+          </ErrorBoundary>
+        </main>
       </div>
     </TooltipProvider>
   )

@@ -1,13 +1,3 @@
-export interface AuthUser {
-  id: string
-  email: string
-  display_name: string | null
-  avatar_url: string | null
-  email_verified: boolean
-  created_at: string
-  last_login_at: string | null
-}
-
 export interface DateRange {
   from: Date | null
   to: Date | null
@@ -22,15 +12,6 @@ export interface Event {
   properties: Record<string, unknown>
   session_id?: string
   device_type?: string
-}
-
-export interface EventsResponse {
-  events: string[]
-}
-
-export interface TopEventsResponse {
-  sql?: string | string[]
-  data: Array<{ name: string; count: number }>
 }
 
 export interface RawEventsResponse {
@@ -58,50 +39,22 @@ export interface UserSummary {
 
 export interface UserListResponse {
   sql?: string | string[]
+  total: number
   limit: number
   offset: number
   data: UserSummary[]
 }
 
-export interface Session {
-  session_id: string
-  user_id: string
-  start_time: string
-  duration_sec: number
-  event_count: number
-  device_type?: string
-}
-
-export interface SessionsResponse {
-  sql?: string | string[]
-  total: number
-  limit: number
-  offset: number
-  data: Session[]
-}
-
-export interface SessionsSummary {
-  avg_duration_sec: number
-  total_sessions: number
-  avg_events_per_session: number
-}
-
-export interface SessionsSummaryResponse {
-  sql?: string | string[]
-  data: SessionsSummary[]
-}
-
 export interface RetentionCohort {
   cohort_date: string
   cohort_size: number
-  retention_series: number[]
-  milestone_values: (number | null)[]
+  /** Percentages, 0 being the unit of arrival. `null` for a unit that is not over. */
+  retention_series: (number | null)[]
 }
 
 export interface RetentionResponse {
   sql?: string | string[]
   granularity: string
-  milestones: number[]
   total_available_cohorts: number
   data: RetentionCohort[]
 }
@@ -111,10 +64,8 @@ export interface PathAnalysisData {
   path_length: number
   occurrence_count: number
   unique_users: number
-  unique_sessions: number
   percentage_of_total: number
   avg_time_to_complete: number | null
-  median_time_to_complete: number | null
 }
 
 export interface PathAnalysisResponse {
@@ -150,45 +101,10 @@ export interface PathFunnelResponse {
   data: FunnelStepData[]
 }
 
-export interface ConversionData {
-  total_users: number
-  converted_users: number
-  conversion_rate_percent: number
-}
-
-export interface ConversionResponse {
-  sql?: string | string[]
-  data: ConversionData[]
-}
-
-export interface ApiError {
-  detail: string
-}
-
-export interface MetricCard {
-  title: string
-  value: string
-  change: number
-  changeType: 'positive' | 'negative' | 'neutral'
-  description: string
-}
-
 export interface DimensionOption {
   value: string
   label: string
   category?: string
-}
-
-export interface DimensionCategoryConfig {
-  id: string
-  label: string // e.g. "Time"
-  icon: string // Lucide icon name key for ICON_MAP, e.g. "Timer"
-  patterns: string[] // raw regex strings
-}
-
-export interface DimensionGroup {
-  category: DimensionCategoryConfig
-  dimensions: DimensionOption[]
 }
 
 export interface PivotOptionsResponse {
@@ -211,59 +127,9 @@ export interface PivotResponse {
   error?: string
 }
 
-export interface PivotGridColDefsResponse {
-  columnDefs: unknown[]
-  error?: string
-}
-
-export interface PivotGridRowsRequest {
-  rowGroupCols: Array<{ id: string; field: string; aggFunc: string; displayName: string }>
-  valueCols: Array<{ id: string; field: string; aggFunc: string; displayName: string }>
-  pivotCols: Array<{ id: string; field: string; aggFunc: string; displayName: string }>
-  pivotMode: boolean
-  groupKeys: (string | number)[]
-  filterModel: Record<string, unknown>
-  sortModel: Array<{ colId: string; sort: string }>
-  startRow: number
-  endRow: number
-  start_date?: string
-  end_date?: string
-  event_filter?: string
-  extra_filters?: Record<string, string | null>
-}
-
-export interface PivotGridRowsResponse {
-  rows: Array<Record<string, unknown>>
-  rowCount: number
-  secondaryColDefs?: unknown[]
-  error?: string
-  sql?: string | string[]
-}
-
-export interface SandboxField {
-  fid: string
-  name: string
-  semanticType: 'nominal' | 'temporal' | 'quantitative' | 'ordinal'
-  analyticType: 'dimension' | 'measure'
-}
-
-export interface SandboxDataResponse {
-  data: Array<Record<string, unknown>>
-  fields: SandboxField[]
-}
-
 // Connections
 
-export type DbType =
-  | 'duckdb'
-  | 'databricks'
-  | 'postgresql'
-  | 'sqlite'
-  | 'snowflake'
-  | 'clickhouse'
-  | 'bigquery'
-  | 'redshift'
-  | 'mysql'
+export type DbType = 'duckdb' | 'databricks' | 'postgresql' | 'sqlite' | 'snowflake' | 'clickhouse'
 export type PropertyType = 'string' | 'number' | 'boolean' | 'timestamp'
 
 export interface CustomProperty {
@@ -349,8 +215,6 @@ export interface FilterField {
   icon: string
 }
 
-export type FilterOptionsResponse = Record<string, string[]>
-
 export interface FilterConfig {
   id: string
   connection_id: string
@@ -408,26 +272,11 @@ export interface MissionControlMetrics {
   dau_mau_ratio: number
 }
 
-export interface MissionControlPeriod {
-  start_date?: string
-  end_date?: string
-}
-
-export type MissionControlMetricsNullable = { [K in keyof MissionControlMetrics]: number | null }
-
 export interface MetricBreakdown {
   retained_count?: number
   prev_unique_users?: number
   avg_dau?: number
   mau_30d?: number
-}
-
-export interface MissionControlResponse {
-  sql?: string | string[]
-  period: MissionControlPeriod
-  previous_period: MissionControlPeriod
-  current: MissionControlMetrics
-  previous: MissionControlMetricsNullable
 }
 
 export interface MissionControlMetricResponse {

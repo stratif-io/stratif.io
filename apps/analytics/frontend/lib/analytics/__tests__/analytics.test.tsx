@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { useEffect } from 'react'
+import { render, renderHook } from '@testing-library/react'
 import { AnalyticsProvider, useAnalytics } from '../index'
 import type { AnalyticsAdapter } from '../index'
 
@@ -42,5 +43,18 @@ describe('useAnalytics', () => {
     })
     expect(() => result.current.track('test_event')).not.toThrow()
     expect(() => result.current.page('/test')).not.toThrow()
+  })
+
+  it('lets a page leave, even when the tool that listens answers a promise', () => {
+    function Page() {
+      const { track } = useAnalytics()
+      useEffect(() => track('chart_viewed'), [track])
+      return null
+    }
+    const umami = { track: () => Promise.resolve(), page: () => Promise.resolve() }
+    const { unmount } = render(<Page />, {
+      wrapper: ({ children }) => <AnalyticsProvider adapter={umami}>{children}</AnalyticsProvider>,
+    })
+    expect(unmount).not.toThrow()
   })
 })

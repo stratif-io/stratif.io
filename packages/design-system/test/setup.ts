@@ -24,3 +24,4 @@ class SilentObserver {
 }
 vi.stubGlobal("ResizeObserver", SilentObserver);
 vi.stubGlobal("IntersectionObserver", SilentObserver);
+Element.prototype.scrollIntoView ??= () => {};

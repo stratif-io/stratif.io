@@ -1,0 +1,60 @@
+import { span } from './period'
+
+/** The words of a change, and of a time. */
+
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** "1 event", "2,521 events". */
+export const counted = (count: number, one: string, many = `${one}s`) =>
+  `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`
+
+/** "1 person", "2,521 people". */
+export const people = (count: number) => counted(count, 'person', 'people')
+
+/** "events", "events and people", "events, people and visits". */
+export const listed = (words: string[]) =>
+  words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words.join()
+
+const SAME = 0.005 // half a percent: nobody would see it
+
+/** A fall of 100% leaves nothing. */
+function size(change: number) {
+  const percents = Math.round(100 * Math.abs(change))
+  return `${(change > -1 && change < 0 ? Math.min(99, percents) : percents).toLocaleString('en-US')}%`
+}
+
+/** By how much a number has changed, or nothing when there is nothing to compare it with. */
+export function changeOf(now: number, before: number | null | undefined): number | null {
+  return before ? now / before - 1 : null
+}
+
+/** "+49%", "−3%", "no change". */
+export function signed(change: number | null): string {
+  if (change === null) return ''
+  if (Math.abs(change) < SAME) return 'no change'
+  return `${change > 0 ? '+' : '−'}${size(change)}`
+}
+
+const THINGS = { up: 'more', down: 'fewer', same: 'as many' }
+
+/** The end of a sentence: ", 49% more than in the 13 weeks before". */
+export function versus(change: number | null, days: number, words = THINGS): string {
+  if (change === null) return ''
+  const before = days === 1 ? 'the day before' : `in the ${span(days)} before`
+  if (Math.abs(change) < SAME) return `, ${words.same} as ${before}`
+  return `, ${size(change)} ${change > 0 ? words.up : words.down} than ${before}`
+}
+
+/** The time of a query, in milliseconds: "412 ms", "1.4 s". */
+export const brief = (ms: number) =>
+  Math.round(ms) < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
+
+/** A time in seconds: "45s", "3m 05s", "2h 05m", "2.3 days". */
+export function duration(seconds: number): string {
+  const all = Math.round(seconds)
+  const two = (value: number) => String(value).padStart(2, '0')
+  if (all < 60) return `${all}s`
+  if (all < 3600) return `${Math.floor(all / 60)}m ${two(all % 60)}s`
+  if (all < 86_400) return `${Math.floor(all / 3600)}h ${two(Math.floor((all % 3600) / 60))}m`
+  return `${(all / 86_400).toFixed(1)} days`
+}

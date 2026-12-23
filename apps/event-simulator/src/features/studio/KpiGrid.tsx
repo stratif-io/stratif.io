@@ -8,6 +8,7 @@ import { formatNum } from "@/lib/format";
 import { AnomalyFloatingEditor } from "@/features/anomalies/AnomalyFloatingEditor";
 import { KpiCard } from "./KpiCard";
 import { KpiCardExpanded } from "./KpiCardExpanded";
+import { LINE_COLOR } from "./lineColors";
 import type { MetricKey } from "@/features/preview/formulaRegistry";
 
 const EMPTY_EVENTS: NonNullable<SimulationConfig["events"]> = [];
@@ -15,7 +16,6 @@ const EMPTY_EVENTS: NonNullable<SimulationConfig["events"]> = [];
 interface CardDef {
   key: MetricKey;
   title: string;
-  color: string;
   valueSuffix?: string;
   colSpan?: number;
 }
@@ -24,40 +24,23 @@ const SECTIONS: { label: string; cards: CardDef[] }[] = [
   {
     label: "Acquisition",
     cards: [
-      { key: "newUsers", title: "New users/day", color: "hsl(var(--chart-3))" },
-      { key: "totalUsers", title: "Total users", color: "hsl(var(--chart-2))" },
+      { key: "newUsers", title: "New users/day" },
+      { key: "totalUsers", title: "Total users" },
     ],
   },
   {
     label: "Retention",
     cards: [
-      {
-        key: "activeUsers",
-        title: "Active users",
-        color: "hsl(var(--chart-8))",
-      },
-      {
-        key: "churnedUsers",
-        title: "Churned/day",
-        color: "hsl(var(--destructive))",
-      },
-      {
-        key: "reactivatedUsers",
-        title: "Reactivated/day",
-        color: "hsl(var(--chart-4))",
-      },
+      { key: "activeUsers", title: "Active users" },
+      { key: "churnedUsers", title: "Churned/day" },
+      { key: "reactivatedUsers", title: "Reactivated/day" },
     ],
   },
   {
     label: "Engagement",
     cards: [
-      {
-        key: "stickiness",
-        title: "Stickiness",
-        color: "hsl(var(--chart-7))",
-        valueSuffix: "%",
-      },
-      { key: "events", title: "Events/day", color: "hsl(var(--chart-6))" },
+      { key: "stickiness", title: "Stickiness", valueSuffix: "%" },
+      { key: "events", title: "Events/day" },
     ],
   },
 ];
@@ -133,12 +116,10 @@ export function KpiGrid() {
   };
 
   return (
-    <div className="flex flex-col gap-6 p-4 overflow-y-auto flex-1 min-h-0">
+    <div className="flex flex-col gap-7 p-6 overflow-y-auto flex-1 min-h-0">
       {SECTIONS.map((section) => (
         <div key={section.label} className="flex flex-col gap-2">
-          <p className="text-[10px] uppercase tracking-wide font-semibold text-muted-foreground/50">
-            {section.label}
-          </p>
+          <p className="text-sm text-muted-foreground">{section.label}</p>
           <div className="grid grid-cols-3 gap-3">
             {section.cards.map((card) => (
               <KpiCard
@@ -146,7 +127,7 @@ export function KpiGrid() {
                 title={card.title}
                 values={valuesFor(card.key)}
                 headline={headlineFor(card.key)}
-                color={card.color}
+                color={LINE_COLOR[card.key]}
                 valueSuffix={card.valueSuffix}
                 anomalies={anomalies}
                 windowDays={windowDays}
@@ -161,7 +142,6 @@ export function KpiGrid() {
                   setExpandedKey((p) => (p === card.key ? null : card.key))
                 }
                 isLoading={isLoading}
-                isPrimary={card.key === "newUsers"}
                 zoomRange={zoomRange}
                 className={
                   card.colSpan === 3
@@ -175,7 +155,6 @@ export function KpiGrid() {
             {section.cards.some((c) => c.key === expandedKey) && (
               <KpiCardExpanded
                 metricKey={expandedKey!}
-                color={section.cards.find((c) => c.key === expandedKey)!.color}
                 onClose={() => setExpandedKey(null)}
                 onBrushChange={setZoomRange}
               />

@@ -30,7 +30,7 @@ interface Props {
 }
 
 const HANDLE_W = 8;
-const LABEL_FONT = 9;
+const LABEL_FONT = 11;
 
 export function AnomalyChartOverlay({
   offset,
@@ -267,11 +267,12 @@ function ChartBand({
         role={readOnly ? undefined : "button"}
         aria-label={anomaly.name}
         tabIndex={readOnly ? undefined : 0}
+        className="outline-none focus-visible:stroke-foreground"
         x={x}
         y={y}
         width={w}
         height={h}
-        style={{ fill: color, fillOpacity: 0.12, cursor: bodyCursor }}
+        style={{ fill: color, fillOpacity: 0.1, cursor: bodyCursor }}
         onPointerDown={readOnly ? undefined : begin("body")}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
@@ -312,7 +313,7 @@ function ChartBand({
         x2={x}
         y2={y + h}
         stroke={color}
-        strokeOpacity={0.3}
+        strokeOpacity={0.5}
         strokeWidth={1}
         pointerEvents="none"
       />
@@ -324,7 +325,7 @@ function ChartBand({
         x2={x + w}
         y2={y + h}
         stroke={color}
-        strokeOpacity={0.3}
+        strokeOpacity={0.5}
         strokeWidth={1}
         pointerEvents="none"
       />
@@ -336,7 +337,7 @@ function ChartBand({
           y={y + LABEL_FONT + 2}
           fontSize={LABEL_FONT}
           textAnchor="middle"
-          style={{ fill: color, fillOpacity: 0.7 }}
+          fill="hsl(var(--muted-foreground))"
           pointerEvents="none"
         >
           {anomaly.name}
@@ -364,9 +365,9 @@ function ChartBand({
   );
 }
 
-const TOOLTIP_PAD = 5;
-const TOOLTIP_LINE_H = 12;
-const TOOLTIP_FONT = 9;
+const TOOLTIP_PAD = 8;
+const TOOLTIP_LINE_H = 16;
+const TOOLTIP_FONT = 12;
 
 function formatDateRange(
   startDay: number,
@@ -426,7 +427,7 @@ function AnomalyTooltip({
   }
 
   const tw =
-    Math.max(...lines.map((l) => l?.length ?? 0)) * 5.5 + TOOLTIP_PAD * 2;
+    Math.max(...lines.map((l) => l?.length ?? 0)) * 6.6 + TOOLTIP_PAD * 2;
   const th = lines.length * TOOLTIP_LINE_H + TOOLTIP_PAD * 2;
 
   // Value bubble
@@ -434,7 +435,7 @@ function AnomalyTooltip({
   const valText = showValue
     ? `${Math.round(chartValue!).toLocaleString()}${valueSuffix}`
     : null;
-  const valW = valText ? valText.length * 6 + TOOLTIP_PAD * 2 : 0;
+  const valW = valText ? valText.length * 7 + TOOLTIP_PAD * 2 : 0;
   const valH = TOOLTIP_LINE_H + TOOLTIP_PAD;
   const valX = x;
   const valY = y + 2;
@@ -462,22 +463,22 @@ function AnomalyTooltip({
         y={ty}
         width={tw}
         height={th}
-        rx={3}
+        rx={8}
         fill="hsl(var(--popover))"
-        stroke={color}
-        strokeOpacity={0.4}
-        strokeWidth={1}
-        opacity={0.95}
+        stroke="hsl(var(--border))"
       />
       {lines.map((line, i) => (
         <text
           key={i}
           x={tooltipClamped}
-          y={ty + TOOLTIP_PAD + (i + 1) * TOOLTIP_LINE_H - 2}
+          y={ty + TOOLTIP_PAD + (i + 1) * TOOLTIP_LINE_H - 4}
           fontSize={TOOLTIP_FONT}
           textAnchor="middle"
-          fill="hsl(var(--popover-foreground))"
-          opacity={i === 0 ? 1 : 0.7}
+          fill={
+            i === 0
+              ? "hsl(var(--popover-foreground))"
+              : "hsl(var(--muted-foreground))"
+          }
           fontWeight={i === 0 ? "600" : "400"}
         >
           {line}
@@ -492,12 +493,9 @@ function AnomalyTooltip({
             y={valY}
             width={valW}
             height={valH}
-            rx={3}
+            rx={8}
             fill="hsl(var(--popover))"
-            stroke={color}
-            strokeOpacity={0.5}
-            strokeWidth={1}
-            opacity={0.95}
+            stroke="hsl(var(--border))"
           />
           <text
             x={valX}
@@ -516,9 +514,8 @@ function AnomalyTooltip({
             x2={valX}
             y2={y + height}
             stroke={color}
-            strokeOpacity={0.3}
+            strokeOpacity={0.5}
             strokeWidth={1}
-            strokeDasharray="3 2"
           />
         </>
       )}

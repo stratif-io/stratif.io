@@ -1,6 +1,5 @@
-// apps/analytics/frontend/features/connections/components/steps/fieldmap/ColumnCombobox.tsx
 import { useState } from 'react'
-import { Check, ChevronsUpDown } from 'lucide-react'
+import { Check, ChevronDown } from 'lucide-react'
 import {
   Command,
   CommandEmpty,
@@ -14,88 +13,93 @@ import {
 } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 
-interface Props {
+interface ColumnComboboxProps {
+  /** What the column is for, when nothing next to it says so. */
+  label?: string
   value: string
   detectedColumns: string[]
-  onChange: (v: string) => void
+  onChange: (column: string) => void
   placeholder?: string
+  className?: string
+  /** The element that says more about it. */
+  'aria-describedby'?: string
 }
 
+/** A column of the events table: one that was found in it, or one that is typed. */
 export function ColumnCombobox({
+  label,
   value,
   detectedColumns,
   onChange,
   placeholder = 'Select column…',
-}: Props) {
+  className,
+  'aria-describedby': describedBy,
+}: ColumnComboboxProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
 
-  const options = Array.from(
-    new Set([...(value ? [value] : []), ...detectedColumns.filter(Boolean)])
-  ).sort((a, b) => (a === value ? -1 : b === value ? 1 : a.localeCompare(b)))
+  const others = [...new Set(detectedColumns)].filter((column) => column && column !== value)
+  const options = [...(value ? [value] : []), ...others.sort((a, b) => a.localeCompare(b))]
+  const typed = search.trim()
+  const isNew = typed && !options.some((column) => column.toLowerCase() === typed.toLowerCase())
 
-  const trimmed = search.trim()
-  const showCreate =
-    trimmed.length > 0 && !options.some((o) => o.toLowerCase() === trimmed.toLowerCase())
-
-  function select(v: string) {
-    onChange(v)
-    setOpen(false)
+  function toggle(isOpen: boolean) {
+    setOpen(isOpen)
     setSearch('')
+  }
+  function select(column: string) {
+    onChange(column)
+    toggle(false)
   }
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o)
-        if (!o) setSearch('')
-      }}
-    >
+    <Popover open={open} onOpenChange={toggle}>
       <PopoverTrigger asChild>
         <button
           type="button"
+          aria-label={label && `${label}: ${value || placeholder}`}
+          aria-describedby={describedBy}
           className={cn(
-            'h-8 w-full flex items-center justify-between rounded-md border border-input bg-background px-3 text-sm font-mono text-left',
-            'hover:bg-accent hover:text-accent-foreground focus:outline-none focus:ring-1 focus:ring-ring',
-            !value && 'text-muted-foreground'
+            'flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md bg-muted px-3 text-left font-mono text-[13.5px] max-desk:h-11',
+            !value && 'text-muted-foreground',
+            className
           )}
         >
           <span className="truncate">{value || placeholder}</span>
-          <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
+          <ChevronDown className="size-4 shrink-0 opacity-50" aria-hidden="true" />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] max-w-xs p-0" align="start">
+      <PopoverContent
+        align="start"
+        className="w-[max(var(--radix-popover-trigger-width),260px)] max-w-[calc(100vw-32px)] p-0"
+      >
         <Command>
           <CommandInput
             placeholder="Search or type column…"
             value={search}
             onValueChange={setSearch}
           />
-          <CommandList className="max-h-52">
-            {!showCreate && (
+          <CommandList className="max-h-60">
+            {!isNew && (
               <CommandEmpty>
                 {options.length === 0 ? 'Type a column name to set it.' : 'No column found.'}
               </CommandEmpty>
             )}
-            {showCreate && (
-              <CommandGroup>
-                <CommandItem value={trimmed} onSelect={() => select(trimmed)}>
-                  <Check className="mr-2 h-3.5 w-3.5 shrink-0 opacity-0" />
-                  Use "{trimmed}"
-                </CommandItem>
-              </CommandGroup>
-            )}
             <CommandGroup>
-              {options.map((col) => (
-                <CommandItem key={col} value={col} onSelect={() => select(col)}>
-                  <Check
-                    className={cn(
-                      'mr-2 h-3.5 w-3.5 shrink-0',
-                      col === value ? 'opacity-100' : 'opacity-0'
-                    )}
-                  />
-                  {col}
+              {isNew && (
+                <CommandItem value={typed} onSelect={() => select(typed)}>
+                  Use "{typed}"
+                </CommandItem>
+              )}
+              {options.map((column) => (
+                <CommandItem
+                  key={column}
+                  value={column}
+                  onSelect={() => select(column)}
+                  className="justify-between gap-2 font-mono text-[13.5px]"
+                >
+                  <span className="min-w-0 break-all">{column}</span>
+                  {column === value && <Check className="size-4 shrink-0" aria-hidden="true" />}
                 </CommandItem>
               ))}
             </CommandGroup>
