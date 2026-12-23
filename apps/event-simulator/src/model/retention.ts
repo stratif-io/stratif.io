@@ -27,10 +27,3 @@ export function staying(settings: RetentionSettings, days: number): number[] {
   }
   return shares;
 }
-
-/** Share of the users active on each day. Everyone is on day 0. */
-export function retention(settings: RetentionSettings, days: number): number[] {
-  return staying(settings, days).map((share, day) =>
-    day === 0 ? 1 : share * settings.activity,
-  );
-}

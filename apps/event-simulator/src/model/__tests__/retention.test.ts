@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leavingAfter, retention, staying } from "../retention";
+import { leavingAfter, staying } from "../retention";
 
 const mixed = { leaveFirstDay: 0.5, difference: 0.5, activity: 0.4 };
 const alike = { ...mixed, difference: 0 };
@@ -27,11 +27,5 @@ describe("leavingAfter", () => {
 
   it("drops with time when users differ", () => {
     expect(leavingAfter(mixed, 2)).toBeCloseTo(1 / 6);
-  });
-});
-
-describe("retention", () => {
-  it("counts everyone on day 0, then those who stay and are active", () => {
-    expect(round(retention(mixed, 2))).toEqual([1, 0.2, 0.15]);
   });
 });

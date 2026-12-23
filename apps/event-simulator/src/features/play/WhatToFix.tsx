@@ -1,22 +1,17 @@
-import { people } from "@/features/shared/format";
+import { amount } from "@/features/shared/format";
 import type { Scenario } from "@/features/shared/scenario";
-import { readJourney } from "@/model/journey";
-import type { Expected } from "./SessionPage";
+import { conversionOf } from "@/model/journey";
 
 const EFFORT = 0.1;
 
 interface Props {
   scenario: Scenario;
-  now: Expected;
-  day: number;
+  /** Active users of the day. */
+  daily: number;
 }
 
 /** The same effort on each step does not bring the same result. */
-export function WhatToFix({
-  scenario: { journey, sessions },
-  now,
-  day,
-}: Props) {
+export function WhatToFix({ scenario: { journey, sessions }, daily }: Props) {
   const gains = journey
     .slice(0, -1)
     .map((step, i) => {
@@ -25,18 +20,17 @@ export function WhatToFix({
           ? { ...other, next: Math.min(1, step.next + EFFORT) }
           : other,
       );
-      const { reach } = readJourney(better);
-      const gain = reach[reach.length - 1] - now.conversion;
+      const gain = conversionOf(better) - conversionOf(journey);
       return {
         name: `${step.event} to ${journey[i + 1].event}`,
-        gain: gain * now.daily[day] * sessions,
+        gain: gain * daily * sessions,
       };
     })
     .sort((a, b) => b.gain - a.gain);
   const best = gains[0]?.gain || 1;
 
   return (
-    <section className="border-t px-2.5 pt-2 text-sm">
+    <section className="text-sm">
       <h2 className="font-semibold">Which step to work on first</h2>
       <p className="mt-1 text-muted-foreground">
         Ten more points on one step, all else equal. The hardest step brings the
@@ -47,7 +41,7 @@ export function WhatToFix({
           <li key={name}>
             <span className="flex justify-between gap-3">
               <span className="truncate">{name}</span>
-              <span className="font-medium">+{people(gain)} a day</span>
+              <span className="font-medium">+{amount(gain)} a day</span>
             </span>
             <span
               aria-hidden

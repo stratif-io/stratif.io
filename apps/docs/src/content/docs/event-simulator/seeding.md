@@ -20,7 +20,7 @@ cp connections.yaml.example connections.yaml
 In `connections.yaml`, fill in the credentials of your database and set `enabled: true`. Then:
 
 ```bash
-uv run seed                                 # an online store, about 10,000 users over 90 days
+uv run seed                                 # an online store, about 2,000 users over a year
 uv run seed --story netflix                 # another story
 uv run seed --list                          # every story
 uv run seed --users 1000 --days 30          # smaller
@@ -49,53 +49,51 @@ Each one shows something that product analytics has to explain. They are inspire
 | `duolingo`               | DAU that grows because users come more often, not because more come | `AppOpen`, `LessonStarted`, `LessonCompleted`, `StreakExtended`                  |
 | `pokemon_go`             | A wave of new users that hides an ordinary retention                | `AppOpen`, `PokemonSpotted`, `PokemonCaught`, `ItemPurchased`                    |
 
-A story lasts 90 days and ends yesterday. With more `--days`, the ones before are ordinary days.
+Each story has its own length, from six months for `pokemon_go` to four years for `duolingo`, and ends yesterday. With fewer `--days`, you get its end. With more, the days before are ordinary ones.
 
 ## Options
 
-| Option       | Meaning                                                                 | Default        |
-| ------------ | ----------------------------------------------------------------------- | -------------- |
-| `--story`    | The story to tell                                                       | `online_store` |
-| `--settings` | What to change in it, see below                                         |                |
-| `--users`    | New users in all, about                                                 | 10,000         |
-| `--days`     | Number of days, until yesterday                                         | 90             |
-| `--seed`     | A number: the same one gives the same users and events, on the same day | 0              |
-| `--only`     | A single database of `connections.yaml`                                 | all enabled    |
+| Option       | Meaning                                                                 | Default         |
+| ------------ | ----------------------------------------------------------------------- | --------------- |
+| `--story`    | The story to tell                                                       | `online_store`  |
+| `--settings` | What to change in it, see below                                         |                 |
+| `--users`    | New users in all, about                                                 | 2,000           |
+| `--days`     | Number of days, until yesterday                                         | the whole story |
+| `--seed`     | A number: the same one gives the same users and events, on the same day | 0               |
+| `--only`     | A single database of `connections.yaml`                                 | all enabled     |
 
-A story with many sessions a day writes a lot: 10,000 users of `slack` make almost 4 million events. Lower `--users` if your database is slow to fill.
+A story with many sessions a day writes a lot: 2,000 users of `slack` make about 3 million events in a year. Lower `--users` if your database is slow to fill.
 
 ## Changing a story
 
-Pages show each story person by person, with the formulas of its retention, DAU, MAU and conversion. Move a setting, add an outage or a campaign, and watch what it does:
+A page plays each story, with one person or with 10,000: they come, use the product, come back, leave, beside the formulas of retention, DAU, MAU and conversion. Move a setting, add an outage or a campaign, and watch what it does:
 
 ```bash
 bun install
 bun run dev:simulator   # http://localhost:5180
 ```
 
-Each page gives the command that sends what you see to your database. What you changed is in `--settings`:
+The page gives the command that sends the story to your database. What you changed is in `--settings`:
 
 ```bash
-uv run seed --story netflix --settings "leave=0.1&moments=activity:60:2:0"
+uv run seed --story netflix --settings "leave=0.1&moments=activity:300:7:0"
 ```
 
 You can also paste the whole address of the page.
 
-| Setting      | Meaning                                                                           |
-| ------------ | --------------------------------------------------------------------------------- |
-| `arrivals`   | New users per day who find the product by themselves, compared with those invited |
-| `invites`    | K-factor: users that each new user brings, a week later                           |
-| `leave`      | Day-1 churn: share of new users who never return, from 0 to 1                     |
-| `difference` | How different users are: 0, all alike. Near 1, some never leave, others at once   |
-| `activity`   | Share of days on which a user who stays is active                                 |
-| `weekend`    | The same on weekends, compared with weekdays: 0.5 is half as often                |
-| `sessions`   | Sessions of an active day, on average                                             |
-| `moments`    | What happens, as `effect:day:days:strength`, separated by commas                  |
-| `journey`    | The events of a session, in order, as `Event:next:again`, separated by commas     |
+| Setting      | Meaning                                                                         |
+| ------------ | ------------------------------------------------------------------------------- |
+| `days`       | How long the story lasts                                                        |
+| `invites`    | K-factor: users that each new user brings, a week later                         |
+| `leave`      | Day-1 churn: share of new users who never return, from 0 to 1                   |
+| `difference` | How different users are: 0, all alike. Near 1, some never leave, others at once |
+| `activity`   | Share of days on which a user who stays is active                               |
+| `weekend`    | The same on weekends, compared with weekdays: 0.5 is half as often              |
+| `sessions`   | Sessions of an active day, on average                                           |
+| `moments`    | What happens, as `effect:day:days:strength`, separated by commas                |
+| `journey`    | The events of a session, in order, as `Event:next:again`, separated by commas   |
 
-The number of users comes from `--users`: `arrivals` only sets their share among invited ones.
-
-A **moment** starts on a `day` between 0 and 89, lasts some `days`, and has one of four effects:
+A **moment** starts on a `day`, 0 being the first one of the story, lasts some `days`, and has one of four effects:
 
 | Effect      | `strength`                                                  | For example                              |
 | ----------- | ----------------------------------------------------------- | ---------------------------------------- |

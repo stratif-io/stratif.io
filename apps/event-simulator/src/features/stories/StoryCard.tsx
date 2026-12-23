@@ -1,20 +1,18 @@
 import { useId, useMemo } from "react";
 import { Badge } from "@stratif-io/design-system";
-import { scenarioOf, type Story } from "@/features/shared/scenario";
-import { DAYS } from "@/features/shared/useDays";
-import { activeUsers } from "@/model/audience";
+import { namePeriod } from "@/features/shared/dates";
+import {
+  scenarioOf,
+  settingsFor,
+  type Story,
+} from "@/features/shared/scenario";
+import { expectAudience } from "@/model/audience";
 
 const KINDS: Record<string, string> = {
   success: "Growth",
   churn: "Churn",
   funnel: "Funnel",
 };
-
-const PAGES = [
-  { path: "/active-users", name: "Active users" },
-  { path: "/retention", name: "Retention" },
-  { path: "/session", name: "Sessions" },
-];
 
 export function StoryCard({ story }: { story: Story }) {
   const title = useId();
@@ -47,20 +45,13 @@ export function StoryCard({ story }: { story: Story }) {
           </a>
         </p>
       ))}
-      <nav
-        aria-label={`Pages about ${name}`}
-        className="mt-auto flex gap-4 pt-3 font-medium text-primary"
+      <a
+        href={`/play?story=${story.id}`}
+        aria-label={`Play the story of ${name}`}
+        className="mt-auto pt-3 font-medium text-primary hover:underline"
       >
-        {PAGES.map((page) => (
-          <a
-            key={page.path}
-            href={`${page.path}?story=${story.id}`}
-            className="hover:underline"
-          >
-            {page.name}
-          </a>
-        ))}
-      </nav>
+        Follow the first person
+      </a>
     </article>
   );
 }
@@ -70,14 +61,17 @@ const HEIGHT = 56;
 
 /** The DAU of the model, with its moments in grey. */
 function DailyUsers({ story }: { story: Story }) {
-  const { daily, moments } = useMemo(() => {
+  const { daily, moments, days } = useMemo(() => {
     const scenario = scenarioOf(story);
     return {
-      daily: activeUsers(scenario, DAYS).daily,
-      moments: scenario.moments,
+      daily: expectAudience(
+        settingsFor({ story, people: 1000 }, scenario),
+        scenario.days - 1,
+      ).daily,
+      ...scenario,
     };
   }, [story]);
-  const X = (day: number) => (day / DAYS) * WIDTH;
+  const X = (day: number) => (day / days) * WIDTH;
   const highest = Math.max(...daily);
   const line = daily
     .map(
@@ -96,7 +90,7 @@ function DailyUsers({ story }: { story: Story }) {
           <rect
             key={i}
             x={X(moment.day)}
-            width={X(Math.min(moment.days, DAYS - moment.day))}
+            width={X(Math.min(moment.days, days - moment.day))}
             height={HEIGHT}
             className="fill-foreground/[0.07]"
           />
@@ -114,7 +108,7 @@ function DailyUsers({ story }: { story: Story }) {
         />
       </svg>
       <figcaption className="mt-0.5 text-xs text-muted-foreground">
-        Active users, 90 days of the model
+        Active users of the model, {namePeriod(story.start, days)}
       </figcaption>
     </figure>
   );

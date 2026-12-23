@@ -22,13 +22,13 @@ it("says that the settings are estimates", () => {
   expect(screen.getByText(/our estimates/)).toBeInTheDocument();
 });
 
-it("opens each page on the story", () => {
-  const links = within(card("Tinder")).getAllByRole("link");
-  expect(links.map((link) => link.getAttribute("href"))).toEqual(
-    expect.arrayContaining([
-      "/retention?story=tinder",
-      "/active-users?story=tinder",
-      "/session?story=tinder",
-    ]),
-  );
+it("opens on the first person of the story", () => {
+  expect(
+    within(card("Tinder")).getByRole("link", { name: /^Play the story/ }),
+  ).toHaveAttribute("href", "/play?story=tinder");
+});
+
+it("tells each story over its own time", () => {
+  expect(card("Netflix")).toHaveTextContent("Jan 2011 to Dec 2012");
+  expect(card("Pokémon GO")).toHaveTextContent("Jul 2016 to Jan 2017");
 });

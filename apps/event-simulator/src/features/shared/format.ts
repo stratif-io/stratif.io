@@ -14,11 +14,16 @@ export function change(now: number, before: number): string {
 /** 1016.4 → "1,016" */
 export const people = (count: number) => Math.round(count).toLocaleString("en");
 
+/** What is expected of a few people is often less than one: 0.62, 3.1, 1,016. */
+export function amount(count: number): string {
+  if (count >= 99.5) return people(count);
+  return Number(count.toPrecision(2)).toLocaleString("en");
+}
+
 /** "+12", or "no change" when nothing would show. */
-export function peopleChange(now: number, before: number): string {
-  const more = Math.round(now) - Math.round(before);
-  if (more === 0) return "no change";
-  return `${more > 0 ? "+" : "−"}${people(Math.abs(more))}`;
+export function amountChange(now: number, before: number): string {
+  if (amount(now) === amount(before)) return "no change";
+  return `${now > before ? "+" : "−"}${amount(Math.abs(now - before))}`;
 }
 
 /** 16000 → "16K", where there is little room. */

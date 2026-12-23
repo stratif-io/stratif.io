@@ -1,5 +1,4 @@
 import type { Effect, Moment } from "@/model/moments";
-import { DAYS } from "./useDays";
 
 interface Look {
   /** What its strength is called. */
@@ -54,17 +53,30 @@ export const EFFECTS: Record<Effect, Look> = {
 export const nameOf = ({ effect, strength }: Moment) =>
   EFFECTS[effect].name(strength);
 
-const FOR_EVER = DAYS + 1;
+const FOR_EVER = Infinity;
 
-/** What can be added, as many moments as it takes. */
-export const KINDS: Record<string, Omit<Moment, "day">[]> = {
-  Campaign: [{ effect: "arrivals", days: 5, strength: 3 }],
+/** What can be added, in a story of a year, as many moments as it takes. */
+const KINDS: Record<string, Omit<Moment, "day">[]> = {
+  Campaign: [{ effect: "arrivals", days: 14, strength: 4 }],
   "Badly targeted campaign": [
-    { effect: "arrivals", days: 5, strength: 3 },
-    { effect: "newcomers", days: 5, strength: 2.5 },
+    { effect: "arrivals", days: 14, strength: 4 },
+    { effect: "newcomers", days: 14, strength: 2.5 },
   ],
-  Outage: [{ effect: "activity", days: 2, strength: 0 }],
-  Exodus: [{ effect: "leaving", days: 5, strength: 0.05 }],
+  Outage: [{ effect: "activity", days: 7, strength: 0 }],
+  Exodus: [{ effect: "leaving", days: 14, strength: 0.03 }],
   "Better onboarding": [{ effect: "newcomers", days: FOR_EVER, strength: 0.5 }],
   "New habit": [{ effect: "activity", days: FOR_EVER, strength: 1.3 }],
 };
+
+export const KIND_NAMES = Object.keys(KINDS);
+
+/** Longer in a longer story, or nobody would see it. */
+export const momentsOf = (kind: string, day: number, days: number): Moment[] =>
+  KINDS[kind].map((moment) => ({
+    ...moment,
+    day,
+    days: Math.max(
+      1,
+      Math.min(days - day, Math.round((moment.days * days) / 365)),
+    ),
+  }));

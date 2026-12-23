@@ -1,4 +1,4 @@
-import { positive, seededRandom, type Random } from "./random";
+import { chance, poisson, positive, seededRandom, type Random } from "./random";
 
 /** One step of a session. The last one is what the product hopes for. */
 export interface JourneyStep {
@@ -18,6 +18,10 @@ export function readJourney(journey: JourneyStep[]) {
   const events = journey.map((step, i) => reach[i] / (1 - step.again));
   return { reach, events };
 }
+
+/** Share of sessions that reach the last step. */
+export const conversionOf = (journey: JourneyStep[]) =>
+  readJourney(journey).reach[journey.length - 1];
 
 /** How many times each step is done, up to the last one reached. */
 export type Session = number[];
@@ -46,4 +50,15 @@ export function drawSessions(
     }
     return session;
   });
+}
+
+/** The sessions of a person on a day when they come: at least one. */
+export function sessionsOn(
+  { sessions, journey }: { sessions: number; journey: JourneyStep[] },
+  seed: number,
+  day: number,
+): Session[] {
+  const own = Math.floor(chance(seed * 41 + day * 6151) * 2 ** 30);
+  const more = poisson(sessions - 1, seededRandom(own));
+  return drawSessions(journey, 1 + more, own);
 }

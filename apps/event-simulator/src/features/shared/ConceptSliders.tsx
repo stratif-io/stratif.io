@@ -16,7 +16,7 @@ export function ConceptSliders<K extends Concept>({
   return (
     <section
       aria-label="Settings"
-      className="grid gap-x-6 gap-y-3 sm:grid-cols-3 lg:col-start-1"
+      className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3"
     >
       {concepts.map((concept) => {
         const { label, symbol, hint, color, display, min, max, step } =

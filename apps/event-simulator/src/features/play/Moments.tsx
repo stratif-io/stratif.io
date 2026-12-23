@@ -1,27 +1,29 @@
 import { useState } from "react";
 import { Button, cn, ParameterSlider } from "@stratif-io/design-system";
-import { EFFECTS, KINDS, nameOf } from "@/features/shared/effects";
-import { DAYS } from "@/features/shared/useDays";
+import { nameDay } from "@/features/shared/dates";
+import {
+  EFFECTS,
+  KIND_NAMES,
+  momentsOf,
+  nameOf,
+} from "@/features/shared/effects";
 import type { Moment } from "@/model/moments";
 
 interface Props {
   moments: Moment[];
   day: number;
+  days: number;
+  start: string | null;
   onChange: (moments: Moment[]) => void;
 }
 
 /** What happens to the product: add it on the day on screen, then adjust. */
-export function Moments({ moments, day, onChange }: Props) {
+export function Moments({ moments, day, days, start, onChange }: Props) {
   const [chosen, setChosen] = useState<number | null>(null);
   const moment = chosen === null ? undefined : moments[chosen];
 
   const add = (kind: string) => {
-    const added = KINDS[kind].map((moment) => ({
-      ...moment,
-      day,
-      days: Math.min(moment.days, DAYS + 1 - day),
-    }));
-    onChange([...moments, ...added]);
+    onChange([...moments, ...momentsOf(kind, day, days)]);
     setChosen(moments.length);
   };
   const adjust = (change: Partial<Moment>) =>
@@ -35,7 +37,7 @@ export function Moments({ moments, day, onChange }: Props) {
     <section aria-label="Moments" className="border-t pt-3 text-sm">
       <div className="flex flex-wrap items-center gap-1.5">
         <h2 className="mr-1 font-medium">Make something happen</h2>
-        {Object.keys(KINDS).map((kind) => (
+        {KIND_NAMES.map((kind) => (
           <Button
             key={kind}
             size="sm"
@@ -61,7 +63,7 @@ export function Moments({ moments, day, onChange }: Props) {
                   "bg-foreground text-background hover:bg-foreground",
               )}
             >
-              {nameOf(m)}, day {m.day}
+              {nameOf(m)}, {nameDay(start, m.day)}
             </button>
           ))}
         </div>
@@ -69,11 +71,11 @@ export function Moments({ moments, day, onChange }: Props) {
       {moment && (
         <div className="mt-3 grid items-end gap-x-6 gap-y-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
           <ParameterSlider
-            label="Starts on day"
+            label="Starts"
             value={moment.day}
-            display={String(moment.day)}
+            display={nameDay(start, moment.day)}
             min={0}
-            max={DAYS}
+            max={days - 1}
             step={1}
             onChange={(value) => adjust({ day: value })}
           />
@@ -82,7 +84,7 @@ export function Moments({ moments, day, onChange }: Props) {
             value={moment.days}
             display={`${moment.days} days`}
             min={1}
-            max={DAYS + 1}
+            max={days}
             step={1}
             onChange={(value) => adjust({ days: value })}
           />

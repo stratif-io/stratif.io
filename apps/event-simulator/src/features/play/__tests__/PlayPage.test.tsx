@@ -1,0 +1,114 @@
+import { expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { PlayPage } from "../PlayPage";
+
+const open = (query = "") => {
+  window.history.replaceState(null, "", `/play${query}`);
+  render(<PlayPage />);
+};
+const slider = (name: string) => screen.getByRole("slider", { name });
+const step = (name: string | RegExp) => screen.getByRole("region", { name });
+const choose = (name: string) =>
+  userEvent.click(screen.getByRole("radio", { name }));
+const move = async (name: string, keys: string) => {
+  slider(name).focus();
+  await userEvent.keyboard(keys);
+};
+const scene = () =>
+  screen
+    .getByRole("img", { name: /on the product/ })
+    .getAttribute("aria-label");
+const counted = (label: string | null) =>
+  label!.match(/[\d,]+/g)!.map((text) => Number(text.replace(",", "")));
+
+// Everyone comes every day, and nobody leaves: all can be counted by hand.
+const FAITHFUL =
+  "&days=60&invites=0&leave=0&difference=0&activity=1&weekend=1&sessions=1&moments=&journey=Visit:1:0,Buy:0:0";
+
+it("starts with one person, and tells their life", () => {
+  open("?story=netflix");
+  expect(counted(scene()).reduce((a, b) => a + b)).toBe(1);
+  expect(step("The person we follow")).toHaveTextContent(
+    /They left for good after \d+ days/,
+  );
+});
+
+it("brings more people, who all are somewhere", async () => {
+  open("?story=netflix");
+  await choose("1,000");
+  expect(counted(scene()).reduce((a, b) => a + b)).toBe(1000);
+  expect(window.location.search).toContain("people=1000");
+});
+
+it("adds up lives into DAU and MAU", () => {
+  open(`?story=online_store&people=100${FAITHFUL}`);
+  const dau = step("DAU");
+  const result = within(dau).getByText(/^\d+$/, { selector: "strong" });
+  expect(dau).toHaveTextContent(
+    `Counted: ${result.textContent} on the product today`,
+  );
+  expect(step("Stickiness")).toHaveTextContent("100.0%");
+  expect(step("Buy that day")).toHaveTextContent(
+    `${result.textContent} that day`,
+  );
+});
+
+it("reads the same people from their first day: it is retention", async () => {
+  open(`?story=online_store&people=100${FAITHFUL}`);
+  await choose("From their first day");
+  await move("Day", "{Home}");
+  expect(step("Retention D0")).toHaveTextContent(
+    /Counted: (\d+) came that day, of \1 = 100.0%/,
+  );
+  await move("Day", "{ArrowRight}");
+  expect(step("Retention D1")).toHaveTextContent("100.0%");
+  expect(step("Churn on day 1")).toHaveTextContent("0.0%");
+});
+
+it("shows what a setting changes, everywhere", async () => {
+  open(`?story=online_store&people=1000${FAITHFUL}`);
+  await choose("From their first day");
+  await move("Day", "{Home}{ArrowRight}");
+  await move("Usage frequency", "{Home}");
+  expect(step("Retention D1")).toHaveTextContent("−95.0 pts");
+  await choose("By date");
+  expect(step("DAU")).toHaveTextContent(/−\d/);
+});
+
+it("shows what a moment changes, and lets go of it", async () => {
+  open("?story=netflix&people=100&moments=");
+  await move("Day", "{Home}{PageDown}");
+  await userEvent.click(screen.getByRole("button", { name: "Campaign" }));
+  expect(window.location.search).toContain("moments=arrivals:");
+  await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+  expect(window.location.search).toMatch(/moments=$/);
+});
+
+it("says which step is worth fixing first", () => {
+  open(
+    "?story=online_store&people=100&journey=Visit:0.5:0.5,Cart:0.4:0,Buy:0:0",
+  );
+  expect(step("Conversion")).toHaveTextContent("20.0%");
+  expect(
+    screen.getByText(/^\+/, { selector: "li:first-child *" }).closest("li"),
+  ).toHaveTextContent("Cart to Buy");
+});
+
+it("gives the command that generates such a story", () => {
+  open("?story=netflix&people=10000&leave=0.1");
+  expect(
+    screen.getByText(
+      'uv run seed --story netflix --users 10000 --settings "leave=0.1"',
+    ),
+  ).toBeVisible();
+});
+
+it("leads back to the story, with as many people", async () => {
+  open("?story=netflix&people=10");
+  expect(screen.queryByRole("link", { name: "Back to the story" })).toBeNull();
+  await move("K-factor", "{End}");
+  expect(
+    screen.getByRole("link", { name: "Back to the story" }),
+  ).toHaveAttribute("href", "/play?story=netflix&people=10");
+});

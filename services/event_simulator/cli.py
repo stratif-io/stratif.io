@@ -35,8 +35,10 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="LINK",
         help="what to change in the story: the link of a page of apps/event-simulator",
     )
-    p.add_argument("--users", type=int, help="new users in all, about 10,000 if unset")
-    p.add_argument("--days", type=int, help="days until yesterday, 90 if unset")
+    p.add_argument("--users", type=int, help="new users in all, about 2,000 if unset")
+    p.add_argument(
+        "--days", type=int, help="days until yesterday, the whole story if unset"
+    )
     p.add_argument("--seed", type=int, help="another number draws other people")
     p.add_argument("--only", help="a single database, e.g. duckdb or postgresql")
     return p

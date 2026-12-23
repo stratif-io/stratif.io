@@ -8,26 +8,18 @@ import {
 import { STORIES } from "./scenario";
 import type { ScenarioState } from "./useScenario";
 
-interface Props {
-  state: ScenarioState;
-  path: string;
-  /** What this page shows of the story. */
-  look: string;
-}
+const link = (id: string, people: number) =>
+  `/play?story=${id}&people=${people}`;
 
-/** The story on screen, and what to look at in it. */
-export function StoryBar({ state: { story, changes }, path, look }: Props) {
-  const link = (id: string) => `${path}?story=${id}`;
+/** The story on screen, and what happened. */
+export function StoryBar({ story, changes, people }: ScenarioState) {
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-muted px-3 py-2 text-sm md:flex-nowrap">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm md:flex-nowrap">
       <Select
         value={story.id}
-        onValueChange={(id) => window.location.assign(link(id))}
+        onValueChange={(id) => window.location.assign(link(id, people))}
       >
-        <SelectTrigger
-          aria-label="Story"
-          className="h-8 w-44 shrink-0 bg-background"
-        >
+        <SelectTrigger aria-label="Story" className="h-9 w-44 shrink-0">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -38,10 +30,15 @@ export function StoryBar({ state: { story, changes }, path, look }: Props) {
           ))}
         </SelectContent>
       </Select>
-      <p className="min-w-0 flex-1 basis-60">{look}</p>
+      <p className="min-w-0 flex-1 basis-60">
+        {story.story}{" "}
+        <span className="text-muted-foreground">
+          The settings are our estimates.
+        </span>
+      </p>
       {changes && (
         <a
-          href={link(story.id)}
+          href={link(story.id, people)}
           className="shrink-0 underline underline-offset-4"
         >
           Back to the story

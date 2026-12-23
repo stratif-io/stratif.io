@@ -1,13 +1,14 @@
-import type { AudienceSettings } from "@/model/audience";
+import { newUsers, type AudienceSettings } from "@/model/audience";
 import type { JourneyStep } from "@/model/journey";
 import type { Moment } from "@/model/moments";
 import stories from "../../../../../services/event_simulator/stories.json";
 import { CONCEPTS, type Concept } from "./concepts";
 import { EFFECTS } from "./effects";
-import { DAYS } from "./useDays";
 
-/** Who comes, when, and what they do. Every page looks at a part of it. */
-export interface Scenario extends AudienceSettings {
+/** Who comes, when, and what they do. */
+export interface Scenario extends Omit<AudienceSettings, "arrivals"> {
+  /** How long the story lasts. */
+  days: number;
   /** Sessions of an active day, on average. */
   sessions: number;
   journey: JourneyStep[];
@@ -17,11 +18,16 @@ export interface Scenario extends AudienceSettings {
 export type Story = (typeof stories)[number];
 export const STORIES: Story[] = stories;
 
+export const CROWDS = [1, 10, 100, 1000, 10_000];
+
 export interface Told {
   story: Story;
   scenario: Scenario;
+  /** How many people the story brings, before anything is changed in it. */
+  people: number;
 }
 
+const LONGEST = 3650;
 const CONCEPT_NAMES = Object.keys(CONCEPTS) as Concept[];
 
 const within = (value: number, min: number, max: number) =>
@@ -40,8 +46,8 @@ function readMoment([name, ...numbers]: string[]): Moment | null {
     numbers.length === 3 &&
     Number.isInteger(day) &&
     Number.isInteger(days) &&
-    within(day, 0, DAYS) &&
-    within(days, 1, DAYS + 1) &&
+    within(day, 0, LONGEST) &&
+    within(days, 1, LONGEST) &&
     within(strength, 0, EFFECTS[effect].max);
   return valid ? { effect, day, days, strength } : null;
 }
@@ -75,7 +81,9 @@ function readSettings(link: URLSearchParams) {
     return within(value, min, max) ? value : null;
   };
   const journey = readRows(link.get("journey"), readStep);
+  const days = Number(link.get("days"));
   return {
+    days: Number.isInteger(days) && within(days, 7, LONGEST) ? days : null,
     ...(Object.fromEntries(
       CONCEPT_NAMES.map((name) => [name, concept(name)]),
     ) as Record<Concept, number | null>),
@@ -94,13 +102,16 @@ export function readLink(search: string): Told {
   const said = Object.entries(readSettings(link)).filter(
     ([, value]) => value !== null,
   );
+  const people = Number(link.get("people"));
   return {
     story,
+    people: CROWDS.includes(people) ? people : CROWDS[0],
     scenario: { ...scenarioOf(story), ...Object.fromEntries(said) },
   };
 }
 
 const writeSettings = (scenario: Scenario) => ({
+  days: String(scenario.days),
   ...Object.fromEntries(
     CONCEPT_NAMES.map((name) => [
       CONCEPTS[name].inLink,
@@ -118,7 +129,10 @@ const writeSettings = (scenario: Scenario) => ({
 });
 
 /** What differs from the story: `leave=0.2&moments=`. */
-export function writeChanges({ story, scenario }: Told): string {
+export function writeChanges({
+  story,
+  scenario,
+}: Omit<Told, "people">): string {
   const usual = Object.values(writeSettings(scenarioOf(story)));
   return Object.entries(writeSettings(scenario))
     .filter(([, value], i) => value !== usual[i])
@@ -129,5 +143,16 @@ export function writeChanges({ story, scenario }: Told): string {
 /** Numbers, names and `:,` only: nothing here needs to be escaped. */
 export function writeLink(told: Told): string {
   const changes = writeChanges(told);
-  return `?story=${told.story.id}${changes && `&${changes}`}`;
+  return `?story=${told.story.id}&people=${told.people}${changes && `&${changes}`}`;
+}
+
+/** With the arrivals that bring so many people in the story as it is told. */
+export function settingsFor(
+  { story, people }: Pick<Told, "story" | "people">,
+  scenario: Scenario,
+): AudienceSettings {
+  const usual = scenarioOf(story);
+  const each = newUsers({ ...usual, arrivals: 1 }, usual.days - 1);
+  const total = each.reduce((sum, users) => sum + users, 0);
+  return { ...scenario, arrivals: people / total };
 }

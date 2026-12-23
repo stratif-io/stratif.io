@@ -6,11 +6,10 @@ import pytest
 from pydantic import ValidationError
 
 from services.event_simulator.scenario import Scenario
+from services.event_simulator.seeder import SeedConfig
 from services.event_simulator.stories import STORIES, load_scenario
 
-CALM = load_scenario(
-    "online_store", "invites=0&sessions=1&moments=&arrivals=20&weekend=1"
-)
+CALM = load_scenario("online_store", "days=90&invites=0&sessions=1&moments=&weekend=1")
 
 
 def active_days(scenario: Scenario, joined=0, days=90, users=20_000):
@@ -31,7 +30,12 @@ def test_every_story_can_be_drawn():
 
 
 @pytest.mark.parametrize(
-    "link", ["leave=0.1", "?leave=0.1", "http://localhost:5180/session?leave=0.1"]
+    "link",
+    [
+        "leave=0.1",
+        "?leave=0.1",
+        "http://localhost:5180/play?story=netflix&people=10&leave=0.1",
+    ],
 )
 def test_a_link_changes_what_it_names_and_nothing_else(link):
     story = load_scenario("netflix")
@@ -47,7 +51,7 @@ def test_a_link_names_its_story():
     [
         "leaves=0.3",
         "leave=3",
-        "arrivals=many",
+        "days=many",
         "moments=arrivals:1:2",
         "moments=war:1:2:3",
         "journey=Bad name:0.5:0",
@@ -78,14 +82,14 @@ def test_weekends_change_the_usage_frequency():
 
 def test_an_outage_empties_its_days_only():
     users = active_days(
-        load_scenario(None, "leave=0&activity=1&moments=activity:3:2:0")
+        load_scenario(None, "leave=0&activity=1&moments=activity:3:2:0&days=90")
     )
     assert [share(users, day) for day in (2, 3, 4, 5)] == [1, 0, 0, 1]
 
 
 def test_an_exodus_takes_its_share_of_everyone():
     users = active_days(
-        load_scenario(None, "leave=0&activity=1&moments=leaving:3:1:0.5")
+        load_scenario(None, "leave=0&activity=1&moments=leaving:3:1:0.5&days=90")
     )
     assert [share(users, day) for day in (2, 3, 9)] == pytest.approx(
         [1, 0.5, 0.5], abs=0.02
@@ -93,16 +97,19 @@ def test_an_exodus_takes_its_share_of_everyone():
 
 
 def test_a_better_onboarding_only_helps_newcomers():
-    scenario = load_scenario(None, "leave=0.4&activity=1&moments=newcomers:10:80:0")
+    scenario = load_scenario(
+        None, "leave=0.4&activity=1&moments=newcomers:10:80:0&days=90"
+    )
     before, after = (active_days(scenario, joined) for joined in (9, 10))
     assert share(before, 10) == pytest.approx(0.6, abs=0.02)
     assert share(after, 11) == 1
 
 
-def test_draws_as_many_users_as_asked_whatever_the_growth():
-    for story in STORIES:
-        users = load_scenario(story).draw_new_users(random.Random(1), 90, 50_000)
-        assert sum(users) == pytest.approx(50_000, rel=0.15), story
+@pytest.mark.parametrize("story", STORIES)
+def test_draws_as_many_users_as_asked_whatever_the_growth(story):
+    scenario = load_scenario(story)
+    users = scenario.draw_new_users(random.Random(1), scenario.days, 400)
+    assert sum(users) == pytest.approx(400, rel=0.15)
 
 
 def test_invited_users_come_a_week_later():
@@ -114,11 +121,18 @@ def test_invited_users_come_a_week_later():
     )
 
 
+def test_a_story_has_its_own_length():
+    assert load_scenario("netflix").days == 728
+    assert SeedConfig(seed_story="netflix").days == 728
+    assert SeedConfig(seed_story="netflix", seed_settings="days=60").days == 60
+    assert SeedConfig(seed_story="netflix", seed_days=30).days == 30
+
+
 @pytest.mark.parametrize(("days", "start"), [(90, 75), (30, 15), (730, 715)])
 def test_the_story_ends_today(days, start):
     """Its moments stay in sight, however long the history before it."""
     scenario = CALM.model_copy(
-        update={"moments": load_scenario("online_store").moments}
+        update={"moments": load_scenario("online_store").moments, "days": 364}
     )
     users = scenario.draw_new_users(random.Random(1), days, days * 1000)
     peak = max(range(days), key=users.__getitem__)

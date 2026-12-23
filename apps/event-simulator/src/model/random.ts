@@ -1,5 +1,8 @@
 export type Random = () => number;
 
+/** One number between 0 and 1, always the same for a seed. */
+export const chance = (seed: number) => seededRandom(seed)();
+
 /** The same seed gives the same numbers between 0 and 1 (mulberry32). */
 export function seededRandom(seed: number): Random {
   let state = seed;

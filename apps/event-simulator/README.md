@@ -1,25 +1,25 @@
 # The maths of product analytics
 
-Pages to play with: see what each person does, and what it makes of the numbers
-that everyone looks at.
+See what each person does, and what it makes of the numbers that everyone looks at.
 
 ```bash
 bun run dev:simulator   # http://localhost:5180
 ```
 
-| Page            | One dot is                           | It explains                                             |
-| --------------- | ------------------------------------ | ------------------------------------------------------- |
-| `/`             |                                      | Nine stories of known products: growth, churn, a funnel |
-| `/retention`    | a user                               | Churn, survival, retention                              |
-| `/active-users` | a user, above the day they signed up | DAU, MAU, stickiness, K-factor, campaigns, outages      |
-| `/session`      | a session                            | Conversion, events per session, which step to fix       |
+| Page    | It shows                                                                        |
+| ------- | ------------------------------------------------------------------------------- |
+| `/`     | Nine stories of known products: growth, churn, a funnel                         |
+| `/play` | The people of a story, from one to 10,000, and the formulas that add up to them |
 
-Every page shows the same scenario: a story, and what was changed in it. It is in the
-address, so a link opens the same thing. Each page gives the `uv run seed` command that
-writes these users in a data warehouse.
+On `/play`, one dot is a person: they come, use the product step after step, go home, come
+back, and leave for good. Below, one line is their life. Read by date, the lines add up to DAU
+and MAU. All moved to the same first day, they add up to retention.
+
+The story, the number of people and what was changed are in the address, so a link opens the
+same thing. The page gives the `uv run seed` command that writes the story in a data warehouse.
 
 - `src/model/` holds the formulas and the draw of the people, without interface. Every
-  number of a page comes from it.
+  number of the page comes from it.
 - The stories are in `services/event_simulator/stories.json`, which the seeder reads too.
 
 Not part of the releases yet.

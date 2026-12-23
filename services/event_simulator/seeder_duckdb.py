@@ -91,7 +91,7 @@ class DuckDBSeeder(BaseSeeder):
         out.parent.mkdir(parents=True, exist_ok=True)
 
         n = self.config.seed_users
-        log.info("seeding_start", users=n, days=self.config.seed_days, db=str(out))
+        log.info("seeding_start", users=n, days=self.config.days, db=str(out))
 
         self._conn = duckdb.connect(str(out))
         try:

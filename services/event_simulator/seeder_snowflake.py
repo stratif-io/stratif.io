@@ -136,7 +136,7 @@ class SnowflakeSeeder(BaseSeeder):
         log.info(
             "seeding_start",
             users=self.config.seed_users,
-            days=self.config.seed_days,
+            days=self.config.days,
             account=creds.get("account"),
             database=creds.get("database"),
         )

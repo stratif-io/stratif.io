@@ -2,17 +2,6 @@ import { wholePercent } from "./format";
 
 /** The settings of the model, under the names people use at work. */
 export const CONCEPTS = {
-  arrivals: {
-    label: "New users per day",
-    symbol: "a",
-    hint: "They find the product by themselves.",
-    color: "[--color-primary:hsl(var(--chart-4))]",
-    inLink: "arrivals",
-    min: 5,
-    max: 30,
-    step: 1,
-    display: String,
-  },
   invites: {
     label: "K-factor",
     symbol: "K",
@@ -20,7 +9,7 @@ export const CONCEPTS = {
     color: "[--color-primary:hsl(var(--chart-10))]",
     inLink: "invites",
     min: 0,
-    max: 1.1,
+    max: 1.2,
     step: 0.05,
     display: (value: number) => value.toFixed(2),
   },

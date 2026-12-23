@@ -16,7 +16,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from services.event_simulator.connections_config import OWNED_PREFIX
 from services.event_simulator.engine import generate
-from services.event_simulator.scenario import STORY_DAYS
 from services.event_simulator.stories import DEFAULT_STORY, STORIES, load_scenario
 
 # ---------------------------------------------------------------------------
@@ -30,8 +29,9 @@ class SeedConfig(BaseSettings):
     seed_story: str = DEFAULT_STORY
     # What a link of apps/event-simulator changes in the story.
     seed_settings: str = ""
-    seed_users: int = 10_000
-    seed_days: int = STORY_DAYS
+    seed_users: int = 2_000
+    # The length of the story, if unset.
+    seed_days: int | None = None
     seed_random_seed: int = 0
 
     model_config = SettingsConfigDict(
@@ -40,6 +40,11 @@ class SeedConfig(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def days(self) -> int:
+        story = load_scenario(self.seed_story, self.seed_settings)
+        return self.seed_days or story.days
 
 
 PROGRESS_INTERVAL = 50_000
@@ -84,7 +89,7 @@ class BaseSeeder(ABC):
             load_scenario(story, self.config.seed_settings),
             hours=STORIES[story]["hours"],
             users=self.config.seed_users,
-            days=self.config.seed_days,
+            days=self.config.days,
             seed=self.config.seed_random_seed,
         )
 

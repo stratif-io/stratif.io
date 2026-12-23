@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Callable
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import Annotated, Any, Literal
@@ -16,8 +15,6 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 INVITE_DAYS = 7
-# A story is told in 90 days, and its last day is today.
-STORY_DAYS = 90
 
 Share = Annotated[float, Field(ge=0, le=1)]
 
@@ -79,8 +76,8 @@ class Scenario(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    # Users who find the product by themselves, compared with those invited.
-    arrivals: float = Field(gt=0)
+    # How long the story lasts. Its last day is today.
+    days: int = Field(ge=7, le=3650)
     # K-factor: users that each new user brings, INVITE_DAYS later.
     invites: float = Field(ge=0, le=2)
     # Share of new users who leave after the first day.
@@ -99,7 +96,7 @@ class Scenario(BaseModel):
     def calendar(self, days: int, first_weekday: int) -> list[Day]:
         """The days to draw. ``first_weekday`` is 0 for a Monday."""
         return [
-            self._day(day + STORY_DAYS - days, (first_weekday + day) % 7)
+            self._day(day + self.days - days, (first_weekday + day) % 7)
             for day in range(days)
         ]
 
@@ -122,24 +119,14 @@ class Scenario(BaseModel):
 
     def draw_new_users(self, rng: random.Random, days: int, users: int) -> list[int]:
         """New users of each day, ``users`` of them in all, give or take chance."""
-        factors = [day.arrivals for day in self.calendar(days, first_weekday=0)]
-        total = sum(self._new_users(factors, 1, lambda mean: mean))
+        expected: list[float] = []
+        for number, day in enumerate(self.calendar(days, first_weekday=0)):
+            inviters = expected[number - INVITE_DAYS] if number >= INVITE_DAYS else 0
+            expected.append((1 + self.invites * inviters) * day.arrivals)
+        total = sum(expected)
         if total == 0:
             return [0] * days
-        drawn = self._new_users(factors, users / total, lambda mean: poisson(rng, mean))
-        return [int(count) for count in drawn]
-
-    def _new_users(
-        self, factors: list[float], scale: float, draw: Callable[[float], float]
-    ) -> list[float]:
-        users: list[float] = []
-        for day, factor in enumerate(factors):
-            inviters = users[day - INVITE_DAYS] if day >= INVITE_DAYS else 0
-            users.append(
-                draw(self.arrivals * scale * factor)
-                + draw(self.invites * inviters * factor)
-            )
-        return users
+        return [poisson(rng, users * share / total) for share in expected]
 
     def draw_active_days(
         self, rng: random.Random, joined: int, calendar: list[Day]

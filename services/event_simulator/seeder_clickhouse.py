@@ -91,7 +91,7 @@ class ClickHouseSeeder(BaseSeeder):
         log.info(
             "seeding_start",
             users=self.config.seed_users,
-            days=self.config.seed_days,
+            days=self.config.days,
             host=creds.get("host"),
             database=creds.get("database"),
         )

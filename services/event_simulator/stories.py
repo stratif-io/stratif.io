@@ -21,6 +21,8 @@ def load_scenario(story: str | None = None, link: str | None = None) -> Scenario
     """A story, and what a link of a page changes in it."""
     changes = _read(link or "")
     named = changes.pop("story", None)
+    # How many people the page shows: here, --users says it.
+    changes.pop("people", None)
     settings = _read(STORIES[story or named or DEFAULT_STORY]["settings"])
     return Scenario.model_validate(settings | changes)
 
