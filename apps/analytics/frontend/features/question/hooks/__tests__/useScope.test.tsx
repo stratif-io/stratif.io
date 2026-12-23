@@ -1,0 +1,132 @@
+import { act, renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/stores'
+import { useUrlSync } from '@/hooks/useUrlSync'
+import { useAsk } from '../useAsk'
+import { useScope } from '../useScope'
+
+const day = (text: string) => new Date(`2026-${text}T00:00`)
+const AUTUMN = 'from=2026-09-14&to=2026-12-13&per=week'
+
+/** Everything that has to do with the address, on one page. */
+function open(address: string) {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <MemoryRouter initialEntries={[address]}>{children}</MemoryRouter>
+  )
+  const { result } = renderHook(
+    () => {
+      const { pathname, search } = useLocation()
+      return {
+        settled: useUrlSync(),
+        scope: useScope(),
+        ask: useAsk(),
+        navigate: useNavigate(),
+        address: pathname + decodeURIComponent(search),
+      }
+    },
+    { wrapper }
+  )
+  return result
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-23T10:02'), toFake: ['Date'] })
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  useAppStore.setState({ activeConnectionId: 'one' })
+  return () => vi.useRealTimers()
+})
+
+describe('useScope', () => {
+  it('gives what the server needs, for the period and for the one before', () => {
+    const { scope } = open(`/trends?conn=one&${AUTUMN}&f_country=France`).current
+    const about = { connection_id: 'one', filters: { country: 'France' } }
+    expect(scope.asked).toEqual({ ...about, start_date: '2026-09-14', end_date: '2026-12-13' })
+    expect(scope.askedBefore).toEqual({
+      ...about,
+      start_date: '2026-06-15',
+      end_date: '2026-09-13',
+    })
+  })
+
+  it('has nothing before the first event', () => {
+    expect(open('/trends?conn=one&period=all').current.scope.askedBefore).toBeNull()
+  })
+})
+
+describe('the address', () => {
+  it('says the whole question as soon as the page opens', () => {
+    useAppStore.getState().remember({
+      range: { from: day('09-14'), to: day('12-13') },
+      unit: 'week',
+      filters: { country: 'France' },
+    })
+    expect(open('/trends?by=plan').current.address).toBe(
+      `/trends?by=plan&conn=one&${AUTUMN}&f_country=France`
+    )
+  })
+
+  it('is what the next page starts from', () => {
+    open(`/trends?by=plan&conn=one&${AUTUMN}&f_country=France`)
+    expect(useAppStore.getState()).toMatchObject({
+      dateRange: { from: day('09-14'), to: day('12-13') },
+      granularity: 'week',
+      activeFilters: { country: 'France' },
+      pageWords: { '/trends': 'by=plan' },
+    })
+  })
+
+  it('is left alone on a page that asks nothing', () => {
+    expect(open('/connections').current.address).toBe('/connections')
+  })
+})
+
+describe('ask', () => {
+  it('changes one word, and Back brings it back', () => {
+    const page = open(`/trends?by=plan&conn=one&${AUTUMN}`)
+    act(() => page.current.ask({ words: { by: 'country' } }))
+    expect(page.current.address).toBe(`/trends?by=country&conn=one&${AUTUMN}`)
+    act(() => page.current.navigate(-1))
+    expect(page.current.address).toBe(`/trends?by=plan&conn=one&${AUTUMN}`)
+  })
+
+  it('takes away a word that says nothing', () => {
+    const page = open(`/trends?by=plan&conn=one&${AUTUMN}`)
+    act(() => page.current.ask({ words: { by: null } }))
+    expect(page.current.address).toBe(`/trends?conn=one&${AUTUMN}`)
+  })
+
+  it('takes the scope to another page, with its own words', () => {
+    const page = open(`/trends?by=plan&conn=one&${AUTUMN}&f_country=France`)
+    act(() => page.current.ask({ path: '/paths', words: { start: 'Signed up' } }))
+    expect(page.current.address).toBe(`/paths?start=Signed+up&conn=one&${AUTUMN}&f_country=France`)
+  })
+
+  it('changes the unit with the period', () => {
+    const page = open(`/trends?conn=one&${AUTUMN}`)
+    act(() => page.current.ask({ range: { from: day('12-07'), to: day('12-13') } }))
+    expect(page.current.scope.unit).toBe('day')
+  })
+})
+
+describe('another connection', () => {
+  it('in the address: the page waits until the store has it', () => {
+    const page = open(`/trends?conn=two&${AUTUMN}&f_country=France`)
+    expect(page.current.settled).toBe(true)
+    expect(page.current.scope.connection).toBe('two')
+    expect(useAppStore.getState()).toMatchObject({
+      activeConnectionId: 'two',
+      activeFilters: { country: 'France' },
+    })
+  })
+
+  it('in the menu: the address follows, without the old words', () => {
+    const page = open(`/trends?by=plan&conn=one&${AUTUMN}&f_country=France`)
+    act(() => useAppStore.getState().setActiveConnectionId('two'))
+    expect(page.current.address).toBe(`/trends?conn=two&${AUTUMN}`)
+    act(() => page.current.navigate(-1))
+    expect(page.current.address).toBe(`/trends?by=plan&conn=one&${AUTUMN}&f_country=France`)
+    expect(useAppStore.getState().activeConnectionId).toBe('one')
+  })
+})

@@ -1,6 +1,10 @@
-@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/mona-sans/wdth.css";
 @import "@fontsource/jetbrains-mono";
 @import "tailwindcss";
+
+/* The classes written here, whoever uses them */
+@source "./components";
+@source "./lib";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -42,23 +46,32 @@
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
 
-  --color-chart-1: hsl(var(--chart-1));
-  --color-chart-2: hsl(var(--chart-2));
-  --color-chart-3: hsl(var(--chart-3));
-  --color-chart-4: hsl(var(--chart-4));
-  --color-chart-5: hsl(var(--chart-5));
-  --color-chart-6: hsl(var(--chart-6));
-  --color-chart-7: hsl(var(--chart-7));
-  --color-chart-8: hsl(var(--chart-8));
-  --color-chart-9: hsl(var(--chart-9));
-  --color-chart-10: hsl(var(--chart-10));
+  /* The data, and the one thing to look at. Tones by rank: lib/tones.ts */
+  --color-data: hsl(var(--data));
+  --color-data-solid: hsl(var(--data-solid));
+  --color-hot: hsl(var(--hot));
+  --color-hot-ink: hsl(var(--hot-ink));
+  --color-on-hot: hsl(var(--on-hot));
+
+  /* Greys, from the text to the ground */
+  --color-faint: hsl(var(--faint));
+  --color-mark: hsl(var(--mark));
+  --color-selected: hsl(var(--selected));
 
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 
+  --shadow-lift: var(--lift);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* From this width up, things stand side by side */
+  --breakpoint-tablet: 640px;
+  /* From this width up, the menu stays beside the page */
+  --breakpoint-desk: 861px;
+
   /* Sidebar dimensions */
-  --sidebar-expanded: 220px;
+  --sidebar-expanded: 226px;
   --sidebar-collapsed: 60px;
 
   /* Content max-width — prevents excessive stretching on ultra-wide screens */
@@ -75,8 +88,8 @@
   --z-tooltip: 60;
 
   --font-sans:
-    "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui,
-    -apple-system, sans-serif;
+    "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui, -apple-system,
+    sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", monospace;
 }
 
@@ -87,76 +100,154 @@ body {
 }
 
 :root {
-  --background: 174 20% 99%;
-  --foreground: 240 39% 14%;
-  --card: 174 15% 100%;
-  --card-foreground: 240 39% 14%;
-  --popover: 174 15% 100%;
-  --popover-foreground: 240 39% 14%;
-  --primary: 174 82% 31%;
+  --background: 0 0% 100%;
+  --foreground: 220 13% 4.5%;
+  --card: 0 0% 100%;
+  --card-foreground: 220 13% 4.5%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 220 13% 4.5%;
+  --primary: 220 13% 4.5%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 174 30% 94%;
-  --secondary-foreground: 174 82% 20%;
-  --muted: 220 14% 96%;
-  --muted-foreground: 220 9% 46%;
-  --accent: 174 30% 94%;
-  --accent-foreground: 174 82% 20%;
-  --destructive: 0 84.2% 60.2%;
+  --secondary: 220 12% 95.1%;
+  --secondary-foreground: 220 13% 4.5%;
+  --muted: 220 12% 95.1%;
+  --muted-foreground: 222 5.6% 35.3%;
+  --accent: 220 12% 95.1%;
+  --accent-foreground: 220 13% 4.5%;
+  --selected: 216 9.8% 90%;
+  --faint: 223.6 5% 43.3%;
+  --mark: 218.2 8.5% 74.7%;
+  --border: 216 10.2% 90.4%;
+  --input: 216 10.2% 90.4%;
+  --ring: 220 13% 4.5%;
+  --radius: 9px;
+
+  --data: 174.9 95.6% 26.7%;
+  --data-solid: 174.9 95.6% 26.7%;
+  --tone-1: 173.6 95.9% 9.6%;
+  --tone-2: 173.7 97.1% 13.5%;
+  --tone-3: 173.9 100% 17.5%;
+  --tone-4: 174.3 93% 22.4%;
+  --tone-5: 174.9 95.6% 26.7%;
+  --tone-6: 174 77.8% 35.3%;
+  --tone-7: 173.2 57.4% 45.1%;
+  --tone-8: 173.1 55.1% 53.7%;
+  --tone-other: 203.1 12.1% 79%;
+  --on-tone-1: var(--background);
+  --on-tone-2: var(--background);
+  --on-tone-3: var(--background);
+  --on-tone-4: var(--background);
+  --on-tone-5: var(--background);
+  --on-tone-6: var(--foreground);
+  --on-tone-7: var(--foreground);
+  --on-tone-8: var(--foreground);
+  --on-tone-other: var(--foreground);
+
+  /* A share, from nothing to the highest */
+  --heat-0: 169.3 46.7% 88.2%;
+  --heat-1: var(--tone-8);
+  --heat-2: var(--tone-7);
+  --heat-3: var(--tone-6);
+  --heat-4: var(--tone-4);
+  --heat-5: var(--tone-3);
+  --heat-6: var(--tone-2);
+  --heat-7: var(--tone-1);
+  --on-heat-0: var(--foreground);
+  --on-heat-1: var(--foreground);
+  --on-heat-2: var(--foreground);
+  --on-heat-3: var(--foreground);
+  --on-heat-4: var(--background);
+  --on-heat-5: var(--background);
+  --on-heat-6: var(--background);
+  --on-heat-7: var(--background);
+
+  --hot: 12.3 73.2% 46.9%;
+  --hot-ink: 12.6 77% 42.5%;
+  --on-hot: 0 0% 100%;
+  --destructive: 12.6 77% 42.5%;
   --destructive-foreground: 0 0% 100%;
-  --border: 220 13% 91%;
-  --input: 220 13% 91%;
-  --ring: 174 82% 31%;
-  --radius: 0.5rem;
-  --chart-1: 174 82% 31%;
-  --chart-2: 174 63% 51%;
-  --chart-3: 38 92% 50%;
-  --chart-4: 280 65% 60%;
-  --chart-5: 12 76% 61%;
-  --chart-6: 215 75% 52%;
-  --chart-7: 345 72% 55%;
-  --chart-8: 160 65% 35%;
-  --chart-9: 250 65% 62%;
-  --chart-10: 25 85% 52%;
-  --warning: 38 92% 50%;
-  --warning-foreground: 240 39% 14%;
-  --success: 142 72% 29%;
-  --success-foreground: 138 76% 97%;
+  --warning: 12.6 77% 42.5%;
+  --warning-foreground: 0 0% 100%;
+  --success: 174.3 93% 22.4%;
+  --success-foreground: 0 0% 100%;
+
+  --veil: 220 13% 4.5% / 0.35;
+  --lift:
+    0 1px 2px hsl(220 13% 4.5% / 0.08), 0 12px 40px -8px hsl(220 13% 4.5% / 0.2);
 }
 
 .dark {
-  --background: 232 17% 8%;
-  --foreground: 214 32% 91%;
-  --card: 232 17% 11%;
-  --card-foreground: 214 32% 91%;
-  --popover: 232 17% 13%;
-  --popover-foreground: 214 32% 91%;
-  --primary: 174 63% 51%;
-  --primary-foreground: 178 80% 10%;
-  --secondary: 240 16% 14%;
-  --secondary-foreground: 214 32% 91%;
-  --muted: 240 16% 14%;
-  --muted-foreground: 215 19% 47%;
-  --accent: 240 16% 17%;
-  --accent-foreground: 214 32% 91%;
-  --destructive: 0 63% 31%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 240 16% 20%;
-  --input: 240 16% 20%;
-  --ring: 174 63% 51%;
-  --chart-1: 174 63% 51%;
-  --chart-2: 173 75% 64%;
-  --chart-3: 38 92% 58%;
-  --chart-4: 280 65% 60%;
-  --chart-5: 12 76% 65%;
-  --chart-6: 215 75% 58%;
-  --chart-7: 345 72% 62%;
-  --chart-8: 160 65% 42%;
-  --chart-9: 250 65% 68%;
-  --chart-10: 25 85% 58%;
-  --warning: 38 92% 58%;
-  --warning-foreground: 240 39% 14%;
-  --success: 142 71% 45%;
-  --success-foreground: 138 76% 97%;
+  --background: 220 8.1% 7.3%;
+  --foreground: 210 9.1% 95.7%;
+  --card: 220 8.1% 7.3%;
+  --card-foreground: 210 9.1% 95.7%;
+  --popover: 220 8.1% 7.3%;
+  --popover-foreground: 210 9.1% 95.7%;
+  --primary: 210 9.1% 95.7%;
+  --primary-foreground: 220 8.1% 7.3%;
+  --secondary: 216 8.2% 12%;
+  --secondary-foreground: 210 9.1% 95.7%;
+  --muted: 216 8.2% 12%;
+  --muted-foreground: 220 6.6% 73.1%;
+  --accent: 216 8.2% 12%;
+  --accent-foreground: 210 9.1% 95.7%;
+  --selected: 222.9 7.5% 18.2%;
+  --faint: 222 5.1% 61.6%;
+  --mark: 220 6.5% 36.5%;
+  --border: 220 7.3% 16.1%;
+  --input: 220 7.3% 16.1%;
+  --ring: 210 9.1% 95.7%;
+
+  --data: 173.5 58.6% 43.5%;
+  --data-solid: 174.4 83.2% 32.7%;
+  --tone-1: 171.9 46.4% 22%;
+  --tone-2: 173.5 55.2% 26.3%;
+  --tone-3: 173.5 66.2% 30.2%;
+  --tone-4: 174.4 83.2% 32.7%;
+  --tone-5: 173.5 58.6% 43.5%;
+  --tone-6: 172.2 48.2% 56.1%;
+  --tone-7: 171.9 57.1% 67.1%;
+  --tone-8: 170.9 75.4% 77.6%;
+  --tone-other: 218.2 7.6% 28.4%;
+  --on-tone-1: 0 0% 100%;
+  --on-tone-2: 0 0% 100%;
+  --on-tone-3: 0 0% 100%;
+  --on-tone-4: 220 13% 4.5%;
+  --on-tone-5: 220 13% 4.5%;
+  --on-tone-6: 220 13% 4.5%;
+  --on-tone-7: 220 13% 4.5%;
+  --on-tone-8: 220 13% 4.5%;
+  --on-tone-other: var(--foreground);
+
+  --heat-0: 175.2 35.2% 13.9%;
+  --heat-1: var(--tone-1);
+  --heat-2: var(--tone-2);
+  --heat-3: var(--tone-4);
+  --heat-4: var(--tone-5);
+  --heat-5: var(--tone-6);
+  --heat-6: var(--tone-7);
+  --heat-7: var(--tone-8);
+  --on-heat-0: 0 0% 100%;
+  --on-heat-1: 0 0% 100%;
+  --on-heat-2: 0 0% 100%;
+  --on-heat-3: 220 13% 4.5%;
+  --on-heat-4: 220 13% 4.5%;
+  --on-heat-5: 220 13% 4.5%;
+  --on-heat-6: 220 13% 4.5%;
+  --on-heat-7: 220 13% 4.5%;
+
+  --hot: 11 100% 68%;
+  --hot-ink: 11.6 100% 71.6%;
+  --on-hot: 220 13% 4.5%;
+  --destructive: 11.6 100% 71.6%;
+  --destructive-foreground: 220 13% 4.5%;
+  --warning: 11.6 100% 71.6%;
+  --warning-foreground: 220 13% 4.5%;
+  --success: 172.2 48.2% 56.1%;
+  --success-foreground: 220 13% 4.5%;
+
+  --veil: 0 0% 0% / 0.65;
+  --lift: 0 0 0 1px hsl(222.9 7.5% 18.2%), 0 16px 48px -8px #000;
 }
 
 @layer base {
@@ -166,7 +257,8 @@ body {
   body {
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
-    font-family: var(--font-sans);
+    font: 450 14px/1.45 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
   }
   code,
   pre,
@@ -174,19 +266,11 @@ body {
   samp {
     font-family: var(--font-mono);
   }
-}
-
-/* Better input styling */
-.dark input,
-.dark [class*="input"] {
-  background-color: hsl(var(--card));
-  border-color: hsl(var(--border));
-}
-
-.dark input:focus,
-.dark [class*="input"]:focus {
-  border-color: hsl(var(--primary));
-  box-shadow: 0 0 0 3px hsl(var(--primary) / 0.15);
+  /* Where the keyboard is. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
 }
 
 /* Smooth transitions for theme changes */
@@ -198,25 +282,28 @@ html:not(.dark) {
   color-scheme: light;
 }
 
-/* ===== Custom Animations & Polish ===== */
-
-/* Smooth transitions — only on devices that support hover */
-@media (hover: hover) {
-  a,
-  button,
-  [role="button"] {
-    @apply transition-colors duration-200;
+/* The two sizes that speak: the larger the letters, the narrower they are set. */
+@utility type-title {
+  font-size: 25px;
+  font-weight: 660;
+  font-stretch: 84%;
+  letter-spacing: -0.015em;
+  line-height: 1.12;
+  text-wrap: balance;
+  @variant desk {
+    font-size: 32px;
   }
 }
 
-/* Always transition form inputs — they need focus transitions on all devices */
-input,
-select,
-textarea {
-  @apply transition-colors duration-200;
+@utility type-number {
+  font-size: 28px;
+  font-weight: 640;
+  font-stretch: 88%;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
-/* Prevent iOS Safari auto-zoom on input focus (requires font-size >= 16px) */
+/* Below 16px, iOS zooms in on a field that takes the focus. */
 @media screen and (max-width: 767px) {
   input,
   select,
@@ -225,117 +312,11 @@ textarea {
   }
 }
 
-/* Sonner toast custom styles */
-.sonner-toast {
-  @apply rounded-lg border shadow-lg;
-}
-
-/* Number counter animation */
-@keyframes counter {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-counter {
-  animation: counter 0.8s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* Shimmer loading effect */
-@keyframes shimmer {
-  0% {
-    background-position: -1000px 0;
-  }
-  100% {
-    background-position: 1000px 0;
-  }
-}
-
-.animate-shimmer {
-  animation: shimmer 2s infinite linear;
-  background: linear-gradient(
-    to right,
-    hsl(var(--muted)) 0%,
-    hsl(var(--muted-foreground) / 0.1) 50%,
-    hsl(var(--muted)) 100%
-  );
-  background-size: 1000px 100%;
-}
-
-/* Stagger animation utility */
-[data-stagger] {
-  animation-delay: calc(var(--stagger-index, 0) * 100ms);
-}
-
-/* Focus ring enhancement */
-:focus-visible {
-  @apply outline-none ring-2 ring-primary ring-offset-2 ring-offset-background;
-}
-
-/* Hide scrollbar utility */
-.scrollbar-none {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.scrollbar-none::-webkit-scrollbar {
-  display: none;
-}
-
-/* Better scrollbar */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-::-webkit-scrollbar-track {
-  @apply bg-muted/30;
-}
-
-::-webkit-scrollbar-thumb {
-  @apply bg-muted-foreground/30 rounded-md;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  @apply bg-muted-foreground/50;
-}
-
-/* Firefox scrollbar */
 * {
   scrollbar-width: thin;
-  scrollbar-color: hsl(var(--muted-foreground) / 0.3) transparent;
+  scrollbar-color: hsl(var(--mark)) transparent;
 }
 
-/* Smooth page transitions */
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes slide-up {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.page-enter {
-  animation: slide-up 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* Reduce motion for accessibility */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

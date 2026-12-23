@@ -147,6 +147,10 @@ class TestDatabricksSQLFragments:
     def test_date_diff_days(self, backend):
         assert "DATEDIFF" in backend.date_diff_days("a", "b").upper()
 
+    def test_extract_day_of_week(self, backend):
+        """Databricks counts from 1 for Sunday."""
+        assert backend.extract_day_of_week("ts") == "(DAYOFWEEK(ts) - 1)"
+
     def test_extract_quarter(self, backend):
         assert "QUARTER" in backend.extract_quarter("ts").upper()
 

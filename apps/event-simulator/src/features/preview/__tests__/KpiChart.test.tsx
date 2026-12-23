@@ -1,7 +1,16 @@
-import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cloneElement, type ReactElement } from "react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { SizedResizeObserver } from "@/test/sized";
 import { KpiChart } from "../KpiChart";
 import { formatNum } from "@/lib/format";
+
+// jsdom gives no size to anything: without one, recharts draws no line
+vi.mock("recharts", async (original) => ({
+  ...(await original<typeof import("recharts")>()),
+  ResponsiveContainer: ({ children }: { children: ReactElement }) =>
+    cloneElement(children, { width: 600, height: 200 }),
+}));
 
 describe("KpiChart", () => {
   it("renders title and headline stat", () => {
@@ -19,13 +28,99 @@ describe("KpiChart", () => {
   });
 });
 
+describe("KpiChart lines", () => {
+  it("draws each line with a longer dash than the one before, in the legend too", () => {
+    const line = { label: "", values: [1, 2], color: "hsl(var(--data))" };
+    const { container } = render(
+      <KpiChart
+        title="X"
+        values={[1, 2]}
+        ghostLines={[
+          { ...line, key: "a" },
+          { ...line, key: "b" },
+        ]}
+      />,
+    );
+    const dashes = [...container.querySelectorAll("button line")].map((l) =>
+      l.getAttribute("stroke-dasharray"),
+    );
+    expect(dashes).toEqual(["3 3", "6 3"]);
+  });
+
+  it("draws the metric itself above the lines that make it", () => {
+    const { container } = render(
+      <KpiChart
+        title="X"
+        values={[1, 2]}
+        color="black"
+        ghostLines={[{ key: "a", label: "", values: [1, 2], color: "grey" }]}
+      />,
+    );
+    const strokes = [...container.querySelectorAll(".recharts-line-curve")].map(
+      (line) => line.getAttribute("stroke"),
+    );
+    expect(strokes).toEqual(["grey", "black"]);
+  });
+});
+
+describe("KpiChart over a long period", () => {
+  const onMondays = (_: unknown, day: number) => (day % 7 === 0 ? 7 : 0);
+  const lineOf = (values: number[]) =>
+    render(<KpiChart title="X" values={values} />)
+      .container.querySelector(".recharts-line-curve")!
+      .getAttribute("d");
+  const isFlat = (days: number) =>
+    lineOf(Array.from({ length: days }, onMondays)) ===
+    lineOf(Array.from({ length: days }, () => 1));
+
+  it("draws each day up to a year, the mean of its week beyond", () => {
+    expect(isFlat(366)).toBe(false);
+    expect(isFlat(367)).toBe(true);
+  });
+
+  it("says when it draws means", () => {
+    render(<KpiChart title="X" values={Array(367).fill(1)} />);
+    expect(screen.getByText(/7-day average/)).toBeInTheDocument();
+  });
+});
+
+describe("KpiChart zoomed in", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("measures the lines on what is visible, like the metric", () => {
+    vi.stubGlobal("ResizeObserver", SizedResizeObserver);
+    vi.spyOn(Element.prototype, "setPointerCapture").mockReturnValue();
+    vi.spyOn(Element.prototype, "releasePointerCapture").mockReturnValue();
+    const values = [1, 2, 3, 4, 5, 6, 7, 8];
+    const { container } = render(
+      <KpiChart
+        title="X"
+        values={values}
+        ghostLines={[{ key: "a", label: "", values, color: "grey" }]}
+        showBrush
+      />,
+    );
+    const plot = container.querySelector(".cursor-crosshair")!;
+    fireEvent.pointerDown(plot, { clientX: 100 });
+    fireEvent.pointerMove(plot, { clientX: 300 });
+    fireEvent.pointerUp(plot, { clientX: 300 });
+
+    expect(screen.getByText("Reset zoom")).toBeInTheDocument();
+    const [line, metric] = container.querySelectorAll(".recharts-line-curve");
+    expect(line.getAttribute("d")).toBe(metric.getAttribute("d"));
+  });
+});
+
 describe("KpiChart bands + guide", () => {
   it("renders without crashing when bands are provided", () => {
     const { container } = render(
       <KpiChart
         title="X"
         values={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}
-        bands={[{ start: 2, end: 5, color: "#ef476f" }]}
+        bands={[{ start: 2, end: 5, color: "hsl(var(--hot))" }]}
       />,
     );
     // ResponsiveContainer in jsdom has width=0 so ReferenceArea rects may not render.
@@ -62,18 +157,22 @@ describe("KpiChart tooltip formatter via formatNum", () => {
 });
 
 describe("KpiChart date tick labels", () => {
-  it("renders without crashing when start and end dates are provided", () => {
-    // Recharts XAxis ticks with 0 dimensions in jsdom may not render label text.
-    // The contract (dates accepted by component) is verified by absence of error.
+  const ticksOver = (days: number) => {
     const { container } = render(
       <KpiChart
         title="X"
-        values={[1, 2, 3]}
-        startDate={new Date(2026, 3, 1)}
-        endDate={new Date(2026, 3, 30)}
+        values={Array(days).fill(1)}
+        startDate={new Date(2026, 0, 1)}
+        endDate={new Date(2026, 0, days)}
       />,
     );
-    expect(container.querySelector(".h-32")).not.toBeNull();
+    const ticks = container.querySelectorAll(".recharts-cartesian-axis-tick");
+    return [ticks[0].textContent, ticks[ticks.length - 1].textContent];
+  };
+
+  it("names the days up to a year, the months beyond", () => {
+    expect(ticksOver(60)).toEqual(["Jan 1, 2026", "Mar 1, 2026"]);
+    expect(ticksOver(730)).toEqual(["Jan 2026", "Dec 2027"]);
   });
 
   it("renders without crashing when dates are not provided", () => {

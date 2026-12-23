@@ -1,377 +1,174 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import {
-  Loader2,
-  CheckCircle2,
-  XCircle,
-  ChevronDown,
-  ChevronRight,
-  Trash2,
-  ArrowLeft,
-  Database,
-  ExternalLink,
-} from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
+import { ChevronRight, Loader2 } from 'lucide-react'
+import { Button, Checkbox, PageHeader, Segmented, cn } from '@stratif-io/design-system'
+import { SqlView } from '@/features/question/components/SqlView'
+import { brief, counted } from '@/lib/words'
 import { useAppStore } from '@/stores'
-import { cn } from '@/lib/utils'
-import { SqlViewer } from '@stratif-io/design-system'
-import { SPACING, TYPOGRAPHY } from '@/lib/constants'
-import { PageTransition } from '@/components/layout/PageTransition'
 import type { QueryHistoryEntry } from '@/stores/app-store'
 
-function useIsDark(): boolean {
-  const theme = useAppStore((s) => s.theme)
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
+const TICK = 200 // ms
 
-  useEffect(() => {
-    if (theme === 'system') {
-      const mq = window.matchMedia('(prefers-color-scheme: dark)')
-      setDark(mq.matches)
-      const handler = (e: MediaQueryListEvent) => setDark(e.matches)
-      mq.addEventListener('change', handler)
-      return () => mq.removeEventListener('change', handler)
-    } else {
-      setDark(theme === 'dark')
-    }
-  }, [theme])
-
-  return dark
-}
-
-function formatRelativeTime(ts: number): string {
-  const diff = Date.now() - ts
-  if (diff < 1000) return 'just now'
-  if (diff < 60_000) return `${Math.floor(diff / 1000)}s ago`
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`
-  return `${Math.floor(diff / 3_600_000)}h ago`
-}
-
-function formatDuration(entry: QueryHistoryEntry): string {
-  const end = entry.finishedAt ?? Date.now()
-  const ms = end - entry.startedAt
-  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`
-}
-
-type StatusFilter = 'all' | 'running' | 'done' | 'failed'
-
-const STATUS_TABS: { id: StatusFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'running', label: 'Running' },
-  { id: 'done', label: 'Done' },
-  { id: 'failed', label: 'Failed' },
+const STATES = [
+  { value: 'all', label: 'All' },
+  { value: 'running', label: 'Running' },
+  { value: 'done', label: 'Answered' },
+  { value: 'failed', label: 'Failed' },
 ]
 
-function StatusBadge({ status }: { status: QueryHistoryEntry['status'] }) {
-  if (status === 'running')
-    return (
-      <span className="flex items-center gap-1 text-primary">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        <span className="text-[10px] font-medium">running</span>
-      </span>
-    )
-  if (status === 'done')
-    return (
-      <span className="flex items-center gap-1 text-success">
-        <CheckCircle2 className="h-3.5 w-3.5" />
-        <span className="text-[10px] font-medium">done</span>
-      </span>
-    )
-  return (
-    <span className="flex items-center gap-1 text-destructive">
-      <XCircle className="h-3.5 w-3.5" />
-      <span className="text-[10px] font-medium">failed</span>
-    </span>
-  )
-}
+/** Every query of the session, the latest first, and what became of it. */
+export function QueryLogPage() {
+  const log = useAppStore((state) => state.queryLog)
+  const waiting = useAppStore((state) => state.queuedQueries)
+  const clear = useAppStore((state) => state.clearQueryLog)
+  const [state, setState] = useState('all')
+  const [hasMenus, setMenus] = useState(false)
+  const menus = useId()
 
-function QueryLogRow({
-  entry,
-  dark,
-  expanded,
-  onToggle,
-  onOpenInStudio,
-}: {
-  entry: QueryHistoryEntry
-  dark: boolean
-  expanded: boolean
-  onToggle: () => void
-  onOpenInStudio: (sql: string) => void
-}) {
-  const hasSql = !!entry.sql
-  const queries = entry.sql ? (Array.isArray(entry.sql) ? entry.sql : [entry.sql]) : []
+  const forMenus = log.filter((query) => query.auxiliary).length
+  const queries = hasMenus ? log : log.filter((query) => !query.auxiliary)
+  const of = (state: string) =>
+    state === 'all' ? queries : queries.filter((query) => query.status === state)
+  const [running, failed] = [of('running').length, of('failed').length]
+  const notes = [
+    running && `${running} running`,
+    waiting && `${waiting} waiting`,
+    failed && `${failed} failed`,
+  ].filter(Boolean)
+  const allWell = queries.length === 1 ? 'It answered.' : 'All of them answered.'
 
   return (
-    <div
-      className={cn(
-        'border-b border-border last:border-0 transition-colors duration-150',
-        entry.status === 'failed' && 'bg-destructive/3'
+    <div>
+      <PageHeader
+        title={
+          queries.length
+            ? `${counted(queries.length, 'query', 'queries')} this session`
+            : 'No query yet'
+        }
+        subtitle={
+          notes.length
+            ? `${notes.join(', ')}.`
+            : queries.length
+              ? allWell
+              : 'Each page asks your warehouse something. You will find here what it asked, and how long it took.'
+        }
+      />
+      {log.length > 0 && (
+        <div className="mt-[22px] flex flex-wrap items-center gap-x-5 gap-y-2">
+          {queries.length > 0 && (
+            <Segmented
+              label="Which queries"
+              options={STATES.map(({ value, label }) => ({
+                value,
+                label: `${label} ${of(value).length}`,
+              }))}
+              value={state}
+              onChange={setState}
+              className="max-desk:w-full"
+            />
+          )}
+          {forMenus > 0 && (
+            <label
+              htmlFor={menus}
+              className="flex cursor-pointer items-center gap-2 text-muted-foreground max-desk:min-h-11"
+            >
+              <Checkbox
+                id={menus}
+                checked={hasMenus}
+                onCheckedChange={(on) => setMenus(on === true)}
+              />
+              Show the {forMenus === 1 ? 'one that fills' : `${forMenus} that fill`} the menus
+            </label>
+          )}
+          <Button variant="ghost" size="sm" onClick={clear} className="ml-auto">
+            Clear
+          </Button>
+        </div>
       )}
-    >
-      {/* Row */}
-      <div
-        role={hasSql ? 'button' : undefined}
-        tabIndex={hasSql ? 0 : undefined}
-        onClick={hasSql ? onToggle : undefined}
-        onKeyDown={(e) => {
-          if (hasSql && (e.key === 'Enter' || e.key === ' ')) {
-            e.preventDefault()
-            onToggle()
-          }
-        }}
-        className={cn(
-          'flex items-center gap-3 px-4 py-3',
-          hasSql
-            ? 'cursor-pointer hover:bg-muted/50 focus-visible:outline-none focus-visible:bg-muted/50'
-            : 'hover:bg-muted/30'
-        )}
-      >
-        {/* Expand chevron */}
-        <span className="w-4 shrink-0 text-muted-foreground/40">
-          {hasSql ? (
-            expanded ? (
-              <ChevronDown className="h-4 w-4" />
-            ) : (
-              <ChevronRight className="h-4 w-4" />
-            )
-          ) : null}
-        </span>
-
-        {/* Status */}
-        <div className="w-20 shrink-0">
-          <StatusBadge status={entry.status} />
-        </div>
-
-        {/* Card name + snippet */}
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold leading-tight">{entry.cardName}</p>
-          <p className="truncate font-mono text-[10px] text-muted-foreground leading-tight mt-0.5">
-            {entry.querySnippet}
-            {queries.length > 1 && (
-              <span className="ml-1 text-muted-foreground/60">· {queries.length} queries</span>
-            )}
-          </p>
-        </div>
-
-        {/* Duration */}
-        <span className="tabular-nums text-xs text-muted-foreground shrink-0 w-14 text-right">
-          {formatDuration(entry)}
-        </span>
-
-        {/* Timestamp */}
-        <span className="tabular-nums text-[10px] text-muted-foreground/60 shrink-0 w-16 text-right">
-          {formatRelativeTime(entry.startedAt)}
-        </span>
-      </div>
-
-      {/* SQL expansion */}
-      {expanded && hasSql && (
-        <div className="border-t border-border bg-muted/20">
-          {queries.map((q, i) => (
-            <div key={i} className={cn(i > 0 && 'border-t border-border')}>
-              {queries.length > 1 && (
-                <div className="flex items-center justify-between px-4 py-1.5 bg-muted/30">
-                  <span className="text-[10px] font-mono text-muted-foreground">Query {i + 1}</span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onOpenInStudio(q)
-                    }}
-                    className="flex items-center gap-1 text-[10px] text-primary hover:underline"
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                    Studio
-                  </button>
-                </div>
-              )}
-              <div className="px-4 py-3">
-                <SqlViewer query={q} dark={dark} fontSize="12px" />
-              </div>
-              {queries.length === 1 && (
-                <div className="flex justify-end px-4 pb-2">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onOpenInStudio(q)
-                    }}
-                    className="flex items-center gap-1 text-[10px] text-primary hover:underline"
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                    Open in SQL Studio
-                  </button>
-                </div>
-              )}
-            </div>
+      {of(state).length > 0 ? (
+        <ul className="mt-3 border-t">
+          {of(state).map((query) => (
+            <Query key={query.id} query={query} />
           ))}
-        </div>
+        </ul>
+      ) : (
+        queries.length > 0 && <p className="mt-5 text-muted-foreground">None of them.</p>
       )}
     </div>
   )
 }
 
-export function QueryLogPage() {
-  useEffect(() => {
-    document.title = 'Query Log — stratif.io'
-  }, [])
-
-  const navigate = useNavigate()
-  const dark = useIsDark()
-  const queryLog = useAppStore((s) => s.queryLog)
-  const clearQueryLog = useAppStore((s) => s.clearQueryLog)
-  const setPendingQueryStudioSql = useAppStore((s) => s.setPendingQueryStudioSql)
-
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
-  const [showAuxiliary, setShowAuxiliary] = useState(false)
-
-  function toggleRow(id: string) {
-    setExpandedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  function openInStudio(sql: string) {
-    setPendingQueryStudioSql(sql)
-    navigate('/query-studio')
-  }
-
-  const visibleLog = showAuxiliary ? queryLog : queryLog.filter((e) => !e.auxiliary)
-  const filtered =
-    statusFilter === 'all' ? visibleLog : visibleLog.filter((e) => e.status === statusFilter)
-
-  const counts = {
-    running: visibleLog.filter((e) => e.status === 'running').length,
-    done: visibleLog.filter((e) => e.status === 'done').length,
-    failed: visibleLog.filter((e) => e.status === 'failed').length,
-  }
-  const auxiliaryCount = queryLog.filter((e) => e.auxiliary).length
-
+/** Its line, and its SQL after a click. */
+function Query({ query }: { query: QueryHistoryEntry }) {
+  const [isOpen, setOpen] = useState(false)
+  const parts = query.sql ? [query.sql].flat() : []
+  const line = (
+    <>
+      <ChevronRight
+        aria-hidden="true"
+        className={cn(
+          'size-3.5 text-faint transition-transform',
+          isOpen && 'rotate-90',
+          !parts.length && 'invisible'
+        )}
+      />
+      <span className="truncate font-semibold">{query.cardName}</span>
+      <span className="truncate text-muted-foreground max-desk:col-start-2 max-desk:row-start-2">
+        {query.querySnippet}
+        {parts.length > 1 && `, ${parts.length} queries`}
+      </span>
+      <Took {...query} />
+      <time className="text-right text-[13px] text-faint max-desk:col-start-3 max-desk:row-start-2">
+        {new Date(query.startedAt).toLocaleTimeString('en-GB')}
+      </time>
+    </>
+  )
+  const grid =
+    'grid min-h-[37px] w-full grid-cols-[14px_190px_minmax(0,1fr)_auto_72px] items-center gap-x-3 px-1 text-left max-desk:grid-cols-[14px_minmax(0,1fr)_auto] max-desk:py-2.5'
   return (
-    <PageTransition>
-      <div className={SPACING.page}>
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => navigate(-1)}
-              aria-label="Go back"
-              className="rounded-md p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-            <div>
-              <h1 className={TYPOGRAPHY.pageLabel}>Query Log</h1>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {queryLog.length === 0
-                  ? 'No queries this session'
-                  : `${visibleLog.length} quer${visibleLog.length === 1 ? 'y' : 'ies'} this session`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {auxiliaryCount > 0 && (
-              <button
-                onClick={() => setShowAuxiliary((v) => !v)}
-                className={cn(
-                  'flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs transition-colors',
-                  showAuxiliary
-                    ? 'border-primary/40 bg-primary/10 text-primary'
-                    : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted'
-                )}
-              >
-                {showAuxiliary ? 'Hide' : 'Show'} dimension queries
-                <span className="rounded-full bg-muted px-1.5 py-px text-[10px]">
-                  {auxiliaryCount}
-                </span>
-              </button>
-            )}
-            {queryLog.length > 0 && (
-              <button
-                onClick={clearQueryLog}
-                className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Clear log
-              </button>
-            )}
-          </div>
+    <li className="border-b">
+      {parts.length ? (
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          onClick={() => setOpen(!isOpen)}
+          className={cn(grid, 'transition-colors hover:bg-muted')}
+        >
+          {line}
+        </button>
+      ) : (
+        <div className={grid}>{line}</div>
+      )}
+      {isOpen && (
+        <div className="flex flex-col gap-5 pb-5 pl-[30px] pt-1 max-desk:pl-0">
+          {parts.map((sql, i) => (
+            <SqlView key={i} sql={sql} />
+          ))}
         </div>
+      )}
+    </li>
+  )
+}
 
-        {/* Status filter tabs */}
-        {queryLog.length > 0 && (
-          <div className="flex items-center gap-1 mb-4 border-b border-border">
-            {STATUS_TABS.map((tab) => {
-              const count =
-                tab.id === 'all' ? queryLog.length : counts[tab.id as keyof typeof counts]
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setStatusFilter(tab.id)}
-                  className={cn(
-                    'flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 -mb-px transition-colors',
-                    statusFilter === tab.id
-                      ? 'border-primary text-foreground'
-                      : 'border-transparent text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  {tab.label}
-                  {count > 0 && (
-                    <span
-                      className={cn(
-                        'rounded-full px-1.5 py-px text-[10px]',
-                        statusFilter === tab.id
-                          ? 'bg-primary/15 text-primary'
-                          : 'bg-muted text-muted-foreground'
-                      )}
-                    >
-                      {count}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        )}
+/** The time that it took, or that it has been taking so far. */
+function Took({ startedAt, finishedAt, status }: QueryHistoryEntry) {
+  const [now, setNow] = useState(Date.now)
+  const isRunning = status === 'running'
+  useEffect(() => {
+    if (!isRunning) return
+    const timer = setInterval(() => setNow(Date.now()), TICK)
+    return () => clearInterval(timer)
+  }, [isRunning])
 
-        {/* Table */}
-        {queryLog.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-20 text-center">
-            <Database className="h-10 w-10 text-muted-foreground/20" />
-            <p className="text-sm text-muted-foreground">No queries yet this session</p>
-            <p className="text-xs text-muted-foreground/60">
-              Queries will appear here as you navigate the dashboard
-            </p>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-16 text-center">
-            <p className="text-sm text-muted-foreground">No {statusFilter} queries</p>
-          </div>
-        ) : (
-          <div className="rounded-lg border border-border overflow-hidden">
-            {/* Column headers */}
-            <div className="flex items-center gap-3 px-4 py-2 bg-muted/50 border-b border-border text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <span className="w-4 shrink-0" />
-              <span className="w-20 shrink-0">Status</span>
-              <span className="flex-1">Query</span>
-              <span className="w-14 text-right shrink-0">Duration</span>
-              <span className="w-16 text-right shrink-0">Time</span>
-            </div>
-
-            {filtered.map((entry) => (
-              <QueryLogRow
-                key={entry.id}
-                entry={entry}
-                dark={dark}
-                expanded={expandedIds.has(entry.id)}
-                onToggle={() => toggleRow(entry.id)}
-                onOpenInStudio={openInStudio}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    </PageTransition>
+  const time = brief(Math.max(0, (finishedAt ?? now) - startedAt))
+  return (
+    <span
+      className={cn(
+        'flex items-center justify-end gap-1.5 text-[13px] text-muted-foreground max-desk:col-start-3 max-desk:row-start-1',
+        status === 'failed' && 'text-hot-ink'
+      )}
+    >
+      {isRunning && <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />}
+      {status === 'failed' ? `failed after ${time}` : time}
+    </span>
   )
 }

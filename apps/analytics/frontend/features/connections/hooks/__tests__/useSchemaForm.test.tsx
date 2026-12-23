@@ -221,14 +221,14 @@ describe('useSchemaForm', () => {
 
     const { result } = renderHook(() => useSchemaForm('conn-new'), { wrapper })
     act(() => {
-      result.current.setEnabledFields({ user_id: { label: 'User ID', icon: 'Activity' } })
+      result.current.setEnabledFields({ $user_id_field: { label: 'User ID', icon: 'Activity' } })
     })
     // Give the debounce timer a chance to fire
     await act(async () => {
       await new Promise((r) => setTimeout(r, 700))
     })
     expect(upsertFilterMutate).toHaveBeenCalledWith({
-      filter_fields: [{ ref: 'user_id', field: '', label: 'User ID', icon: 'Activity' }],
+      filter_fields: [{ ref: '$user_id_field', field: '', label: 'User ID', icon: 'Activity' }],
     })
   })
 
@@ -351,6 +351,193 @@ describe('useSchemaForm', () => {
       label: 'User ID',
       icon: 'user',
     })
+  })
+})
+
+describe('what useSchemaForm saves', () => {
+  const PLAN = { id: 'p1', name: 'plan', path: 'traits.plan', type: 'string', category: 'user' }
+
+  function open(schema: object = {}, filters: object[] = []) {
+    const [saveSchema, saveFilters] = [vi.fn(), vi.fn()]
+    vi.mocked(useSchemaConfig).mockReturnValue({
+      data: { ...mockSchema, ...schema },
+    } as unknown as ReturnType<typeof useSchemaConfig>)
+    vi.mocked(useFilterConfig).mockReturnValue({
+      data: { filter_fields: filters },
+      isSuccess: true,
+    } as unknown as ReturnType<typeof useFilterConfig>)
+    vi.mocked(useUpsertSchemaConfig).mockReturnValue({
+      mutate: saveSchema,
+    } as unknown as ReturnType<typeof useUpsertSchemaConfig>)
+    vi.mocked(useUpsertFilterConfig).mockReturnValue({
+      mutate: saveFilters,
+    } as unknown as ReturnType<typeof useUpsertFilterConfig>)
+    const { result, unmount } = renderHook(() => useSchemaForm('conn-1'), { wrapper })
+    return { form: result, close: unmount, saveSchema, saveFilters }
+  }
+  const savedFilters = (save: ReturnType<typeof vi.fn>) =>
+    save.mock.lastCall?.[0].filter_fields.map(({ ref }: FilterField) => ref)
+
+  it('nothing, until something changes', () => {
+    const { close, saveSchema, saveFilters } = open(
+      { custom_properties: [{ ...PLAN, category: null }] },
+      [{ ref: '', field: 'traits.plan', label: 'Plan', icon: '' }]
+    )
+    close()
+    expect(saveSchema).not.toHaveBeenCalled()
+    expect(saveFilters).not.toHaveBeenCalled()
+  })
+
+  it('the last change at once, when the page is left', () => {
+    const { form, close, saveSchema, saveFilters } = open()
+    act(() => form.current.updateForm({ userIdField: 'uid' }))
+    act(() => form.current.toggleFilter('$user_id_field', 'User ID', 'Activity'))
+    expect(saveSchema).not.toHaveBeenCalled()
+    close()
+    expect(saveSchema).toHaveBeenCalledTimes(1)
+    expect(saveSchema.mock.lastCall?.[0]).toMatchObject({ user_id_field: 'uid' })
+    expect(savedFilters(saveFilters)).toEqual(['$user_id_field'])
+  })
+
+  it('nothing, when a change is taken back', () => {
+    const { form, close, saveSchema } = open()
+    act(() => form.current.updateForm({ userIdField: 'uid' }))
+    act(() => form.current.updateForm({ userIdField: 'user_id' }))
+    close()
+    expect(saveSchema).not.toHaveBeenCalled()
+  })
+
+  it('a property once it has a column, under the name of the column if it has none', () => {
+    const { form, close, saveSchema } = open()
+    const blank = { id: 'p2', name: '', path: '', type: 'string' as const }
+    act(() => form.current.updateForm({ customProps: [blank] }))
+    act(() => form.current.updateForm({ customProps: [blank, { ...blank, path: 'traits.plan' }] }))
+    close()
+    expect(saveSchema.mock.lastCall?.[0].custom_properties).toEqual([
+      { ...blank, path: 'traits.plan', name: 'plan' },
+    ])
+  })
+
+  it('no filter on a property that was removed', () => {
+    const { form, close, saveFilters } = open({ custom_properties: [PLAN] }, [
+      { ref: 'p1', label: 'Plan', icon: '' },
+      { ref: '$user_id_field', label: 'User ID', icon: '' },
+    ])
+    expect(form.current.filters.map(({ label }) => label)).toEqual(['Plan', 'User ID'])
+    act(() => form.current.updateForm({ customProps: [] }))
+    expect(form.current.filters.map(({ label }) => label)).toEqual(['User ID'])
+    close()
+    expect(savedFilters(saveFilters)).toEqual(['$user_id_field'])
+  })
+
+  it('no filter on a field that has no column any more', () => {
+    const { form, close, saveFilters } = open({ email_field: 'traits.email' }, [
+      { ref: '$email_field', label: 'Email', icon: '' },
+    ])
+    act(() =>
+      form.current.updateForm({
+        userIdentityFields: { ...form.current.form.userIdentityFields, email_field: null },
+      })
+    )
+    close()
+    expect(savedFilters(saveFilters)).toEqual([])
+  })
+
+  it('no filter on the time, which is always in a question', () => {
+    const { form, close, saveFilters } = open({}, [
+      { ref: '$timestamp_field', label: 'Timestamp', icon: '' },
+    ])
+    expect(form.current.filters).toEqual([])
+    act(() => form.current.toggleFilter('$user_id_field', 'User ID', 'Activity'))
+    close()
+    expect(savedFilters(saveFilters)).toEqual(['$user_id_field'])
+  })
+
+  it('the settings of a connection that had none', () => {
+    vi.mocked(useSchemaConfig).mockReturnValue({
+      data: null,
+    } as unknown as ReturnType<typeof useSchemaConfig>)
+    const save = vi.fn()
+    vi.mocked(useUpsertSchemaConfig).mockReturnValue({
+      mutate: save,
+    } as unknown as ReturnType<typeof useUpsertSchemaConfig>)
+    const { result, unmount } = renderHook(() => useSchemaForm('conn-1'), { wrapper })
+    act(() => result.current.updateForm({ userIdField: 'uid' }))
+    unmount()
+    expect(save.mock.lastCall?.[0]).toMatchObject({ user_id_field: 'uid' })
+  })
+
+  it('at once, what somebody confirms', () => {
+    const { form, close, saveSchema } = open()
+    const onSuccess = vi.fn()
+    act(() => form.current.saveNow({ eventsTable: 'public.orders' }, { onSuccess }))
+    expect(saveSchema).toHaveBeenCalledWith(
+      expect.objectContaining({ events_table: 'public.orders', user_id_field: 'user_id' }),
+      { onSuccess }
+    )
+    close()
+    expect(saveSchema).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('what a detection finds', () => {
+  function detect(answer: object) {
+    vi.mocked(useDetectSchema).mockReturnValue({
+      mutate: (_: string, { onSuccess }: { onSuccess: (answer: object) => void }) =>
+        onSuccess(answer),
+    } as unknown as ReturnType<typeof useDetectSchema>)
+    const { result } = renderHook(() => useSchemaForm('conn-1'), { wrapper })
+    act(() => result.current.handleDetect())
+    return result.current
+  }
+
+  it('leaves out what is mapped already', () => {
+    const { pendingDetections, foundNothing } = detect({
+      suggestions: { user_id_field: 'user_id', event_name_field: 'action' },
+    })
+    expect(pendingDetections).toEqual([
+      { fieldKey: 'eventNameField', label: 'Event name', proposedColumn: 'action' },
+    ])
+    expect(foundNothing).toBe(false)
+  })
+
+  it('can be properties alone', () => {
+    const { form, foundNothing } = detect({
+      suggestions: {},
+      proposed_custom_properties: [{ name: 'plan', path: 'traits.plan', type: 'string' }],
+    })
+    expect(form.customProps).toEqual([expect.objectContaining({ path: 'traits.plan' })])
+    expect(foundNothing).toBe(false)
+  })
+
+  it('can be nothing', () => {
+    const { pendingDetections, foundNothing } = detect({
+      suggestions: { user_id_field: 'user_id' },
+      proposed_custom_properties: [{ name: 'user_id', path: 'user_id', type: 'string' }],
+    })
+    expect(pendingDetections).toEqual([])
+    expect(foundNothing).toBe(true)
+  })
+})
+
+describe('the category of a property', () => {
+  it('is the one that the questions use, when nobody chose', () => {
+    vi.mocked(useSchemaConfig).mockReturnValue({
+      data: {
+        ...mockSchema,
+        custom_properties: [
+          { id: 'p1', name: 'country', path: 'context.country', type: 'string', category: null },
+          { id: 'p2', name: 'plan', path: 'traits.plan', type: 'string', category: 'user' },
+          { id: 'p3', name: 'template', path: 'properties.template', type: 'string' },
+        ],
+      },
+    } as unknown as ReturnType<typeof useSchemaConfig>)
+    const { result } = renderHook(() => useSchemaForm('conn-1'), { wrapper })
+    expect(result.current.form.customProps.map(({ category }) => category)).toEqual([
+      'geography',
+      'user',
+      'other',
+    ])
   })
 })
 

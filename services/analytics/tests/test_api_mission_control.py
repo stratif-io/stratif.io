@@ -1,139 +1,8 @@
-"""Integration tests for /api/mission-control endpoint."""
+"""Integration tests for the /api/mission-control/* endpoints."""
 
 import json
 
 import pytest
-
-
-class TestMissionControlEndpoint:
-    def test_happy_path_returns_200(self, client):
-        response = client.get(
-            "/api/mission-control",
-            params={"start_date": "2024-01-15", "end_date": "2024-01-16"},
-        )
-        assert response.status_code == 200
-        body = response.json()
-        assert "period" in body
-        assert "previous_period" in body
-        assert "current" in body
-        assert "previous" in body
-
-    def test_current_metrics_shape(self, client):
-        response = client.get(
-            "/api/mission-control",
-            params={"start_date": "2024-01-15", "end_date": "2024-01-16"},
-        )
-        body = response.json()
-        current = body["current"]
-        assert "total_events" in current
-        assert "unique_users" in current
-        assert "total_sessions" in current
-        assert "avg_session_duration_sec" in current
-        assert "avg_events_per_session" in current
-        assert "new_users" in current
-        assert "returning_users" in current
-        assert "dau_mau_ratio" in current
-
-    def test_previous_period_computed_correctly(self, client):
-        # 2-day period: 2024-01-15 to 2024-01-16
-        # previous: 2024-01-13 to 2024-01-14
-        response = client.get(
-            "/api/mission-control",
-            params={"start_date": "2024-01-15", "end_date": "2024-01-16"},
-        )
-        body = response.json()
-        assert body["previous_period"]["start_date"] == "2024-01-13"
-        assert body["previous_period"]["end_date"] == "2024-01-14"
-
-    def test_start_date_after_end_date_returns_400(self, client):
-        response = client.get(
-            "/api/mission-control",
-            params={"start_date": "2024-01-31", "end_date": "2024-01-01"},
-        )
-        assert response.status_code == 400
-
-    def test_total_events_counts_events_in_range(self, client):
-        response = client.get(
-            "/api/mission-control",
-            params={"start_date": "2024-01-15", "end_date": "2024-01-15"},
-        )
-        body = response.json()
-        assert body["current"]["total_events"] >= 1
-
-    def test_new_users_uses_global_min_timestamp(self, client):
-        # user-1's first event ever is 2024-01-15. Querying that date → new_users >= 1
-        response = client.get(
-            "/api/mission-control",
-            params={"start_date": "2024-01-15", "end_date": "2024-01-15"},
-        )
-        body = response.json()
-        assert body["current"]["new_users"] >= 1
-
-    def test_returning_users_non_negative(self, client):
-        response = client.get(
-            "/api/mission-control",
-            params={"start_date": "2024-01-15", "end_date": "2024-01-16"},
-        )
-        body = response.json()
-        assert body["current"]["returning_users"] >= 0
-        assert body["previous"]["returning_users"] >= 0
-
-    def test_dau_mau_ratio_between_0_and_1(self, client):
-        response = client.get(
-            "/api/mission-control",
-            params={"start_date": "2024-01-15", "end_date": "2024-01-16"},
-        )
-        body = response.json()
-        assert 0.0 <= body["current"]["dau_mau_ratio"] <= 1.0
-
-    def test_new_users_excludes_users_with_earlier_history(self, client):
-        # user-1's first event is 2024-01-15, user-2's first event is 2024-01-16
-        # Querying only 2024-01-16: user-2 is new, user-1 is returning
-        response = client.get(
-            "/api/mission-control",
-            params={"start_date": "2024-01-16", "end_date": "2024-01-16"},
-        )
-        body = response.json()
-        # user-1's first event (2024-01-15) is outside this window, so not new
-        # user-1 has no events on 2024-01-16, so unique_users=1 (user-2 only)
-        assert body["current"]["new_users"] == 1  # only user-2
-        assert (
-            body["current"]["returning_users"] == 0
-        )  # user-1 not active on 2024-01-16
-
-    def test_dau_mau_ratio_nonzero_when_data_exists(self, client):
-        response = client.get(
-            "/api/mission-control",
-            params={"start_date": "2024-01-15", "end_date": "2024-01-16"},
-        )
-        body = response.json()
-        # There are 2 users active in this 2-day window — ratio must be > 0
-        assert body["current"]["dau_mau_ratio"] > 0.0
-
-    def test_filters_param_accepted(self, client):
-        """Filters param is accepted without error and scopes results."""
-        response = client.get(
-            "/api/mission-control",
-            params={
-                "start_date": "2024-01-15",
-                "end_date": "2024-01-16",
-                "filters": json.dumps({}),
-            },
-        )
-        assert response.status_code == 200
-
-    def test_dau_mau_mau_includes_users_before_start_date(self, client):
-        # Querying only 2024-01-16: user-1 (from 2024-01-15) is in the 30-day MAU window.
-        # Both DAU and MAU use the same trailing 30-day window ending 2024-01-16.
-        response = client.get(
-            "/api/mission-control",
-            params={"start_date": "2024-01-16", "end_date": "2024-01-16"},
-        )
-        body = response.json()
-        # MAU = distinct users in 30-day window = 2 (user-1 + user-2)
-        # DAU = avg daily distinct users in same window: (1 + 1) / 2 days with data = 1.0
-        # ratio = 1.0 / 2 = 0.5
-        assert body["current"]["dau_mau_ratio"] == pytest.approx(0.5, abs=0.01)
 
 
 class TestFilterApplicationAcrossMetrics:
@@ -223,20 +92,6 @@ class TestFilterApplicationAcrossMetrics:
         assert resp.status_code == 200
         # No US user was active in the 7-day prev window and absent today.
         assert sum(d["value"] for d in resp.json()["data"]) == 0
-
-    def test_aggregate_endpoint_respects_filter(self, filterable_client):
-        """The /api/mission-control (aggregate) endpoint mirrors per-metric values."""
-        resp = filterable_client.get(
-            "/api/mission-control",
-            params={**self.PERIOD, **self.US_FILTER},
-        )
-        assert resp.status_code == 200
-        cur = resp.json()["current"]
-        assert cur["unique_users"] == 4
-        assert cur["new_users"] == 3
-        assert cur["returning_users"] == 1
-        assert cur["resurrected_users"] == 0
-        assert cur["churned_users"] == 0
 
 
 class TestMissionControlTrendEndpoint:
@@ -430,6 +285,23 @@ class TestMissionControlMetricEndpoint:
         body = response.json()
         assert 0.0 <= body["current"] <= 1.0
 
+    @pytest.mark.parametrize(
+        ("metric", "day", "number"),
+        [
+            ("total_events", "2024-01-15", 2),
+            ("new_users", "2024-01-15", 1),
+            # user-2 comes for the first time. user-1 came the day before, not this day.
+            ("new_users", "2024-01-16", 1),
+            ("returning_users", "2024-01-16", 0),
+            # One person a day, two people in the 30 days.
+            ("dau_mau_ratio", "2024-01-16", 0.5),
+        ],
+    )
+    def test_the_number_of_a_day(self, client, metric, day, number):
+        question = {"metric": metric, "start_date": day, "end_date": day}
+        response = client.get("/api/mission-control/metric", params=question)
+        assert response.json()["current"] == number
+
     def test_all_14_metrics_return_200(self, client):
         metrics = [
             "total_events",
@@ -457,32 +329,6 @@ class TestMissionControlMetricEndpoint:
                 },
             )
             assert r.status_code == 200, f"metric {m} returned {r.status_code}"
-
-
-def test_mission_control_aggregate_includes_all_14_metrics(client):
-    resp = client.get(
-        "/api/mission-control",
-        params={"start_date": "2024-01-01", "end_date": "2024-01-31"},
-    )
-    assert resp.status_code == 200
-    current = resp.json()["current"]
-    expected_keys = {
-        "total_events",
-        "unique_users",
-        "total_sessions",
-        "avg_session_duration_sec",
-        "avg_events_per_session",
-        "new_users",
-        "returning_users",
-        "resurrected_users",
-        "churned_users",
-        "retention_rate",
-        "wau",
-        "avg_active_days",
-        "power_users",
-        "dau_mau_ratio",
-    }
-    assert expected_keys == set(current.keys())
 
 
 def test_resurrected_users_in_supported_metrics(client):
@@ -738,3 +584,33 @@ def test_dau_mau_ratio_sql_uses_portable_cast(client):
         "dau_mau_ratio SQL uses CAST(... AS DOUBLE) which fails on PostgreSQL. "
         "Use '1.0 * COUNT(*)' instead."
     )
+
+
+class TestPeriodThatIsNotOver:
+    """An end with a time: the period before stops at the same time, days earlier."""
+
+    def test_a_period_cannot_stop_before_it_starts(self, client):
+        question = {
+            "metric": "total_events",
+            "start_date": "2024-01-16T12:00:00",
+            "end_date": "2024-01-16T11:00:00",
+        }
+        response = client.get("/api/mission-control/metric", params=question)
+        assert response.status_code == 400
+
+    @pytest.mark.parametrize(
+        ("time", "resurrected"), [("09:59:59", 0), ("10:00:00", 1)]
+    )
+    def test_who_comes_back_after_a_long_time(
+        self, filterable_client, time, resurrected
+    ):
+        """user-A comes back at 10:00, more than a year after their first event."""
+        params = {
+            "metric": "resurrected_users",
+            "start_date": "2024-03-15",
+            "end_date": f"2024-03-15T{time}",
+        }
+        metric = filterable_client.get("/api/mission-control/metric", params=params)
+        trend = filterable_client.get("/api/mission-control/trend", params=params)
+        assert metric.json()["current"] == resurrected
+        assert trend.json()["data"] == [{"date": "2024-03-15", "value": resurrected}]

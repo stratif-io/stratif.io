@@ -37,82 +37,97 @@ import { LinkCard, CardGrid } from "@astrojs/starlight/components";
   <img src="/logo.svg" alt="stratif.io" />
 </picture>
 
-stratif.io is an open-source product analytics dashboard that queries your data warehouse directly — no event pipelines to maintain, no vendor lock-in, no per-event pricing. Connect it to DuckDB, PostgreSQL, ClickHouse, Snowflake, or Databricks and start exploring in minutes.
+stratif.io is open-source product analytics that runs on your own data warehouse. Ask a question in plain words, such as how many people came, where they stop or whether they come back, and read the answer.
 
-![Mission Control — stratif.io dashboard overview](/screenshots/mc-light.png)
+![The overview: the answer in one sentence, five measures, and three more questions](/screenshots/overview.webp)
 
 ## How it works
 
-stratif.io runs as a lightweight server alongside your warehouse. You configure a connection, write (or let stratif.io generate) the SQL that defines your events, and every chart, funnel, and retention table executes a live query against your data. There is no intermediate storage and no ingestion delay — the numbers you see are always up to date.
+stratif.io is a small server that you run yourself. You tell it which table holds your events and which column is which. Every chart, funnel and cohort is then a query on that table: there is no pipeline to maintain, and your events are not copied anywhere.
 
-Every metric ships with a **SQL viewer** so you can inspect the exact query behind any chart, adapt it, or run it yourself.
+Each answer comes with its **SQL**, to check how a number is made, or to change the query and run it yourself.
 
 ## Supported warehouses
 
-DuckDB · PostgreSQL · ClickHouse · Snowflake · Databricks
+DuckDB · SQLite · PostgreSQL · ClickHouse · Snowflake · Databricks
 
-## Analytics
+## Get started
 
 <CardGrid>
   <LinkCard
     title="Installation"
     href="/analytics/installation/"
-    description="Install stratif.io on your server or laptop in under 5 minutes."
+    description="Install it on a server or on your own computer, with one command."
+  />
+  <LinkCard
+    title="Connecting a warehouse"
+    href="/analytics/connecting-a-warehouse/"
+    description="Say where your events are, and which column is which."
+  />
+  <LinkCard
+    title="Sample data"
+    href="/event-simulator/sample-data/"
+    description="Explore the online store that comes with it. No warehouse needed."
   />
   <LinkCard
     title="Configuration"
     href="/analytics/configuration/"
-    description="Environment variable reference for ports, auth, and encryption."
+    description="Every setting: port, data directory, encryption key, logs."
+  />
+</CardGrid>
+
+## Ask questions
+
+<CardGrid>
+  <LinkCard
+    title="Asking a question"
+    href="/analytics/asking-a-question/"
+    description="Start here: how the words, the answer and the SQL of every page work."
   />
   <LinkCard
-    title="Mission Control"
-    href="/analytics/mission-control/"
-    description="Your daily analytics home — active users, top events, session summary, and device breakdown."
+    title="Overview"
+    href="/analytics/overview/"
+    description="What happened, and is it more than before?"
   />
   <LinkCard
     title="Trends"
     href="/analytics/trends/"
-    description="Track how event counts change over time with daily, weekly, or monthly granularity."
-  />
-  <LinkCard
-    title="Retention"
-    href="/analytics/retention/"
-    description="Measure how many users return after performing a first action."
+    description="Is this going up or down, and which part of it?"
   />
   <LinkCard
     title="Funnel"
     href="/analytics/funnel/"
-    description="Quantify conversion rates between sequential steps in a user journey."
+    description="How many people go from one step to the next, and where do they stop?"
   />
   <LinkCard
-    title="Paths (Journey)"
+    title="Retention"
+    href="/analytics/retention/"
+    description="Do people come back after they arrive?"
+  />
+  <LinkCard
+    title="Paths"
     href="/analytics/paths/"
-    description="Explore the routes users take through your product, forward and backward."
+    description="Which ways do people take from one event to another?"
   />
   <LinkCard
     title="People"
     href="/analytics/people/"
-    description="Browse individual user profiles, properties, and full event history."
+    description="What did this person do, one event after another?"
   />
   <LinkCard
-    title="Events Explorer"
+    title="Events"
     href="/analytics/events/"
-    description="Inspect raw events, filter by property, and audit your instrumentation."
+    description="What does each event look like, with all its properties?"
   />
   <LinkCard
     title="Pivot"
     href="/analytics/pivot/"
-    description="Cross-tabulate any two dimensions against a metric for ad-hoc breakdowns."
+    description="Several properties crossed in one table, to download."
   />
   <LinkCard
-    title="SQL Studio"
-    href="/analytics/sql-studio/"
-    description="Write and run raw SQL directly against your warehouse from the dashboard."
-  />
-  <LinkCard
-    title="Global Filters"
-    href="/analytics/global-filters/"
-    description="Apply date range, device, and custom filters across every view simultaneously."
+    title="SQL"
+    href="/analytics/sql/"
+    description="Your own queries, on the same warehouse."
   />
 </CardGrid>
 
@@ -120,13 +135,8 @@ DuckDB · PostgreSQL · ClickHouse · Snowflake · Databricks
 
 <CardGrid>
   <LinkCard
-    title="Sample Data"
-    href="/event-simulator/sample-data/"
-    description="Explore with a pre-loaded e-commerce dataset — no warehouse required."
-  />
-  <LinkCard
-    title="Generating Sample Data"
+    title="Generating sample data"
     href="/event-simulator/seeding/"
-    description="Generate realistic synthetic events for any scenario using preset configurations."
+    description="Fill a database with realistic events, from a dozen scenarios."
   />
 </CardGrid>

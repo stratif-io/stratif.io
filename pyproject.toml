@@ -14,7 +14,6 @@ dependencies = [
     # virtual machines. https://github.com/duckdb/duckdb/issues/27691
     "duckdb>=1.5,<2",
     "uvicorn[standard]>=0.24.0",
-    "sqlglot>=28.0.0",
     "pydantic-settings>=2.0.0",
     "cryptography>=41.0.0",
     # The last versions that need no compiler on an Intel Mac.

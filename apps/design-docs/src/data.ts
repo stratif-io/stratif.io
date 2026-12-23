@@ -1,0 +1,52 @@
+/** One small story, told by every figure of the catalogue. */
+import type { Cohort, FlowStep, WayNode } from "@stratif-io/design-system";
+
+export const WEEKS = ["Nov 2", "Nov 9", "Nov 16", "Nov 23", "Nov 30", "Dec 7"];
+export const WEEKS_IN_FULL = WEEKS.map((week) => `week of ${week}`);
+
+/** From the most common to the rarest: the rank gives the tone. */
+export const EVENTS = [
+  { name: "Completed task", values: [6100, 6500, 6700, 7100, 7700, 8000] },
+  { name: "Added task", values: [5000, 5400, 5700, 6100, 6400, 6600] },
+  { name: "Left comment", values: [3700, 3900, 4100, 4400, 4600, 4800] },
+  { name: "Signed up", values: [360, 370, 380, 390, 400, 405] },
+];
+
+export const PEOPLE = [2299, 2353, 2370, 2429, 2599, 2669];
+export const PEOPLE_BEFORE = [1510, 1560, 1602, 1655, 1698, 1732];
+
+export const STEPS: FlowStep[] = [
+  { name: "Signed up", users: 5148, lost: 0 },
+  { name: "Created project", users: 4032, lost: 1116 },
+  { name: "Invited teammate", users: 1511, lost: 2521 },
+  { name: "Upgraded plan", users: 919, lost: 592 },
+];
+
+export const COHORTS: Cohort[] = [
+  { label: "Oct 19", size: 402, shares: [0.32, 0.27, 0.24, 0.22] },
+  { label: "Oct 26", size: 398, shares: [0.31, 0.28, 0.25, null] },
+  { label: "Nov 2", size: 415, shares: [0.44, 0.39, null, null] },
+  { label: "Nov 9", size: 421, shares: [0.46, null, null, null] },
+];
+
+export const WAYS = [
+  { steps: ["Signed up", "Created project", "Invited teammate"], people: 1204 },
+  { steps: ["Signed up", "Created project", "Left"], people: 862 },
+  { steps: ["Signed up", "Viewed pricing", "Left"], people: 310 },
+];
+
+export const TREE: WayNode = {
+  name: "Signed up",
+  count: 5148,
+  next: [
+    {
+      name: "Added task",
+      count: 4032,
+      next: [
+        { name: "Completed task", count: 1940, next: [] },
+        { name: "Left comment", count: 1511, next: [] },
+      ],
+    },
+    { name: "Viewed pricing", count: 640, next: [] },
+  ],
+};

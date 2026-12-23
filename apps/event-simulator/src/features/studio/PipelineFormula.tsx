@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { ChevronDown, Columns3, Info } from "lucide-react";
 import { MathFormula } from "@/lib/math/MathFormula";
 import type { GhostLine } from "@/features/preview/KpiChart";
 import type { FormulaVariable } from "@/features/preview/formulaRegistry";
@@ -55,7 +56,7 @@ export function ParamInput({
         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         e.stopPropagation();
       }}
-      className="w-20 h-6 rounded border border-border bg-muted/40 px-1.5 text-right font-mono text-xs font-bold text-foreground shrink-0 focus:outline-none focus:ring-1 focus:ring-primary"
+      className="w-20 h-7 rounded-md bg-muted px-2 text-right text-xs font-semibold text-foreground shrink-0"
     />
   );
 }
@@ -125,10 +126,8 @@ export function PipelineFormula({
           <div
             key={step.lineKey}
             className={[
-              "group/step flex items-center gap-2 rounded-xl px-2 py-1.5 transition-all cursor-pointer",
-              isActive
-                ? "bg-muted/60 ring-1 ring-border/60"
-                : "hover:bg-muted/40",
+              "group/step flex items-center gap-2 rounded-lg px-2.5 py-2 transition-all cursor-pointer",
+              isActive ? "bg-muted" : "hover:bg-muted",
               isDimmed ? "opacity-35" : "opacity-100",
             ].join(" ")}
             onMouseEnter={() => onHover(step.lineKey)}
@@ -137,7 +136,7 @@ export function PipelineFormula({
           >
             {/* Color dot */}
             <span
-              className="w-2 h-2 rounded-full shrink-0"
+              className="size-2.5 rounded-[3px] shrink-0"
               style={{ backgroundColor: stepColor }}
             />
 
@@ -151,12 +150,14 @@ export function PipelineFormula({
                   onClick(step.lineKey);
                 }}
               >
-                <p className="text-[9px] font-semibold text-muted-foreground/50 uppercase tracking-wide mb-0 flex items-center gap-1 leading-none">
+                <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1 leading-none">
                   {step.label}
                   {hasTooltip && (
-                    <span className="opacity-0 group-hover/step:opacity-60 transition-opacity text-[8px] font-normal normal-case tracking-normal">
-                      ⓘ
-                    </span>
+                    <Info
+                      size={12}
+                      aria-hidden
+                      className="opacity-0 group-hover/step:opacity-100 transition-opacity text-faint"
+                    />
                   )}
                 </p>
                 <div className="overflow-x-auto text-sm leading-none">
@@ -165,7 +166,7 @@ export function PipelineFormula({
               </button>
 
               {hasTooltip && clickedKey === step.lineKey && (
-                <div className="absolute left-0 bottom-full mb-1 z-30 bg-card border border-border/60 rounded-xl shadow-xl px-3 py-2 min-w-64 max-w-sm">
+                <div className="absolute left-0 bottom-full mb-1 z-30 bg-popover rounded-xl shadow-lift px-3 py-2 min-w-64 max-w-sm">
                   {stepVars.map((v, i) => {
                     const plain = latexToPlain(v.symbol);
                     const matchedParam = stepParams.find(
@@ -184,12 +185,9 @@ export function PipelineFormula({
                     const axisKey = `${step.lineKey}:${v.symbol}`;
                     const isAxisOpen = openAxisKey === axisKey;
                     return (
-                      <div
-                        key={v.symbol}
-                        className={i > 0 ? "border-t border-border/20" : ""}
-                      >
+                      <div key={v.symbol} className={i > 0 ? "border-t" : ""}>
                         <div className="flex items-center gap-2 py-1">
-                          <span className="text-primary shrink-0 text-xs leading-none">
+                          <span className="shrink-0 text-xs leading-none">
                             <MathFormula latex={v.symbol} />
                           </span>
                           <span className="text-xs text-muted-foreground leading-snug flex-1">
@@ -204,18 +202,24 @@ export function PipelineFormula({
                                   prev === axisKey ? null : axisKey,
                                 );
                               }}
-                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-border/50 bg-muted/40 hover:bg-muted transition-colors shrink-0"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-muted hover:bg-selected transition-colors shrink-0"
                             >
-                              <span className="font-mono text-[11px] font-bold text-foreground leading-none">
+                              <span className="text-xs font-semibold text-foreground leading-none">
                                 {varAxisLabel}
                               </span>
-                              <span className="text-muted-foreground/50 text-[10px] leading-none">
-                                {isAxisOpen ? "▴" : "▾"}
-                              </span>
+                              <ChevronDown
+                                size={12}
+                                aria-hidden
+                                className={
+                                  isAxisOpen
+                                    ? "rotate-180 text-faint"
+                                    : "text-faint"
+                                }
+                              />
                             </button>
                           ) : (
                             matchedParam && (
-                              <span className="font-mono text-xs font-bold text-foreground shrink-0">
+                              <span className="text-xs font-semibold text-foreground shrink-0">
                                 {matchedParam.value}
                               </span>
                             )
@@ -251,9 +255,9 @@ export function PipelineFormula({
                     .map((p, i) => (
                       <div
                         key={p.sym}
-                        className={`flex items-center gap-2 py-1 border-t border-border/20 ${stepVars.length === 0 && i === 0 ? "border-0" : ""}`}
+                        className={`flex items-center gap-2 py-1 border-t ${stepVars.length === 0 && i === 0 ? "border-0" : ""}`}
                       >
-                        <span className="font-mono text-primary shrink-0 text-xs font-semibold">
+                        <span className="shrink-0 text-xs font-semibold">
                           {p.sym}
                         </span>
                         <span className="text-xs text-muted-foreground flex-1 leading-snug">
@@ -265,7 +269,7 @@ export function PipelineFormula({
                             onCommit={editableParams[p.sym]}
                           />
                         ) : (
-                          <span className="font-mono text-xs font-bold text-foreground shrink-0">
+                          <span className="text-xs font-semibold text-foreground shrink-0">
                             {p.value}
                           </span>
                         )}
@@ -286,72 +290,20 @@ export function PipelineFormula({
                 title={
                   isChecked ? "Remove column from table" : "Add column to table"
                 }
+                aria-pressed={isChecked}
                 className={[
-                  "shrink-0 w-6 h-6 rounded flex items-center justify-center transition-colors",
-                  isChecked
-                    ? "text-primary bg-primary/10"
-                    : "text-muted-foreground/30 hover:text-muted-foreground/70",
+                  "shrink-0 size-7 rounded-md flex items-center justify-center transition-colors hover:bg-selected hover:text-foreground",
+                  isChecked ? "bg-selected text-foreground" : "text-faint",
                 ].join(" ")}
               >
-                {isChecked ? (
-                  <svg width="13" height="13" viewBox="0 0 12 12" fill="none">
-                    <rect
-                      x="1"
-                      y="1"
-                      width="4"
-                      height="10"
-                      rx="1"
-                      fill="currentColor"
-                      opacity="0.4"
-                    />
-                    <rect
-                      x="7"
-                      y="1"
-                      width="4"
-                      height="10"
-                      rx="1"
-                      fill="currentColor"
-                    />
-                  </svg>
-                ) : (
-                  <svg width="13" height="13" viewBox="0 0 12 12" fill="none">
-                    <rect
-                      x="1"
-                      y="1"
-                      width="4"
-                      height="10"
-                      rx="1"
-                      fill="currentColor"
-                      opacity="0.25"
-                    />
-                    <rect
-                      x="7"
-                      y="1"
-                      width="4"
-                      height="10"
-                      rx="1"
-                      fill="currentColor"
-                      opacity="0.25"
-                    />
-                    <path
-                      d="M9 4v4M7 6h4"
-                      stroke="currentColor"
-                      strokeWidth="1.3"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                )}
+                <Columns3 size={14} aria-hidden />
               </button>
             )}
           </div>
         );
       })}
       {/* Optional footnote */}
-      {footnote && (
-        <p className="text-[10px] text-muted-foreground/50 px-2 pt-1">
-          {footnote}
-        </p>
-      )}
+      {footnote && <p className="text-xs text-faint px-2.5 pt-1">{footnote}</p>}
     </div>
   );
 }

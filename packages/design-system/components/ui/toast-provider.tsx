@@ -15,13 +15,13 @@ export function ToastProvider({ theme = "system" }: ToastProviderProps) {
       position="bottom-right"
       toastOptions={{
         style: {
-          background: "hsl(var(--background))",
-          color: "hsl(var(--foreground))",
-          border: "1px solid hsl(var(--border))",
+          background: "hsl(var(--popover))",
+          color: "hsl(var(--popover-foreground))",
+          border: 0,
+          borderRadius: 12,
+          boxShadow: "var(--lift)",
         },
-        className: "sonner-toast",
       }}
-      richColors
     />
   );
 }

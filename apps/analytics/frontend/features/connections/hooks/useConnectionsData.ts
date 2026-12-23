@@ -1,15 +1,21 @@
 import { QUERY_STALE_TIME } from '@/lib/constants'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query'
 import {
   createConnection,
   deleteConnection,
+  fetchBrowse,
   fetchConnection,
   fetchConnectionCredentials,
-  fetchConnectionString,
   fetchConnectionTables,
   fetchConnections,
   fetchFilterConfig,
-  fetchFilterOptions,
   fetchSchemaConfig,
   fetchSchemaDetect,
   testConnection,
@@ -23,6 +29,19 @@ import type {
   FilterConfigBody,
   SchemaConfigBody,
 } from '@/types'
+
+/** Where we are among the tables of a warehouse. */
+export interface Place {
+  catalog?: string
+  schema?: string
+}
+
+/** What the pages know was read with other settings: the next one asks again. */
+const forgetAnswers = (client: QueryClient) =>
+  client.invalidateQueries({
+    predicate: ({ queryKey }) => queryKey[0] !== 'connections',
+    refetchType: 'none',
+  })
 
 export function useConnections() {
   return useQuery({
@@ -59,9 +78,10 @@ export function useUpdateConnection(id: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: ConnectionUpdate) => updateConnection(id, body),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['connections'] })
-      qc.invalidateQueries({ queryKey: ['connections', id] })
+    onSuccess: (_, { credentials }) => {
+      qc.invalidateQueries({ queryKey: ['connections'], exact: true })
+      qc.invalidateQueries({ queryKey: ['connections', id], exact: !credentials })
+      if (credentials) forgetAnswers(qc)
     },
   })
 }
@@ -83,25 +103,71 @@ export function useTestConnection() {
   })
 }
 
-export function useSchemaConfig(connId: string) {
-  return useQuery({
+export type TestStatus = 'testing' | 'connected' | 'failed'
+
+/** Whether a warehouse answers, and why it does not. New credentials are tested by themselves. */
+export function useConnectionTest(id: string) {
+  const { data, error, isFetching, refetch } = useQuery({
+    queryKey: ['connections', id, 'test'],
+    queryFn: () =>
+      testConnection(id, {
+        meta: { cardName: 'Connection', querySnippet: 'testing connection', auxiliary: true },
+      }),
+    retry: false,
+    staleTime: QUERY_STALE_TIME.never,
+    gcTime: 0, // another visit is another test
+  })
+  const status: TestStatus = isFetching ? 'testing' : data?.ok ? 'connected' : 'failed'
+  return { status, reason: error?.message ?? data?.error, test: () => void refetch() }
+}
+
+/** Saves settings that every page reads. They show the change without waiting for the server. */
+function useSaveSettings<Body extends object, Saved>(
+  key: QueryKey,
+  send: (body: Body) => Promise<Saved>
+) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: send,
+    onMutate: (body) => {
+      qc.setQueryData(key, (known?: object | null) => ({ ...known, ...body }))
+    },
+    onSuccess: (saved) => {
+      qc.setQueryData(key, saved)
+      forgetAnswers(qc)
+    },
+    onError: () => qc.invalidateQueries({ queryKey: key }),
+  })
+}
+
+const schemaConfig = (connId: string) =>
+  queryOptions({
     queryKey: ['connections', connId, 'schema'],
     queryFn: () =>
       fetchSchemaConfig(connId, {
         meta: { cardName: 'Connection', querySnippet: 'schema config', auxiliary: true },
       }),
-    enabled: !!connId,
     retry: false,
     staleTime: QUERY_STALE_TIME.default,
   })
+
+export function useSchemaConfig(connId: string) {
+  return useQuery({ ...schemaConfig(connId), enabled: !!connId })
+}
+
+/** How long the overview waits for an answer, in milliseconds. The warehouse is not stopped. */
+export function useTimeLimit(connId: string) {
+  const client = useQueryClient()
+  return async () => {
+    const settings = await client.ensureQueryData(schemaConfig(connId)).catch(() => null)
+    return (settings?.query_timeout_seconds ?? 10) * 1000
+  }
 }
 
 export function useUpsertSchemaConfig(connId: string) {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (body: SchemaConfigBody) => upsertSchemaConfig(connId, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['connections', connId, 'schema'] }),
-  })
+  return useSaveSettings(['connections', connId, 'schema'], (body: SchemaConfigBody) =>
+    upsertSchemaConfig(connId, body)
+  )
 }
 
 export function useFilterConfig(connId: string) {
@@ -118,39 +184,9 @@ export function useFilterConfig(connId: string) {
 }
 
 export function useUpsertFilterConfig(connId: string) {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (body: FilterConfigBody) => upsertFilterConfig(connId, body),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['connections', connId, 'filters'] })
-      qc.invalidateQueries({ queryKey: ['connections', connId, 'filter-options'] })
-    },
-  })
-}
-
-export function useFilterOptions(connId: string) {
-  return useQuery({
-    queryKey: ['connections', connId, 'filter-options'],
-    queryFn: () =>
-      fetchFilterOptions(connId, {
-        meta: { cardName: 'Connection', querySnippet: 'filter options', auxiliary: true },
-      }),
-    enabled: !!connId,
-    retry: false,
-    staleTime: QUERY_STALE_TIME.default,
-  })
-}
-
-export function useConnectionString(connId: string) {
-  return useQuery({
-    queryKey: ['connections', connId, 'string'],
-    queryFn: () =>
-      fetchConnectionString(connId, {
-        meta: { cardName: 'Connection', querySnippet: 'connection string', auxiliary: true },
-      }),
-    enabled: !!connId,
-    staleTime: QUERY_STALE_TIME.default,
-  })
+  return useSaveSettings(['connections', connId, 'filters'], (body: FilterConfigBody) =>
+    upsertFilterConfig(connId, body)
+  )
 }
 
 export function useDetectSchema(connId: string) {
@@ -171,14 +207,26 @@ export function useConnectionCredentials(connId: string) {
   })
 }
 
-export function useConnectionTables(connId: string, enabled = false) {
+export function useConnectionTables(connId: string) {
   return useQuery({
     queryKey: ['connections', connId, 'tables'],
     queryFn: () =>
       fetchConnectionTables(connId, {
         meta: { cardName: 'Connection', querySnippet: 'loading tables', auxiliary: true },
       }),
-    enabled: !!connId && enabled,
+    staleTime: QUERY_STALE_TIME.default,
+    retry: false,
+  })
+}
+
+/** What a catalog or a schema holds, or the whole warehouse. */
+export function useBrowse(connId: string, { catalog, schema }: Place) {
+  return useQuery({
+    queryKey: ['browse', connId, catalog ?? '', schema ?? ''],
+    queryFn: () =>
+      fetchBrowse(connId, catalog, schema, {
+        meta: { cardName: 'Connection', querySnippet: 'browsing tables', auxiliary: true },
+      }),
     staleTime: QUERY_STALE_TIME.default,
     retry: false,
   })

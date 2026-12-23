@@ -1,10 +1,9 @@
-"""DDL and DML helpers for the deterministic test dataset.
+"""DDL and DML helpers for the tables of events of these tests.
 
 Opens write connections directly via the backend registry.
 The API is NOT used here — this is raw DDL/DML.
 
-Table name: deterministic_events
-Columns:    user_id, timestamp, event_name, properties
+Columns: user_id, timestamp, event_name, properties
 
 Insertion policy
 ----------------
@@ -22,23 +21,23 @@ from typing import Any
 
 from services.analytics.backends import get_backend
 from services.analytics.backends.base import DatabaseBackend
-from services.analytics.tests.engines.dataset import EVENTS, TABLE_NAME
+from services.analytics.tests.engines.dataset import EventRow
 
 # ---------------------------------------------------------------------------
 # Per-dialect CREATE TABLE statements
 # ---------------------------------------------------------------------------
 
 _CREATE = {
-    "duckdb": f"""
-        CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
+    "duckdb": """
+        CREATE TABLE IF NOT EXISTS {table} (
             user_id    VARCHAR,
             timestamp  TIMESTAMP,
             event_name VARCHAR,
             properties JSON
         )
     """,
-    "sqlite": f"""
-        CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
+    "sqlite": """
+        CREATE TABLE IF NOT EXISTS {table} (
             user_id    TEXT,
             timestamp  TEXT,
             event_name TEXT,
@@ -46,16 +45,16 @@ _CREATE = {
         )
     """,
     # PostgreSQL: JSONB so properties->>'key' operator works (see sql_builder.py "postgres" dialect)
-    "postgres": f"""
-        CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
+    "postgres": """
+        CREATE TABLE IF NOT EXISTS {table} (
             user_id    VARCHAR,
             timestamp  TIMESTAMP,
             event_name VARCHAR,
             properties JSONB
         )
     """,
-    "clickhouse": f"""
-        CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
+    "clickhouse": """
+        CREATE TABLE IF NOT EXISTS {table} (
             user_id    String,
             timestamp  DateTime,
             event_name String,
@@ -64,16 +63,16 @@ _CREATE = {
         ORDER BY (timestamp, user_id)
     """,
     # Snowflake: VARIANT so json_extract works via col:key::STRING syntax (see sql_builder.py)
-    "snowflake": f"""
-        CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
+    "snowflake": """
+        CREATE TABLE IF NOT EXISTS {table} (
             user_id    VARCHAR,
             timestamp  TIMESTAMP_NTZ,
             event_name VARCHAR,
             properties VARIANT
         )
     """,
-    "databricks": f"""
-        CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
+    "databricks": """
+        CREATE TABLE IF NOT EXISTS {table} (
             user_id    STRING,
             timestamp  TIMESTAMP,
             event_name STRING,
@@ -81,8 +80,6 @@ _CREATE = {
         )
     """,
 }
-
-_DROP = f"DROP TABLE IF EXISTS {TABLE_NAME}"
 
 # How a row is written where properties are not plain text.
 _ROW = {"postgres": "(?, ?, ?, ?::jsonb)"}
@@ -92,8 +89,10 @@ _ROWS = {
 
 
 @contextlib.contextmanager
-def dataset_loaded(engine: str, credentials: dict) -> Generator[None]:
-    """The dataset, in a table of its own, for the time of the block."""
+def events_loaded(
+    engine: str, credentials: dict, table: str, events: list[EventRow]
+) -> Generator[None]:
+    """These events, in a table of their own, for the time of the block."""
     backend = get_backend(engine)
 
     def run(*steps) -> None:
@@ -101,30 +100,34 @@ def dataset_loaded(engine: str, credentials: dict) -> Generator[None]:
         conn = backend.open(backend.parse_credentials(credentials), read_only=False)
         try:
             for step in steps:
-                step(backend, conn)
+                step(backend, conn, table)
         finally:
             conn.close()
 
     run(
         drop_table,
         create_table,
-        lambda backend, conn: insert_rows(backend, conn, cred_dict=credentials),
+        lambda *into: insert_rows(*into, events, cred_dict=credentials),
     )
     yield
     run(drop_table)
 
 
-def create_table(backend: DatabaseBackend, conn: Any) -> None:
+def create_table(backend: DatabaseBackend, conn: Any, table: str) -> None:
     dialect = backend.dialect_name
     if dialect not in _CREATE:
         raise ValueError(f"No CREATE TABLE template for dialect {dialect!r}")
-    backend.execute(conn, _CREATE[dialect], None)
+    backend.execute(conn, _CREATE[dialect].format(table=table), None)
 
 
 def insert_rows(
-    backend: DatabaseBackend, conn: Any, cred_dict: dict | None = None
+    backend: DatabaseBackend,
+    conn: Any,
+    table: str,
+    events: list[EventRow],
+    cred_dict: dict | None = None,
 ) -> None:
-    """Insert all EVENTS rows into the table.
+    """Insert all these events into the table.
 
     Databricks MUST supply cred_dict with catalog / schema / staging_volume so
     data is staged via a UC volume (Parquet → COPY INTO).  Direct row-by-row
@@ -139,28 +142,32 @@ def insert_rows(
                 "Databricks insert_rows requires cred_dict with catalog, schema, "
                 "and staging_volume.  Direct row-by-row INSERT is forbidden."
             )
-        _insert_rows_databricks_volume(backend, conn, cred_dict)
+        _insert_rows_databricks_volume(backend, conn, table, events, cred_dict)
         return
 
     row = _ROW.get(dialect, "(?, ?, ?, ?)")
     rows = _ROWS.get(dialect, "VALUES")
-    for start in range(0, len(EVENTS), 500):
-        batch = EVENTS[start : start + 500]
+    for start in range(0, len(events), 500):
+        batch = events[start : start + 500]
         backend.execute(
             conn,
-            f"INSERT INTO {TABLE_NAME} (user_id, timestamp, event_name, properties) "
+            f"INSERT INTO {table} (user_id, timestamp, event_name, properties) "
             f"{rows} {', '.join([row] * len(batch))}",
             [value for event in batch for value in event.values()],
         )
 
 
 def _insert_rows_databricks_volume(
-    backend: DatabaseBackend, conn: Any, cred_dict: dict
+    backend: DatabaseBackend,
+    conn: Any,
+    table: str,
+    events: list[EventRow],
+    cred_dict: dict,
 ) -> None:
     """Fast Databricks bulk insert via Unity Catalog volume staging.
 
-    1. Serialise EVENTS to Parquet in memory using pyarrow.
-    2. PUT the Parquet file to /Volumes/{catalog}/{schema}/{staging_volume}/seed.parquet
+    1. Serialise the events to Parquet in memory using pyarrow.
+    2. PUT the Parquet file to /Volumes/{catalog}/{schema}/{staging_volume}/{table}.parquet
        via the SQL connector staging PUT (no Files API token scope required).
     3. COPY INTO the table from the volume path.
 
@@ -188,21 +195,11 @@ def _insert_rows_databricks_volume(
     host = cred_dict["host"]
     http_path = cred_dict["http_path"]
     token = cred_dict["token"]
-    volume_path = (
-        f"/Volumes/{catalog}/{schema}/{staging_volume}/deterministic_seed.parquet"
-    )
+    volume_path = f"/Volumes/{catalog}/{schema}/{staging_volume}/{table}.parquet"
 
     # --- Build Parquet in memory ---
-    table = pa.table(
-        {
-            "user_id": pa.array([r["user_id"] for r in EVENTS], type=pa.string()),
-            "timestamp": pa.array([r["timestamp"] for r in EVENTS], type=pa.string()),
-            "event_name": pa.array([r["event_name"] for r in EVENTS], type=pa.string()),
-            "properties": pa.array([r["properties"] for r in EVENTS], type=pa.string()),
-        }
-    )
     buf = io.BytesIO()
-    pq.write_table(table, buf)
+    pq.write_table(pa.Table.from_pylist(events), buf)
     buf.seek(0)
 
     # --- PUT via SQL connector staging (no Files API scope required) ---
@@ -225,7 +222,7 @@ def _insert_rows_databricks_volume(
     # --- COPY INTO ---
     # Parquet preserves column names; CAST timestamp string to TIMESTAMP at load time.
     copy_sql = f"""
-        COPY INTO {TABLE_NAME}
+        COPY INTO {table}
         FROM (
             SELECT user_id, CAST(timestamp AS TIMESTAMP), event_name, properties
             FROM '{volume_path}'
@@ -236,5 +233,5 @@ def _insert_rows_databricks_volume(
     backend.execute(conn, copy_sql, None)
 
 
-def drop_table(backend: DatabaseBackend, conn: Any) -> None:
-    backend.execute(conn, _DROP, None)
+def drop_table(backend: DatabaseBackend, conn: Any, table: str) -> None:
+    backend.execute(conn, f"DROP TABLE IF EXISTS {table}", None)

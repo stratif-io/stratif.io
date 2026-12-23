@@ -1,0 +1,145 @@
+import { count, percent, type CurvesProps } from '@stratif-io/design-system'
+import { bucketNames, bucketOf } from '@/lib/buckets'
+import { people } from '@/lib/words'
+import type { RetentionCohort } from '@/types'
+import type { Unit } from './units'
+
+/** People who arrived together, and how many of them came back in unit 1, 2, 3… */
+interface Arrival {
+  start: string
+  size: number
+  back: (number | null)[]
+}
+
+const FAR = 30 // the server follows days further than anybody reads
+const SIDE = 3 // rows on each side of a change
+const EARLY = [1, 2, 3, 4] // the units where a change shows
+const BIG = 0.05
+
+/** Who comes back, and since when it is not like before. */
+export function retentionOf(cohorts: RetentionCohort[], unit: Unit) {
+  const arrivals = [...cohorts].reverse().map((row): Arrival => ({
+    start: bucketOf(row.cohort_date, unit),
+    size: row.cohort_size,
+    back: row.retention_series
+      .slice(1, FAR + 1)
+      .map((rate) => (rate === null ? null : Math.round((rate / 100) * row.cohort_size))),
+  }))
+  const { labels, ticks } = bucketNames(
+    arrivals.map(({ start }) => start),
+    unit
+  )
+  const units = Math.max(0, ...arrivals.map(({ back }) => back.filter(isOver).length))
+  const turn = turnOf(arrivals)
+  const since = turn.at < 0 ? '' : unit === 'week' ? ticks[turn.at] : labels[turn.at]
+  return {
+    rows: arrivals.map(({ size, back }, k) => ({
+      label: ticks[k],
+      size,
+      shares: back.slice(0, units).map((n) => n && n / size),
+    })),
+    /** The first row that is not like the ones before, or -1. */
+    turn: turn.at,
+    since: arrivals[turn.at]?.start,
+    sets: setsOf(arrivals, turn.at, since),
+    example: exampleOf(arrivals, labels, unit),
+    ...(turn.at < 0 ? say(arrivals, unit) : sayTurn(arrivals, turn, since, unit)),
+  }
+}
+
+const isOver = (back: number | null | undefined) => back !== null && back !== undefined
+/** The furthest of the first units that these people can speak for. */
+const furthest = (isKnown: (unit: number) => boolean) => Math.max(1, ...EARLY.filter(isKnown))
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
+
+/** Those who have lived this unit to its end. */
+const known = (rows: Arrival[], unit: number) => rows.filter(({ back }) => isOver(back[unit - 1]))
+
+/** The share of all these people who came back in a unit, when it is over for some of them. */
+function share(rows: Arrival[], unit: number): number | null {
+  const over = known(rows, unit)
+  if (!over.length) return null
+  return sum(over.map(({ back }) => back[unit - 1]!)) / sum(over.map(({ size }) => size))
+}
+
+/** Where to cut, so that the people on each side are the least alike. */
+function turnOf(rows: Arrival[]) {
+  let best = { at: -1, gain: 0, weight: 0 }
+  for (let at = SIDE; at <= rows.length - SIDE; at++) {
+    const gains = EARLY.flatMap((unit) => {
+      const [before, since] = [share(rows.slice(0, at), unit), share(rows.slice(at), unit)]
+      return before === null || since === null ? [] : [since - before]
+    })
+    const gain = gains.length ? sum(gains) / gains.length : 0
+    // The same change is surer in the middle, with many rows on each side.
+    const weight = Math.abs(gain) * Math.sqrt(at * (rows.length - at))
+    if (Math.abs(gain) > BIG && weight > best.weight) best = { at, gain, weight }
+  }
+  return best
+}
+
+/** One row alone does not make a curve, unless there is only one. */
+function curveOf(rows: Arrival[]): number[] {
+  const shares: number[] = []
+  while (known(rows, shares.length + 1).length >= Math.min(2, rows.length))
+    shares.push(share(rows, shares.length + 1)!)
+  return shares
+}
+
+function setsOf(rows: Arrival[], at: number, since: string): CurvesProps['sets'] {
+  if (!rows.length) return []
+  if (at < 0) return [{ name: 'everybody', kind: 'since', shares: curveOf(rows) }]
+  return [
+    { name: 'before', kind: 'before', shares: curveOf(rows.slice(0, at)) },
+    { name: `since ${since}`, kind: 'since', shares: curveOf(rows.slice(at)) },
+  ]
+}
+
+const later = (units: number, unit: Unit) =>
+  units === 1 ? `A ${unit} later` : `${['Two', 'Three', 'Four'][units - 2]} ${unit}s later`
+
+function say(rows: Arrival[], unit: Unit) {
+  const first = share(rows, 1)
+  if (first === null)
+    return {
+      title: 'It is too early to tell',
+      detail: `The ${unit} after they arrived is not over yet.`,
+    }
+  const last = furthest((units) => known(rows, units).length > 0)
+  return {
+    title: `${percent(first)} of people come back the ${unit} after they arrive`,
+    detail:
+      last > 1
+        ? `${later(last, unit)}, ${percent(share(rows, last)!)} of them are still here.`
+        : undefined,
+  }
+}
+
+function sayTurn(
+  rows: Arrival[],
+  { at, gain }: { at: number; gain: number },
+  since: string,
+  unit: Unit
+) {
+  const [before, now] = [rows.slice(0, at), rows.slice(at)]
+  const last = furthest((units) => known(now, units).length > 1)
+  return {
+    title: `People who arrived since ${since} come back ${gain > 0 ? 'more' : 'less'}`,
+    detail: `${later(last, unit)}, ${percent(share(now, last)!)} of them are here again, against ${percent(share(before, last)!)} of those who arrived before.`,
+  }
+}
+
+/** One row of the table, in full. */
+function exampleOf(rows: Arrival[], labels: string[], unit: Unit) {
+  const units = known(rows, 2).length ? 2 : 1
+  const row = known(rows, units).at(-1)
+  if (!row) return undefined
+  const { size, back } = row
+  const when = { day: 'on', week: 'in the', month: 'in', quarter: 'in', year: 'in' }[unit]
+  const n = back[units - 1]!
+  return [
+    `${people(size)} arrived ${when} ${labels[rows.indexOf(row)]}.`,
+    `${later(units, unit)}, ${count(n)} of them came back: ${percent(n / size)}.`,
+    `A ${unit} that is not over stays empty.`,
+  ].join(' ')
+}

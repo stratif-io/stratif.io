@@ -2,6 +2,7 @@ import type { MetricKey } from "@/features/preview/formulaRegistry";
 import type { GhostLine } from "@/features/preview/KpiChart";
 import type { TwinOutput } from "@/lib/api/simulation";
 import { formatNum } from "@/lib/format";
+import { LINE_COLOR } from "./lineColors";
 
 const fn = (v: number) => formatNum(Math.round(v));
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -129,19 +130,19 @@ export function ghostLinesFor(
           key: "g_new",
           label: "New users",
           values: out.newUsers,
-          color: "hsl(var(--chart-3))",
+          color: LINE_COLOR.newUsers,
         },
         {
           key: "g_churn",
           label: "Churned",
           values: out.churnedUsers,
-          color: "hsl(var(--destructive))",
+          color: LINE_COLOR.churnedUsers,
         },
         {
           key: "g_react",
           label: "Reactivated",
           values: out.reactivatedUsers,
-          color: "hsl(var(--chart-4))",
+          color: LINE_COLOR.reactivatedUsers,
         },
       ];
     case "events":
@@ -150,7 +151,7 @@ export function ghostLinesFor(
           key: "g_dau",
           label: "Active users",
           values: out.activeUsers,
-          color: "hsl(var(--chart-8))",
+          color: LINE_COLOR.activeUsers,
         },
       ];
     case "totalUsers":
@@ -159,7 +160,7 @@ export function ghostLinesFor(
           key: "g_new",
           label: "New users/day",
           values: out.newUsers,
-          color: "hsl(var(--chart-3))",
+          color: LINE_COLOR.newUsers,
         },
       ];
     case "stickiness": {
@@ -175,13 +176,13 @@ export function ghostLinesFor(
           key: "g_dau",
           label: "DAU — daily active users",
           values: out.activeUsers,
-          color: "hsl(var(--chart-8))",
+          color: LINE_COLOR.activeUsers,
         },
         {
           key: "g_mau",
           label: "MAU — monthly active users",
           values: mauValues,
-          color: "hsl(var(--chart-2))",
+          color: LINE_COLOR.mau,
         },
       ];
     }
@@ -191,7 +192,7 @@ export function ghostLinesFor(
           key: "g_react",
           label: "Reactivated",
           values: out.reactivatedUsers,
-          color: "hsl(var(--chart-4))",
+          color: LINE_COLOR.reactivatedUsers,
         },
       ];
     case "reactivatedUsers":
@@ -200,7 +201,7 @@ export function ghostLinesFor(
           key: "g_churn",
           label: "Churned",
           values: out.churnedUsers,
-          color: "hsl(var(--destructive))",
+          color: LINE_COLOR.churnedUsers,
         },
       ];
     case "newUsers":
@@ -209,37 +210,37 @@ export function ghostLinesFor(
           key: "g_growth",
           label: "G(t) — growth curve",
           values: out.pipeline.growth,
-          color: "hsl(var(--chart-2))",
+          color: LINE_COLOR.growth,
         },
         {
           key: "g_season",
           label: "S(t) — after seasonality",
           values: out.pipeline.seasonality,
-          color: "hsl(var(--chart-7))",
+          color: LINE_COLOR.seasonality,
         },
         {
           key: "g_anom",
           label: "A — after anomalies",
           values: out.pipeline.anomalies,
-          color: "hsl(var(--chart-5))",
+          color: LINE_COLOR.anomalies,
         },
         {
           key: "g_jitter",
           label: "J — after jitter",
           values: out.pipeline.jitter,
-          color: "hsl(var(--chart-6))",
+          color: LINE_COLOR.jitter,
         },
         {
           key: "g_viral",
           label: "V — after virality",
           values: out.pipeline.virality,
-          color: "hsl(var(--chart-4))",
+          color: LINE_COLOR.virality,
         },
         {
           key: "g_active",
           label: "Active users",
           values: out.activeUsers,
-          color: "hsl(var(--chart-3))",
+          color: LINE_COLOR.activeUsers,
         },
       ];
   }

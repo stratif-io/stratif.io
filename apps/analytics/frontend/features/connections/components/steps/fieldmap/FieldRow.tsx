@@ -1,36 +1,28 @@
 import { Check, X } from 'lucide-react'
+import { Button } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
+import type { PendingDetection } from '../../../hooks/useSchemaForm'
 import { ColumnCombobox } from './ColumnCombobox'
-import type { PendingDetection } from '@/features/connections/hooks/useSchemaForm'
+import { FilterSwitch } from './FilterSwitch'
 
-type RowState = 'suggested' | 'mapped' | 'missing' | 'empty'
-
-interface Props {
+interface FieldRowProps {
   testId: string
   label: string
   required?: boolean
   value: string
+  /** The column that was found for it, until somebody says yes or no. */
   pending: PendingDetection | undefined
   colNames: string[]
-  filterEnabled: boolean
-  onFilterToggle: () => void
+  filterEnabled?: boolean
+  /** Without it, there is no filter on this field. */
+  onFilterToggle?: () => void
   onAccept: () => void
   onReject: () => void
-  onChange: (v: string) => void
+  onChange: (column: string) => void
   onClear?: () => void
 }
 
-function getState(
-  value: string,
-  pending: PendingDetection | undefined,
-  required: boolean
-): RowState {
-  if (pending) return 'suggested'
-  if (value) return 'mapped'
-  if (required) return 'missing'
-  return 'empty'
-}
-
+/** A field that stratif.io knows about, and the column that holds it. */
 export function FieldRow({
   testId,
   label,
@@ -38,138 +30,94 @@ export function FieldRow({
   value,
   pending,
   colNames,
-  filterEnabled,
+  filterEnabled = false,
   onFilterToggle,
   onAccept,
   onReject,
   onChange,
   onClear,
-}: Props) {
-  const state = getState(value, pending, required)
-
-  const fieldKey = testId.replace(/^(field-row-|identity-row-)/, '')
+}: FieldRowProps) {
+  const field = testId.replace(/^(field-row-|identity-row-)/, '')
+  const isMissing = required && !value
 
   return (
     <div
       data-testid={testId}
-      data-suggested={state === 'suggested' ? 'true' : undefined}
+      data-suggested={pending ? 'true' : undefined}
       className={cn(
-        'flex items-center gap-3 rounded-lg border px-3 py-2.5',
-        state === 'suggested' && 'border-amber-400/70 bg-amber-50/60 dark:bg-amber-950/20',
-        state === 'mapped' && 'border-green-300 bg-green-50/60 dark:bg-green-950/20',
-        state === 'missing' && 'border-dashed border-red-300 bg-red-50/60 dark:bg-red-950/20',
-        state === 'empty' && 'border-border bg-background'
+        'grid grid-cols-[132px_minmax(0,1fr)_84px] items-center gap-x-4 gap-y-2 border-b py-2 max-desk:grid-cols-[minmax(0,1fr)_auto] max-desk:py-3'
       )}
     >
-      {/* Label + state sub-label */}
-      <div className="w-28 shrink-0">
-        <p className="text-xs font-semibold text-foreground">{label}</p>
+      <div className="leading-5">
+        <p className="text-sm font-medium">{label}</p>
         <p
-          className={cn(
-            'text-[10px] mt-0.5',
-            state === 'suggested' && 'text-amber-600',
-            state === 'mapped' && 'text-green-600',
-            state === 'missing' && 'text-red-500',
-            state === 'empty' && 'text-muted-foreground'
-          )}
+          id={`${testId}-state`}
+          className={cn('text-xs', pending || isMissing ? 'text-hot-ink' : 'text-faint')}
         >
-          {state === 'suggested' && 'suggestion pending'}
-          {state === 'mapped' && '✓ mapped'}
-          {state === 'missing' && 'required · missing'}
-          {state === 'empty' && (required ? 'required' : 'optional')}
+          {pending
+            ? 'suggestion pending'
+            : value
+              ? 'mapped'
+              : required
+                ? 'required · missing'
+                : 'optional'}
         </p>
       </div>
-
-      {/* Pending: editable combobox + accept/reject */}
-      {state === 'suggested' ? (
-        <div className="flex-1 flex items-center gap-2">
-          <div className="flex-1 [&_[data-slot=combobox]]:border-amber-400 [&_[data-slot=combobox]]:bg-amber-50/60 dark:[&_[data-slot=combobox]]:bg-amber-950/20">
-            <ColumnCombobox
-              value={pending!.proposedColumn}
-              detectedColumns={colNames}
-              onChange={onChange}
-              placeholder="Select column…"
-            />
-          </div>
-          <button
-            type="button"
-            data-testid={`accept-${fieldKey}`}
-            onClick={onAccept}
-            className="h-7 w-7 flex items-center justify-center rounded-md border border-green-300 bg-green-50 text-green-600 hover:bg-green-100 shrink-0"
+      <ColumnCombobox
+        label={label}
+        aria-describedby={`${testId}-state`}
+        value={pending?.proposedColumn ?? value}
+        detectedColumns={colNames}
+        onChange={onChange}
+        placeholder={required ? 'Select column…' : 'Not mapped'}
+        className={cn(
+          'max-desk:col-span-2 max-desk:row-start-2',
+          pending && 'border border-dashed border-hot bg-background'
+        )}
+      />
+      {pending ? (
+        <div className="flex justify-end gap-1">
+          <Button
+            size="icon"
+            variant="outline"
+            data-testid={`accept-${field}`}
             aria-label={`Accept suggestion for ${label}`}
+            onClick={onAccept}
           >
-            <Check className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            data-testid={`reject-${fieldKey}`}
-            onClick={onReject}
-            className="h-7 w-7 flex items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:text-destructive hover:border-destructive/50 shrink-0"
+            <Check className="size-4" aria-hidden="true" />
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            data-testid={`reject-${field}`}
             aria-label={`Reject suggestion for ${label}`}
+            onClick={onReject}
           >
-            <X className="h-3.5 w-3.5" />
-          </button>
+            <X className="size-4" aria-hidden="true" />
+          </Button>
         </div>
       ) : (
-        /* Normal: combobox */
-        <div className="flex-1">
-          <ColumnCombobox
-            value={value}
-            detectedColumns={colNames}
-            onChange={onChange}
-            placeholder={state === 'empty' ? 'Not mapped' : 'Select column…'}
-          />
-        </div>
-      )}
-
-      {/* Filter toggle — hidden when suggested */}
-      {state !== 'suggested' && (
-        <button
-          type="button"
-          onClick={onFilterToggle}
-          disabled={!value}
-          aria-label={filterEnabled ? `Remove ${label} from filters` : `Add ${label} to filters`}
-          className={cn(
-            'flex items-center gap-1.5 shrink-0 group',
-            !value && 'opacity-30 cursor-not-allowed'
+        <div className="flex items-center justify-end gap-1">
+          {onClear && value && (
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={`Clear ${label}`}
+              onClick={onClear}
+              className="text-muted-foreground"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </Button>
           )}
-        >
-          <span
-            className={cn(
-              'text-[9px] font-medium transition-colors',
-              filterEnabled
-                ? 'text-primary'
-                : 'text-muted-foreground/50 group-hover:text-muted-foreground/70'
-            )}
-          >
-            filter
-          </span>
-          <span
-            className={cn(
-              'relative inline-flex w-6 h-3.5 rounded-full transition-colors shrink-0',
-              filterEnabled ? 'bg-primary' : 'bg-muted-foreground/20'
-            )}
-          >
-            <span
-              className={cn(
-                'absolute top-0.5 w-2.5 h-2.5 rounded-full bg-white shadow-sm transition-transform',
-                filterEnabled ? 'translate-x-[11px]' : 'translate-x-0.5'
-              )}
+          {onFilterToggle && (
+            <FilterSwitch
+              label={label}
+              isOn={filterEnabled}
+              hasColumn={!!value}
+              onToggle={onFilterToggle}
             />
-          </span>
-        </button>
-      )}
-
-      {/* Clear button (optional identity fields only) */}
-      {onClear && value && state !== 'suggested' && (
-        <button
-          type="button"
-          onClick={onClear}
-          className="h-6 w-6 flex items-center justify-center rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-          aria-label={`Clear ${label}`}
-        >
-          <X className="h-3 w-3" />
-        </button>
+          )}
+        </div>
       )}
     </div>
   )

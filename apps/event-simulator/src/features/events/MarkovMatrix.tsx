@@ -54,7 +54,7 @@ export function MarkovMatrix({ config, onChange }: Props) {
             const sum = rowSum(row);
             const bad = Math.abs(sum - 1.0) > TOLERANCE;
             return (
-              <tr key={from} className="hover:bg-muted/30">
+              <tr key={from} className="hover:bg-muted">
                 <td className="px-2 py-1 font-medium border-r border-border whitespace-nowrap">
                   {from}
                 </td>
@@ -73,18 +73,15 @@ export function MarkovMatrix({ config, onChange }: Props) {
                         handleCellChange(from, to, e.target.value)
                       }
                       className={cn(
-                        "w-16 text-center bg-transparent border border-transparent rounded px-1 py-0.5",
-                        "focus:outline-none focus:border-border",
-                        row[to]
-                          ? "text-foreground"
-                          : "text-muted-foreground/40",
+                        "w-16 text-center bg-transparent rounded px-1 py-0.5",
+                        row[to] ? "text-foreground" : "text-mark",
                       )}
                     />
                   </td>
                 ))}
                 <td
                   className={cn(
-                    "px-2 py-1 text-center border-l border-border font-mono tabular-nums",
+                    "px-2 py-1 text-center border-l border-border",
                     bad
                       ? "text-destructive font-semibold"
                       : "text-muted-foreground",

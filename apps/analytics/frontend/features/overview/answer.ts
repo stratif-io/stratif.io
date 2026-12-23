@@ -1,0 +1,96 @@
+import {
+  bucketNames,
+  bucketOf,
+  buckets,
+  bucketsBetween,
+  cutEnds,
+  openEnds,
+  sameMoment,
+} from '@/lib/buckets'
+import { earlier, type Period } from '@/lib/period'
+import { changeOf, counted, duration, people, signed, versus } from '@/lib/words'
+import type { Granularity, MissionControlTrendPoint } from '@/types'
+import type { Measure } from './measures'
+
+export interface Figures {
+  people: number
+  events?: number
+  visits?: number
+  /** Time of a visit, on average. */
+  seconds?: number
+}
+
+/** What happened, in two sentences. `before` counts the people of the period before. */
+export function overviewOf(now: Figures, before: number | null, days: number | null) {
+  const { events, visits, seconds } = now
+  const isKnown = events !== undefined && visits !== undefined && seconds !== undefined
+  return {
+    title: people(now.people) + versus(changeOf(now.people, before), days ?? 0),
+    detail: isKnown
+      ? [
+          `${counted(events, 'event')} in ${counted(visits, 'visit')} of ${duration(seconds)} on average.`,
+          days !== null && before === null && 'There is no earlier period to compare with.',
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : undefined,
+  }
+}
+
+/** A number as people read it, and how much it changed. */
+export function sizeOf({ format, isShare }: Measure, now: number, before: number | null) {
+  const change = changeOf(now, before)
+  return {
+    value: format(now),
+    change: isShare && change !== null ? inPoints(100 * (now - before!)) : signed(change),
+  }
+}
+
+function inPoints(points: number): string {
+  const size = Math.abs(points).toFixed(1)
+  return size === '0.0' ? 'no change' : `${points < 0 ? '−' : '+'}${size} points`
+}
+
+interface CurveInput {
+  rows: MissionControlTrendPoint[]
+  /** The same, one period earlier. */
+  before: MissionControlTrendPoint[] | null
+  unit: Granularity
+  period: Period | null
+  today: Date
+}
+
+/** One number per unit, and the same moments of the period before. */
+export function curveOf({ rows, before, unit, period, today }: CurveInput) {
+  const known = rows.map(({ date }) => bucketOf(date, unit)).sort()
+  const names = period
+    ? buckets(period, unit)
+    : known.length
+      ? bucketsBetween(known[0], known[known.length - 1], unit)
+      : []
+  const values = byUnit(rows, unit)
+  return {
+    now: names.map((name) => values.get(name) ?? 0),
+    before: before && period ? earlierOf(names, before, unit, period) : undefined,
+    ...bucketNames(names, unit),
+    open: period ? cutEnds(period, unit, today) : openEnds(names, unit, today),
+  }
+}
+
+const byUnit = (rows: MissionControlTrendPoint[], unit: Granularity) =>
+  new Map(rows.map(({ date, value }) => [bucketOf(date, unit), value]))
+
+/** The same moments of the period before. Nothing for those that it does not touch. */
+function earlierOf(
+  names: string[],
+  rows: MissionControlTrendPoint[],
+  unit: Granularity,
+  period: Period
+) {
+  const values = byUnit(rows, unit)
+  const asked = buckets(earlier(period), unit)
+  return names.map((name) => {
+    const then = sameMoment(name, unit, period.days)
+    return asked.includes(then) ? (values.get(then) ?? 0) : null
+  })
+}

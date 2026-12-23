@@ -4,25 +4,88 @@ import json
 from datetime import datetime
 from typing import Annotated
 
-import structlog
 from fastapi import APIRouter, Depends, Query
-from structlog.stdlib import BoundLogger
 
 from services.analytics.core.auth import get_current_user
 from services.analytics.services import get_analytics_db
 from services.analytics.services.connection_executor import AnalyticsDatabase
-from services.analytics.services.validators import (
-    interpolate_sql,
-    parse_date,
-    to_sql_datetime,
-)
-
-log: BoundLogger = structlog.get_logger(__name__)
-
+from services.analytics.services.validators import interpolate_sql
 
 router = APIRouter(
     prefix="/api", tags=["events"], dependencies=[Depends(get_current_user)]
 )
+
+# The fields that sort events, and how each one decides between equal events.
+SORTS = {
+    "timestamp": "timestamp DESC",
+    "user_id": "user_id",
+    "event_name": "event_name",
+}
+
+
+def _properties(db: AnalyticsDatabase) -> dict[str, str]:
+    """SQL of the properties of an event, by name.
+
+    Those of the connection, and the fields that are only filters. The other filters
+    are already there: they have the id of a property instead of a name.
+    """
+    exprs = db.get_custom_prop_exprs()
+    selected = {*SORTS, *exprs.values()}
+    only_filters = {
+        field: expr
+        for field, expr in db.get_filter_exprs().items()
+        if not {field, expr} & selected
+    }
+    return {**exprs, **only_filters}
+
+
+def _page_of_events(
+    db: AnalyticsDatabase,
+    where_clause: str,
+    params: list,
+    limit: int,
+    offset: int,
+    sort_field: str = "timestamp",
+    direction: str = "DESC",
+) -> tuple[str, list[dict]]:
+    """SQL of a page of events, and these events with their properties.
+
+    Equal events always come in the same order: a page goes on where the one before
+    it stopped.
+    """
+    raw = "properties" if db.has_column("properties") else "NULL"
+    # Some engines cannot select the same column twice.
+    exprs = {name: expr for name, expr in _properties(db).items() if name != raw}
+    columns = ["user_id", "event_name", "timestamp", raw, *exprs.values()]
+    then = [sql for field, sql in SORTS.items() if field != sort_field]
+    query = f"""
+        SELECT {", ".join(columns)}
+        FROM events
+        {where_clause}
+        ORDER BY {", ".join([f"{sort_field} {direction}", *then])}
+        LIMIT ? OFFSET ?
+        """
+    params = [*params, limit, offset]
+
+    def properties_of(row: tuple) -> dict:
+        found = json.loads(row[3]) if isinstance(row[3], str) else row[3]
+        values = zip(exprs, row[4:], strict=True)
+        return {
+            **(found if isinstance(found, dict) else {}),
+            **{name: value for name, value in values if value is not None},
+        }
+
+    return interpolate_sql(query, params), [
+        {
+            "user_id": row[0],
+            "event_name": row[1],
+            "timestamp": row[2].isoformat()
+            if isinstance(row[2], datetime)
+            else str(row[2]),
+            "properties": properties_of(row),
+        }
+        for row in db.execute(query, params)
+    ]
 
 
 @router.get("/events")
@@ -46,17 +109,7 @@ def get_top_events(
     ),
 ) -> dict:
     """Get top events by occurrence count within date range."""
-    start_date = parse_date(start_date)
-    end_date = parse_date(end_date)
-    where_clauses = []
-    params = []
-    if start_date:
-        where_clauses.append("timestamp >= ?")
-        params.append(to_sql_datetime(start_date, "00:00:00"))
-    if end_date:
-        where_clauses.append("timestamp <= ?")
-        params.append(to_sql_datetime(end_date, "23:59:59"))
-
+    where_clauses, params = db.between(start_date, end_date)
     if filters:
         filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
         where_clauses.extend(filter_clauses)
@@ -98,10 +151,7 @@ def get_raw_events(
     ),
 ) -> dict:
     """Get raw events data with optional filtering."""
-    start_date = parse_date(start_date)
-    end_date = parse_date(end_date)
-    where_clauses = []
-    params = []
+    where_clauses, params = db.between(start_date, end_date)
     if event_name:
         event_names = [v for v in event_name.split("|") if v]
         if len(event_names) > 1:
@@ -120,85 +170,27 @@ def get_raw_events(
         else:
             where_clauses.append("user_id LIKE ?")
             params.append(f"%{user_id}%")
-    if start_date:
-        where_clauses.append("timestamp >= ?")
-        params.append(to_sql_datetime(start_date, "00:00:00"))
-    if end_date:
-        where_clauses.append("timestamp <= ?")
-        params.append(to_sql_datetime(end_date, "23:59:59"))
-
     if filters:
         filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
         where_clauses.extend(filter_clauses)
         params.extend(filter_params)
 
     where_clause = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
-    order_dir = "ASC" if sort_order.lower() == "asc" else "DESC"
-    allowed_sort_fields = {"timestamp", "user_id", "event_name"}
-    order_field = sort_field if sort_field in allowed_sort_fields else "timestamp"
+    if sort_field not in SORTS:
+        sort_field = "timestamp"
+    direction = "ASC" if sort_order.lower() == "asc" else "DESC"
 
     count_query = f"SELECT COUNT(*) FROM events {where_clause}"
     total = db.execute(count_query, params)[0][0]
-
-    props_col = "properties" if db.has_column("properties") else "NULL"
-    custom_exprs = db.get_custom_prop_exprs()
-    # Exclude custom exprs that duplicate the props_col to avoid double-selecting
-    # the same column (which causes Row namedtuple issues in some backends).
-    filtered_exprs = (
-        {k: v for k, v in custom_exprs.items() if k != "properties"}
-        if props_col == "properties"
-        else custom_exprs
+    query, events = _page_of_events(
+        db, where_clause, params, limit, offset, sort_field, direction
     )
-    # Also select filter field expressions for direct columns not already covered
-    # by custom_prop_exprs (e.g. a `country` column that is a filter field but not
-    # a custom property will otherwise be missing from event.properties).
-    filter_exprs = db.get_filter_exprs()
-    ff_extra = {
-        k: v
-        for k, v in filter_exprs.items()
-        if k not in filtered_exprs and k not in ("properties", props_col)
-    }
-    all_extra = {**filtered_exprs, **ff_extra}
-    custom_names = list(all_extra.keys())
-    extra_cols = (", " + ", ".join(all_extra.values())) if all_extra else ""
-    data_query = f"""
-        SELECT user_id, event_name, timestamp, {props_col}{extra_cols}
-        FROM events
-        {where_clause}
-        ORDER BY {order_field} {order_dir}
-        LIMIT ? OFFSET ?
-        """
-    result = db.execute(data_query, params + [limit, offset])
-
-    def _build_props(row: tuple) -> dict:
-        base = json.loads(row[3]) if isinstance(row[3], str) else (row[3] or {})
-        if not isinstance(base, dict):
-            base = {}
-        for i, name in enumerate(custom_names):
-            val = row[4 + i]
-            if val is not None:
-                base[name] = val
-        return base
-
     return {
-        "sql": [
-            interpolate_sql(count_query, params),
-            interpolate_sql(data_query, params + [limit, offset]),
-        ],
+        "sql": [interpolate_sql(count_query, params), query],
         "total": total,
         "limit": limit,
         "offset": offset,
-        "data": [
-            {
-                "user_id": row[0],
-                "event_name": row[1],
-                "timestamp": row[2].isoformat()
-                if isinstance(row[2], datetime)
-                else str(row[2]),
-                "properties": _build_props(row),
-            }
-            for row in result
-        ],
+        "data": events,
     }
 
 
@@ -209,56 +201,12 @@ def get_user_events(
     limit: int = Query(100, description="Max events to return", ge=1, le=500),
     offset: int = Query(0, description="Offset for pagination", ge=0),
 ) -> dict:
-    """Get all events for a specific user, sorted chronologically (ASC)."""
-    props_col = "properties" if db.has_column("properties") else "NULL"
-    custom_exprs = db.get_custom_prop_exprs()
-    filtered_exprs = (
-        {k: v for k, v in custom_exprs.items() if k != "properties"}
-        if props_col == "properties"
-        else custom_exprs
-    )
-    filter_exprs = db.get_filter_exprs()
-    ff_extra = {
-        k: v
-        for k, v in filter_exprs.items()
-        if k not in filtered_exprs and k not in ("properties", props_col)
-    }
-    all_extra = {**filtered_exprs, **ff_extra}
-    custom_names = list(all_extra.keys())
-    extra_cols = (", " + ", ".join(all_extra.values())) if all_extra else ""
-    user_events_query = f"""
-        SELECT user_id, event_name, timestamp, {props_col}{extra_cols}
-        FROM events
-        WHERE user_id = ?
-        ORDER BY timestamp DESC
-        LIMIT ? OFFSET ?
-        """
-    result = db.execute(user_events_query, [user_id, limit, offset])
-
-    def _build_props(row: tuple) -> dict:
-        base = json.loads(row[3]) if isinstance(row[3], str) else (row[3] or {})
-        if not isinstance(base, dict):
-            base = {}
-        for i, name in enumerate(custom_names):
-            val = row[4 + i]
-            if val is not None:
-                base[name] = val
-        return base
-
+    """Get the events of a user, the newest first."""
+    query, events = _page_of_events(db, "WHERE user_id = ?", [user_id], limit, offset)
     return {
-        "sql": interpolate_sql(user_events_query, [user_id, limit, offset]),
+        "sql": query,
         "user_id": user_id,
         "limit": limit,
         "offset": offset,
-        "data": [
-            {
-                "user_id": row[0],
-                "event_name": row[1],
-                "timestamp": row[2].isoformat()
-                if isinstance(row[2], datetime)
-                else str(row[2]),
-                "properties": _build_props(row),
-            }
-            for row in result
-        ],
+        "data": events,
     }

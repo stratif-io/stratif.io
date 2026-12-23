@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom'
 import { configure } from '@testing-library/react'
-import { vi } from 'vitest'
+import { afterEach, vi } from 'vitest'
 
 configure({ asyncUtilTimeout: 10_000 }) // a busy computer is not a failure
 
@@ -34,14 +34,14 @@ Object.defineProperty(window, 'scrollTo', {
 
 Element.prototype.scrollIntoView = vi.fn()
 
-const localStorageMock = {
-  getItem: vi.fn(),
-  setItem: vi.fn(),
-  removeItem: vi.fn(),
-  clear: vi.fn(),
-  length: 0,
-  key: vi.fn(),
-}
+// What a test leaves there is gone for the next one.
+const kept = new Map<string, string>()
 Object.defineProperty(window, 'localStorage', {
-  value: localStorageMock,
+  value: {
+    getItem: vi.fn((key: string) => kept.get(key) ?? null),
+    setItem: vi.fn((key: string, value: string) => kept.set(key, value)),
+    removeItem: vi.fn((key: string) => kept.delete(key)),
+    clear: vi.fn(() => kept.clear()),
+  },
 })
+afterEach(() => kept.clear())

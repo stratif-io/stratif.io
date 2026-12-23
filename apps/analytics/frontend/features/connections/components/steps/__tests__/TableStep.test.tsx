@@ -1,102 +1,107 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import { openPage, type Answer } from '@/test/app'
 import { TableStep } from '../TableStep'
 
-vi.mock('../../../hooks/useConnectionsData', () => ({
-  useConnectionTables: vi.fn(),
+afterEach(() => vi.useRealTimers())
+
+const item = (kind: string, full_name: string) => ({
+  kind,
+  full_name,
+  name: full_name.split('.').at(-1),
+})
+const TABLES = ['public.events', 'public.users', 'analytics.page_views'].map((full_name) => ({
+  full_name,
 }))
 
-vi.mock('../../TableBrowserPicker', () => ({
-  TableBrowserPicker: () => <div data-testid="table-browser-picker" />,
-}))
-
-import { useConnectionTables } from '../../../hooks/useConnectionsData'
-
-const mockTables = {
-  tables: [
-    { full_name: 'public.events', schema: 'public', table: 'events' },
-    { full_name: 'public.users', schema: 'public', table: 'users' },
-    { full_name: 'analytics.page_views', schema: 'analytics', table: 'page_views' },
-  ],
-}
-
-function renderStep(onConfirm = vi.fn()) {
-  vi.mocked(useConnectionTables).mockReturnValue({
-    data: mockTables,
-    isLoading: false,
-    error: null,
-  } as unknown as ReturnType<typeof useConnectionTables>)
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={qc}>
-      <TableStep connId="conn-1" currentTable="" onConfirm={onConfirm} />
-    </QueryClientProvider>
+function open(currentTable = '', answers?: Record<string, Answer>) {
+  const onConfirm = vi.fn()
+  const page = openPage(
+    <TableStep connId="shop" currentTable={currentTable} onConfirm={onConfirm} />,
+    '/connections',
+    {
+      '/api/connections/shop/tables': { tables: TABLES },
+      '/api/connections/shop/browse': (asked) => ({
+        items:
+          asked.get('schema') === 'public'
+            ? [item('table', 'public.events'), item('table', 'public.users')]
+            : [item('schema', 'public'), item('schema', 'analytics')],
+      }),
+      ...answers,
+    }
   )
+  return { ...page, onConfirm }
 }
 
-beforeEach(() => vi.clearAllMocks())
+const button = (name: string) => screen.findByRole('button', { name })
+const confirm = () => screen.getByRole('button', { name: /confirm table/i })
 
-describe('TableStep', () => {
-  it('renders search input', () => {
-    renderStep()
-    expect(screen.getByPlaceholderText(/search tables/i)).toBeInTheDocument()
-  })
+it('goes through the schemas to a table', async () => {
+  const { user, onConfirm } = open()
+  await user.click(await button('public'))
+  await user.click(await button('events'))
+  expect(screen.getByTestId('selected-table-bar')).toHaveTextContent('public.events')
+  expect(await button('events')).toHaveAttribute('aria-pressed', 'true')
 
-  it('shows all tables when search is empty', () => {
-    renderStep()
-    // When search is empty, shows the browser picker (not the flat list)
-    expect(screen.getByTestId('table-browser-picker')).toBeInTheDocument()
-  })
+  await user.click(confirm())
+  expect(onConfirm).toHaveBeenCalledWith('public.events')
+})
 
-  it('filters tables by search query', async () => {
-    renderStep()
-    await userEvent.type(screen.getByPlaceholderText(/search tables/i), 'events')
-    expect(screen.getByText('public.events')).toBeInTheDocument()
-    expect(screen.queryByText('public.users')).not.toBeInTheDocument()
-  })
+it('comes back from a schema', async () => {
+  const { user } = open()
+  await user.click(await button('public'))
+  await button('events')
+  await user.click(await button('All'))
+  expect(await button('analytics')).toBeInTheDocument()
+})
 
-  it('Confirm Table button is disabled when no table selected', () => {
-    renderStep()
-    expect(screen.getByRole('button', { name: /confirm table/i })).toBeDisabled()
-  })
+it('takes the keyboard into the schema that opens', async () => {
+  const { user } = open()
+  await user.click(await button('public'))
+  expect(screen.getByText('public')).toHaveFocus()
+  await button('events')
+  await user.tab()
+  expect(await button('events')).toHaveFocus()
+})
 
-  it('selecting a table from search results shows it in the selected bar', async () => {
-    renderStep()
-    await userEvent.type(screen.getByPlaceholderText(/search tables/i), 'events')
-    await userEvent.click(screen.getByText('public.events'))
-    expect(screen.getByTestId('selected-table-bar')).toHaveTextContent('public.events')
-  })
+it('finds a table by its name', async () => {
+  const { user, onConfirm } = open()
+  await user.type(await screen.findByPlaceholderText('Search tables…'), 'EVENT')
+  expect(screen.queryByRole('button', { name: 'public.users' })).not.toBeInTheDocument()
+  await user.click(await button('public.events'))
+  await user.click(confirm())
+  expect(onConfirm).toHaveBeenCalledWith('public.events')
+})
 
-  it('Confirm Table button is enabled after selection', async () => {
-    renderStep()
-    await userEvent.type(screen.getByPlaceholderText(/search tables/i), 'events')
-    await userEvent.click(screen.getByText('public.events'))
-    expect(screen.getByRole('button', { name: /confirm table/i })).not.toBeDisabled()
-  })
+it('forgets the search', async () => {
+  const { user } = open()
+  await user.type(await screen.findByPlaceholderText('Search tables…'), 'nothing')
+  expect(screen.getByText('No tables found.')).toBeInTheDocument()
+  await user.click(await button('Clear search'))
+  expect(await button('public')).toBeInTheDocument()
+})
 
-  it('calls onConfirm with the selected full_name when Confirm Table is clicked', async () => {
-    const onConfirm = vi.fn()
-    renderStep(onConfirm)
-    await userEvent.type(screen.getByPlaceholderText(/search tables/i), 'events')
-    await userEvent.click(screen.getByText('public.events'))
-    await userEvent.click(screen.getByRole('button', { name: /confirm table/i }))
-    expect(onConfirm).toHaveBeenCalledWith('public.events')
-  })
+it('starts from the table of today, and waits for one', async () => {
+  const { user } = open('public.events')
+  expect(await screen.findByTestId('selected-table-bar')).toHaveTextContent('public.events')
+  expect(confirm()).toBeEnabled()
+  await user.click(await button('Clear selected table'))
+  expect(screen.queryByTestId('selected-table-bar')).not.toBeInTheDocument()
+  expect(confirm()).toBeDisabled()
+})
 
-  it('shows loading state while tables are fetching', () => {
-    vi.mocked(useConnectionTables).mockReturnValue({
-      data: undefined,
-      isLoading: true,
-      error: null,
-    } as unknown as ReturnType<typeof useConnectionTables>)
-    const qc = new QueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <TableStep connId="conn-1" currentTable="" onConfirm={vi.fn()} />
-      </QueryClientProvider>
-    )
-    expect(screen.getByTestId('table-step-loading')).toBeInTheDocument()
-  })
+it('waits for the tables', async () => {
+  open()
+  expect(screen.getByTestId('table-step-loading')).toHaveTextContent('Loading tables…')
+  await waitFor(() => expect(screen.queryByTestId('table-step-loading')).not.toBeInTheDocument())
+})
+
+it('says that a schema is empty', async () => {
+  open('', { '/api/connections/shop/browse': { items: [] } })
+  expect(await screen.findByText('Nothing here.')).toBeInTheDocument()
+})
+
+it('says why there are no tables', async () => {
+  open('', { '/api/connections/shop/browse': undefined as unknown as Answer })
+  expect(await screen.findByRole('alert')).toHaveTextContent('No answer for')
 })

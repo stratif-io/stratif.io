@@ -1,0 +1,158 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { WordMenu, type WordMenuProps } from "../word-menu";
+
+const COUNTRIES = [
+  { value: "", label: "all countries" },
+  { value: "FR", label: "France", note: "1,204 people" },
+  { value: "DE", label: "Germany", note: "860 people" },
+];
+const LETTERS = [..."abcdefghijkl"].map((letter) => ({
+  value: letter,
+  label: `Letter ${letter}`,
+}));
+
+function menu(props: Partial<WordMenuProps> = {}) {
+  const onChange = vi.fn();
+  render(
+    <WordMenu
+      name="Country"
+      word="all countries"
+      options={COUNTRIES}
+      values={[""]}
+      onChange={onChange}
+      {...props}
+    />,
+  );
+  return { onChange, user: userEvent.setup() };
+}
+const word = () => screen.getByRole("button", { name: /^Country/ });
+const options = () =>
+  screen.getAllByRole("option").map((option) => option.textContent);
+
+describe("WordMenu", () => {
+  it("reads as a word of the sentence, and says what it is", () => {
+    menu();
+    expect(word()).toHaveAccessibleName("Country: all countries");
+  });
+
+  it("keeps the comma that follows on the same line", () => {
+    menu({ end: "," });
+    expect(word().parentElement).toHaveTextContent("all countries,");
+    expect(word().parentElement).toHaveClass("whitespace-nowrap");
+  });
+
+  it("offers the other words, each with its number", async () => {
+    const { user } = menu();
+    await user.click(word());
+    expect(options()).toEqual([
+      "all countries",
+      "France1,204 people",
+      "Germany860 people",
+    ]);
+  });
+
+  it("changes the word and closes", async () => {
+    const { user, onChange } = menu();
+    await user.click(word());
+    await user.click(screen.getByRole("option", { name: /France/ }));
+    expect([onChange.mock.calls, screen.queryByRole("listbox")]).toEqual([
+      [[["FR"]]],
+      null,
+    ]);
+  });
+
+  it("works with the keyboard alone", async () => {
+    const { user, onChange } = menu();
+    word().focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(onChange).toHaveBeenCalledWith(["FR"]);
+  });
+
+  it("searches when there are many", async () => {
+    const { user } = menu({ options: LETTERS, values: ["a"], word: "a" });
+    await user.click(word());
+    await user.type(screen.getByRole("combobox"), "letter k");
+    expect(options()).toEqual(["Letter k"]);
+  });
+
+  it("is ready to search as soon as the options are there", async () => {
+    const props = {
+      name: "Country",
+      word: "all countries",
+      values: [""],
+      onChange: vi.fn(),
+    };
+    const { rerender } = render(<WordMenu {...props} options={[]} loading />);
+    await userEvent.click(word());
+    rerender(<WordMenu {...props} options={LETTERS} />);
+    expect(screen.getByRole("combobox")).toHaveFocus();
+  });
+
+  it("leaves the search to somebody who knows more options", async () => {
+    const onSearch = vi.fn();
+    const { user } = menu({ onSearch });
+    await user.click(word());
+    await user.type(screen.getByRole("combobox"), "zoe");
+    expect([onSearch.mock.lastCall, options().length]).toEqual([["zoe"], 3]);
+  });
+
+  it("takes a word that is not in the list, as it is written", async () => {
+    const { user, onChange } = menu({ options: LETTERS, open: true });
+    await user.click(word());
+    await user.type(screen.getByRole("combobox"), "Quito");
+    expect(options()).toEqual(["Quitoas written"]);
+    await user.keyboard("{Enter}");
+    expect(onChange).toHaveBeenCalledWith(["Quito"]);
+  });
+
+  describe("when several values can be picked", () => {
+    it("adds one with its box, and stays open", async () => {
+      const { user, onChange } = menu({
+        several: true,
+        values: ["FR"],
+        word: "France",
+      });
+      await user.click(word());
+      await user.click(screen.getByTestId("box-DE"));
+      expect([onChange.mock.calls, screen.getByRole("listbox")]).toEqual([
+        [[["FR", "DE"]]],
+        expect.anything(),
+      ]);
+    });
+
+    it("adds one with the space bar", async () => {
+      const { user, onChange } = menu({
+        several: true,
+        values: ["FR"],
+        word: "France",
+      });
+      await user.click(word());
+      await user.keyboard("{ArrowDown} ");
+      expect(onChange).toHaveBeenCalledWith(["FR", "DE"]);
+    });
+
+    it("goes back to all of them when the last one is taken away", async () => {
+      const { user, onChange } = menu({
+        several: true,
+        values: ["FR"],
+        word: "France",
+      });
+      await user.click(word());
+      await user.click(screen.getByTestId("box-FR"));
+      expect(onChange).toHaveBeenCalledWith([]);
+    });
+  });
+
+  it("can end with something else to do", async () => {
+    const onSelect = vi.fn();
+    const { user } = menu({ last: { label: "Remove this step", onSelect } });
+    await user.click(word());
+    await user.click(screen.getByRole("button", { name: "Remove this step" }));
+    expect([onSelect.mock.calls.length, screen.queryByRole("listbox")]).toEqual(
+      [1, null],
+    );
+  });
+});

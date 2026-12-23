@@ -1,66 +1,52 @@
+import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { randomId } from '@stratif-io/design-system'
-import { useEffect, useRef, useState } from 'react'
-import type {
-  CustomProperty,
-  DimensionCategoryConfig,
-  PropertyType,
-  SchemaConfig,
-  SchemaDetectColumn,
-} from '@/types'
-import dimensionCategories from '@/config/dimension-categories.json'
-import { groupDimensionsByCategory } from '@/lib/utils/dimensionCategories'
+import type { FilterField, SchemaConfigBody, SchemaDetectColumn } from '@/types'
 import { migrateFilterFields } from '../utils/migrateFilterFields'
 import {
-  useSchemaConfig,
-  useFilterConfig,
-  useUpsertSchemaConfig,
-  useUpsertFilterConfig,
+  bodyOf,
+  columnOf,
+  filtersOf,
+  formFrom,
+  mappedColumns,
+  withCategory,
+  withColumns,
+  type EnabledFields,
+  type SchemaFormState,
+} from '../utils/schema'
+import { useAutosave } from './useAutosave'
+import {
   useDetectSchema,
+  useFilterConfig,
+  useSchemaConfig,
+  useUpsertFilterConfig,
+  useUpsertSchemaConfig,
 } from './useConnectionsData'
 
-export type UserIdentityKey =
-  'email_field' | 'first_name_field' | 'last_name_field' | 'date_of_birth_field' | 'phone_field'
-
-export type SchemaFormState = {
-  userIdField: string
-  timestampField: string
-  eventNameField: string
-  eventsTable: string
-  sessionTimeoutMinutes: number
-  resurrectionWindowDays: number
-  powerUserThresholdDays: number
-  queryTimeoutSeconds: number
-  maxConcurrentQueries: number
-  customProps: CustomProperty[]
-  userIdentityFields: Record<UserIdentityKey, string | null>
-}
-
+/** A column that was found for a field, until somebody says yes or no. */
 export type PendingDetection = {
   fieldKey: string
   label: string
   proposedColumn: string
 }
 
-const DEFAULT_FORM: SchemaFormState = {
-  userIdField: '',
-  timestampField: '',
-  eventNameField: '',
-  eventsTable: '',
-  sessionTimeoutMinutes: 30,
-  resurrectionWindowDays: 30,
-  powerUserThresholdDays: 4,
-  queryTimeoutSeconds: 10,
-  maxConcurrentQueries: 5,
-  customProps: [],
-  userIdentityFields: {
-    email_field: null,
-    first_name_field: null,
-    last_name_field: null,
-    date_of_birth_field: null,
-    phone_field: null,
-  },
-}
+const SUGGESTIONS = [
+  { from: 'user_id_field', fieldKey: 'userIdField', label: 'User ID' },
+  { from: 'event_name_field', fieldKey: 'eventNameField', label: 'Event name' },
+  { from: 'timestamp_field', fieldKey: 'timestampField', label: 'Timestamp' },
+  { from: 'email_field', fieldKey: 'email_field', label: 'Email' },
+  { from: 'first_name_field', fieldKey: 'first_name_field', label: 'First name' },
+  { from: 'last_name_field', fieldKey: 'last_name_field', label: 'Last name' },
+  { from: 'date_of_birth_field', fieldKey: 'date_of_birth_field', label: 'Date of birth' },
+  { from: 'phone_field', fieldKey: 'phone_field', label: 'Phone' },
+] as const
 
+export type SchemaForm = ReturnType<typeof useSchemaForm>
+
+const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const after = <T>(update: SetStateAction<T>, before: T) =>
+  typeof update === 'function' ? (update as (before: T) => T)(before) : update
+
+/** The settings of a connection. A change is saved by itself; opening them saves nothing. */
 export function useSchemaForm(connId: string) {
   const { data: schemaConfig } = useSchemaConfig(connId)
   const { data: filterConfig, isSuccess: filterConfigLoaded } = useFilterConfig(connId)
@@ -68,91 +54,80 @@ export function useSchemaForm(connId: string) {
   const upsertFilter = useUpsertFilterConfig(connId)
   const detect = useDetectSchema(connId)
 
-  const [form, setForm] = useState<SchemaFormState>(DEFAULT_FORM)
   const [pendingDetections, setPendingDetections] = useState<PendingDetection[]>([])
   const [detectedColumns, setDetectedColumns] = useState<SchemaDetectColumn[]>([])
-  const [enabledFields, setEnabledFields] = useState<
-    Record<string, { label: string; icon: string }>
-  >({})
+  const [foundNothing, setFoundNothing] = useState(false)
 
-  const initialized = useRef(false)
-  const filterInitialized = useRef(false)
-  const schemaTimer = useRef<ReturnType<typeof setTimeout>>()
-  const filterTimer = useRef<ReturnType<typeof setTimeout>>()
+  // What the server has, until somebody changes something.
+  const isKnown = schemaConfig !== undefined
+  const loadedForm = useMemo(() => formFrom(schemaConfig), [schemaConfig])
+  const loadedFields = useMemo((): EnabledFields => {
+    if (!isKnown || !filterConfigLoaded) return {}
+    const saved = migrateFilterFields(filterConfig?.filter_fields ?? [], schemaConfig)
+    return Object.fromEntries(saved.map(({ ref, label, icon }) => [ref, { label, icon }]))
+  }, [isKnown, filterConfigLoaded, filterConfig, schemaConfig])
 
-  useEffect(() => {
-    if (!schemaConfig || initialized.current) return
-    initialized.current = true
-    setForm({
-      userIdField: schemaConfig.user_id_field ?? '',
-      timestampField: schemaConfig.timestamp_field ?? '',
-      eventNameField: schemaConfig.event_name_field ?? '',
-      eventsTable: schemaConfig.events_table ?? '',
-      sessionTimeoutMinutes:
-        schemaConfig.session_timeout_minutes ?? DEFAULT_FORM.sessionTimeoutMinutes,
-      resurrectionWindowDays:
-        schemaConfig.resurrection_window_days ?? DEFAULT_FORM.resurrectionWindowDays,
-      powerUserThresholdDays:
-        schemaConfig.power_user_threshold_days ?? DEFAULT_FORM.powerUserThresholdDays,
-      queryTimeoutSeconds: schemaConfig.query_timeout_seconds ?? DEFAULT_FORM.queryTimeoutSeconds,
-      maxConcurrentQueries:
-        schemaConfig.max_concurrent_queries ?? DEFAULT_FORM.maxConcurrentQueries,
-      customProps: schemaConfig.custom_properties ?? [],
-      userIdentityFields: {
-        email_field: schemaConfig.email_field ?? null,
-        first_name_field: schemaConfig.first_name_field ?? null,
-        last_name_field: schemaConfig.last_name_field ?? null,
-        date_of_birth_field: schemaConfig.date_of_birth_field ?? null,
-        phone_field: schemaConfig.phone_field ?? null,
-      },
-    })
-  }, [schemaConfig])
+  const [changedForm, setChangedForm] = useState<SchemaFormState>()
+  const [changedFields, setChangedFields] = useState<EnabledFields>()
+  const form = changedForm ?? loadedForm
+  const enabledFields = changedFields ?? loadedFields
+  const filters = filtersOf(form, enabledFields)
 
-  useEffect(() => {
-    if (!filterConfigLoaded || filterInitialized.current) return
-    if (!schemaConfig) return // wait for schemaConfig before migrating
-    filterInitialized.current = true
-    const migrated = migrateFilterFields(
-      filterConfig?.filter_fields ?? [],
-      schemaConfig as SchemaConfig
-    )
-    const fields: Record<string, { label: string; icon: string }> = {}
-    for (const f of migrated) {
-      const key = f.ref || f.field
-      if (key) fields[key] = { label: f.label, icon: f.icon }
-    }
-    setEnabledFields(fields)
-  }, [filterConfigLoaded, filterConfig, schemaConfig])
+  const schemaSave = useAutosave(800)
+  const filterSave = useAutosave(600)
+  const sentSchema = useRef<SchemaConfigBody>()
+  const sentFilters = useRef<FilterField[]>()
+
+  const saveSchema: typeof upsert.mutate = (...sent) => {
+    sentSchema.current = sent[0]
+    upsert.mutate(...sent)
+  }
+
+  function saveFilters(filter_fields: FilterField[]) {
+    sentFilters.current = filter_fields
+    upsertFilter.mutate({ filter_fields })
+  }
+
+  /** Sends again what was refused. */
+  function retry() {
+    if (upsert.isError) saveSchema(sentSchema.current!)
+    if (upsertFilter.isError) saveFilters(sentFilters.current!)
+  }
 
   useEffect(() => {
-    if (!initialized.current) return
-    clearTimeout(schemaTimer.current)
-    schemaTimer.current = setTimeout(() => {
-      upsert.mutate(buildSavePayload(form))
-    }, 800)
-    return () => clearTimeout(schemaTimer.current)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- upsert/upsertFilter are new objects each render; only form/enabledFields changes should trigger saves
-  }, [form])
+    if (!isKnown || !changedForm) return
+    const body = bodyOf(changedForm)
+    if (isSame(body, sentSchema.current ?? bodyOf(loadedForm))) schemaSave.forget()
+    else schemaSave.later(() => saveSchema(body))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change is worth saving
+  }, [changedForm])
 
   useEffect(() => {
-    if (!filterInitialized.current) return
-    clearTimeout(filterTimer.current)
-    filterTimer.current = setTimeout(() => {
-      upsertFilter.mutate({
-        filter_fields: Object.entries(enabledFields).map(([ref, { label, icon }]) => ({
-          ref,
-          field: '',
-          label,
-          icon,
-        })),
-      })
-    }, 600)
-    return () => clearTimeout(filterTimer.current)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- upsert/upsertFilter are new objects each render; only form/enabledFields changes should trigger saves
-  }, [enabledFields])
+    if (!isKnown || !(changedForm || changedFields)) return
+    if (isSame(filters, sentFilters.current ?? filtersOf(loadedForm, loadedFields)))
+      filterSave.forget()
+    else filterSave.later(() => saveFilters(filters))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change is worth saving
+  }, [changedForm, changedFields])
+
+  function setForm(update: SetStateAction<SchemaFormState>) {
+    setChangedForm((changed) => after(update, changed ?? loadedForm))
+  }
 
   function updateForm(patch: Partial<SchemaFormState>) {
     setForm((prev) => ({ ...prev, ...patch }))
+  }
+
+  function setEnabledFields(update: SetStateAction<EnabledFields>) {
+    setChangedFields((changed) => after(update, changed ?? loadedFields))
+  }
+
+  /** For what somebody confirms: they may be on their way out. */
+  function saveNow(patch: Partial<SchemaFormState>, options?: Parameters<typeof upsert.mutate>[1]) {
+    const next = { ...form, ...patch }
+    schemaSave.forget()
+    setChangedForm(next)
+    saveSchema(bodyOf(next), options)
   }
 
   function toggleFilter(ref: string, label: string, icon: string) {
@@ -168,121 +143,50 @@ export function useSchemaForm(connId: string) {
 
   function handleDetect() {
     detect.mutate(form.eventsTable, {
-      onSuccess: (data) => {
-        // Do NOT update eventsTable — the user chose it explicitly in the Table step.
-        // Detection only populates column mappings for the already-chosen table.
-        if (data.columns?.length) {
-          const topLevelCols = data.columns as SchemaDetectColumn[]
-          const nestedCols = (data.proposed_custom_properties ?? []).map(
-            (p: { path: string; type: string }) => ({ name: p.path, type: p.type })
-          )
-          const allCols = [...topLevelCols, ...nestedCols]
-          setDetectedColumns(Array.from(new Map(allCols.map((c) => [c.name, c])).values()))
-        }
+      // The table stays the one that somebody chose: this only looks at its columns.
+      onSuccess: ({ columns = [], suggestions, proposed_custom_properties: proposed = [] }) => {
+        const nested = proposed.map(({ path, type }) => ({ name: path, type }))
+        const all = new Map([...columns, ...nested].map((column) => [column.name, column]))
+        if (columns.length) setDetectedColumns([...all.values()])
 
-        const pending: PendingDetection[] = []
-        const fieldMap: Record<string, { key: string; label: string }> = {
-          user_id_field: { key: 'userIdField', label: 'User ID' },
-          event_name_field: { key: 'eventNameField', label: 'Event Name' },
-          timestamp_field: { key: 'timestampField', label: 'Timestamp' },
-          email_field: { key: 'email_field', label: 'Email' },
-          first_name_field: { key: 'first_name_field', label: 'First Name' },
-          last_name_field: { key: 'last_name_field', label: 'Last Name' },
-          date_of_birth_field: { key: 'date_of_birth_field', label: 'Date of Birth' },
-          phone_field: { key: 'phone_field', label: 'Phone' },
-        }
-        for (const [apiKey, { key, label }] of Object.entries(fieldMap)) {
-          const suggested = (data.suggestions as Record<string, string | null>)[apiKey]
-          if (suggested) {
-            pending.push({ fieldKey: key, label, proposedColumn: suggested })
-          }
-        }
+        const pending = SUGGESTIONS.flatMap(({ from, fieldKey, label }) => {
+          const proposedColumn = suggestions[from]
+          const isNew = proposedColumn && proposedColumn !== columnOf(form, fieldKey)
+          return isNew ? [{ fieldKey, label, proposedColumn }] : []
+        })
         setPendingDetections(pending)
 
-        if (data.proposed_custom_properties?.length) {
-          const proposals = data.proposed_custom_properties as Array<{
-            name: string
-            path: string
-            type: PropertyType
-          }>
-          const allCats = dimensionCategories as DimensionCategoryConfig[]
-          const groups = groupDimensionsByCategory(
-            proposals.map((p) => ({ value: p.name, label: p.name })),
-            allCats
-          )
-          const categoryMap = new Map<string, string>()
-          for (const group of groups) {
-            for (const dim of group.dimensions) categoryMap.set(dim.value, group.category.id)
-          }
-          const propsWithCategory: CustomProperty[] = proposals.map((p) => ({
-            ...p,
-            id: randomId(),
-            category: categoryMap.get(p.name),
+        const mapped = mappedColumns(form)
+        const known = new Set(form.customProps.map(({ path }) => path))
+        const added = proposed
+          .filter(({ path }) => !mapped.has(path) && !known.has(path))
+          .map(({ name, path, type }) => withCategory({ id: randomId(), name, path, type }))
+        if (proposed.length)
+          setForm((prev) => ({
+            ...prev,
+            customProps: [...prev.customProps.filter(({ path }) => !mapped.has(path)), ...added],
           }))
-          setForm((prev) => {
-            const reservedPaths = new Set([
-              prev.userIdField,
-              prev.eventNameField,
-              prev.timestampField,
-              ...Object.values(prev.userIdentityFields).filter(Boolean),
-            ])
-            const existingPaths = new Set(prev.customProps.map((cp) => cp.path))
-            // Also remove any existing custom props that now conflict with reserved fields
-            const cleanedProps = prev.customProps.filter((p) => !reservedPaths.has(p.path))
-            const newProps = propsWithCategory.filter(
-              (p) => !existingPaths.has(p.path) && !reservedPaths.has(p.path)
-            )
-            if (!newProps.length && cleanedProps.length === prev.customProps.length) return prev
-            return { ...prev, customProps: [...cleanedProps, ...newProps] }
-          })
-        }
+        setFoundNothing(!pending.length && !added.length)
       },
     })
   }
 
   function acceptDetection(fieldKey: string) {
-    const det = pendingDetections.find((d) => d.fieldKey === fieldKey)
-    if (!det) return
-    if (['userIdField', 'eventNameField', 'timestampField'].includes(fieldKey)) {
-      updateForm({ [fieldKey]: det.proposedColumn } as Partial<SchemaFormState>)
-    } else {
-      updateForm({
-        userIdentityFields: { ...form.userIdentityFields, [fieldKey]: det.proposedColumn },
-      })
-    }
-    setPendingDetections((prev) => prev.filter((d) => d.fieldKey !== fieldKey))
+    updateForm(
+      withColumns(
+        form,
+        pendingDetections.filter((one) => one.fieldKey === fieldKey)
+      )
+    )
+    rejectDetection(fieldKey)
   }
 
   function rejectDetection(fieldKey: string) {
-    setPendingDetections((prev) => prev.filter((d) => d.fieldKey !== fieldKey))
+    setPendingDetections((prev) => prev.filter((one) => one.fieldKey !== fieldKey))
   }
 
   function acceptAllDetections() {
-    const identityPatch: Partial<Record<UserIdentityKey, string>> = {}
-    const topLevelPatch: Partial<
-      Pick<
-        SchemaFormState,
-        'userIdField' | 'eventNameField' | 'timestampField' | 'userIdentityFields'
-      >
-    > = {}
-    for (const det of pendingDetections) {
-      if (['userIdField', 'eventNameField', 'timestampField'].includes(det.fieldKey)) {
-        topLevelPatch[det.fieldKey as 'userIdField' | 'eventNameField' | 'timestampField'] =
-          det.proposedColumn
-      } else {
-        identityPatch[det.fieldKey as UserIdentityKey] = det.proposedColumn
-      }
-    }
-    if (Object.keys(identityPatch).length) {
-      topLevelPatch.userIdentityFields = { ...form.userIdentityFields, ...identityPatch }
-    }
-    if (Object.keys(topLevelPatch).length) {
-      const merged = { ...form, ...topLevelPatch }
-      // Flush immediately so the save is not lost if the component unmounts (e.g. navigation).
-      clearTimeout(schemaTimer.current)
-      upsert.mutate(buildSavePayload(merged))
-      updateForm(topLevelPatch)
-    }
+    saveNow(withColumns(form, pendingDetections))
     setPendingDetections([])
   }
 
@@ -290,34 +194,22 @@ export function useSchemaForm(connId: string) {
     form,
     updateForm,
     setForm,
+    saveNow,
     pendingDetections,
     setPendingDetections,
     detectedColumns,
     enabledFields,
     setEnabledFields,
+    filters,
     toggleFilter,
     detect,
+    foundNothing,
     handleDetect,
     acceptDetection,
     rejectDetection,
     acceptAllDetections,
     upsert,
     upsertFilter,
-  }
-}
-
-function buildSavePayload(form: SchemaFormState) {
-  return {
-    user_id_field: form.userIdField,
-    event_name_field: form.eventNameField,
-    timestamp_field: form.timestampField,
-    events_table: form.eventsTable,
-    session_timeout_minutes: form.sessionTimeoutMinutes,
-    resurrection_window_days: form.resurrectionWindowDays,
-    power_user_threshold_days: form.powerUserThresholdDays,
-    query_timeout_seconds: form.queryTimeoutSeconds,
-    max_concurrent_queries: form.maxConcurrentQueries,
-    custom_properties: form.customProps,
-    ...form.userIdentityFields,
+    retry,
   }
 }

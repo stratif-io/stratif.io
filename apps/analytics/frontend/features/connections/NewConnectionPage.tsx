@@ -1,6 +1,5 @@
-import { useState, useRef } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, CheckCircle, XCircle, Loader2 } from 'lucide-react'
 import {
   Button,
   Input,
@@ -12,58 +11,35 @@ import {
   SelectValue,
 } from '@stratif-io/design-system'
 import { DbLogo } from '@/components/DbLogo'
-import { SPACING } from '@/lib/constants'
-import { ConnectionSetupLayout } from './components/ConnectionSetupLayout'
-import { CredentialFields } from './components/ConnectionConfigTab'
-import { buildCredentials } from './components/ConnectionConfigTab.helpers'
-import { useCreateConnection, useTestConnection } from './hooks/useConnectionsData'
 import { useAnalytics } from '@/lib/analytics'
 import type { DbType } from '@/types'
+import { ConnectionSetupLayout } from './components/ConnectionSetupLayout'
+import { CredentialFields } from './components/CredentialFields'
+import { Problem } from './components/Step'
+import { credentialsFrom, type Typed } from './credentials'
+import { ENGINES } from './engines'
+import { useCreateConnection, useTestConnection } from './hooks/useConnectionsData'
 
-const DB_TYPES: { value: DbType; label: string }[] = [
-  { value: 'duckdb', label: 'DuckDB' },
-  { value: 'postgresql', label: 'PostgreSQL' },
-  { value: 'databricks', label: 'Databricks' },
-  { value: 'snowflake', label: 'Snowflake' },
-  { value: 'clickhouse', label: 'ClickHouse' },
-  { value: 'sqlite', label: 'SQLite' },
-]
-
+/** The first of the four steps, for a connection that does not exist yet. */
 export function NewConnectionPage() {
   const navigate = useNavigate()
   const { track } = useAnalytics()
   const create = useCreateConnection()
   const test = useTestConnection()
-  const formRef = useRef<HTMLFormElement>(null)
-
   const [name, setName] = useState('')
   const [dbType, setDbType] = useState<DbType>('duckdb')
+  const [typed, setTyped] = useState<Typed>({})
 
-  const testStatus = test.isPending
-    ? 'testing'
-    : test.data?.ok === true
-      ? 'connected'
-      : test.data?.ok === false || test.error
-        ? 'failed'
-        : 'idle'
-
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const credentials = buildCredentials(dbType, e.currentTarget)
+  function submit(event: FormEvent) {
+    event.preventDefault()
     create.mutate(
-      { name, db_type: dbType, credentials },
+      { name, db_type: dbType, credentials: credentialsFrom(dbType, typed) },
       {
-        onSuccess: (conn) => {
+        onSuccess: ({ id }) => {
           track('connection_created', { db_type: dbType })
-          test.mutate(conn.id, {
-            onSuccess: (result) => {
-              if (result.ok) {
-                navigate(`/connections/${conn.id}/table`)
-              } else {
-                navigate(`/connections/${conn.id}/credentials`)
-              }
-            },
-            onError: () => navigate(`/connections/${conn.id}/credentials`),
+          test.mutate(id, {
+            onSettled: (answer) =>
+              navigate(`/connections/${id}/${answer?.ok ? 'table' : 'credentials'}`),
           })
         },
       }
@@ -71,122 +47,60 @@ export function NewConnectionPage() {
   }
 
   return (
-    <div className={SPACING.page}>
-      <div className="mb-4">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="-ml-2 text-muted-foreground"
-          onClick={() => navigate('/connections')}
-        >
-          <ArrowLeft className="h-4 w-4 mr-1.5" />
-          Connections
-        </Button>
-      </div>
-
-      <ConnectionSetupLayout
-        connectionName={name || 'New Connection'}
-        dbType={dbType}
-        testStatus={testStatus}
-        currentStep="credentials"
-        completedSteps={[]}
-        onStepClick={() => {}}
-      >
-        {/* Test state banner */}
-        <div
-          className={
-            testStatus === 'testing'
-              ? 'flex items-center gap-2 px-4 py-3 text-sm text-blue-700 bg-blue-50 border-b'
-              : testStatus === 'connected'
-                ? 'flex items-center gap-2 px-4 py-3 text-sm text-green-700 bg-green-50 border-b'
-                : testStatus === 'failed'
-                  ? 'flex items-center gap-2 px-4 py-3 text-sm text-red-700 bg-red-50 border-b'
-                  : 'hidden'
-          }
-        >
-          {testStatus === 'testing' && <Loader2 className="h-4 w-4 animate-spin" />}
-          {testStatus === 'connected' && <CheckCircle className="h-4 w-4" />}
-          {testStatus === 'failed' && <XCircle className="h-4 w-4" />}
-          <span>
-            {testStatus === 'testing' && 'Testing connection…'}
-            {testStatus === 'connected' && 'Connected — redirecting to table setup…'}
-            {testStatus === 'failed' && 'Test failed — redirecting to credentials to fix…'}
+    <ConnectionSetupLayout
+      title="Connect a database"
+      line="First how to reach it, then which table holds the events, and which column holds what."
+      step="credentials"
+    >
+      <form onSubmit={submit} className="flex max-w-[560px] flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="database-type">Database type</Label>
+          <Select value={dbType} onValueChange={(value) => setDbType(value as DbType)}>
+            <SelectTrigger id="database-type">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ENGINES.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  <span className="flex items-center gap-2">
+                    <DbLogo dbType={value} size={16} />
+                    {label}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="connection-name">Connection name</Label>
+          <Input
+            id="connection-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Product warehouse"
+            maxLength={100}
+            pattern=".*\S.*"
+            required
+          />
+        </div>
+        <CredentialFields
+          dbType={dbType}
+          typed={typed}
+          onType={(field, value) => setTyped({ ...typed, [field]: value })}
+        />
+        {create.error && <Problem>{create.error.message}</Problem>}
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button type="submit" loading={create.isPending || test.isPending}>
+            Create connection
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => navigate('/connections')}>
+            Cancel
+          </Button>
+          <span role="status" className="text-sm text-muted-foreground">
+            {test.isPending && 'Testing the connection…'}
           </span>
         </div>
-
-        {/* Form */}
-        <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col h-full">
-          <div className="flex-1 overflow-auto p-4 space-y-4">
-            {/* DB type */}
-            <div className="space-y-1.5">
-              <Label>Database Type</Label>
-              <Select value={dbType} onValueChange={(v) => setDbType(v as DbType)}>
-                <SelectTrigger>
-                  <SelectValue>
-                    <span className="flex items-center gap-2">
-                      <DbLogo dbType={dbType} size={16} />
-                      {DB_TYPES.find((t) => t.value === dbType)?.label}
-                    </span>
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {DB_TYPES.map((t) => (
-                    <SelectItem key={t.value} value={t.value}>
-                      <span className="flex items-center gap-2">
-                        <DbLogo dbType={t.value} size={16} />
-                        {t.label}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Name */}
-            <div className="space-y-1.5">
-              <Label htmlFor="conn-name">Connection Name</Label>
-              <Input
-                id="conn-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="My Production DB"
-                required
-                maxLength={100}
-              />
-            </div>
-
-            {/* Credentials */}
-            <div className="rounded-md border p-3 space-y-3">
-              <p className="text-xs font-medium text-muted-foreground tracking-wide uppercase">
-                Credentials
-              </p>
-              <CredentialFields dbType={dbType} fields={{}} />
-            </div>
-
-            {create.isError && <p className="text-sm text-destructive">{create.error?.message}</p>}
-          </div>
-
-          {/* Footer */}
-          <div className="flex items-center justify-end px-4 py-3 border-t gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/connections')}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={create.isPending || test.isPending || !name.trim()}
-            >
-              {create.isPending || test.isPending ? 'Creating…' : 'Create Connection'}
-            </Button>
-          </div>
-        </form>
-      </ConnectionSetupLayout>
-    </div>
+      </form>
+    </ConnectionSetupLayout>
   )
 }

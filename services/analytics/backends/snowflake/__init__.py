@@ -9,6 +9,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from services.analytics.backends._utils import (
+    finite,
     infer_type,
     pick_events_table,
     suggest_fields,
@@ -29,6 +30,10 @@ class SnowflakeBackend:
     @property
     def use_pool(self) -> bool:
         return True
+
+    @property
+    def dates_are_texts(self) -> bool:
+        return False
 
     def parse_credentials(self, raw: dict) -> SnowflakeCredentials:
         return SnowflakeCredentials.model_validate(raw)
@@ -286,6 +291,12 @@ class SnowflakeBackend:
     def date_trunc(self, unit: str, col: str) -> str:
         return f"DATE_TRUNC('{unit}', {col})"
 
+    def add_days(self, day: str, days: str) -> str:
+        return f"({day} + {days})"
+
+    def lead(self, column: str, rows: int, window: str) -> str:
+        return f"LEAD({column}, {rows}) OVER ({window})"
+
     def date_diff_days(self, start: str, end: str) -> str:
         return f"DATEDIFF('day', {start}, {end})"
 
@@ -301,6 +312,13 @@ class SnowflakeBackend:
     def cast_to_text(self, expr: str) -> str:
         return f"{expr}::string"
 
+    def contains(self, expr: str) -> str:
+        return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"
+
+    def to_number(self, expr: str) -> str:
+        # The TRY_ functions only read texts.
+        return finite(f"TRY_TO_DOUBLE({self.cast_to_text(expr)})")
+
     def json_extract_string(self, col: str, key: str) -> str:
         return f"{col}:{key}::string"
 
@@ -308,7 +326,9 @@ class SnowflakeBackend:
         return f"EXTRACT(HOUR FROM {col})"
 
     def extract_day_of_week(self, col: str) -> str:
-        return f"DAYOFWEEK({col})"
+        # From 1 for Monday to 7 for Sunday, when DAYOFWEEK depends on the account.
+        # The driver would read a "%" as a value.
+        return f"MOD(DAYOFWEEKISO({col}), 7)"
 
     def extract_year(self, col: str) -> str:
         return f"EXTRACT(YEAR FROM {col})"

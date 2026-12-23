@@ -1,0 +1,173 @@
+/** The shapes of the figures, as pure functions: no DOM, no React. */
+
+export type Point = [x: number, y: number];
+export type Segment = [from: Point, a: Point, b: Point, to: Point];
+
+/**
+ * Smooth curves through every point that never go above or below the numbers
+ * they join (monotone cubic interpolation, Steffen 1990).
+ */
+export function smooth(points: Point[]): Segment[] {
+  const last = points.length - 1;
+  if (last < 1) return [];
+  const slope = (i: number) =>
+    (points[i + 1][1] - points[i][1]) / (points[i + 1][0] - points[i][0]);
+
+  const tangents: number[] = [];
+  for (let i = 1; i < last; i++) {
+    const before = slope(i - 1);
+    const after = slope(i);
+    const left = points[i][0] - points[i - 1][0];
+    const right = points[i + 1][0] - points[i][0];
+    const middle = (before * right + after * left) / (left + right);
+    tangents[i] =
+      (Math.sign(before) + Math.sign(after)) *
+        Math.min(Math.abs(before), Math.abs(after), Math.abs(middle) / 2) || 0;
+  }
+  tangents[0] = last > 1 ? (3 * slope(0) - tangents[1]) / 2 : slope(0);
+  tangents[last] =
+    last > 1 ? (3 * slope(last - 1) - tangents[last - 1]) / 2 : slope(0);
+
+  return points.slice(1).map((to, i) => {
+    const from = points[i];
+    const third = (to[0] - from[0]) / 3;
+    return [
+      from,
+      [from[0] + third, from[1] + third * tangents[i]],
+      [to[0] - third, to[1] - third * tangents[i + 1]],
+      to,
+    ];
+  });
+}
+
+const tenth = (value: number) => Math.round(value * 10) / 10;
+export const xy = ([x, y]: Point) => `${tenth(x)} ${tenth(y)}`;
+
+export function linePath(points: Point[]): string {
+  if (points.length === 0) return "";
+  const curves = smooth(points).map(
+    ([, a, b, to]) => `C${xy(a)} ${xy(b)} ${xy(to)}`,
+  );
+  return `M${xy(points[0])}${curves.join("")}`;
+}
+
+/** The surface between two curves that share their horizontal positions. */
+export function bandPath(top: Point[], bottom: Point[]): string {
+  if (top.length === 0) return "";
+  const back = smooth(bottom)
+    .reverse()
+    .map(([to, b, a]) => `C${xy(a)} ${xy(b)} ${xy(to)}`);
+  return `${linePath(top)}L${xy(bottom[bottom.length - 1])}${back.join("")}Z`;
+}
+
+export interface Scale {
+  /** The number at the top of the figure. */
+  top: number;
+  /** The numbers to write along it. */
+  at: number[];
+}
+
+const ALMOST = 1e-9; // what a division leaves behind
+
+/** Round numbers from zero to a little above `max`, about `want` of them. */
+export function scaleFor(max: number, want = 4, endsOnly = false): Scale {
+  if (max <= 0) return { top: 1, at: [0, 1] };
+  const rough = max / want;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const whole = max >= 3; // half an event means nothing
+  const step =
+    [1, 2, 2.5, 5, 10]
+      .map((k) => k * power)
+      .find((s) => s >= rough && (!whole || Number.isInteger(s))) ??
+    Math.ceil(rough);
+  const round = Math.ceil(max / step - ALMOST) * step;
+  if (endsOnly) return { top: round, at: [0, round] };
+  const top = round / max > 1.18 ? max * 1.05 : round;
+  const count = Math.floor(top / step + ALMOST) + 1;
+  return { top, at: Array.from({ length: count }, (_, i) => i * step) };
+}
+
+/** Places labels as near as possible to where they want to be, `gap` apart. */
+export function dodge(
+  wanted: number[],
+  gap: number,
+  low: number,
+  high: number,
+): number[] {
+  const placed = wanted.map((y) => Math.min(high, Math.max(low, y)));
+  for (let i = 1; i < placed.length; i++)
+    placed[i] = Math.max(placed[i], placed[i - 1] + gap);
+  let floor = high;
+  for (let i = placed.length - 1; i >= 0; i--) {
+    placed[i] = Math.min(placed[i], floor);
+    floor = placed[i] - gap;
+  }
+  return placed;
+}
+
+// Steps that fall on the same day of the week, or on round numbers.
+const STEPS = [1, 2, 3, 4, 5, 7, 10, 13, 14, 28, 56, 91, 182, 364];
+
+/** Which of `count` points get a label, when each label takes `room` pixels. */
+export function spacedIndexes(
+  count: number,
+  width: number,
+  room: number,
+): number[] {
+  const fits = (step: number) => ((count - 1) / step) * room <= width;
+  const step = STEPS.find(fits) ?? Math.max(1, count - 1);
+  return Array.from(
+    { length: Math.floor((count - 1) / step) + 1 },
+    (_, i) => i * step,
+  );
+}
+
+/** Where a figure draws: `count` points from left to right, zero to `max` upwards. */
+export interface Frame {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  count: number;
+  max: number;
+}
+
+export const xOf = (frame: Frame, index: number) =>
+  frame.left +
+  (frame.count > 1
+    ? (index * frame.width) / (frame.count - 1)
+    : frame.width / 2);
+
+export const yOf = (frame: Frame, value: number) =>
+  frame.top + frame.height - (value / frame.max) * frame.height;
+
+export const baseOf = (frame: Frame) => frame.top + frame.height;
+
+/** The point under the pointer. */
+export function indexAt(
+  frame: Pick<Frame, "left" | "width" | "count">,
+  x: number,
+): number {
+  const share = (x - frame.left) / Math.max(1, frame.width);
+  const index = Math.round(share * (frame.count - 1));
+  return Math.min(frame.count - 1, Math.max(0, index));
+}
+
+const HIGH = 46; // the words of a flag, above its point
+const CLEAR = 12; // and above a line that climbs into them
+
+/**
+ * Where a flag planted on a line has its words, `room` pixels long: on its right,
+ * unless the line climbs into them and the left is free.
+ */
+export function flagOn(line: Point[], at: number, room: number, frame: Frame) {
+  const [x, y] = line[at];
+  const above = (points: Point[]) =>
+    Math.min(y - HIGH, ...points.map(([, y]) => y - CLEAR));
+  const after = line.findIndex(([x2]) => x2 >= x + room);
+  const before = line.filter(([x2]) => x2 <= x - room).length - 1;
+  const right = above(line.slice(at, after < 0 ? undefined : after + 1));
+  const left = above(line.slice(Math.max(0, before), at + 1));
+  const flip = after < 0 || (before >= 0 && left > right);
+  return { flip, y: Math.max(frame.top - CLEAR, flip ? left : right) };
+}

@@ -30,7 +30,7 @@ function ScaleSelect({
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-8 text-xs bg-muted/40 border border-border rounded-md px-2 text-foreground"
+      className="h-8 text-xs bg-muted rounded-md px-2 text-foreground"
     >
       {SCALE_OPTIONS.map((s) => (
         <option key={s} value={s}>
@@ -52,7 +52,7 @@ function OptionA() {
   return (
     <div className="flex items-center gap-3 flex-wrap">
       <ScaleSelect value={scale} onChange={setScale} />
-      <span className="text-[11px] font-medium text-muted-foreground bg-muted/60 rounded px-2 py-0.5 shrink-0">
+      <span className="text-xs text-muted-foreground bg-muted rounded px-2 py-0.5 shrink-0">
         🎯 Goal: {users} users
       </span>
       <div className="flex items-center gap-1.5">
@@ -60,14 +60,14 @@ function OptionA() {
           type="date"
           value={start}
           onChange={(e) => setStart(e.target.value)}
-          className="h-8 w-32 bg-muted/40 text-xs"
+          className="h-8 w-32 text-xs"
         />
         <span className="text-muted-foreground text-xs">→</span>
         <Input
           type="date"
           value={end}
           onChange={(e) => setEnd(e.target.value)}
-          className="h-8 w-32 bg-muted/40 text-xs"
+          className="h-8 w-32 text-xs"
         />
       </div>
       <div className="flex items-center gap-1">
@@ -76,7 +76,7 @@ function OptionA() {
           type="number"
           value={users}
           onChange={(e) => setUsers(e.target.value)}
-          className="h-8 w-24 bg-muted/40 text-xs"
+          className="h-8 w-24 text-xs"
         />
         <Tooltip.Provider delayDuration={0}>
           <Tooltip.Root>
@@ -88,7 +88,7 @@ function OptionA() {
             <Tooltip.Portal>
               <Tooltip.Content
                 side="bottom"
-                className="z-50 max-w-xs rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
+                className="z-50 max-w-xs rounded-xl bg-popover px-3 py-2 text-xs text-popover-foreground shadow-lift"
               >
                 <p className="font-medium mb-1">
                   How these controls work together
@@ -107,7 +107,7 @@ function OptionA() {
                     overrides the target volume.
                   </li>
                 </ul>
-                <Tooltip.Arrow className="fill-border" />
+                <Tooltip.Arrow className="fill-popover" />
               </Tooltip.Content>
             </Tooltip.Portal>
           </Tooltip.Root>
@@ -141,14 +141,14 @@ function OptionB() {
           type="date"
           value={start}
           onChange={(e) => setStart(e.target.value)}
-          className="h-8 w-32 bg-muted/40 text-xs"
+          className="h-8 w-32 text-xs"
         />
         <span className="text-muted-foreground text-xs">→</span>
         <Input
           type="date"
           value={end}
           onChange={(e) => setEnd(e.target.value)}
-          className="h-8 w-32 bg-muted/40 text-xs"
+          className="h-8 w-32 text-xs"
         />
       </div>
       <div className="flex items-center gap-1.5">
@@ -157,11 +157,11 @@ function OptionB() {
           type="number"
           value={users}
           onChange={(e) => setUsers(Number(e.target.value))}
-          className="h-8 w-24 bg-muted/40 text-xs"
+          className="h-8 w-24 text-xs"
         />
       </div>
       {/* derived summary */}
-      <span className="text-[11px] font-medium text-primary bg-primary/8 border border-primary/20 rounded-full px-2.5 py-0.5 shrink-0 whitespace-nowrap">
+      <span className="text-xs text-muted-foreground shrink-0 whitespace-nowrap">
         ~{users.toLocaleString()} users · {days}d · ~{sessionsPerDay}/day
       </span>
     </div>
@@ -189,9 +189,7 @@ function OptionC() {
       {/* grouped cluster */}
       <div className="flex items-center border border-border rounded-lg bg-muted/20 divide-x divide-border overflow-hidden h-8">
         <div className="flex items-center gap-1.5 px-2.5 h-full">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-            Window
-          </span>
+          <span className="text-xs text-faint">Window</span>
           <Input
             type="date"
             value={start}
@@ -205,14 +203,12 @@ function OptionC() {
             onChange={(e) => setEnd(e.target.value)}
             className="h-6 w-28 bg-transparent border-0 shadow-none text-xs px-0 focus-visible:ring-0"
           />
-          <span className="text-[10px] text-muted-foreground shrink-0">
+          <span className="text-xs text-muted-foreground shrink-0">
             ({days}d)
           </span>
         </div>
         <div className="flex items-center gap-1.5 px-2.5 h-full">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
-            Users
-          </span>
+          <span className="text-xs text-faint">Users</span>
           <Input
             type="number"
             value={users}
@@ -273,20 +269,16 @@ function OptionD() {
     <div className="flex items-center gap-3 flex-wrap">
       {/* Scale — primary */}
       <div className="flex flex-col gap-0.5">
-        <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/60 px-0.5">
-          Scale
-        </span>
+        <span className="text-xs text-faint px-0.5">Scale</span>
         <ScaleSelect value={scale} onChange={handleScaleChange} />
       </div>
 
       {/* Dates — override */}
       <div className="flex flex-col gap-0.5">
         <div className="flex items-center gap-1 px-0.5">
-          <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/60">
-            Window
-          </span>
+          <span className="text-xs text-faint">Window</span>
           {daysOverridden && (
-            <span className="text-[9px] bg-amber-500/15 text-amber-600 dark:text-amber-400 rounded px-1 font-medium">
+            <span className="text-xs bg-muted text-hot-ink rounded px-1 font-medium">
               override
             </span>
           )}
@@ -296,27 +288,25 @@ function OptionD() {
             type="date"
             value={effectiveStart}
             onChange={(e) => setStart(e.target.value)}
-            className="h-8 w-32 bg-muted/40 text-xs"
+            className="h-8 w-32 text-xs"
           />
           <span className="text-muted-foreground text-xs">→</span>
           <Input
             type="date"
             value={effectiveEnd}
             onChange={(e) => setEnd(e.target.value)}
-            className="h-8 w-32 bg-muted/40 text-xs"
+            className="h-8 w-32 text-xs"
           />
-          <span className="text-[10px] text-muted-foreground">({days}d)</span>
+          <span className="text-xs text-muted-foreground">({days}d)</span>
         </div>
       </div>
 
       {/* Users — override */}
       <div className="flex flex-col gap-0.5">
         <div className="flex items-center gap-1 px-0.5">
-          <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground/60">
-            Users
-          </span>
+          <span className="text-xs text-faint">Users</span>
           {usersOverridden && (
-            <span className="text-[9px] bg-amber-500/15 text-amber-600 dark:text-amber-400 rounded px-1 font-medium">
+            <span className="text-xs bg-muted text-hot-ink rounded px-1 font-medium">
               override
             </span>
           )}
@@ -329,15 +319,13 @@ function OptionD() {
             onChange={(e) => setUsers(Number(e.target.value))}
             className={cn(
               "h-8 w-24 text-xs",
-              usersOverridden
-                ? "bg-amber-500/10 border-amber-500/40 text-amber-700 dark:text-amber-300"
-                : "bg-muted/40",
+              usersOverridden ? "text-hot-ink" : "",
             )}
           />
           {usersOverridden && (
             <button
               onClick={() => setUsers(null)}
-              className="text-[10px] text-muted-foreground hover:text-foreground underline"
+              className="text-xs text-muted-foreground hover:text-foreground underline"
             >
               reset
             </button>
@@ -382,7 +370,7 @@ const OPTIONS = [
     id: "D",
     label: 'Option D — Scale is primary; Dates & Users show "override" badge',
     description:
-      'Scale is the source of truth. When you change Dates or Users away from scale defaults, a small amber "override" badge appears. Resetting brings you back to scale defaults.',
+      'Scale is the source of truth. When you change Dates or Users away from scale defaults, a small "override" badge appears. Resetting brings you back to scale defaults.',
     pros: "Makes hierarchy explicit. Self-documenting: if there's no badge, everything follows scale.",
     cons: "More UI surface. Slightly more complex interaction model.",
     component: OptionD,
@@ -424,15 +412,11 @@ export function HeaderOptionsPreview() {
             {/* Pros / cons */}
             <div className="px-5 py-3 bg-muted/10 border-t border-border flex gap-6 text-xs">
               <div>
-                <span className="font-medium text-green-600 dark:text-green-400">
-                  ✓ Pro:{" "}
-                </span>
+                <span className="font-medium text-foreground">✓ Pro: </span>
                 <span className="text-muted-foreground">{opt.pros}</span>
               </div>
               <div>
-                <span className="font-medium text-red-500 dark:text-red-400">
-                  ✗ Con:{" "}
-                </span>
+                <span className="font-medium text-foreground">✗ Con: </span>
                 <span className="text-muted-foreground">{opt.cons}</span>
               </div>
             </div>

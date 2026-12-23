@@ -34,4 +34,9 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // The browser never reloads the helpers of the tests.
+    files: ["**/test/**"],
+    rules: { "react-refresh/only-export-components": "off" },
+  },
 );

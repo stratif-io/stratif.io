@@ -171,9 +171,8 @@ class TestPostgreSQLSQLFragments:
         assert "->>" in backend.json_extract_string("p", "k")
 
     def test_json_extract_nested(self, backend):
-        assert (
-            "json_extract_path_text" in backend.json_extract_string("p", "a.b").lower()
-        )
+        """The same operator reads JSON and JSONB columns."""
+        assert backend.json_extract_string("p", "a.b") == "p#>>ARRAY['a', 'b']"
 
     def test_cast_to_text(self, backend):
         assert "TEXT" in backend.cast_to_text("x").upper()

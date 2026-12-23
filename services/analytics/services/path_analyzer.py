@@ -1,532 +1,117 @@
-"""Path analysis query generator.
+"""SQL of the paths that people take: events that come one after the other."""
 
-Two strategies are provided:
+from collections.abc import Callable
 
-DuckDB (fast path)
-    One pass over the events: a window gives each event the ones that follow
-    it, and DuckDB's lists (``[i:j]``, ``UNNEST(range(...))``) cut the paths.
-    Selected automatically when ``sql_dialect == "duckdb"``.
+from services.analytics.services.analytics_db import AnalyticsDatabase
+from services.analytics.services.sql_builder import epoch_diff_seconds, string_concat
+from services.analytics.services.views import session_events_ctes
 
-Standard SQL (portable path)
-    Uses only ANSI SQL constructs — window functions (ROW_NUMBER, LAG, SUM
-    OVER), self-joins, UNION ALL, and helpers from
-    ``stratifio.services.sql_builder`` for dialect-sensitive fragments.
-    Works on DuckDB, SQLite, PostgreSQL, MySQL, Snowflake, BigQuery, etc.
-    Selected automatically for every non-DuckDB dialect.
-
-Output columns are identical for both strategies (``median_time_to_complete``
-is NULL for the standard strategy since SQL MEDIAN is not portable).
-
-Counting semantics (always "contains"):
-    occurrence_count = total number of times the sequence appeared in order
-                       during the period (SUM of per-user match counts).
-    unique_users     = COUNT(DISTINCT user_id) of users who did the sequence.
-"""
-
-from typing import Any
-
-import sqlglot
-from sqlglot import exp
-
-from services.analytics.services.sql_builder import (
-    cast_to_text,
-    epoch_diff_seconds,
-    interval_minutes_exceeded,
-    lag_expr,
-    string_concat,
-)
+SECONDS = {"seconds": 1, "minutes": 60, "hours": 3600, "days": 86400}
 
 
-class PathAnalyzerError(Exception):
-    """Exception raised for path analyzer errors."""
+def generate_path_analysis_query(
+    db: AnalyticsDatabase,
+    conditions: list[str],
+    params: list,
+    *,
+    start_event: str | None,
+    end_event: str | None,
+    min_path_length: int,
+    max_path_length: int,
+    max_time_between_events: int | None,
+    time_unit: str,
+    top_n: int,
+    group_by: str,
+) -> tuple[str, list]:
+    """SQL of the most common paths, and its parameters.
 
+    A path starts at each event, and takes the 1, 2, 3... that come after it: among all
+    the events of the person, or those of the session if *group_by* is ``session_id``.
+    The events are read once and nothing gathers them: millions fit in little memory.
 
-class PathAnalyzer:
-    """Generate SQL queries for path analysis."""
+    Args:
+        conditions: What the events must be, with a ``?`` for each of *params*.
+        min_path_length: Events in a path, both ends included. The most it can have is
+            *max_path_length*.
+        max_time_between_events: Between an event and the next one, in *time_unit*.
+    """
+    dialect = db.get_dialect()
+    where = "WHERE " + " AND ".join(conditions) if conditions else ""
+    if group_by == "session_id":
+        timeout = db.get_session_timeout_minutes()
+        sessions = session_events_ctes(timeout, dialect, where).strip() + ",\n"
+        source, owner = "session_events", "user_id, session_number"
+    else:
+        sessions, source, owner = "", f"events {where}", "user_id"
+    window = f"PARTITION BY {owner} ORDER BY timestamp, event_name"
+    next_ones = "".join(
+        f""",
+        {db.lead("event_name", n - 1, window)} AS event_{n},
+        {db.lead("timestamp", n - 1, window)} AS time_{n}"""
+        for n in range(2, max_path_length + 1)
+    )
 
-    VALID_TIME_UNITS = {"seconds", "minutes", "hours", "days"}
-    VALID_GROUP_BY = {"user_id", "session_id"}
-    VALID_RETURN_TYPES = {"string", "ast"}
-
-    _TIME_UNIT_SECONDS = {"seconds": 1, "minutes": 60, "hours": 3600, "days": 86400}
-
-    def __init__(self, dialect: str = "duckdb"):
-        self.dialect = dialect
-
-    # ------------------------------------------------------------------
-    # Public API
-    # ------------------------------------------------------------------
-
-    def generate_path_analysis_query(
-        self,
-        table_name: str,
-        start_event: str | None = None,
-        end_event: str | None = None,
-        max_time_between_events: int | None = None,
-        time_unit: str = "seconds",
-        min_path_length: int = 2,
-        max_path_length: int | None = None,
-        top_n: int = 10,
-        group_by: str = "user_id",
-        date_range: tuple[str, str] | None = None,
-        sql_dialect: str = "duckdb",
-        return_type: str = "string",
-        extra_where_conditions: list[str] | None = None,
-        session_timeout_minutes: int = 30,
-    ) -> str | exp.Expr:
-        """Generate a SQL query that identifies the most common event paths.
-
-        DuckDB connections use the fast strategy.
-        All other dialects use the portable self-join strategy.
-
-        Always uses contains semantics:
-            occurrence_count = SUM of per-user match counts (how many times the
-                               sequence appeared in order during the period).
-            unique_users     = COUNT(DISTINCT user_id).
-
-        Args:
-            table_name:               Events table name.
-            start_event:              Paths must begin with this event. The SQL has
-                                      a ``?`` for its name, after those of
-                                      *extra_where_conditions*.
-            end_event:                Paths must end with this event. Its ``?`` is
-                                      the last one.
-            max_time_between_events:  Maximum gap between consecutive path events.
-            time_unit:                Unit for *max_time_between_events*.
-            min_path_length:          Minimum events in a path (≥ 2).
-            max_path_length:          Maximum events in a path.
-            top_n:                    Number of top paths to return.
-            group_by:                 ``"user_id"`` or ``"session_id"``
-                                      (DuckDB strategy only; standard strategy
-                                      always uses session-scoped paths).
-            date_range:               ``(start_date, end_date)`` tuple.
-            sql_dialect:              Target SQL dialect string.
-            return_type:              ``"string"`` or ``"ast"``.
-            extra_where_conditions:   Pre-built SQL WHERE fragments.
-            session_timeout_minutes:  Inactivity gap defining a new session.
-
-        Returns:
-            SQL string or SQLGlot AST depending on *return_type*.
-        """
-        self._validate_params(
-            min_path_length,
-            max_path_length,
-            time_unit,
-            group_by,
-            return_type,
+    def names(length: int) -> str:
+        others = (
+            part for n in range(2, length + 1) for part in ("' -> '", f"event_{n}")
         )
-        effective_max = max_path_length or min(10, min_path_length + 5)
-        effective_dialect = sql_dialect or self.dialect
+        return string_concat("event_1", *others, dialect=dialect)
 
-        common_kwargs: dict[str, Any] = {
-            "table_name": table_name,
-            "start_event": start_event,
-            "end_event": end_event,
-            "max_time_between_events": max_time_between_events,
-            "time_unit": time_unit,
-            "min_path_length": min_path_length,
-            "max_path_length": effective_max,
-            "top_n": top_n,
-            "date_range": date_range,
-            "extra_where_conditions": extra_where_conditions,
-            "session_timeout_minutes": session_timeout_minutes,
-        }
+    def seconds(start: int, end: int) -> str:
+        return epoch_diff_seconds(f"time_{start}", f"time_{end}", dialect)
 
-        if effective_dialect == "duckdb":
-            query = self._build_duckdb_query(group_by=group_by, **common_kwargs)
-        else:
-            query = self._build_standard_query(
-                dialect=effective_dialect, **common_kwargs
-            )
+    lengths = range(min_path_length, max_path_length + 1)
 
-        if return_type == "ast":
-            return sqlglot.parse_one(query, dialect=effective_dialect)
-        return query
-
-    # ------------------------------------------------------------------
-    # Shared helpers
-    # ------------------------------------------------------------------
-
-    def _validate_params(
-        self,
-        min_path_length: int,
-        max_path_length: int | None,
-        time_unit: str,
-        group_by: str,
-        return_type: str,
-    ) -> None:
-        if min_path_length < 2:
-            raise PathAnalyzerError("min_path_length must be at least 2")
-        if max_path_length is not None and max_path_length < min_path_length:
-            raise PathAnalyzerError("max_path_length must be >= min_path_length")
-        if time_unit not in self.VALID_TIME_UNITS:
-            raise PathAnalyzerError(f"Invalid time_unit: {time_unit}")
-        if group_by not in self.VALID_GROUP_BY:
-            raise PathAnalyzerError(f"Invalid group_by: {group_by}")
-        if return_type not in self.VALID_RETURN_TYPES:
-            raise PathAnalyzerError(f"Invalid return_type: {return_type}")
-
-    def _build_where_conditions(
-        self,
-        date_range: tuple[str, str] | None,
-        extra_where_conditions: list[str] | None,
-    ) -> list[str]:
-        conditions: list[str] = []
-        if date_range:
-            start, end = date_range
-            start_dt = start.replace("T", " ") if "T" in start else f"{start} 00:00:00"
-            end_dt = end.replace("T", " ") if "T" in end else f"{end} 23:59:59"
-            conditions.append(f"timestamp BETWEEN '{start_dt}' AND '{end_dt}'")
-        if extra_where_conditions:
-            conditions.extend(extra_where_conditions)
-        return conditions
-
-    # ------------------------------------------------------------------
-    # Strategy 1: DuckDB — window approach
-    # ------------------------------------------------------------------
-
-    def _build_duckdb_query(
-        self,
-        table_name: str,
-        start_event: str | None,
-        end_event: str | None,
-        max_time_between_events: int | None,
-        time_unit: str,
-        min_path_length: int,
-        max_path_length: int,
-        top_n: int,
-        group_by: str,
-        date_range: tuple[str, str] | None,
-        extra_where_conditions: list[str] | None,
-        session_timeout_minutes: int,
-    ) -> str:
-        """Read the paths from a window: each event, and the ones that follow it.
-
-        Nothing gathers the whole history of a user, which is what a small
-        server has no memory for.
-        """
-        where_conditions = self._build_where_conditions(
-            date_range, extra_where_conditions
+    def by_length(value: Callable[[int], str]) -> str:
+        # Not `CASE path_length WHEN`: ClickHouse only takes constants there.
+        cases = (
+            f"\n            WHEN path_length = {n} THEN {value(n)}" for n in lengths
         )
-        where_clause = (
-            ("WHERE " + " AND ".join(where_conditions)) if where_conditions else ""
-        )
+        return f"CASE{''.join(cases)}\n        END"
 
-        start_end_conditions = self._duckdb_start_end_conditions(start_event, end_event)
-        session_cte = self._duckdb_session_cte(session_timeout_minutes)
-        # DuckDB skips the sessions when nothing reads them.
-        source, partition = (
-            ("events_sessionized", "user_id, session_id")
-            if group_by == "session_id"
-            else ("filtered_events", "user_id")
-        )
-        next_events = ", ".join(
-            f"LEAD(event_name, {n}) OVER following" for n in range(1, max_path_length)
-        )
-
-        return f"""
-WITH filtered_events AS (
-    SELECT *
-    FROM {table_name}
-    {where_clause}
-),
-{session_cte},
-event_runs AS (
-    SELECT user_id, [event_name, {next_events}] AS events
+    kept = ["events_left >= path_length"]
+    if max_time_between_events:
+        longest = max_time_between_events * SECONDS[time_unit]
+        kept += [
+            f"(path_length < {n} OR {seconds(n - 1, n)} <= {longest})"
+            for n in range(2, max_path_length + 1)
+        ]
+    ends = {"first_event = ?": start_event, "last_event = ?": end_event}
+    ends = {condition: event for condition, event in ends.items() if event}
+    query = f"""
+WITH {sessions}next_events AS (
+    SELECT
+        user_id,
+        COUNT(*) OVER (
+            {window} ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING
+        ) AS events_left,
+        event_name AS event_1,
+        timestamp AS time_1{next_ones}
     FROM {source}
-    WINDOW following AS (PARTITION BY {partition} ORDER BY timestamp, event_name)
 ),
-all_paths AS (
-    SELECT user_id, events[1:path_length] AS path
-    FROM event_runs,
-    UNNEST(range({min_path_length + 1}, {max_path_length + 1})) AS lengths(path_length)
-    WHERE events[path_length] IS NOT NULL
-    {start_end_conditions}
-)
-SELECT
-    ARRAY_TO_STRING(path, ' -> ')                          AS path,
-    ARRAY_LENGTH(path)                                      AS path_length,
-    COUNT(*)                                                AS occurrence_count,
-    COUNT(DISTINCT user_id)                                 AS unique_users,
-    COUNT(DISTINCT user_id)                                 AS unique_sessions,
-    ROUND(100.0 * COUNT(DISTINCT user_id) / (
-        SELECT COUNT(DISTINCT user_id) FROM filtered_events
-    ), 2)                                                   AS percentage_of_total,
-    NULL::DOUBLE                                            AS avg_time_to_complete,
-    NULL::DOUBLE                                            AS median_time_to_complete
-FROM all_paths
-GROUP BY path
-ORDER BY occurrence_count DESC
-LIMIT {top_n}
-""".strip()
-
-    def _duckdb_session_cte(self, session_timeout_minutes: int) -> str:
-        timeout_seconds = session_timeout_minutes * 60
-        return f"""events_with_prev AS (
+paths AS (
     SELECT
-        user_id, event_name, timestamp,
-        LAG(timestamp) OVER (PARTITION BY user_id ORDER BY timestamp) AS prev_timestamp
-    FROM filtered_events
-),
-events_sessionized AS (
-    SELECT
-        user_id, event_name, timestamp,
-        user_id || '_' || CAST(
-            SUM(CASE
-                WHEN prev_timestamp IS NULL
-                    OR EPOCH(timestamp - prev_timestamp) > {timeout_seconds}
-                THEN 1 ELSE 0 END
-            ) OVER (PARTITION BY user_id ORDER BY timestamp ROWS UNBOUNDED PRECEDING)
-        AS VARCHAR) AS session_id
-    FROM events_with_prev
-)"""
-
-    def _duckdb_start_end_conditions(
-        self, start_event: str | None, end_event: str | None
-    ) -> str:
-        conditions = []
-        if start_event:
-            conditions.append("events[1] = ?")
-        if end_event:
-            conditions.append("events[path_length] = ?")
-        return ("AND " + " AND ".join(conditions)) if conditions else ""
-
-    def _duckdb_time_validation(self, max_time: int | None, time_unit: str) -> str:
-        if max_time is None:
-            return ""
-        max_seconds = max_time * self._TIME_UNIT_SECONDS.get(time_unit, 1)
-        return f"""AND (
-    ARRAY_LENGTH(path_timestamps) < 2
-    OR list_max(
-        list_transform(
-            range(0, ARRAY_LENGTH(path_timestamps) - 1),
-            i -> EPOCH(path_timestamps[i + 2] - path_timestamps[i + 1])
-        )
-    ) <= {max_seconds}
-)"""
-
-    # ------------------------------------------------------------------
-    # Strategy 2: Standard SQL — portable self-join approach
-    # ------------------------------------------------------------------
-
-    def _build_standard_query(
-        self,
-        table_name: str,
-        start_event: str | None,
-        end_event: str | None,
-        max_time_between_events: int | None,
-        time_unit: str,
-        min_path_length: int,
-        max_path_length: int,
-        top_n: int,
-        date_range: tuple[str, str] | None,
-        extra_where_conditions: list[str] | None,
-        session_timeout_minutes: int,
-        dialect: str,
-    ) -> str:
-        """Portable path analysis using self-joins.
-
-        Algorithm:
-        1. Filter events (date range, event property filters).
-        2. Sessionize: LAG → is_new_session flag → running SUM → session_num.
-        3. Assign per-session row numbers (seq) with ROW_NUMBER().
-        4. For each path length L in [min..max], self-join L times on
-           consecutive seq numbers within the same session, building the
-           path string with string_concat().  Filter time constraints here.
-        5. UNION ALL all length-specific CTEs into all_paths, and keep the
-           paths with the right start and end events.
-        6. Aggregate: COUNT, COUNT DISTINCT, window-function percentage,
-           AVG duration.  MEDIAN is returned as NULL (no portable equivalent).
-
-        Paths are always scoped to a single session — cross-session paths
-        are not produced (unlike the DuckDB strategy when group_by="user_id").
-        """
-        where_conditions = self._build_where_conditions(
-            date_range, extra_where_conditions
-        )
-        where_clause = (
-            ("WHERE " + " AND ".join(where_conditions)) if where_conditions else ""
-        )
-
-        interval_check = interval_minutes_exceeded(
-            "prev_ts", "timestamp", session_timeout_minutes, dialect
-        )
-
-        # ---------- build one CTE per path length ----------
-        path_cte_names: list[str] = []
-        path_cte_parts: list[str] = []
-
-        for length in range(min_path_length, max_path_length + 1):
-            cte_name = f"paths_L{length}"
-            path_cte_names.append(cte_name)
-
-            # Path string: e1.event_name || ' -> ' || e2.event_name || …
-            concat_parts: list[str] = []
-            for i in range(1, length + 1):
-                concat_parts.append(f"e{i}.event_name")
-                if i < length:
-                    concat_parts.append("' -> '")
-            path_expr = string_concat(*concat_parts, dialect=dialect)
-
-            # Duration from first to last event in the path
-            duration_expr = epoch_diff_seconds(
-                "e1.timestamp", f"e{length}.timestamp", dialect
-            )
-
-            # Session ID for counting unique sessions
-            session_id_expr = string_concat(
-                "e1.user_id",
-                "'-'",
-                cast_to_text("e1.session_num", dialect),
-                dialect=dialect,
-            )
-
-            # Self-joins: e2.seq = e1.seq+1, e3.seq = e2.seq+1, …
-            joins = "\n".join(
-                f"    JOIN session_seq e{i}"
-                f" ON e{i - 1}.user_id = e{i}.user_id"
-                f" AND e{i - 1}.session_num = e{i}.session_num"
-                f" AND e{i}.seq = e{i - 1}.seq + 1"
-                for i in range(2, length + 1)
-            )
-
-            # Per-CTE WHERE: time constraint
-            cte_where: list[str] = []
-            if max_time_between_events:
-                max_secs = max_time_between_events * self._TIME_UNIT_SECONDS.get(
-                    time_unit, 1
-                )
-                for i in range(1, length):
-                    diff = epoch_diff_seconds(
-                        f"e{i}.timestamp", f"e{i + 1}.timestamp", dialect
-                    )
-                    cte_where.append(f"({diff}) <= {max_secs}")
-
-            cte_where_sql = ("WHERE " + " AND ".join(cte_where)) if cte_where else ""
-
-            path_cte_parts.append(
-                f"{cte_name} AS (\n"
-                f"    SELECT\n"
-                f"        e1.user_id,\n"
-                f"        {session_id_expr} AS session_id,\n"
-                f"        {path_expr} AS path,\n"
-                f"        e1.event_name AS first_event,\n"
-                f"        e{length}.event_name AS last_event,\n"
-                f"        {length} AS path_length,\n"
-                f"        {duration_expr} AS duration_sec\n"
-                f"    FROM session_seq e1\n"
-                f"{joins}\n"
-                f"    {cte_where_sql}\n"
-                f")"
-            )
-
-        path_ctes_sql = ",\n".join(path_cte_parts)
-        union_sql = "\n    UNION ALL\n    ".join(
-            f"SELECT * FROM {name}" for name in path_cte_names
-        )
-
-        ends = []
-        if start_event:
-            ends.append("first_event = ?")
-        if end_event:
-            ends.append("last_event = ?")
-        ends_sql = ("WHERE " + " AND ".join(ends)) if ends else ""
-
-        lag_ts = lag_expr("timestamp", 1, dialect)
-        lag_frame = (
-            " ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING"
-            if dialect == "clickhouse"
-            else ""
-        )
-
-        return f"""
-WITH filtered_events AS (
-    SELECT user_id, event_name, timestamp
-    FROM {table_name}
-    {where_clause}
-),
-prev_events AS (
-    SELECT
-        user_id, event_name, timestamp,
-        {lag_ts} OVER (PARTITION BY user_id ORDER BY timestamp{lag_frame}) AS prev_ts
-    FROM filtered_events
-),
-session_markers AS (
-    SELECT
-        user_id, event_name, timestamp,
-        CASE WHEN prev_ts IS NULL OR {interval_check} THEN 1 ELSE 0 END AS is_new_session
-    FROM prev_events
-),
-session_numbered AS (
-    SELECT
-        user_id, event_name, timestamp,
-        SUM(is_new_session) OVER (
-            PARTITION BY user_id ORDER BY timestamp ROWS UNBOUNDED PRECEDING
-        ) AS session_num
-    FROM session_markers
-),
-session_seq AS (
-    SELECT
-        user_id, event_name, timestamp, session_num,
-        ROW_NUMBER() OVER (PARTITION BY user_id, session_num ORDER BY timestamp) AS seq
-    FROM session_numbered
-),
-{path_ctes_sql},
-all_paths AS (
-    {union_sql}
+        user_id,
+        path_length,
+        {by_length(names)} AS path,
+        event_1 AS first_event,
+        {by_length(lambda n: f"event_{n}")} AS last_event,
+        {by_length(lambda n: seconds(1, n))} AS duration_sec
+    FROM next_events
+    CROSS JOIN ({" UNION ALL ".join(f"SELECT {n} AS path_length" for n in lengths)}) lengths
+    WHERE {" AND ".join(kept)}
 )
 SELECT
     path,
     path_length,
-    COUNT(*)                                                     AS occurrence_count,
-    COUNT(DISTINCT user_id)                                      AS unique_users,
-    COUNT(DISTINCT session_id)                                   AS unique_sessions,
-    ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2)           AS percentage_of_total,
-    AVG(duration_sec)                                            AS avg_time_to_complete,
-    NULL                                                         AS median_time_to_complete
-FROM all_paths
-{ends_sql}
+    COUNT(*) AS occurrence_count,
+    COUNT(DISTINCT user_id) AS unique_users,
+    ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS percentage_of_total,
+    AVG(duration_sec) AS avg_time_to_complete
+FROM paths
+{"WHERE " + " AND ".join(ends) if ends else ""}
 GROUP BY path, path_length
-ORDER BY occurrence_count DESC
+ORDER BY occurrence_count DESC, path_length, path
 LIMIT {top_n}
 """.strip()
-
-
-# ---------------------------------------------------------------------------
-# Module-level convenience function
-# ---------------------------------------------------------------------------
-
-
-def generate_path_analysis_query(
-    table_name: str,
-    start_event: str | None = None,
-    end_event: str | None = None,
-    max_time_between_events: int | None = None,
-    time_unit: str = "seconds",
-    min_path_length: int = 2,
-    max_path_length: int | None = None,
-    top_n: int = 10,
-    group_by: str = "user_id",
-    date_range: tuple[str, str] | None = None,
-    sql_dialect: str = "duckdb",
-    return_type: str = "string",
-    extra_where_conditions: list[str] | None = None,
-    session_timeout_minutes: int = 30,
-) -> str | exp.Expr:
-    """Convenience wrapper around :class:`PathAnalyzer`."""
-    return PathAnalyzer(dialect=sql_dialect).generate_path_analysis_query(
-        table_name=table_name,
-        start_event=start_event,
-        end_event=end_event,
-        max_time_between_events=max_time_between_events,
-        time_unit=time_unit,
-        min_path_length=min_path_length,
-        max_path_length=max_path_length,
-        top_n=top_n,
-        group_by=group_by,
-        date_range=date_range,
-        sql_dialect=sql_dialect,
-        return_type=return_type,
-        extra_where_conditions=extra_where_conditions,
-        session_timeout_minutes=session_timeout_minutes,
-    )
+    return query, [*params, *ends.values()]

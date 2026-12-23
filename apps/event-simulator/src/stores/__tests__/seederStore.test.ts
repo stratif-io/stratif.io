@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { act } from "@testing-library/react";
 import { useSeederStore, blankConfig } from "../seederStore";
+import { EVENT_COLORS } from "@/lib/eventColors";
 import type { SimulationConfig } from "@/types/simulation";
 
 const SAMPLE: SimulationConfig = {
@@ -29,6 +30,23 @@ describe("seederStore", () => {
     useSeederStore.getState().loadPreset(SAMPLE);
     expect(useSeederStore.getState().config).toEqual(SAMPLE);
     expect(useSeederStore.getState().dirty).toBe(false);
+  });
+
+  it("loads a preset that comes without a flow of events", () => {
+    const { markov: _, ...bare } = SAMPLE;
+    useSeederStore.getState().loadPreset(bare as SimulationConfig);
+    expect(useSeederStore.getState().config).toEqual(bare);
+  });
+
+  it("loadPreset gives a tone to an event without a colour, and respects the others", () => {
+    const events = [{ name: "PageView", color: "#6366f1" }, { name: "SignUp" }];
+    useSeederStore
+      .getState()
+      .loadPreset({ ...SAMPLE, markov: { ...SAMPLE.markov, events } });
+    expect(useSeederStore.getState().config.markov.events).toEqual([
+      { name: "PageView", color: "#6366f1" },
+      { name: "SignUp", color: EVENT_COLORS[0] },
+    ]);
   });
 
   it("setAxis updates one axis value and marks dirty", () => {

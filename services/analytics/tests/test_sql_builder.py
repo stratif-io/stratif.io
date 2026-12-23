@@ -11,11 +11,8 @@ from services.analytics.services.sql_builder import (
     date_diff_months,
     date_trunc,
     epoch_diff_seconds,
-    extract_day_of_week,
     extract_hour,
-    extract_year,
     interval_minutes_exceeded,
-    json_extract_string,
     string_concat,
 )
 
@@ -134,46 +131,6 @@ class TestDateDiffMonths:
 
 
 # ---------------------------------------------------------------------------
-# json_extract_string
-# ---------------------------------------------------------------------------
-
-
-class TestJsonExtractString:
-    def test_duckdb_simple_key(self):
-        result = json_extract_string("props", "country", "duckdb")
-        assert "json_extract_string" in result
-        assert "$.country" in result
-
-    def test_sqlite_uses_json_extract(self):
-        result = json_extract_string("props", "country", "sqlite")
-        assert result == "json_extract(props, '$.country')"
-
-    def test_postgres_simple_key_uses_arrow(self):
-        result = json_extract_string("props", "country", "postgres")
-        assert result == "props->>'country'"
-
-    def test_postgres_nested_key(self):
-        result = json_extract_string("props", "campaign.source", "postgres")
-        assert "json_extract_path_text" in result
-        assert "'campaign'" in result
-        assert "'source'" in result
-
-    def test_databricks_uses_get_json_object(self):
-        result = json_extract_string("props", "country", "databricks")
-        assert "get_json_object" in result
-        assert "$.country" in result
-
-    def test_nested_dot_path(self):
-        result = json_extract_string("props", "a.b.c", "duckdb")
-        assert "$.a.b.c" in result
-
-    def test_mysql_uses_json_unquote(self):
-        result = json_extract_string("props", "key", "mysql")
-        assert "JSON_UNQUOTE" in result
-        assert "JSON_EXTRACT" in result
-
-
-# ---------------------------------------------------------------------------
 # string_concat
 # ---------------------------------------------------------------------------
 
@@ -238,34 +195,18 @@ class TestIntervalMinutesExceeded:
 
 
 # ---------------------------------------------------------------------------
-# extract_hour / extract_year / extract_day_of_week
+# extract_hour
 # ---------------------------------------------------------------------------
 
 
-class TestExtractFunctions:
-    def test_extract_hour_sqlite(self):
+class TestExtractHour:
+    def test_sqlite(self):
         result = extract_hour("ts", "sqlite")
         assert "STRFTIME('%H'" in result
 
-    def test_extract_hour_duckdb(self):
+    def test_duckdb(self):
         result = extract_hour("ts", "duckdb")
         assert "EXTRACT(HOUR FROM ts)" in result
-
-    def test_extract_year_sqlite(self):
-        result = extract_year("ts", "sqlite")
-        assert "STRFTIME('%Y'" in result
-
-    def test_extract_year_duckdb(self):
-        result = extract_year("ts", "duckdb")
-        assert "EXTRACT(YEAR FROM ts)" in result
-
-    def test_extract_day_of_week_postgres(self):
-        result = extract_day_of_week("ts", "postgres")
-        assert "DOW" in result
-
-    def test_extract_day_of_week_sqlite(self):
-        result = extract_day_of_week("ts", "sqlite")
-        assert "STRFTIME('%w'" in result
 
 
 # ---------------------------------------------------------------------------

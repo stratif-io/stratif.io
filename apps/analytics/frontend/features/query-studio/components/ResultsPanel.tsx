@@ -1,216 +1,149 @@
 import { useEffect, useState } from 'react'
-import { cn } from '@/lib/utils'
+import { ChevronDown } from 'lucide-react'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  cn,
+} from '@stratif-io/design-system'
+import { Pagination } from '@/components/shared/Pagination'
+import { brief, counted } from '@/lib/words'
 import type { QueryStudioResponse } from '@/types'
-import { EmptyState } from '@stratif-io/design-system'
-import { Terminal, Search } from 'lucide-react'
 
-function JsonCell({ value }: { value: object }) {
-  const [expanded, setExpanded] = useState(false)
-  const compact = JSON.stringify(value)
-  const pretty = JSON.stringify(value, null, 2)
+const PAGE = 50 // rows
+const LONG = 60 // letters
+
+/** A year or an id is a number too, but nobody counts with it. */
+const isName = (column: string) => /(^|_)(id|year|code)$/i.test(column)
+
+interface ResultsPanelProps {
+  result?: QueryStudioResponse
+  /** These rows are those of the query before. */
+  isRunning: boolean
+}
+
+/** What a query found, or why it did not. */
+export function ResultsPanel({ result, isRunning }: ResultsPanelProps) {
+  const [page, setPage] = useState(1)
+  useEffect(() => setPage(1), [result])
+
+  const fade = cn('transition-opacity duration-200', isRunning && 'opacity-40')
+  if (!result) return <p className="text-sm text-muted-foreground">What it finds will be here.</p>
+  if (result.error)
+    return (
+      <div role="alert" className={fade}>
+        <p className="font-semibold">Your warehouse did not run it</p>
+        <pre className="mt-2 overflow-x-auto text-[13px] leading-[1.6] text-hot-ink">
+          {result.error}
+        </pre>
+      </div>
+    )
+
+  const { columns, rows, execution_time_ms } = result
+  const isNumber = columns.map((_, i) => rows.some((row) => typeof row[i] === 'number'))
   return (
-    <span className="font-mono text-[10px]">
-      {expanded ? (
-        <span className="block whitespace-pre text-left">{pretty}</span>
-      ) : (
-        <span className="truncate max-w-[200px] inline-block align-bottom">{compact}</span>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <p role="status" className={cn('text-sm text-muted-foreground', fade)}>
+        {counted(rows.length, 'row')} in{' '}
+        {execution_time_ms ? brief(execution_time_ms) : 'under 1 ms'}
+      </p>
+      {rows.length > 0 && (
+        <>
+          <div className="relative mt-1 flex-1 desk:min-h-[260px] desk:*:absolute desk:*:inset-0">
+            <Table key={page} className={fade}>
+              <TableHeader className="[&_tr]:border-0">
+                <TableRow className="hover:bg-transparent">
+                  {columns.map((column, i) => (
+                    <TableHead
+                      key={i}
+                      className={cn(
+                        'sticky top-0 z-10 whitespace-nowrap bg-background font-mono text-xs shadow-[inset_0_-1px_hsl(var(--border))] first:pl-1 last:pr-1.5',
+                        isNumber[i] && 'text-right'
+                      )}
+                    >
+                      {column}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.slice((page - 1) * PAGE, page * PAGE).map((row, i) => (
+                  <TableRow key={i}>
+                    {row.map((value, j) => (
+                      <TableCell
+                        key={j}
+                        className={cn(
+                          'whitespace-nowrap py-[8.5px] align-top leading-5 first:pl-1 last:pr-1.5',
+                          isNumber[j] && 'text-right'
+                        )}
+                      >
+                        <Value value={value} isName={isName(columns[j])} />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <Pagination
+            page={page}
+            size={PAGE}
+            total={rows.length}
+            onPage={setPage}
+            className="mt-2"
+          />
+        </>
       )}
-      <button
-        onClick={() => setExpanded((e) => !e)}
-        className="ml-1 rounded px-0.5 text-[9px] text-muted-foreground hover:text-foreground hover:bg-muted transition-colors align-middle"
-        title={expanded ? 'Collapse' : 'Expand'}
-      >
-        {expanded ? '▲' : '▼'}
-      </button>
-    </span>
+    </div>
   )
 }
 
-interface ResultsPanelProps {
-  result: QueryStudioResponse | null
-  isRunning: boolean
-  hasRun: boolean
-  history: string[]
-  onRestoreHistory: (sql: string) => void
+function Value({ value, isName }: { value: unknown; isName: boolean }) {
+  if (value === null || value === undefined)
+    return <span className="font-mono text-[13px] text-faint">null</span>
+  if (typeof value === 'number' && !isName)
+    return <>{value.toLocaleString('en-US', { maximumFractionDigits: 20 })}</>
+  const text = typeof value === 'object' ? JSON.stringify(value) : String(value)
+  const isJson = typeof value === 'object' || /^\s*[[{]/.test(text)
+  return isJson || text.length > LONG ? <Long text={text} /> : <>{text}</>
 }
 
-type Tab = 'results' | 'history'
+function inLines(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2)
+  } catch {
+    return text
+  }
+}
 
-const PAGE_SIZE = 50
-
-export function ResultsPanel({
-  result,
-  isRunning,
-  hasRun,
-  history,
-  onRestoreHistory,
-}: ResultsPanelProps) {
-  const [activeTab, setActiveTab] = useState<Tab>('results')
-  const [page, setPage] = useState(0)
-
-  useEffect(() => {
-    setPage(0)
-  }, [result])
-
-  const allRows = result?.rows ?? []
-  const totalPages = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE))
-  const safePage = Math.min(page, totalPages - 1)
-  const rows = allRows.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE)
-
+/** The start of a long text, and all of it after a click. */
+function Long({ text }: { text: string }) {
+  const [isOpen, setOpen] = useState(false)
   return (
-    <div className="flex h-full flex-col border-t">
-      {/* Tabs */}
-      <div className="flex items-center border-b bg-muted/30">
-        {(['results', 'history'] as Tab[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={cn(
-              'border-b-2 px-4 py-1.5 text-[11px] font-medium capitalize transition-colors',
-              activeTab === tab
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            )}
-          >
-            {tab}
-          </button>
-        ))}
-        {result && !result.error && activeTab === 'results' && (
-          <div className="ml-auto flex items-center gap-2 px-3">
-            <span className="text-[10px] text-muted-foreground">
-              {allRows.length} row{allRows.length !== 1 ? 's' : ''} · {result.execution_time_ms}ms
-            </span>
-            {totalPages > 1 && (
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setPage(0)}
-                  disabled={safePage === 0}
-                  className="rounded px-1 py-0.5 text-[10px] text-muted-foreground hover:bg-muted disabled:opacity-30 transition-colors"
-                  aria-label="First page"
-                >
-                  «
-                </button>
-                <button
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  disabled={safePage === 0}
-                  className="rounded px-1 py-0.5 text-[10px] text-muted-foreground hover:bg-muted disabled:opacity-30 transition-colors"
-                  aria-label="Previous page"
-                >
-                  ‹
-                </button>
-                <span className="text-[10px] text-muted-foreground tabular-nums">
-                  {safePage + 1} / {totalPages}
-                </span>
-                <button
-                  onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-                  disabled={safePage === totalPages - 1}
-                  className="rounded px-1 py-0.5 text-[10px] text-muted-foreground hover:bg-muted disabled:opacity-30 transition-colors"
-                  aria-label="Next page"
-                >
-                  ›
-                </button>
-                <button
-                  onClick={() => setPage(totalPages - 1)}
-                  disabled={safePage === totalPages - 1}
-                  className="rounded px-1 py-0.5 text-[10px] text-muted-foreground hover:bg-muted disabled:opacity-30 transition-colors"
-                  aria-label="Last page"
-                >
-                  »
-                </button>
-              </div>
-            )}
-          </div>
+    <span className="flex items-start gap-1">
+      <span
+        className={cn(
+          'max-w-[420px]',
+          isOpen ? 'whitespace-pre-wrap break-words font-mono text-[13px]' : 'truncate'
         )}
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 overflow-auto">
-        {activeTab === 'results' && (
-          <>
-            {isRunning && <p className="px-4 py-3 text-xs text-muted-foreground">Running...</p>}
-            {!isRunning && result?.error && (
-              <div className="px-4 py-3">
-                <p className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive font-mono">
-                  {result.error}
-                </p>
-              </div>
-            )}
-            {!isRunning && result && !result.error && (
-              <table className="w-full border-collapse text-xs">
-                <thead>
-                  <tr className="sticky top-0 bg-muted/60">
-                    <th className="w-8 border-b px-2 py-1.5 text-right text-[10px] font-medium text-muted-foreground">
-                      #
-                    </th>
-                    {result.columns.map((col) => (
-                      <th
-                        key={col}
-                        className="border-b px-3 py-1.5 text-left font-semibold text-foreground whitespace-nowrap"
-                      >
-                        {col}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, i) => (
-                    <tr key={i} className="hover:bg-muted/40 transition-colors">
-                      <td className="border-b px-2 py-1 text-right text-[10px] text-muted-foreground">
-                        {i + 1}
-                      </td>
-                      {row.map((cell, j) => (
-                        <td key={j} className="border-b px-3 py-1 whitespace-nowrap">
-                          {cell === null || cell === undefined ? (
-                            <span className="font-mono text-[10px] italic text-muted-foreground">
-                              null
-                            </span>
-                          ) : typeof cell === 'object' ? (
-                            <JsonCell value={cell} />
-                          ) : (
-                            String(cell)
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            {!isRunning && !hasRun && (
-              <EmptyState
-                icon={Terminal}
-                title="Run a query to see results"
-                description="Select a table from the catalog or write your own SQL."
-              />
-            )}
-            {!isRunning && hasRun && result && !result.error && rows.length === 0 && (
-              <EmptyState
-                icon={Search}
-                title="No results"
-                description="Your query returned no rows. Try adjusting your filters."
-              />
-            )}
-          </>
-        )}
-
-        {activeTab === 'history' && (
-          <div className="divide-y">
-            {history.length === 0 && (
-              <p className="px-4 py-3 text-xs text-muted-foreground">No queries run yet.</p>
-            )}
-            {history.map((q, i) => (
-              <button
-                key={i}
-                onClick={() => onRestoreHistory(q)}
-                className="block w-full px-4 py-2 text-left font-mono text-[10px] text-muted-foreground hover:bg-muted/40 transition-colors truncate"
-                title={q}
-              >
-                {q}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+      >
+        {isOpen ? inLines(text) : text}
+      </span>
+      <button
+        type="button"
+        aria-label={isOpen ? 'Collapse' : 'Expand'}
+        aria-expanded={isOpen}
+        onClick={() => setOpen(!isOpen)}
+        className="-my-2 grid size-9 shrink-0 place-items-center rounded-md text-faint hover:text-foreground max-desk:-my-3 max-desk:size-11"
+      >
+        <ChevronDown
+          aria-hidden="true"
+          className={cn('size-3.5 transition-transform', isOpen && 'rotate-180')}
+        />
+      </button>
+    </span>
   )
 }

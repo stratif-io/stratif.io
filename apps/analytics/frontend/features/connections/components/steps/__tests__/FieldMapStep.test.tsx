@@ -1,18 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useBlocker } from 'react-router-dom'
+import type { SchemaForm } from '../../../hooks/useSchemaForm'
 import { FieldMapStep } from '../FieldMapStep'
 
-vi.mock('../../../hooks/useSchemaForm', () => ({
-  useSchemaForm: vi.fn(),
-}))
-
-vi.mock('react-router-dom', () => ({
-  useBlocker: vi.fn(() => ({ state: 'idle', proceed: vi.fn(), reset: vi.fn() })),
-}))
-
-import { useSchemaForm } from '../../../hooks/useSchemaForm'
+vi.mock('react-router-dom', () => ({ useBlocker: vi.fn(() => ({ state: 'unblocked' })) }))
 
 const baseHookReturn = {
   form: {
@@ -39,6 +32,7 @@ const baseHookReturn = {
   detectedColumns: [],
   enabledFields: {},
   setEnabledFields: vi.fn(),
+  filters: [],
   toggleFilter: vi.fn(),
   detect: { isPending: false },
   handleDetect: vi.fn(),
@@ -50,16 +44,17 @@ const baseHookReturn = {
 }
 
 function renderStep(overrides = {}) {
-  vi.mocked(useSchemaForm).mockReturnValue({
-    ...baseHookReturn,
-    ...overrides,
-  } as unknown as ReturnType<typeof useSchemaForm>)
-  const qc = new QueryClient()
-  return render(
-    <QueryClientProvider client={qc}>
-      <FieldMapStep connId="conn-1" />
-    </QueryClientProvider>
-  )
+  const onNext = vi.fn()
+  const settings = { ...baseHookReturn, ...overrides } as unknown as SchemaForm
+  render(<FieldMapStep settings={settings} onNext={onNext} />)
+  return { onNext }
+}
+
+/** From the keyboard: jsdom has no pointer to open a list with. */
+async function choose(list: string, option: string) {
+  screen.getByRole('combobox', { name: list }).focus()
+  await userEvent.keyboard('{Enter}')
+  await userEvent.click(await screen.findByRole('option', { name: option }))
 }
 
 beforeEach(() => vi.clearAllMocks())
@@ -95,6 +90,11 @@ describe('FieldMapStep', () => {
     })
     expect(screen.getByTestId('detect-banner')).toBeInTheDocument()
     expect(screen.getByText(/1 field.*detected/i)).toBeInTheDocument()
+  })
+
+  it('says when the table has nothing new', () => {
+    renderStep({ foundNothing: true })
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing new in public.events.')
   })
 
   it('does not show detect banner when no pendingDetections', () => {
@@ -145,9 +145,25 @@ describe('FieldMapStep', () => {
     expect(acceptDetection).toHaveBeenCalledWith('userIdField')
   })
 
-  it('renders identity field rows', () => {
+  const IDENTITY = ['email', 'first_name', 'last_name', 'date_of_birth', 'phone']
+  const identityRows = () =>
+    screen.queryAllByTestId(/^identity-row-/).map((row) => row.dataset.testid)
+
+  it('keeps the fields about the person closed until somebody wants them', async () => {
     renderStep()
-    expect(screen.getByTestId('identity-row-email_field')).toBeInTheDocument()
+    const group = screen.getByRole('button', { name: /user identity/i })
+    expect(group).toHaveTextContent('0 / 5 mapped')
+    expect(identityRows()).toEqual([])
+    await userEvent.click(group)
+    expect(identityRows()).toEqual(IDENTITY.map((field) => `identity-row-${field}_field`))
+    expect(screen.getByText(/they are only useful as filters/i)).toBeInTheDocument()
+  })
+
+  it('opens the fields about the person when one of them is suggested', () => {
+    renderStep({
+      pendingDetections: [{ fieldKey: 'email_field', label: 'Email', proposedColumn: 'mail' }],
+    })
+    expect(screen.getByTestId('identity-row-email_field')).toHaveAttribute('data-suggested', 'true')
   })
 
   // Helper: a dummy pending detection forces expanded={true} on all CategoryCards
@@ -217,6 +233,45 @@ describe('FieldMapStep', () => {
     expect(screen.getByRole('button', { name: /add to metrics/i })).toBeInTheDocument()
   })
 
+  it('says what a group holds before it opens', () => {
+    renderStep({
+      form: {
+        ...baseHookReturn.form,
+        customProps: [
+          {
+            id: 'p1',
+            name: 'country',
+            path: 'context.country',
+            type: 'string',
+            category: 'geography',
+          },
+          { id: 'p2', name: '', path: 'context.city', type: 'string', category: 'geography' },
+        ],
+      },
+    })
+    const group = screen.getByRole('button', { name: /geography/i })
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+    expect(group).toHaveTextContent('country, city')
+  })
+
+  it('does not move a property while its name is typed', () => {
+    renderStep({
+      ...expandCards,
+      form: {
+        ...baseHookReturn.form,
+        customProps: ['zone', 'city'].map((name) => ({
+          id: name,
+          name,
+          path: `context.${name}`,
+          type: 'string',
+          category: 'geography',
+        })),
+      },
+    })
+    const names = screen.getAllByLabelText('Property name') as HTMLInputElement[]
+    expect(names.map(({ value }) => value)).toEqual(['zone', 'city'])
+  })
+
   it('renders props with no category in an "Other" card (collapsed by default)', async () => {
     renderStep({
       form: {
@@ -237,14 +292,29 @@ describe('FieldMapStep', () => {
     expect(screen.getByTestId('save-status')).toBeInTheDocument()
   })
 
+  it('has no filter on the time, which is always in a question', () => {
+    renderStep()
+    const row = within(screen.getByTestId('field-row-timestampField'))
+    expect(row.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [[], 'none so far'],
+    [['Country'], 'only country so far'],
+    [['Country', 'Device'], 'country and device'],
+    [['Country', 'Device', 'Plan'], 'country and device'],
+  ])('says which filters are in every question: %j', (labels, words) => {
+    renderStep({ filters: labels.map((label) => ({ ref: label, label, icon: '' })) })
+    expect(screen.getByText(/first two filters/)).toHaveTextContent(`${words}.`)
+  })
+
   // ── Bug A: Filter toggle ──────────────────────────────────────────────────────
 
   it('calls toggleFilter with $user_id_field ref when filter toggle is clicked on required field row', async () => {
     const toggleFilter = vi.fn()
     renderStep({ toggleFilter, enabledFields: {} })
     // The userIdField row has value 'user_id' (from baseHookReturn.form.userIdField)
-    const toggleBtn = screen.getByLabelText(/add user id to filters/i)
-    await userEvent.click(toggleBtn)
+    await userEvent.click(screen.getByRole('switch', { name: 'Filter on User ID' }))
     expect(toggleFilter).toHaveBeenCalledWith('$user_id_field', 'User ID', 'Activity')
   })
 
@@ -252,8 +322,8 @@ describe('FieldMapStep', () => {
     renderStep({
       enabledFields: { $user_id_field: { label: 'User ID', icon: 'Activity' } },
     })
-    // The toggle button aria-label should say "Remove User ID from filters" when filterEnabled=true
-    expect(screen.getByLabelText(/remove user id from filters/i)).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Filter on User ID' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Filter on Event name' })).not.toBeChecked()
   })
 
   it('calls toggleFilter with prop.id as ref when filter toggle is clicked on a custom property row', async () => {
@@ -269,8 +339,7 @@ describe('FieldMapStep', () => {
         ],
       },
     })
-    const filterToggle = screen.getByLabelText(/add plan to filters/i)
-    await userEvent.click(filterToggle)
+    await userEvent.click(screen.getByRole('switch', { name: 'Filter on Plan' }))
     expect(toggleFilter).toHaveBeenCalledWith('abc-123', 'Plan', 'CircleUserRound')
   })
 
@@ -287,8 +356,7 @@ describe('FieldMapStep', () => {
         ],
       },
     })
-    const filterToggle = screen.getByLabelText(/remove plan from filters/i)
-    await userEvent.click(filterToggle)
+    await userEvent.click(screen.getByRole('switch', { name: 'Filter on Plan' }))
     // toggleFilter is called with prop.id (not path) as the ref
     expect(toggleFilter).toHaveBeenCalledWith('p1', 'Plan', 'CircleUserRound')
   })
@@ -352,22 +420,16 @@ describe('FieldMapStep', () => {
       enabledFields: { p1: { label: 'Plan', icon: 'CircleUserRound' } },
       form: {
         ...baseHookReturn.form,
-        customProps: [
-          { id: 'p1', name: 'Plan', path: 'traits.plan', type: 'string', category: 'user' },
-        ],
+        customProps: ['p1', 'p2'].map((id) => ({
+          id,
+          name: 'Plan',
+          path: 'traits.plan',
+          type: 'string',
+          category: 'user',
+        })),
       },
     })
-    // CategoryCard has a CategoryBadge that triggers onChangeCategory
-    // The badge renders as a button with the category label; clicking it opens a picker
-    // We can find and click the "User" badge to open the picker, but let's use
-    // aria to find the change-category control. In practice we verify setEnabledFields
-    // is called with a function that updates the icon when applied.
-    // CategoryBadge trigger has title="User" (the category label); pick first match
-    const categoryBadge = screen.getAllByTitle('User')[0]
-    await userEvent.click(categoryBadge)
-    // Popover items are plain buttons; pick Geography
-    const geoOption = await screen.findByRole('button', { name: /geography/i })
-    await userEvent.click(geoOption)
+    await choose('Move all of User', 'Geography')
     // setEnabledFields must be called
     expect(setEnabledFields).toHaveBeenCalled()
     // Call the updater with the current enabledFields to verify the icon changed
@@ -389,12 +451,7 @@ describe('FieldMapStep', () => {
         ],
       },
     })
-    // Per-row CategoryBadge for the prop has title="Geography"
-    const rowBadge = screen.getAllByTitle('Geography')[0]
-    await userEvent.click(rowBadge)
-    // Select Metrics from the popover
-    const metricsOption = await screen.findByRole('button', { name: /metrics/i })
-    await userEvent.click(metricsOption)
+    await choose('Category of City', 'Metrics')
     // setEnabledFields must be called with the new icon
     expect(setEnabledFields).toHaveBeenCalled()
     const updater = setEnabledFields.mock.calls[0][0]
@@ -420,5 +477,131 @@ describe('FieldMapStep', () => {
         expect.objectContaining({ name: '', path: '', type: 'string', category: undefined }),
       ])
     )
+  })
+
+  it('renames the filter of a property with it', async () => {
+    const setEnabledFields = vi.fn()
+    renderStep({
+      ...expandCards,
+      setEnabledFields,
+      form: {
+        ...baseHookReturn.form,
+        customProps: [{ id: 'p1', name: 'Pla', path: 'traits.plan', type: 'string' }],
+      },
+    })
+    await userEvent.type(screen.getByLabelText('Property name'), 'n')
+    const [plan, city] = [
+      { label: 'Pla', icon: 'Activity' },
+      { label: 'City', icon: 'Globe2' },
+    ]
+    expect(setEnabledFields.mock.calls[0][0]({ p1: plan, p2: city })).toEqual({
+      p1: { ...plan, label: 'Plan' },
+      p2: city,
+    })
+  })
+
+  it('has one place for each category', async () => {
+    renderStep({
+      ...expandCards,
+      form: {
+        ...baseHookReturn.form,
+        customProps: [{ id: 'p1', name: 'Plan', path: 'traits.plan', type: 'string' }],
+      },
+    })
+    screen.getByRole('combobox', { name: 'Category of Plan' }).focus()
+    await userEvent.keyboard('{Enter}')
+    const options = await screen.findAllByRole('option')
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Metrics',
+      'Time',
+      'Event',
+      'User',
+      'Geography',
+      'Device',
+      'Marketing',
+      'Other',
+    ])
+  })
+
+  it('says what kind of value a property has', async () => {
+    const setForm = vi.fn()
+    const form = {
+      ...baseHookReturn.form,
+      customProps: [{ id: 'p1', name: 'Price', path: 'properties.price', type: 'string' }],
+    }
+    renderStep({ ...expandCards, setForm, form })
+    await choose('Type of Price', 'number')
+    expect(setForm.mock.calls[0][0](form).customProps).toEqual([
+      { ...form.customProps[0], type: 'number' },
+    ])
+  })
+
+  it('removes a property', async () => {
+    const setForm = vi.fn()
+    const form = {
+      ...baseHookReturn.form,
+      customProps: ['Plan', 'Price'].map((name) => ({
+        id: name,
+        name,
+        path: name,
+        type: 'string',
+      })),
+    }
+    renderStep({ ...expandCards, setForm, form })
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Plan' }))
+    expect(setForm.mock.calls[0][0](form).customProps).toEqual([form.customProps[1]])
+  })
+
+  it.each([
+    ['read', { detect: { isPending: false, error: new Error('No such table') } }],
+    ['saved', { upsert: { isError: true, error: new Error('No such table') } }],
+    ['saved', { upsertFilter: { isError: true, error: new Error('No such table') } }],
+  ])('says why the columns could not be %s', (_, failure) => {
+    renderStep(failure)
+    expect(screen.getByRole('alert')).toHaveTextContent('No such table')
+  })
+
+  it('goes on to the next step', async () => {
+    const { onNext } = renderStep()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(onNext).toHaveBeenCalled()
+  })
+
+  describe('when somebody leaves suggestions behind', () => {
+    const PENDING = [{ fieldKey: 'userIdField', label: 'User ID', proposedColumn: 'uid' }]
+
+    function leave(overrides = {}) {
+      const blocker = { state: 'blocked', proceed: vi.fn(), reset: vi.fn() }
+      vi.mocked(useBlocker).mockReturnValueOnce(blocker as unknown as ReturnType<typeof useBlocker>)
+      renderStep({ pendingDetections: PENDING, ...overrides })
+      const dialog = within(screen.getByTestId('leave-guard-dialog'))
+      return {
+        ...blocker,
+        click: (name: string) => userEvent.click(dialog.getByRole('button', { name })),
+      }
+    }
+
+    it('lets them stay', async () => {
+      const { click, reset, proceed } = leave()
+      await click('Stay and review')
+      expect(reset).toHaveBeenCalled()
+      expect(proceed).not.toHaveBeenCalled()
+    })
+
+    it('forgets the suggestions if they leave anyway', async () => {
+      const setPendingDetections = vi.fn()
+      const { click, proceed } = leave({ setPendingDetections })
+      await click('Leave anyway')
+      expect(setPendingDetections).toHaveBeenCalledWith([])
+      expect(proceed).toHaveBeenCalled()
+    })
+
+    it('accepts them all on the way', async () => {
+      const acceptAllDetections = vi.fn()
+      const { click, proceed } = leave({ acceptAllDetections })
+      await click('Accept all & continue')
+      expect(acceptAllDetections).toHaveBeenCalled()
+      expect(proceed).toHaveBeenCalled()
+    })
   })
 })

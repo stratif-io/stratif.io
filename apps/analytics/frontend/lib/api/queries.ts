@@ -1,23 +1,13 @@
 import { randomId } from '@stratif-io/design-system'
 import {
-  EventsResponse,
-  TopEventsResponse,
   RawEventsResponse,
   UserEventsResponse,
   UserListResponse,
-  SessionsResponse,
-  SessionsSummaryResponse,
   RetentionResponse,
   PathAnalysisResponse,
   PathFunnelResponse,
-  ConversionResponse,
   PivotOptionsResponse,
   PivotResponse,
-  PivotGridColDefsResponse,
-  PivotGridRowsRequest,
-  PivotGridRowsResponse,
-  SandboxDataResponse,
-  FilterOptionsResponse,
   Connection,
   ConnectionCreate,
   ConnectionUpdate,
@@ -27,7 +17,6 @@ import {
   FilterConfigBody,
   SchemaDetectResponse,
   TablesResponse,
-  MissionControlResponse,
   MissionControlMetricResponse,
   MissionControlTrendResponse,
   QueryStudioResponse,
@@ -60,7 +49,14 @@ async function fetchApi<T>(
       headers: { ...headers, ...options?.headers },
     },
     opts
-  )
+  ).catch((error: unknown) => {
+    // Each browser has its own words for a server that is not there.
+    throw error instanceof TypeError ? new Error('stratif.io could not reach its server.') : error
+  })
+
+  // The request came back, but the query did not work: the log says so.
+  const logFailure = () => taskId && useAppStore.getState().markQueryFinish(taskId, 'failed')
+  if (!response.ok) logFailure()
 
   if (response.status === 503) {
     const body = await response.json().catch(() => ({}))
@@ -77,6 +73,7 @@ async function fetchApi<T>(
   }
 
   const data = (await response.json()) as T
+  if ((data as { error?: string } | null)?.error) logFailure()
 
   // Attach any SQL returned by the API to the query history entry so it's viewable in the log.
   if (taskId && data && typeof data === 'object' && 'sql' in data) {
@@ -94,33 +91,6 @@ function serializeFilters(filters?: Record<string, string | null>): string | und
   if (!filters) return undefined
   const active = Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== null))
   return Object.keys(active).length > 0 ? JSON.stringify(active) : undefined
-}
-
-export const fetchEvents = (connection_id?: string, opts?: TaskOpts) => {
-  const searchParams = new URLSearchParams()
-  if (connection_id) searchParams.set('connection_id', connection_id)
-  return fetchApi<EventsResponse>(`/api/events?${searchParams}`, undefined, opts)
-}
-
-export const fetchTopEvents = (
-  params: {
-    limit?: number
-    start_date?: string
-    end_date?: string
-    filters?: Record<string, string | null>
-    connection_id?: string
-  },
-  opts?: TaskOpts
-) => {
-  const searchParams = new URLSearchParams()
-  if (params.limit) searchParams.set('limit', String(params.limit))
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  const f = serializeFilters(params.filters)
-  if (f) searchParams.set('filters', f)
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-
-  return fetchApi<TopEventsResponse>(`/api/events/top?${searchParams}`, undefined, opts)
 }
 
 export const fetchRawEvents = (
@@ -182,6 +152,8 @@ export const fetchUserList = (
     offset?: number
     connection_id?: string
     filters?: Record<string, string | null>
+    /** A part of their name. */
+    search?: string
   },
   opts?: TaskOpts
 ) => {
@@ -191,6 +163,7 @@ export const fetchUserList = (
   if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
   if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
   if (params.connection_id) searchParams.set('connection_id', params.connection_id)
+  if (params.search) searchParams.set('search', params.search)
   const f = serializeFilters(params.filters)
   if (f) searchParams.set('filters', f)
   return fetchApi<UserListResponse>(`/api/users?${searchParams}`, undefined, opts)
@@ -278,51 +251,6 @@ export const fetchPathFunnel = (
   return fetchApi<PathFunnelResponse>(`/api/path-funnel?${searchParams}`, undefined, opts)
 }
 
-export const fetchSessions = (params: {
-  limit?: number
-  offset?: number
-  start_date?: string
-  end_date?: string
-  connection_id?: string
-}) => {
-  const searchParams = new URLSearchParams()
-  if (params.limit != null) searchParams.set('limit', String(params.limit))
-  if (params.offset != null) searchParams.set('offset', String(params.offset))
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-  return fetchApi<SessionsResponse>(`/api/raw/sessions?${searchParams}`)
-}
-
-export const fetchSessionsSummary = (params: {
-  start_date?: string
-  end_date?: string
-  filters?: Record<string, string | null>
-  connection_id?: string
-}) => {
-  const searchParams = new URLSearchParams()
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  const f = serializeFilters(params.filters)
-  if (f) searchParams.set('filters', f)
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-
-  return fetchApi<SessionsSummaryResponse>(`/api/sessions/summary?${searchParams}`)
-}
-
-export const fetchConversion = (params: {
-  start_date?: string
-  end_date?: string
-  connection_id?: string
-}) => {
-  const searchParams = new URLSearchParams()
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-
-  return fetchApi<ConversionResponse>(`/api/conversion?${searchParams}`)
-}
-
 export const fetchPivotOptions = (connection_id?: string, opts?: TaskOpts) => {
   const searchParams = new URLSearchParams()
   if (connection_id) searchParams.set('connection_id', connection_id)
@@ -338,6 +266,8 @@ export const fetchPivot = (
     end_date?: string
     event_filter?: string
     filters?: Record<string, string | null>
+    /** Only the rows with the highest first measure. */
+    limit?: number
     connection_id?: string
   },
   opts?: TaskOpts
@@ -351,63 +281,14 @@ export const fetchPivot = (
   if (params.event_filter) searchParams.set('event_filter', params.event_filter)
   const f = serializeFilters(params.filters)
   if (f) searchParams.set('filters', f)
+  if (params.limit) searchParams.set('limit', String(params.limit))
   if (params.connection_id) searchParams.set('connection_id', params.connection_id)
 
-  return fetchApi<PivotResponse>(`/api/pivot?${searchParams}`, undefined, opts)
-}
-
-export const fetchPivotGridColDefs = (connection_id?: string, opts?: TaskOpts) => {
-  const searchParams = new URLSearchParams()
-  if (connection_id) searchParams.set('connection_id', connection_id)
-  return fetchApi<PivotGridColDefsResponse>(`/api/pivot/grid?${searchParams}`, undefined, opts)
-}
-
-export const fetchPivotGridFilterValues = (
-  params: {
-    field: string
-    start_date?: string
-    end_date?: string
-    event_filter?: string
-    connection_id?: string
-  },
-  opts?: TaskOpts
-) => {
-  const sp = new URLSearchParams({ field: params.field })
-  if (params.start_date) sp.set('start_date', params.start_date)
-  if (params.end_date) sp.set('end_date', params.end_date)
-  if (params.event_filter) sp.set('event_filter', params.event_filter)
-  if (params.connection_id) sp.set('connection_id', params.connection_id)
-  return fetchApi<{ field: string; values: unknown[] }>(
-    `/api/pivot/grid/filter-values?${sp}`,
-    undefined,
-    opts
-  )
-}
-
-export const fetchPivotGridRows = (
-  body: PivotGridRowsRequest & { connection_id?: string },
-  opts?: TaskOpts
-) => {
-  const sp = new URLSearchParams()
-  if (body.connection_id) sp.set('connection_id', body.connection_id)
-  const { connection_id: _cid, ...rest } = body
-  return fetchApi<PivotGridRowsResponse>(
-    `/api/pivot/grid/rows?${sp}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(rest),
-    },
-    opts
-  )
-}
-
-export const fetchSandboxData = (params: { start_date?: string; end_date?: string }) => {
-  const searchParams = new URLSearchParams()
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-
-  return fetchApi<SandboxDataResponse>(`/api/sandbox/data?${searchParams}`)
+  // It answers 200 when the question is wrong: a property that is not there, for one.
+  return fetchApi<PivotResponse>(`/api/pivot?${searchParams}`, undefined, opts).then((answer) => {
+    if (answer.error) throw new Error(answer.error)
+    return answer
+  })
 }
 
 // Connections
@@ -433,25 +314,17 @@ export const updateConnection = (id: string, body: ConnectionUpdate) =>
 export const deleteConnection = (id: string) =>
   fetchApi<void>(`/api/connections/${id}`, { method: 'DELETE' })
 
-export const testConnection = (id: string, opts?: TaskOpts) => {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(new Error('Connection timed out')), 11_000)
-  return fetchApi<{ ok: boolean; db_type?: string; error?: string }>(
+/** The server gives up by itself, later for a warehouse that has to wake up. */
+export const testConnection = (id: string, opts?: TaskOpts) =>
+  fetchApi<{ ok: boolean; db_type?: string; error?: string }>(
     `/api/connections/${id}/test`,
-    { method: 'POST', signal: controller.signal },
-    opts
-  ).finally(() => clearTimeout(timer))
-}
-
-export const fetchConnectionString = (connId: string, opts?: TaskOpts) =>
-  fetchApi<{ connection_string: string | null }>(
-    `/api/connections/${connId}/string`,
-    undefined,
+    { method: 'POST' },
     opts
   )
 
+/** Nothing, as long as nobody chose the table. */
 export const fetchSchemaConfig = (connId: string, opts?: TaskOpts) =>
-  fetchApi<SchemaConfig>(`/api/connections/${connId}/schema`, undefined, opts)
+  fetchApi<SchemaConfig | null>(`/api/connections/${connId}/schema`, undefined, opts)
 
 export const upsertSchemaConfig = (connId: string, body: SchemaConfigBody) =>
   fetchApi<SchemaConfig>(`/api/connections/${connId}/schema`, {
@@ -459,24 +332,15 @@ export const upsertSchemaConfig = (connId: string, body: SchemaConfigBody) =>
     body: JSON.stringify(body),
   })
 
+/** Nothing, as long as nobody switched one on. */
 export const fetchFilterConfig = (connId: string, opts?: TaskOpts) =>
-  fetchApi<FilterConfig>(`/api/connections/${connId}/filters`, undefined, opts)
+  fetchApi<FilterConfig | null>(`/api/connections/${connId}/filters`, undefined, opts)
 
 export const upsertFilterConfig = (connId: string, body: FilterConfigBody) =>
   fetchApi<FilterConfig>(`/api/connections/${connId}/filters`, {
     method: 'PUT',
     body: JSON.stringify(body),
   })
-
-export const fetchFilterOptions = (connId: string, opts?: TaskOpts) =>
-  fetchApi<FilterOptionsResponse>(`/api/connections/${connId}/filter-options`, undefined, opts)
-
-export const fetchFieldOptions = (connId: string, field: string, opts?: TaskOpts) =>
-  fetchApi<{ field: string; values: string[] }>(
-    `/api/connections/${connId}/field-options?field=${encodeURIComponent(field)}`,
-    undefined,
-    opts
-  )
 
 export const fetchSchemaDetect = (connId: string, eventsTable?: string) => {
   const qs = eventsTable ? `?events_table=${encodeURIComponent(eventsTable)}` : ''
@@ -506,30 +370,11 @@ export const fetchBrowse = (connId: string, catalog?: string, schema?: string, o
 }
 
 export const fetchConnectionCredentials = (connId: string, opts?: TaskOpts) =>
-  fetchApi<{ fields: Record<string, string | null> }>(
+  fetchApi<{ fields: Record<string, string | number | boolean | null> }>(
     `/api/connections/${connId}/credentials`,
     undefined,
     opts
   )
-
-export const fetchMissionControl = (
-  params: {
-    start_date?: string
-    end_date?: string
-    filters?: Record<string, string | null>
-    connection_id?: string
-  },
-  opts?: TaskOpts
-) => {
-  const searchParams = new URLSearchParams()
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  const f = serializeFilters(params.filters)
-  if (f) searchParams.set('filters', f)
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-
-  return fetchApi<MissionControlResponse>(`/api/mission-control?${searchParams}`, undefined, opts)
-}
 
 export const fetchMissionControlTrend = (
   params: {

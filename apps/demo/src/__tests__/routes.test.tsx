@@ -21,25 +21,35 @@ function visit(path: string) {
   return visitor;
 }
 
+const WAREHOUSE = { id: "demo", name: "Demo", db_type: "duckdb" };
+
+// One warehouse, which never answers: only the frame matters here.
 beforeEach(() => {
-  vi.stubGlobal("fetch", async () => new Response("[]"));
+  vi.stubGlobal("fetch", (url: string) =>
+    url === "/api/connections"
+      ? Promise.resolve(Response.json([WAREHOUSE]))
+      : new Promise(() => {}),
+  );
 });
 // The pages are loaded on demand: let them arrive before the browser closes.
 afterEach(() => vi.dynamicImportSettled());
 
 it("shows the pages of stratif.io, without its connections", async () => {
   visit("/dashboard");
+  await userEvent.click(await screen.findByRole("button", { name: /Demo/ }));
   expect(
-    await screen.findByRole("button", { name: "Funnel" }),
+    screen.getByRole("menuitem", { name: "Query log" }),
   ).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Connections" })).toBeNull();
+  expect(
+    screen.queryByRole("menuitem", { name: "Manage connections" }),
+  ).toBeNull();
 });
 
 it.each(["/", "/connections", "/connections/demo", "/nowhere"])(
   "%s leads to the dashboard",
   async (path) => {
     const visitor = visit(path);
-    await screen.findByRole("button", { name: "Funnel" });
+    await screen.findByRole("link", { name: "Funnel" });
     expect(visitor.at).toBe("/dashboard");
   },
 );

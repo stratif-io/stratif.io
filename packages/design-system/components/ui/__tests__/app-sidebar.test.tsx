@@ -1,7 +1,7 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
-import { AppSidebar } from "../app-sidebar";
+import { AppSidebar, SidebarButton } from "../app-sidebar";
 import type { SidebarSection, SidebarItem } from "../app-sidebar";
 
 const sections: SidebarSection[] = [
@@ -117,16 +117,16 @@ describe("AppSidebar", () => {
     expect(screen.getByText("Footer text")).toBeInTheDocument();
   });
 
-  it("hides footer when collapsed", () => {
+  it("keeps the footer when collapsed, for its icons", () => {
     render(
       <AppSidebar
         sections={[]}
         collapsed={true}
-        onCollapse={vi.fn()}
-        footer={<span>Footer text</span>}
+        onCollapse={() => {}}
+        footer={<button aria-label="Theme" />}
       />,
     );
-    expect(screen.queryByText("Footer text")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Theme" })).toBeInTheDocument();
   });
 
   it("renders nothing (no crash) with empty sections", () => {
@@ -317,5 +317,36 @@ describe("AppSidebar", () => {
       <AppSidebar sections={sections} collapsed={true} onCollapse={vi.fn()} />,
     );
     expect(screen.queryByText("Growth")).not.toBeInTheDocument();
+  });
+});
+
+describe("SidebarButton", () => {
+  it("says a second thing under its name", () => {
+    render(<SidebarButton icon={null} label="Acme" note="PostgreSQL" />);
+    expect(screen.getByRole("button")).toHaveTextContent("AcmePostgreSQL");
+  });
+
+  it("keeps its name when there is only room for the icon", () => {
+    render(<SidebarButton icon={null} label="Acme" collapsed />);
+    expect(screen.getByRole("button", { name: "Acme" })).toHaveTextContent("");
+  });
+
+  it("has real links, that a new tab can open", async () => {
+    const onClick = vi.fn();
+    const item = { key: "a", label: "Trends", icon: null, href: "/trends?a=1" };
+    render(
+      <AppSidebar
+        sections={[{ label: "", items: [{ ...item, onClick }] }]}
+        collapsed={false}
+        onCollapse={vi.fn()}
+      />,
+    );
+    const link = screen.getByRole("link", { name: "Trends" });
+    expect(link).toHaveAttribute("href", "/trends?a=1");
+    // A plain click stays in the app, the browser keeps the others.
+    expect(fireEvent.click(link, { metaKey: true })).toBe(true);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(fireEvent.click(link)).toBe(false);
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });

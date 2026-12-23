@@ -1,6 +1,7 @@
 """Unit tests for path funnel API."""
 
 from services.analytics.api.paths import get_path_funnel
+from services.analytics.backends.duckdb import DuckDBBackend
 from services.analytics.services.connection_executor import AnalyticsDatabase
 
 
@@ -15,6 +16,7 @@ class MockDB(AnalyticsDatabase):
     """
 
     def __init__(self, results):
+        self._backend = DuckDBBackend()
         self.results = results
         self.call_count = 0
 
@@ -30,6 +32,7 @@ class CapturingDB(AnalyticsDatabase):
     """MockDB variant that also records every (query, params) pair passed to execute()."""
 
     def __init__(self, results):
+        self._backend = DuckDBBackend()
         self.results = results
         self.call_count = 0
         self.calls: list[tuple[str, list]] = []

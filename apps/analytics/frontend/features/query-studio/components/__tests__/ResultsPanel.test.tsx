@@ -1,147 +1,116 @@
-import { render, screen, fireEvent } from '@testing-library/react'
-import { describe, it, expect, vi } from 'vitest'
-import { ResultsPanel } from '../ResultsPanel'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
 import type { QueryStudioResponse } from '@/types'
+import { ResultsPanel } from '../ResultsPanel'
 
-const PAGE_SIZE = 50
+const answer = (change: Partial<QueryStudioResponse> = {}): QueryStudioResponse => ({
+  columns: ['id', 'name'],
+  rows: [[1, 'row 1']],
+  execution_time_ms: 12,
+  error: null,
+  ...change,
+})
+const many = (rows: number) =>
+  answer({ rows: Array.from({ length: rows }, (_, i) => [i + 1, `row ${i + 1}`]) })
+const show = (result: QueryStudioResponse | undefined, isRunning = false) =>
+  render(<ResultsPanel result={result} isRunning={isRunning} />)
+const cells = () => screen.getAllByRole('cell').map((cell) => cell.textContent)
 
-function makeRows(n: number): unknown[][] {
-  return Array.from({ length: n }, (_, i) => [i + 1, `row-${i + 1}`])
-}
-
-function makeResult(rowCount: number, columns = ['id', 'name']): QueryStudioResponse {
-  return {
-    columns,
-    rows: makeRows(rowCount),
-    execution_time_ms: 10,
-    error: null,
-  }
-}
-
-function renderPanel(props: Partial<React.ComponentProps<typeof ResultsPanel>> = {}) {
-  return render(
-    <ResultsPanel
-      result={props.result ?? null}
-      isRunning={props.isRunning ?? false}
-      hasRun={props.hasRun ?? false}
-      history={props.history ?? []}
-      onRestoreHistory={props.onRestoreHistory ?? vi.fn()}
-    />
-  )
-}
-
-describe('ResultsPanel', () => {
-  it('shows placeholder when no result and query not yet run', () => {
-    renderPanel({ hasRun: false })
-    expect(screen.getByText('Run a query to see results')).toBeInTheDocument()
+describe('the rows of a query', () => {
+  it('are counted, under the names of their columns', () => {
+    show(many(39))
+    expect(screen.getByText('39 rows in 12 ms')).toBeVisible()
+    expect(screen.getAllByRole('columnheader').map((head) => head.textContent)).toEqual([
+      'id',
+      'name',
+    ])
+    expect(screen.getAllByRole('row')).toHaveLength(40)
   })
 
-  it('shows no results empty state when query ran but returned 0 rows', () => {
-    renderPanel({
-      hasRun: true,
-      result: { columns: [], rows: [], execution_time_ms: 5, error: null },
-    })
-    expect(screen.getByText('No results')).toBeInTheDocument()
+  it.each([
+    ['a while', 2380, '1 row in 2.4 s'],
+    ['no time', 0, '1 row in under 1 ms'],
+  ])('can take %s', (_, execution_time_ms, said) => {
+    show(answer({ execution_time_ms }))
+    expect(screen.getByText(said)).toBeVisible()
   })
 
-  it('shows Running message when isRunning is true', () => {
-    renderPanel({ isRunning: true })
-    expect(screen.getByText('Running...')).toBeInTheDocument()
+  it('come fifty at a time', async () => {
+    show(many(120))
+    expect(screen.getByText('row 50')).toBeInTheDocument()
+    expect(screen.queryByText('row 51')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Last page' }))
+    expect(screen.getByText('row 120')).toBeInTheDocument()
+    expect(screen.getByText('101–120 of 120')).toBeVisible()
   })
 
-  it('renders column headers from result', () => {
-    renderPanel({ result: makeResult(3) })
-    expect(screen.getByText('id')).toBeInTheDocument()
-    expect(screen.getByText('name')).toBeInTheDocument()
+  it('start at the first page again with another query', async () => {
+    const { rerender } = show(many(120))
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    rerender(<ResultsPanel result={many(60)} isRunning={false} />)
+    expect(screen.getByText('row 1')).toBeInTheDocument()
   })
 
-  it('renders first PAGE_SIZE rows', () => {
-    renderPanel({ result: makeResult(PAGE_SIZE) })
-    expect(screen.getByText('row-1')).toBeInTheDocument()
-    expect(screen.getByText(`row-${PAGE_SIZE}`)).toBeInTheDocument()
+  it('can be none', () => {
+    show(answer({ rows: [] }))
+    expect(screen.getByText('0 rows in 12 ms')).toBeVisible()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+})
+
+describe('a cell', () => {
+  it('has its numbers on the right, easy to read unless they are names', () => {
+    show(answer({ columns: ['year', 'user_id', 'events'], rows: [[2026, 104233, 14694.5]] }))
+    expect(cells()).toEqual(['2026', '104233', '14,694.5'])
+    expect(screen.getByRole('columnheader', { name: 'events' })).toHaveClass('text-right')
   })
 
-  it('pagination controls appear when totalRows > PAGE_SIZE', () => {
-    renderPanel({ result: makeResult(PAGE_SIZE + 1) })
-    expect(screen.getByLabelText('Next page')).toBeInTheDocument()
-    expect(screen.getByLabelText('Last page')).toBeInTheDocument()
+  it('keeps every digit', () => {
+    show(answer({ columns: ['share'], rows: [[0.123456789]] }))
+    expect(cells()).toEqual(['0.123456789'])
   })
 
-  it('pagination controls do NOT appear when totalRows <= PAGE_SIZE', () => {
-    renderPanel({ result: makeResult(PAGE_SIZE) })
-    expect(screen.queryByLabelText('Next page')).not.toBeInTheDocument()
+  it('says null, which is not an empty text', () => {
+    show(answer({ columns: ['a', 'b'], rows: [[null, '']] }))
+    expect(cells()).toEqual(['null', ''])
   })
 
-  it('next page button shows page 2 rows', () => {
-    renderPanel({ result: makeResult(PAGE_SIZE + 5) })
-    fireEvent.click(screen.getByLabelText('Next page'))
-    // Page 2 should show rows PAGE_SIZE+1 through PAGE_SIZE+5
-    expect(screen.getByText(`row-${PAGE_SIZE + 1}`)).toBeInTheDocument()
+  it('opens what is long, in lines when it is JSON', async () => {
+    show(answer({ columns: ['data', 'text'], rows: [[{ key: 'value' }, '{"plan": "Team"}']] }))
+    const [data, text] = screen.getAllByRole('cell')
+    expect(data).toHaveTextContent('{"key":"value"}')
+    await userEvent.click(within(data).getByRole('button', { name: 'Expand' }))
+    await userEvent.click(within(text).getByRole('button', { name: 'Expand' }))
+    expect([data.textContent, text.textContent]).toEqual([
+      '{\n  "key": "value"\n}',
+      '{\n  "plan": "Team"\n}',
+    ])
+    await userEvent.click(within(data).getByRole('button', { name: 'Collapse' }))
+    expect(data).toHaveTextContent('{"key":"value"}')
   })
 
-  it('first page button goes back to page 1', () => {
-    renderPanel({ result: makeResult(PAGE_SIZE * 2 + 1) })
-    fireEvent.click(screen.getByLabelText('Last page'))
-    fireEvent.click(screen.getByLabelText('First page'))
-    expect(screen.getByText('row-1')).toBeInTheDocument()
+  it('stays as it is when it is short', () => {
+    show(answer({ columns: ['flag', 'name'], rows: [[true, 'zoe']] }))
+    expect(cells()).toEqual(['true', 'zoe'])
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+})
+
+describe('no row', () => {
+  it('is there before the first query', () => {
+    show(undefined)
+    expect(screen.getByText('What it finds will be here.')).toBeVisible()
   })
 
-  it('renders error message when result has error', () => {
-    renderPanel({
-      result: { columns: [], rows: [], execution_time_ms: 0, error: 'Syntax error' },
-    })
-    expect(screen.getByText('Syntax error')).toBeInTheDocument()
+  it('is there when the warehouse did not understand: it says why, line by line', () => {
+    const error = 'Binder Error: no column "nope"\n\nLINE 1: SELECT nope\n               ^'
+    show(answer({ columns: [], rows: [], error }))
+    expect(screen.getByRole('alert').querySelector('pre')!.textContent).toBe(error)
   })
+})
 
-  it('renders JSON cell content compactly by default', () => {
-    renderPanel({
-      result: {
-        columns: ['data'],
-        rows: [[{ key: 'value' }]],
-        execution_time_ms: 5,
-        error: null,
-      },
-    })
-    expect(screen.getByText('{"key":"value"}')).toBeInTheDocument()
-  })
-
-  it('expands JSON cell content on toggle click', () => {
-    renderPanel({
-      result: {
-        columns: ['data'],
-        rows: [[{ key: 'value' }]],
-        execution_time_ms: 5,
-        error: null,
-      },
-    })
-    fireEvent.click(screen.getByTitle('Expand'))
-    // After expanding, pretty-printed JSON is shown
-    expect(screen.getByText(/\{[\s\S]*"key"[\s\S]*"value"[\s\S]*\}/)).toBeInTheDocument()
-  })
-
-  it('shows row count in results summary', () => {
-    renderPanel({ result: makeResult(42) })
-    expect(screen.getByText(/42 rows/)).toBeInTheDocument()
-  })
-
-  it('history tab shows empty message when no history', () => {
-    renderPanel()
-    fireEvent.click(screen.getByText('history'))
-    expect(screen.getByText('No queries run yet.')).toBeInTheDocument()
-  })
-
-  it('history tab shows past queries', () => {
-    renderPanel({ history: ['SELECT 1', 'SELECT 2'] })
-    fireEvent.click(screen.getByText('history'))
-    expect(screen.getByText('SELECT 1')).toBeInTheDocument()
-    expect(screen.getByText('SELECT 2')).toBeInTheDocument()
-  })
-
-  it('clicking a history item calls onRestoreHistory', () => {
-    const onRestoreHistory = vi.fn()
-    renderPanel({ history: ['SELECT 1'], onRestoreHistory })
-    fireEvent.click(screen.getByText('history'))
-    fireEvent.click(screen.getByText('SELECT 1'))
-    expect(onRestoreHistory).toHaveBeenCalledWith('SELECT 1')
-  })
+it('keeps the rows before while a query runs, and says that they are old', () => {
+  show(many(2), true)
+  expect(screen.getByRole('table')).toHaveClass('opacity-40')
 })

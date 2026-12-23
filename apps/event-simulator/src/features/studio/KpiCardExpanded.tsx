@@ -1,4 +1,5 @@
 import { useMemo, useState, useCallback, useEffect } from "react";
+import { X } from "lucide-react";
 import type { SimEvent } from "@/types/simulation";
 import { MathFormula } from "@/lib/math/MathFormula";
 import { FORMULA_REGISTRY } from "@/features/preview/formulaRegistry";
@@ -16,6 +17,7 @@ import {
 import { formatNum } from "@/lib/format";
 import { buildDailyRows, valuesFor, ghostLinesFor } from "./kpiMetricUtils";
 import { METRIC_PIPELINES } from "./kpiPipelineConfigs";
+import { LINE_COLOR } from "./lineColors";
 import { PipelineFormula } from "./PipelineFormula";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -33,17 +35,11 @@ const METRIC_LABELS: Record<MetricKey, string> = {
 
 interface Props {
   metricKey: MetricKey;
-  color?: string;
   onClose: () => void;
   onBrushChange?: (range: [number, number] | null) => void;
 }
 
-export function KpiCardExpanded({
-  metricKey,
-  color,
-  onClose,
-  onBrushChange,
-}: Props) {
+export function KpiCardExpanded({ metricKey, onClose, onBrushChange }: Props) {
   const { isLoading, ...out } = useTwinOutput();
   const config = useSeederStore((s) => s.config);
   const setSimEvents = useSeederStore((s) => s.setSimEvents);
@@ -335,6 +331,7 @@ export function KpiCardExpanded({
     ],
   );
 
+  const color = LINE_COLOR[metricKey];
   const ghostLines = ghostLinesFor(metricKey, out);
 
   // Resolve pipeline config — fallback to undefined (triggers static formula)
@@ -385,40 +382,33 @@ export function KpiCardExpanded({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[hsl(var(--veil))]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative bg-card border border-border rounded-2xl shadow-2xl flex flex-col w-[min(92vw,980px)] max-h-[90vh] overflow-hidden">
+      <div className="relative bg-card rounded-xl shadow-lift flex flex-col w-[min(92vw,980px)] max-h-[90vh] overflow-hidden">
         {/* ── HEADER ─────────────────────────────────────────────── */}
-        <div className="flex items-center justify-between px-7 pt-6 pb-4 shrink-0">
-          <div className="flex items-center gap-3">
-            <span
-              className="w-3 h-3 rounded-full shrink-0"
-              style={{ backgroundColor: color }}
-              aria-hidden
-            />
-            <div>
-              <h2 className="text-base font-semibold text-foreground leading-tight">
-                {entry.explanation.split(".")[0]}.
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">
-                {entry.explanation.split(".").slice(1).join(".").trim()}
-              </p>
-            </div>
+        <div className="flex items-start justify-between px-7 pt-6 pb-4 shrink-0">
+          <div>
+            <h2 className="text-xl font-[640] tracking-[-0.01em] [font-stretch:88%] text-foreground leading-tight">
+              {entry.explanation.split(".")[0]}.
+            </h2>
+            <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
+              {entry.explanation.split(".").slice(1).join(".").trim()}
+            </p>
           </div>
           <button
             aria-label="close"
             onClick={onClose}
-            className="ml-6 w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
+            className="ml-6 -mr-2 -mt-1 w-8 h-8 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
           >
-            ×
+            <X size={16} aria-hidden />
           </button>
         </div>
 
         {/* ── SCROLLABLE BODY ─────────────────────────────────────── */}
-        <div className="overflow-y-auto flex flex-col divide-y divide-border/40">
+        <div className="overflow-y-auto flex flex-col divide-y divide-border">
           {/* STEP 1 — Visualise */}
           <section className="px-7 py-5">
             <KpiChart
@@ -433,7 +423,6 @@ export function KpiCardExpanded({
               startDate={startDate}
               endDate={endDate}
               chartHeight="h-56"
-              className="border-0 p-0 bg-transparent mt-3"
               valueSuffix={metricKey === "stickiness" ? "%" : ""}
               focusedLineKey={focusedLineKey}
               onFocusedLineKeyChange={(k) => {
@@ -447,10 +436,10 @@ export function KpiCardExpanded({
           </section>
 
           {/* STEP 2 & 3 — Math + Practice (two columns) */}
-          <section className="grid grid-cols-[3fr_2fr] divide-x divide-border/40">
+          <section className="grid grid-cols-[3fr_2fr] divide-x divide-border">
             {/* LEFT: The formula */}
             <div className="px-7 py-6 flex flex-col gap-5">
-              <h3 className="text-xs font-semibold text-foreground/80">
+              <h3 className="text-sm font-semibold">
                 {METRIC_LABELS[metricKey]} — how it's computed
               </h3>
 
@@ -458,7 +447,7 @@ export function KpiCardExpanded({
                 <>
                   <PipelineFormula
                     ghostLines={ghostLines}
-                    mainColor={color ?? "hsl(var(--chart-1))"}
+                    mainColor={color}
                     focusedKey={focusedLineKey}
                     clickedKey={clickedLineKey}
                     onHover={setHoveredLineKey}
@@ -500,10 +489,8 @@ export function KpiCardExpanded({
 
                   {/* Where clause */}
                   {entry.where && (
-                    <div className="rounded-lg bg-muted/20 px-4 py-3 overflow-x-auto">
-                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground/60 font-medium mb-2">
-                        where
-                      </p>
+                    <div className="rounded-lg bg-muted px-4 py-3 overflow-x-auto">
+                      <p className="text-xs text-faint mb-2">where</p>
                       <MathFormula latex={entry.where} />
                     </div>
                   )}
@@ -511,33 +498,26 @@ export function KpiCardExpanded({
               ) : (
                 <>
                   {/* Main formula — large display math */}
-                  <div className="rounded-xl bg-muted/40 px-5 py-4 overflow-x-auto">
+                  <div className="rounded-lg bg-muted px-5 py-4 overflow-x-auto">
                     <MathFormula latex={entry.latex} display />
                   </div>
 
                   {/* Where clause — also math */}
                   {entry.where && (
-                    <div className="rounded-lg bg-muted/20 px-4 py-3 overflow-x-auto">
-                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground/60 font-medium mb-2">
-                        where
-                      </p>
+                    <div className="rounded-lg bg-muted px-4 py-3 overflow-x-auto">
+                      <p className="text-xs text-faint mb-2">where</p>
                       <MathFormula latex={entry.where} />
                     </div>
                   )}
 
                   {/* Symbol legend */}
                   <div>
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground/60 font-medium mb-2">
-                      Variables
-                    </p>
+                    <p className="text-xs text-faint mb-2">Variables</p>
                     <table className="text-xs w-full">
                       <tbody>
                         {effectiveVars.map((v) => (
-                          <tr
-                            key={v.symbol}
-                            className="border-t border-border/30"
-                          >
-                            <td className="py-1.5 pr-4 text-primary align-middle whitespace-nowrap w-0">
+                          <tr key={v.symbol} className="border-t">
+                            <td className="py-1.5 pr-4 align-middle whitespace-nowrap w-0">
                               <MathFormula latex={v.symbol} />
                             </td>
                             <td className="py-1.5 text-muted-foreground leading-snug">
@@ -556,21 +536,25 @@ export function KpiCardExpanded({
             <div className="px-7 py-6 flex flex-col gap-5 min-w-0">
               {/* Daily trace */}
               <div>
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground/60 font-medium mb-2">
+                <p className="text-xs text-faint mb-2">
                   Daily trace · {windowDays} days
                 </p>
-                <div className="rounded-xl border border-border/40 overflow-hidden">
+                <div className="rounded-lg border overflow-hidden">
                   <div className="overflow-auto max-h-64">
-                    <table className="text-xs w-full min-w-[360px]">
+                    <table className="text-xs w-full">
                       <thead className="sticky top-0 bg-card z-10">
-                        <tr className="bg-muted/30 text-muted-foreground/70">
+                        <tr className="bg-muted text-muted-foreground">
                           <th className="px-3 py-2 text-left font-medium">t</th>
                           {activeCols.map((c, idx) => (
                             <th
                               key={`${c.stepKey}-${idx}`}
                               className="px-3 py-2 text-right font-medium whitespace-nowrap"
-                              style={{ color: c.color }}
                             >
+                              <span
+                                className="mr-1.5 inline-block size-2 rounded-[2px]"
+                                style={{ backgroundColor: c.color }}
+                                aria-hidden
+                              />
                               {c.label}
                             </th>
                           ))}
@@ -584,28 +568,25 @@ export function KpiCardExpanded({
                       </thead>
                       <tbody>
                         {dailyRows.map((row, i) => (
-                          <tr
-                            key={row.day}
-                            className={i > 0 ? "border-t border-border/25" : ""}
-                          >
-                            <td className="px-3 py-2 font-mono text-muted-foreground">
+                          <tr key={row.day} className={i > 0 ? "border-t" : ""}>
+                            <td className="px-3 py-2 text-muted-foreground">
                               {row.day}
                             </td>
                             {activeCols.map((c, idx) => (
                               <td
                                 key={`${c.stepKey}-${idx}`}
-                                className="px-3 py-2 text-right font-mono"
+                                className="px-3 py-2 text-right"
                               >
                                 {c.getValue(out, i)}
                               </td>
                             ))}
                             <td
-                              className="px-3 py-2 text-muted-foreground font-mono text-[11px] max-w-[140px] truncate"
+                              className="px-3 py-2 text-muted-foreground max-w-[140px] truncate"
                               title={row.computation}
                             >
                               {row.computation}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono font-semibold text-foreground">
+                            <td className="px-3 py-2 text-right font-semibold text-foreground">
                               {row.result}
                             </td>
                           </tr>

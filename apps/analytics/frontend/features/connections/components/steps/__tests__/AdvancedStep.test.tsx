@@ -1,103 +1,84 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import { openPage, type Answer } from '@/test/app'
+import { useSchemaForm } from '../../../hooks/useSchemaForm'
 import { AdvancedStep } from '../AdvancedStep'
 
-vi.mock('../../../hooks/useSchemaForm', () => ({
-  useSchemaForm: vi.fn(),
-}))
+afterEach(() => vi.useRealTimers())
 
-import { useSchemaForm } from '../../../hooks/useSchemaForm'
+const SCHEMA = '/api/connections/shop/schema'
 
-const baseHookReturn = {
-  form: {
-    sessionTimeoutMinutes: 30,
-    resurrectionWindowDays: 30,
-    powerUserThresholdDays: 4,
-    queryTimeoutSeconds: 10,
-    maxConcurrentQueries: 5,
-    userIdField: '',
-    eventNameField: '',
-    timestampField: '',
-    eventsTable: '',
-    customProps: [],
-    userIdentityFields: {},
-  },
-  updateForm: vi.fn(),
-  pendingDetections: [],
-  setPendingDetections: vi.fn(),
-  detectedColumns: [],
-  enabledFields: {},
-  setEnabledFields: vi.fn(),
-  detect: { isPending: false },
-  handleDetect: vi.fn(),
-  acceptDetection: vi.fn(),
-  rejectDetection: vi.fn(),
-  acceptAllDetections: vi.fn(),
-  upsert: { isPending: false, isSuccess: false, isError: false },
+function Step({ onDone }: { onDone: () => void }) {
+  return <AdvancedStep settings={useSchemaForm('shop')} onDone={onDone} />
 }
 
-function renderStep(onDone = vi.fn()) {
-  vi.mocked(useSchemaForm).mockReturnValue(
-    baseHookReturn as unknown as ReturnType<typeof useSchemaForm>
-  )
-  const qc = new QueryClient()
-  return render(
-    <QueryClientProvider client={qc}>
-      <AdvancedStep connId="conn-1" onDone={onDone} />
-    </QueryClientProvider>
-  )
+async function open(answers?: Record<string, Answer>) {
+  const onDone = vi.fn()
+  const page = openPage(<Step onDone={onDone} />, '/connections', {
+    [SCHEMA]: { events_table: 'events', session_timeout_minutes: 45, query_timeout_seconds: 90 },
+    '/api/connections/shop/filters': { filter_fields: [] },
+    ...answers,
+  })
+  await waitFor(() => expect(field(/visit timeout/i)).toHaveValue(45))
+  return { ...page, onDone, saved: () => page.sent(SCHEMA) }
 }
 
-describe('AdvancedStep', () => {
-  it('renders session timeout field', () => {
-    renderStep()
-    expect(screen.getByLabelText(/session timeout/i)).toBeInTheDocument()
-  })
+const field = (label: RegExp) => screen.getByLabelText(label)
 
-  it('renders resurrection window field', () => {
-    renderStep()
-    expect(screen.getByLabelText(/resurrection window/i)).toBeInTheDocument()
-  })
+it('shows the settings, with the usual ones for what was never set', async () => {
+  await open()
+  const fields = screen.getAllByRole('spinbutton') as HTMLInputElement[]
+  expect(fields.map(({ id, value }) => [id, value])).toEqual([
+    ['session-timeout', '45'],
+    ['resurrection-window', '30'],
+    ['power-user-threshold', '4'],
+    ['query-timeout', '90'],
+    ['max-concurrent-queries', '5'],
+  ])
+})
 
-  it('renders power user threshold field', () => {
-    renderStep()
-    expect(screen.getByLabelText(/power user/i)).toBeInTheDocument()
-  })
+it('saves a change by itself, and says so', async () => {
+  const { user, saved } = await open()
+  await user.clear(field(/max concurrent queries/i))
+  await user.type(field(/max concurrent queries/i), '3')
+  await waitFor(() =>
+    expect(saved()).toEqual([
+      expect.objectContaining({ max_concurrent_queries: 3, session_timeout_minutes: 45 }),
+    ])
+  )
+  expect(await screen.findByTestId('save-status')).toHaveTextContent('Saved')
+})
 
-  it('renders a Done button', () => {
-    renderStep()
-    expect(screen.getByRole('button', { name: /done/i })).toBeInTheDocument()
-  })
+it('refuses what the server would not accept, and says what it takes', async () => {
+  const { user, close, saved } = await open()
+  const timeout = field(/query timeout/i)
+  await user.clear(timeout)
+  expect(timeout).toBeInvalid()
+  await user.type(timeout, '900')
+  expect(timeout).toHaveAccessibleDescription(/From 1 to 600\./)
+  await user.tab()
+  expect(timeout).toHaveValue(90)
+  expect(timeout).toBeValid()
+  close()
+  expect(saved()).toEqual([])
+})
 
-  it('calls onDone when Done button is clicked', async () => {
-    const onDone = vi.fn()
-    renderStep(onDone)
-    await userEvent.click(screen.getByRole('button', { name: /done/i }))
-    expect(onDone).toHaveBeenCalled()
-  })
+it('says what each setting really does', async () => {
+  await open()
+  const help = screen
+    .getAllByRole('spinbutton')
+    .map((field) => document.getElementById(field.getAttribute('aria-describedby')!)?.textContent)
+  expect(help).toEqual([
+    'A visit ends when nothing happens for longer than this.',
+    'On the overview, “Back after a break” counts the people who did nothing in this many days before the period.',
+    'On how many different days of the period people must come to be power users.',
+    'How long the overview waits for an answer.',
+    'How many queries one open tab sends to your warehouse at once.',
+  ])
+})
 
-  it('renders query timeout and max concurrent inputs with defaults', () => {
-    renderStep()
-    expect(screen.getByLabelText(/query timeout/i)).toHaveValue(10)
-    expect(screen.getByLabelText(/max concurrent queries/i)).toHaveValue(5)
-  })
-
-  it('updates max concurrent on change', () => {
-    const updateForm = vi.fn()
-    vi.mocked(useSchemaForm).mockReturnValue({
-      ...baseHookReturn,
-      updateForm,
-    } as unknown as ReturnType<typeof useSchemaForm>)
-    const qc = new QueryClient()
-    render(
-      <QueryClientProvider client={qc}>
-        <AdvancedStep connId="conn-1" onDone={() => {}} />
-      </QueryClientProvider>
-    )
-    const input = screen.getByLabelText(/max concurrent queries/i)
-    fireEvent.change(input, { target: { value: '3' } })
-    expect(updateForm).toHaveBeenCalledWith({ maxConcurrentQueries: 3 })
-  })
+it('is done', async () => {
+  const { user, onDone } = await open()
+  await user.click(screen.getByRole('button', { name: /^done/i }))
+  expect(onDone).toHaveBeenCalled()
 })

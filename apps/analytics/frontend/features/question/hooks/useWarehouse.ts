@@ -1,0 +1,144 @@
+import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { tone, toneAt, type Paint } from '@stratif-io/design-system'
+import { format, subDays } from 'date-fns'
+import { useFilterConfig, useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
+import { fetchPivot, fetchPivotOptions } from '@/lib/api'
+import { propertiesFrom, valueName, type Property } from '@/lib/conditions'
+import { QUERY_STALE_TIME } from '@/lib/constants'
+import { MOST_DAYS } from '@/lib/history'
+import { earlier } from '@/lib/period'
+import { useScope } from './useScope'
+
+/** What we know of a warehouse before any question: its properties, its events, its days. */
+
+const daysAgo = (days: number) => format(subDays(new Date(), days), 'yyyy-MM-dd')
+const about = (querySnippet: string) => ({
+  meta: { cardName: 'Your events', querySnippet, auxiliary: true },
+})
+
+export function usePivotOptions() {
+  const { connection } = useScope()
+  return useQuery({
+    queryKey: ['pivot-options', connection],
+    queryFn: () => fetchPivotOptions(connection ?? undefined, about('their properties')),
+    enabled: Boolean(connection),
+    staleTime: QUERY_STALE_TIME.default,
+  })
+}
+
+/** What a question can be about. */
+export function useProperties() {
+  const { connection } = useScope()
+  const { data: options } = usePivotOptions()
+  const { data: filters } = useFilterConfig(connection ?? '')
+  const { data: schema } = useSchemaConfig(connection ?? '')
+  return useMemo(
+    () =>
+      propertiesFrom({
+        dimensions: options?.dimensions ?? [],
+        custom: schema?.custom_properties,
+        filters: filters?.filter_fields,
+      }),
+    [options, filters, schema]
+  )
+}
+
+export const EVENT: Property = { name: 'event_name', label: 'event', category: 'event' }
+
+/** What every event has too, for the pages that separate events by it. */
+export const TIMES: Property[] = [
+  { name: 'day_of_week', label: 'day of the week', category: 'time' },
+  { name: 'hour', label: 'hour of the day', category: 'time' },
+]
+
+export interface Value {
+  /** As people read it. */
+  name: string
+  events: number
+  people: number
+}
+
+const MOST = 200 // of a property. An event can always be found by its name
+
+/** The values of a property, the most common of the last twelve months first. */
+function useValues(property: Property | null) {
+  const { connection } = useScope()
+  const start_date = daysAgo(365)
+  return useQuery({
+    queryKey: ['values', connection, property?.name, start_date],
+    queryFn: async () => {
+      const ask = (start_date?: string) =>
+        fetchPivot(
+          {
+            row_dimensions: [property!.name],
+            measures: ['count_events', 'unique_users'],
+            start_date,
+            limit: property!.name === EVENT.name ? undefined : MOST,
+            connection_id: connection ?? undefined,
+          },
+          about(`the most common values of ${property!.name}`)
+        )
+      const answer = await ask(start_date)
+      return answer.data.length ? answer : ask() // an old export has nothing this recent
+    },
+    select: ({ data }): Value[] =>
+      data.map((row) => ({
+        name: valueName(property!, row[property!.name]),
+        events: Number(row.count_events),
+        people: Number(row.unique_users),
+      })),
+    enabled: Boolean(connection && property),
+    staleTime: QUERY_STALE_TIME.never,
+  })
+}
+
+export const useEvents = () => useValues(EVENT)
+
+/**
+ * The colour of each value of a property. It follows the value, not its place in this answer: a
+ * condition that takes some values away does not paint the others again. `seen` stands in for the
+ * order of the year until we know it.
+ */
+export function usePaint(property: Property | null, seen?: string[]) {
+  const { data } = useValues(property)
+  const key = JSON.stringify(data?.map(({ name }) => name) ?? seen ?? [])
+  return useMemo(() => {
+    const order: string[] = JSON.parse(key)
+    const ranks = new Map(order.map((name, rank) => [name, rank]))
+    const paint = (name: string): Paint => tone(toneAt(ranks.get(name) ?? -1, ranks.size))
+    return { order, paint }
+  }, [key])
+}
+
+/** How many events there were each day, for two years. */
+export function useDays() {
+  const { connection } = useScope()
+  const start_date = daysAgo(MOST_DAYS - 1)
+  return useQuery({
+    queryKey: ['days', connection, start_date],
+    queryFn: () =>
+      fetchPivot(
+        {
+          row_dimensions: ['date'],
+          measures: ['count_events'],
+          start_date,
+          connection_id: connection ?? undefined,
+        },
+        about('how many each day')
+      ),
+    select: ({ data }) =>
+      new Map(data.map((row) => [String(row.date).slice(0, 10), Number(row.count_events)])),
+    enabled: Boolean(connection),
+    staleTime: QUERY_STALE_TIME.never,
+  })
+}
+
+/** The same question about the period before, when the warehouse has all of that period. */
+export function useEarlier() {
+  const { period, askedBefore } = useScope()
+  const { data: days, isLoading } = useDays()
+  const first = [...(days?.keys() ?? [])].sort()[0]
+  const isCovered = period && first && first <= format(earlier(period).from, 'yyyy-MM-dd')
+  return { isLoading, asked: isCovered ? askedBefore : null }
+}

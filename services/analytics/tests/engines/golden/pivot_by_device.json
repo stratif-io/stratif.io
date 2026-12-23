@@ -1,10 +1,19 @@
 {
-  "dimensions": [],
+  "dimensions": ["device_type"],
   "column_dimensions": [],
   "measures": ["unique_users"],
   "data": [
     {
-      "unique_users": 10
+      "device_type": "Desktop",
+      "unique_users": 4
+    },
+    {
+      "device_type": "Mobile",
+      "unique_users": 4
+    },
+    {
+      "device_type": "Tablet",
+      "unique_users": 2
     }
   ],
   "pivoted": false

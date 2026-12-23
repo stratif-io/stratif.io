@@ -1,51 +1,55 @@
-import { AlertCircle, Clock } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { isTimeoutError } from "../../lib/api/semaphore";
+import { TYPOGRAPHY } from "../../lib/constants";
+import { Button } from "./button";
 
 interface QueryErrorProps {
   error: Error | null | unknown;
+  title?: string;
   className?: string;
   onRetry?: () => void;
-  /**
-   * When provided together with a timeout error, the user-facing message
-   * includes the configured timeout (e.g. "Query timed out after 10s").
-   */
+  /** The limit set on the connection, to name it when it was reached. */
   timeoutSeconds?: number;
 }
 
+function reason(error: unknown, timeoutSeconds?: number) {
+  if (isTimeoutError(error))
+    return `The query took ${
+      timeoutSeconds
+        ? `more than ${timeoutSeconds} seconds`
+        : "longer than the connection allows"
+    }, so it was stopped. A shorter period, or fewer conditions, will be faster.`;
+  if (error instanceof Error) return error.message;
+  return "The server did not say why.";
+}
+
+/** In place of a figure that could not be drawn. */
 export function QueryError({
   error,
+  title = "This question has no answer yet",
   className,
   onRetry,
   timeoutSeconds,
 }: QueryErrorProps) {
   if (!error) return null;
-  const timedOut = isTimeoutError(error);
-  const message = timedOut
-    ? `Query timed out${typeof timeoutSeconds === "number" ? ` after ${timeoutSeconds}s` : ""}${
-        onRetry ? " — click to retry" : ""
-      }`
-    : error instanceof Error
-      ? error.message
-      : "Failed to load data. Please try again.";
-  const Icon = timedOut ? Clock : AlertCircle;
   return (
     <div
       role="alert"
-      className={cn(
-        "flex flex-col items-center justify-center py-12 px-4 text-center gap-3",
-        className,
-      )}
+      className={cn("flex flex-col items-start gap-2 py-4", className)}
     >
-      <Icon className="h-8 w-8 text-destructive" />
-      <p className="text-sm text-destructive font-medium">{message}</p>
+      <h2 className={TYPOGRAPHY.sectionTitle}>{title}</h2>
+      <p className="max-w-[72ch] whitespace-pre-wrap break-words text-muted-foreground">
+        {reason(error, timeoutSeconds)}
+      </p>
       {onRetry && (
-        <button
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={onRetry}
-          className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 transition-colors"
+          className="mt-2"
         >
           Try again
-        </button>
+        </Button>
       )}
     </div>
   );

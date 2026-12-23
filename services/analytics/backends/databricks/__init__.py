@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from services.analytics.backends._utils import (
     _to_named_params,
+    finite,
     infer_type,
     pick_events_table,
     suggest_fields,
@@ -73,6 +74,10 @@ class DatabricksBackend:
     @property
     def use_pool(self) -> bool:
         return True
+
+    @property
+    def dates_are_texts(self) -> bool:
+        return False
 
     def parse_credentials(self, raw: dict) -> DatabricksCredentials:
         return DatabricksCredentials.model_validate(raw)
@@ -332,6 +337,12 @@ class DatabricksBackend:
     def date_trunc(self, unit: str, col: str) -> str:
         return f"DATE_TRUNC('{unit}', {col})"
 
+    def add_days(self, day: str, days: str) -> str:
+        return f"DATE_ADD({day}, {days})"
+
+    def lead(self, column: str, rows: int, window: str) -> str:
+        return f"LEAD({column}, {rows}) OVER ({window})"
+
     def date_diff_days(self, start: str, end: str) -> str:
         return f"DATEDIFF({end}, {start})"
 
@@ -347,6 +358,12 @@ class DatabricksBackend:
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS STRING)"
 
+    def contains(self, expr: str) -> str:
+        return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"
+
+    def to_number(self, expr: str) -> str:
+        return finite(f"TRY_CAST({expr} AS DOUBLE)")
+
     def json_extract_string(self, col: str, key: str) -> str:
         parts = key.split(".")
         return f"get_json_object({col}, '$.{'.'.join(parts)}')"
@@ -355,7 +372,8 @@ class DatabricksBackend:
         return f"CAST(EXTRACT(HOUR FROM {col}) AS INTEGER)"
 
     def extract_day_of_week(self, col: str) -> str:
-        return f"CAST(EXTRACT(DAYOFWEEK FROM {col}) AS INTEGER)"
+        # From 1 for Sunday to 7 for Saturday.
+        return f"(DAYOFWEEK({col}) - 1)"
 
     def extract_year(self, col: str) -> str:
         return f"CAST(EXTRACT(YEAR FROM {col}) AS INTEGER)"

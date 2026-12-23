@@ -321,8 +321,8 @@ export default function App() {
     }
   };
 
-  const inputInvalid = "border-destructive focus-visible:ring-destructive";
-  const inputNormal = "border-border";
+  const inputInvalid =
+    "outline-2 outline-destructive focus-visible:outline-destructive";
 
   const syncDatesFromConfig = useCallback(
     (cfg: {
@@ -593,7 +593,7 @@ export default function App() {
                 alt=""
                 className="h-5 w-auto shrink-0"
               />
-              <span className="text-[10px] font-medium text-muted-foreground tracking-wide whitespace-nowrap">
+              <span className="text-xs text-muted-foreground whitespace-nowrap">
                 Event Simulator
               </span>
             </div>
@@ -621,7 +621,7 @@ export default function App() {
                 }
                 disabled={presets.length === 0}
               >
-                <SelectTrigger className="w-80 h-9 text-sm">
+                <SelectTrigger className="w-80 h-8 text-sm text-left">
                   <SelectValue
                     placeholder={
                       presets.length === 0 ? "Loading…" : "Select scenario…"
@@ -660,13 +660,11 @@ export default function App() {
                         : undefined
                     }
                     className={cn(
-                      "h-8 w-32 bg-muted/40 text-xs",
-                      dateRangeInvalid ? inputInvalid : inputNormal,
+                      "h-8 w-32 text-xs",
+                      dateRangeInvalid && inputInvalid,
                     )}
                   />
-                  <span className="text-muted-foreground/60 text-xs px-0.5">
-                    →
-                  </span>
+                  <span className="text-faint text-xs px-0.5">→</span>
                   <label htmlFor="end-date" className="sr-only">
                     End date
                   </label>
@@ -682,20 +680,20 @@ export default function App() {
                         : undefined
                     }
                     className={cn(
-                      "h-8 w-32 bg-muted/40 text-xs",
-                      dateRangeInvalid ? inputInvalid : inputNormal,
+                      "h-8 w-32 text-xs",
+                      dateRangeInvalid && inputInvalid,
                     )}
                   />
                 </div>
 
                 {/* Dot separator */}
-                <span className="text-border text-xs select-none">·</span>
+                <span className="text-mark text-xs select-none">·</span>
 
                 {/* Users */}
                 <div className="flex items-center gap-1.5">
                   <Users
-                    size={12}
-                    className="text-muted-foreground/70 shrink-0"
+                    size={14}
+                    className="text-faint shrink-0"
                     aria-hidden
                   />
                   <label htmlFor="total-users" className="sr-only">
@@ -712,13 +710,13 @@ export default function App() {
                         : (config.scale_config?.total_users ?? "")
                     }
                     onChange={(e) => handleTotalUsers(e.target.value)}
-                    className="h-8 w-24 bg-muted/40 text-xs"
+                    className="h-8 w-32 text-xs"
                   />
                 </div>
               </div>
 
-              {/* ── Derived summary pill ──────────────────────── */}
-              <span className="text-[11px] font-medium text-muted-foreground bg-muted/50 rounded-full px-2.5 py-0.5 shrink-0 whitespace-nowrap tabular-nums border border-border/50">
+              {/* ── Derived summary ───────────────────────────── */}
+              <span className="ml-1 text-xs text-muted-foreground shrink-0 whitespace-nowrap">
                 {derivedSummary}
               </span>
 

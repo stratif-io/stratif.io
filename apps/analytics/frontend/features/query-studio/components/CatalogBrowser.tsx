@@ -1,233 +1,196 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, ChevronDown, Table2, Database, Layers, Columns } from 'lucide-react'
-import { fetchConnectionTables, fetchConnectionColumns } from '@/lib/api'
-import { useAppStore } from '@/stores'
+import { ChevronRight } from 'lucide-react'
+import { Input, Skeleton, cn } from '@stratif-io/design-system'
+import { useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
+import { useScope } from '@/features/question/hooks/useScope'
+import { fetchConnectionColumns, fetchConnectionTables } from '@/lib/api'
 import { QUERY_STALE_TIME } from '@/lib/constants'
 import type { TableEntry } from '@/types'
-import { cn } from '@/lib/utils'
+
+const MANY = 8 // from here on, searching is faster than reading
+
+const about = (querySnippet: string) => ({
+  meta: { cardName: 'SQL', querySnippet, auxiliary: true },
+})
+const line = 'flex min-h-7 w-full items-center rounded-md px-2 text-left transition-colors'
 
 interface CatalogBrowserProps {
-  onTableClick: (tableName: string) => void
-  onColumnClick: (columnName: string) => void
+  /** The full name of a table: "main.events". */
+  onTable: (name: string) => void
+  onColumn: (name: string) => void
 }
 
-interface ColumnRowProps {
-  connId: string
-  table: TableEntry
-  onColumnClick: (name: string) => void
-  indent: string
-}
-
-function ColumnRows({ connId, table, onColumnClick, indent }: ColumnRowProps) {
-  const { data, isLoading } = useQuery({
-    queryKey: ['columns', connId, table.full_name],
-    queryFn: () =>
-      fetchConnectionColumns(connId, table.full_name, {
-        meta: {
-          cardName: 'SQL Studio',
-          querySnippet: `columns: ${table.full_name}`,
-          auxiliary: true,
-        },
-      }),
+/** What the warehouse has. A click writes the name in the query. */
+export function CatalogBrowser({ onTable, onColumn }: CatalogBrowserProps) {
+  const { connection } = useScope()
+  const { data: schema, isPending } = useSchemaConfig(connection ?? '')
+  const [search, setSearch] = useState('')
+  const { data, isError } = useQuery({
+    queryKey: ['query-studio-tables', connection],
+    queryFn: () => fetchConnectionTables(connection!, about('its tables')),
+    enabled: Boolean(connection),
     staleTime: QUERY_STALE_TIME.never,
   })
 
-  if (isLoading)
-    return <div className={cn(indent, 'py-1 text-[10px] text-muted-foreground')}>Loading…</div>
+  const all = data?.tables ?? []
+  const wanted = search.trim().toLowerCase()
+  const found = all.filter(({ name }) => name.toLowerCase().includes(wanted))
+  const events = schema?.events_table
+  const isEvents = ({ name, full_name }: TableEntry) => events === full_name || events === name
+  const isOpen = (tables: TableEntry[]) => Boolean(wanted) || tables.some(isEvents)
 
   return (
+    <nav aria-label="Tables" className="flex min-h-0 flex-col gap-2">
+      {all.length > MANY && (
+        <Input
+          type="search"
+          placeholder="Search tables…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          className="shrink-0"
+        />
+      )}
+      <div className="-mx-2 min-h-0 flex-1 overflow-y-auto font-mono text-[13.5px] [&_button]:-outline-offset-2">
+        {isError ? (
+          <Missing>Your tables could not be listed.</Missing>
+        ) : !data || isPending ? (
+          <Skeleton className="mx-2 h-40" />
+        ) : (
+          <Level key={wanted} tables={found} by="catalog" isOpen={isOpen}>
+            {(tables) => (
+              <Level tables={tables} by="table_schema" isOpen={isOpen}>
+                {(tables) =>
+                  tables.map((table) => (
+                    <Table
+                      key={table.full_name}
+                      table={table}
+                      startsOpen={isEvents(table)}
+                      onTable={onTable}
+                      onColumn={onColumn}
+                    />
+                  ))
+                }
+              </Level>
+            )}
+          </Level>
+        )}
+      </div>
+    </nav>
+  )
+}
+
+interface LevelProps {
+  tables: TableEntry[]
+  by: 'catalog' | 'table_schema'
+  isOpen: (tables: TableEntry[]) => boolean
+  children: (tables: TableEntry[]) => ReactNode
+}
+
+/** The tables of each catalog, or of each schema. A single one is not worth a click. */
+function Level({ tables, by, isOpen, children }: LevelProps) {
+  const names = [...new Set(tables.map((table) => table[by] ?? ''))]
+  if (names.length < 2) return <>{children(tables)}</>
+  return names.map((name) => {
+    const own = tables.filter((table) => (table[by] ?? '') === name)
+    return (
+      <Fold key={name} name={name} startsOpen={isOpen(own)}>
+        {children(own)}
+      </Fold>
+    )
+  })
+}
+
+function Fold({
+  name,
+  startsOpen,
+  children,
+}: {
+  name: string
+  startsOpen: boolean
+  children: ReactNode
+}) {
+  const [isOpen, setOpen] = useState(startsOpen)
+  return (
     <>
-      {(data?.columns ?? []).map((col) => (
-        <button
-          key={col}
-          onClick={() => onColumnClick(col)}
-          title="Insert column name"
-          className={cn(
-            'flex w-full items-center gap-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted/40 hover:text-foreground transition-colors group',
-            indent
-          )}
-        >
-          <Columns className="h-2.5 w-2.5 shrink-0 opacity-50" />
-          <span className="flex-1 text-left">{col}</span>
-          <ChevronRight className="h-2.5 w-2.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity text-primary mr-2" />
-        </button>
-      ))}
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setOpen(!isOpen)}
+        className={cn(line, 'gap-1.5 text-muted-foreground hover:bg-accent')}
+      >
+        <Chevron isOpen={isOpen} />
+        <span className="truncate">{name}</span>
+      </button>
+      {isOpen && <div className="pl-3">{children}</div>}
     </>
   )
 }
 
-interface TreeNode {
-  catalog: string | null
-  schema: string | null
-  tables: TableEntry[]
+interface TableProps extends CatalogBrowserProps {
+  table: TableEntry
+  startsOpen: boolean
 }
 
-function buildTree(tables: TableEntry[]): TreeNode[] {
-  const map = new Map<string, TreeNode>()
-  for (const t of tables) {
-    const key = `${t.catalog ?? ''}::${t.table_schema ?? ''}`
-    if (!map.has(key)) map.set(key, { catalog: t.catalog, schema: t.table_schema, tables: [] })
-    map.get(key)!.tables.push(t)
-  }
-  return Array.from(map.values())
+function Table({ table: { name, full_name }, startsOpen, onTable, onColumn }: TableProps) {
+  const [isOpen, setOpen] = useState(startsOpen)
+  return (
+    <div className="pb-1.5">
+      <div className={cn(line, 'pr-0 hover:bg-accent')}>
+        <button
+          type="button"
+          title={`Write ${full_name}`}
+          onClick={() => onTable(full_name)}
+          className="-ml-2 min-w-0 flex-1 truncate py-1 pl-2 text-left font-bold"
+        >
+          {name}
+        </button>
+        <button
+          type="button"
+          aria-label={`Columns of ${name}`}
+          aria-expanded={isOpen}
+          onClick={() => setOpen(!isOpen)}
+          className="grid size-7 shrink-0 place-items-center text-faint hover:text-foreground"
+        >
+          <Chevron isOpen={isOpen} />
+        </button>
+      </div>
+      {isOpen && <Columns table={full_name} onColumn={onColumn} />}
+    </div>
+  )
 }
 
-export function CatalogBrowser({ onTableClick, onColumnClick }: CatalogBrowserProps) {
-  const activeConnectionId = useAppStore((s) => s.activeConnectionId)
-  const [search, setSearch] = useState('')
-  const [expandedCatalogs, setExpandedCatalogs] = useState<Set<string>>(new Set())
-  const [expandedSchemas, setExpandedSchemas] = useState<Set<string>>(new Set())
-  const [expandedTables, setExpandedTables] = useState<Set<string>>(new Set())
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['query-studio-tables', activeConnectionId],
-    queryFn: () =>
-      fetchConnectionTables(activeConnectionId ?? '', {
-        meta: { cardName: 'SQL Studio', querySnippet: 'loading tables', auxiliary: true },
-      }),
-    enabled: !!activeConnectionId,
+function Columns({ table, onColumn }: { table: string; onColumn: (name: string) => void }) {
+  const { connection } = useScope()
+  const { data, isError } = useQuery({
+    queryKey: ['columns', connection, table],
+    queryFn: () => fetchConnectionColumns(connection!, table, about(`the columns of ${table}`)),
     staleTime: QUERY_STALE_TIME.never,
   })
+  if (isError) return <Missing>Its columns could not be listed.</Missing>
+  if (!data) return <Skeleton className="mx-2 my-1 h-20" />
+  return data.columns.map((column) => (
+    <button
+      key={column}
+      type="button"
+      title={`Write ${column}`}
+      onClick={() => onColumn(column)}
+      className={cn(line, 'hover:bg-accent')}
+    >
+      <span className="truncate">{column}</span>
+    </button>
+  ))
+}
 
-  const allTables: TableEntry[] = data?.tables ?? []
-  const filtered = search
-    ? allTables.filter((t) => t.name.toLowerCase().includes(search.toLowerCase()))
-    : allTables
+function Missing({ children }: { children: string }) {
+  return <p className="px-2 py-1 font-sans text-sm text-muted-foreground">{children}</p>
+}
 
-  const tree = buildTree(filtered)
-  const hasCatalogs = tree.some((n) => n.catalog !== null)
-  const hasSchemas = tree.some((n) => n.schema !== null)
-
-  const toggle = (set: Set<string>, key: string, setter: (s: Set<string>) => void) => {
-    const next = new Set(set)
-    if (next.has(key)) next.delete(key)
-    else next.add(key)
-    setter(next)
-  }
-
-  const chevron = (open: boolean) =>
-    open ? (
-      <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
-    ) : (
-      <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" />
-    )
-
+function Chevron({ isOpen }: { isOpen: boolean }) {
   return (
-    <div className="flex h-full flex-col border-r bg-background">
-      <div className="flex items-center gap-2 border-b px-3 py-2">
-        <span className="text-[10px] font-semibold tracking-widest text-muted-foreground">
-          Catalog
-        </span>
-      </div>
-
-      <div className="px-2 py-2">
-        <input
-          type="search"
-          placeholder="Search tables…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full rounded-md border bg-muted px-2 py-1 text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-        />
-      </div>
-
-      <div className="flex-1 overflow-auto">
-        {isLoading && <p className="px-3 py-2 text-xs text-muted-foreground">Loading…</p>}
-        {!activeConnectionId && (
-          <p className="px-3 py-2 text-xs text-muted-foreground">No connection active.</p>
-        )}
-
-        {tree.map((node) => {
-          const catalogKey = node.catalog ?? '__none__'
-          const schemaKey = `${catalogKey}::${node.schema ?? '__none__'}`
-          const catalogOpen = hasCatalogs ? expandedCatalogs.has(catalogKey) : true
-          const schemaOpen = hasSchemas ? expandedSchemas.has(schemaKey) : true
-
-          const schemaContent = (
-            <div key={schemaKey}>
-              {hasSchemas && (
-                <button
-                  onClick={() => toggle(expandedSchemas, schemaKey, setExpandedSchemas)}
-                  className={cn(
-                    'flex w-full items-center gap-1.5 py-1 text-left text-xs hover:bg-muted transition-colors',
-                    hasCatalogs ? 'pl-5' : 'pl-2'
-                  )}
-                >
-                  {chevron(schemaOpen)}
-                  <Layers className="h-3 w-3 shrink-0 text-muted-foreground" />
-                  <span className="font-medium text-muted-foreground">{node.schema}</span>
-                </button>
-              )}
-              {schemaOpen &&
-                node.tables.map((table) => {
-                  const tableOpen = expandedTables.has(table.full_name)
-                  return (
-                    <div key={table.full_name}>
-                      <div
-                        className={cn(
-                          'flex w-full items-center py-1 text-left text-xs hover:bg-muted transition-colors group',
-                          hasCatalogs && hasSchemas
-                            ? 'pl-8'
-                            : hasSchemas || hasCatalogs
-                              ? 'pl-5'
-                              : 'pl-2'
-                        )}
-                      >
-                        <button
-                          onClick={() => toggle(expandedTables, table.full_name, setExpandedTables)}
-                          className="flex items-center px-1 shrink-0"
-                          title="Expand columns"
-                        >
-                          {chevron(tableOpen)}
-                        </button>
-                        <button
-                          onClick={() => onTableClick(table.full_name)}
-                          className="flex items-center gap-1.5 flex-1 min-w-0 text-left"
-                          title="Insert SELECT"
-                        >
-                          <Table2 className="h-3 w-3 shrink-0 text-muted-foreground" />
-                          <span className="truncate font-medium hover:text-primary">
-                            {table.name}
-                          </span>
-                        </button>
-                      </div>
-                      {tableOpen && activeConnectionId && (
-                        <ColumnRows
-                          connId={activeConnectionId}
-                          table={table}
-                          onColumnClick={onColumnClick}
-                          indent={
-                            hasCatalogs && hasSchemas
-                              ? 'pl-12'
-                              : hasSchemas || hasCatalogs
-                                ? 'pl-9'
-                                : 'pl-6'
-                          }
-                        />
-                      )}
-                    </div>
-                  )
-                })}
-            </div>
-          )
-
-          if (!hasCatalogs) return schemaContent
-
-          return (
-            <div key={catalogKey}>
-              <button
-                onClick={() => toggle(expandedCatalogs, catalogKey, setExpandedCatalogs)}
-                className="flex w-full items-center gap-1.5 pl-2 py-1 text-left text-xs hover:bg-muted transition-colors"
-              >
-                {chevron(catalogOpen)}
-                <Database className="h-3 w-3 shrink-0 text-muted-foreground" />
-                <span className="font-medium">{node.catalog}</span>
-              </button>
-              {catalogOpen && schemaContent}
-            </div>
-          )
-        })}
-      </div>
-    </div>
+    <ChevronRight
+      aria-hidden="true"
+      className={cn('size-3.5 shrink-0 transition-transform', isOpen && 'rotate-90')}
+    />
   )
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any
 
 from services.analytics.backends.base import ColumnInfo
@@ -114,11 +115,16 @@ def infer_type(sql_type: str) -> str:
     return "string"
 
 
+def finite(number: str) -> str:
+    """SQL: this number, or NULL when it is infinite or NaN."""
+    return f"CASE WHEN ABS({number}) < CAST('inf' AS DOUBLE) THEN {number} END"
+
+
 def sample_property_types(
     execute_fn,
     table: str,
     prop_exprs: dict[str, str],
-    numeric_cast: str,
+    to_number: Callable[[str], str],
 ) -> dict[str, str]:
     """Sample up to 500 rows to detect numeric JSON properties.
 
@@ -126,8 +132,7 @@ def sample_property_types(
         execute_fn: callable(sql: str) -> list[row] | None
         table: events table name
         prop_exprs: {property_name: sql_expression} for string-typed props
-        numeric_cast: dialect-specific template with {expr} placeholder;
-                      should return non-null for numeric values, null otherwise.
+        to_number: the one of the backend
     Returns:
         dict mapping name -> "number" for each upgraded property (empty = no upgrades)
     """
@@ -136,10 +141,12 @@ def sample_property_types(
     try:
         names = list(prop_exprs.keys())
         cast_cols = ", ".join(
-            f"MAX({numeric_cast.format(expr=prop_exprs[name])}) AS col_{i}"
+            f"MAX({to_number(prop_exprs[name])}) AS col_{i}"
             for i, name in enumerate(names)
         )
-        sql = f'SELECT {cast_cols} FROM (SELECT * FROM "{table}" LIMIT 500)'
+        sql = (
+            f'SELECT {cast_cols} FROM (SELECT * FROM "{table}" LIMIT 500) AS first_rows'
+        )
         rows = execute_fn(sql)
         if not rows:
             return {}

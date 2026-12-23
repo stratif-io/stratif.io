@@ -14,12 +14,13 @@ import {
   Popover,
   PopoverTrigger,
   PopoverContent,
-  pixelToIndex,
 } from "@stratif-io/design-system";
+import { indexAt } from "@stratif-io/design-system/lib/geometry";
 import { formatNum } from "@/lib/format";
 import type { SimEvent } from "@/types/simulation";
 import { AnomalyChartOverlay } from "@/features/anomalies/AnomalyChartOverlay";
 import { MathFormula } from "@/lib/math/MathFormula";
+import { isLong, weeklyMean } from "./weekly";
 
 export interface KpiBand {
   start: number;
@@ -54,7 +55,6 @@ interface Props {
   startDate?: Date;
   endDate?: Date;
   valueSuffix?: string;
-  className?: string;
   chartHeight?: string;
   formulaLatex?: string;
   formulaWhere?: string;
@@ -68,12 +68,15 @@ interface Props {
   onBrushChange?: (range: [number, number] | null) => void;
 }
 
-const fmtTick = (d: Date) =>
+/** The closer a line is to the result, the longer its dashes. */
+const dashOf = (index: number) => `${3 * (index + 1)} 3`;
+
+const fmtMonth = (d: Date) =>
   new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" }).format(
     d,
   );
 
-const fmtTooltip = (d: Date) =>
+const fmtDay = (d: Date) =>
   new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",
@@ -97,7 +100,7 @@ export function KpiChart({
   title,
   values,
   headline,
-  color = "#2563eb",
+  color = "hsl(var(--data))",
   bands,
   ghostLines,
   anomalies,
@@ -107,7 +110,6 @@ export function KpiChart({
   startDate,
   endDate,
   valueSuffix = "",
-  className = "",
   chartHeight = "h-32",
   formulaLatex = "",
   formulaWhere = "",
@@ -181,13 +183,12 @@ export function KpiChart({
   // Convert a pixel x (relative to containerRef) to a full-data index
   const pxToFullIndex = useCallback(
     (px: number) => {
-      const plotLeft = CM.left + yAxisW;
-      const plotW = containerSize.w - CM.left - CM.right - yAxisW;
-      const dispIdx = pixelToIndex(
-        Math.max(0, px - plotLeft),
-        plotW,
-        displayValues.length,
-      );
+      const plot = {
+        left: CM.left + yAxisW,
+        width: containerSize.w - CM.left - CM.right - yAxisW,
+        count: displayValues.length,
+      };
+      const dispIdx = indexAt(plot, px);
       const offset = internalBrushRange ? internalBrushRange[0] : 0;
       return offset + dispIdx;
     },
@@ -256,33 +257,50 @@ export function KpiChart({
     );
   }, [showBrush, internalBrushRange, startDate, endDate, values.length]);
 
+  const isWeekly = isLong(displayValues.length);
+  const drawnValues = useMemo(
+    () => (isWeekly ? weeklyMean(displayValues) : displayValues),
+    [isWeekly, displayValues],
+  );
+  const firstDay = internalBrushRange?.[0] ?? 0;
+  const drawnGhosts = useMemo(
+    () =>
+      ghostLines?.map((g) => {
+        const visible = g.values.slice(
+          firstDay,
+          firstDay + displayValues.length,
+        );
+        return { ...g, values: isWeekly ? weeklyMean(visible) : visible };
+      }) ?? [],
+    [isWeekly, ghostLines, firstDay, displayValues.length],
+  );
+
   const mainMax = useMemo(
-    () => Math.max(...displayValues.filter((v): v is number => v !== null), 1),
-    [displayValues],
+    () => Math.max(...drawnValues.filter((v): v is number => v !== null), 1),
+    [drawnValues],
   );
 
   // Per-ghost max, used for normalization and Y-axis remapping
   const ghostMaxMap = useMemo(() => {
     const m: Record<string, number> = {};
-    for (const g of ghostLines ?? []) {
+    for (const g of drawnGhosts) {
       m[g.key] = Math.max(
         ...g.values.filter((x): x is number => x !== null),
         1,
       );
     }
     return m;
-  }, [ghostLines]);
+  }, [drawnGhosts]);
 
   const data = useMemo(() => {
-    const offset = showBrush && internalBrushRange ? internalBrushRange[0] : 0;
-    return displayValues.map((v, i) => {
+    return drawnValues.map((v, i) => {
       const row: Record<string, number | undefined> = {
         idx: i,
         value: v ?? undefined,
       };
-      for (const g of ghostLines ?? []) {
+      for (const g of drawnGhosts) {
         const gMax = ghostMaxMap[g.key] ?? 1;
-        const raw = g.values[offset + i];
+        const raw = g.values[i];
         const normalized =
           raw !== null && raw !== undefined
             ? (raw / gMax) * mainMax
@@ -293,14 +311,7 @@ export function KpiChart({
       }
       return row;
     });
-  }, [
-    displayValues,
-    ghostLines,
-    mainMax,
-    ghostMaxMap,
-    showBrush,
-    internalBrushRange,
-  ]);
+  }, [drawnValues, drawnGhosts, mainMax, ghostMaxMap]);
 
   // Y-axis tick formatter: when a ghost is focused, remap normalized→raw scale
   const yTickFormatter = useMemo(() => {
@@ -339,24 +350,22 @@ export function KpiChart({
   }, [showBrush, internalBrushRange, windowDays]);
 
   return (
-    <div
-      className={`rounded-lg border bg-card p-3 flex flex-col gap-2 overflow-hidden relative ${className}`}
-    >
+    <div className="flex flex-col gap-2 overflow-hidden relative">
       <CardLoadingBar loading={isLoading} />
       <div className="flex items-baseline justify-between">
         <div className="flex items-baseline gap-1.5">
           <span
-            className="inline-block w-2 h-2 rounded-full"
+            className="inline-block size-2.5 rounded-[3px]"
             style={{ backgroundColor: color }}
             aria-hidden="true"
           />
-          <span className="text-xs font-semibold">{title}</span>
+          <span className="text-sm font-semibold">{title}</span>
           {formulaExplanation && (
             <Popover>
               <PopoverTrigger asChild>
                 <button
                   aria-label="info"
-                  className="text-muted-foreground/50 hover:text-muted-foreground transition-colors leading-none"
+                  className="text-faint hover:text-foreground transition-colors leading-none"
                 >
                   <svg
                     width="12"
@@ -379,7 +388,7 @@ export function KpiChart({
                 side="top"
                 align="start"
               >
-                <p className="text-xs font-semibold">{title}</p>
+                <p className="text-sm font-semibold">{title}</p>
                 {formulaLatex && (
                   <MathFormula
                     latex={formulaLatex}
@@ -388,12 +397,12 @@ export function KpiChart({
                   />
                 )}
                 {formulaWhere && (
-                  <p className="text-[11px] text-muted-foreground font-mono">
+                  <p className="text-xs text-muted-foreground">
                     {formulaWhere}
                   </p>
                 )}
                 {formulaExplanation && (
-                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  <p className="text-xs text-muted-foreground leading-relaxed">
                     {formulaExplanation}
                   </p>
                 )}
@@ -401,9 +410,9 @@ export function KpiChart({
             </Popover>
           )}
         </div>
-        {headline && (
-          <span className="text-[11px] text-muted-foreground tabular-nums">
-            {headline}
+        {(headline || isWeekly) && (
+          <span className="text-xs text-muted-foreground">
+            {headline ?? "7-day average. Drag across the chart to see each day"}
           </span>
         )}
       </div>
@@ -419,12 +428,7 @@ export function KpiChart({
       >
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={CM} syncId="preview">
-            <CartesianGrid
-              strokeDasharray="3 3"
-              stroke="currentColor"
-              opacity={0.08}
-              vertical={false}
-            />
+            <CartesianGrid stroke="hsl(var(--border))" vertical={false} />
             {bands?.map((b) => (
               <ReferenceArea
                 key={`${b.start}-${b.end}-${b.color}`}
@@ -448,10 +452,9 @@ export function KpiChart({
                   displayEndDate,
                   displayValues.length,
                 );
-                return d ? fmtTick(d) : "";
+                return d ? (isWeekly ? fmtMonth(d) : fmtDay(d)) : "";
               }}
-              stroke="currentColor"
-              tick={{ fontSize: 11, fill: "currentColor", opacity: 0.6 }}
+              tick={{ fontSize: 12, fill: "hsl(var(--faint))" }}
               axisLine={false}
               tickLine={false}
               height={X_AXIS_H}
@@ -460,7 +463,7 @@ export function KpiChart({
               <YAxis
                 domain={[0, mainMax]}
                 tickFormatter={yTickFormatter}
-                tick={{ fontSize: 10, fill: "currentColor", opacity: 0.5 }}
+                tick={{ fontSize: 12, fill: "hsl(var(--faint))" }}
                 axisLine={false}
                 tickLine={false}
                 width={48}
@@ -469,19 +472,21 @@ export function KpiChart({
             ) : (
               <YAxis hide />
             )}
-            <Tooltip
-              cursor={{
-                stroke: "currentColor",
-                strokeDasharray: "2 2",
-                opacity: 0.4,
-              }}
+            <Tooltip<number, string>
+              cursor={{ stroke: "hsl(var(--mark))" }}
+              separator=": "
+              itemSorter={(item) => (item.dataKey === "value" ? 0 : 1)}
               contentStyle={{
                 fontSize: 12,
-                padding: "6px 10px",
-                borderRadius: 6,
+                padding: "8px 12px",
+                borderRadius: 9,
                 background: "hsl(var(--popover))",
+                border: 0,
+                boxShadow: "var(--lift)",
+              }}
+              itemStyle={{
                 color: "hsl(var(--popover-foreground))",
-                border: "1px solid hsl(var(--border))",
+                padding: 0,
               }}
               labelFormatter={(idx: number) => {
                 const d = dateFor(
@@ -490,7 +495,7 @@ export function KpiChart({
                   displayEndDate,
                   displayValues.length,
                 );
-                return d ? fmtTooltip(d) : `day ${idx}`;
+                return d ? fmtDay(d) : `day ${idx}`;
               }}
               formatter={(v: number, _name: string, item) => {
                 const dk = String(item.dataKey ?? "");
@@ -504,20 +509,7 @@ export function KpiChart({
                 return [`${formatNum(v)}${valueSuffix}`, title];
               }}
             />
-            <Line
-              type="monotone"
-              dataKey="value"
-              stroke={color}
-              strokeWidth={
-                focusedKey !== null && focusedKey !== "__main__" ? 1 : 1.5
-              }
-              strokeOpacity={
-                focusedKey !== null && focusedKey !== "__main__" ? 0.25 : 0.4
-              }
-              dot={false}
-              isAnimationActive={false}
-            />
-            {ghostLines?.map((g) => {
+            {ghostLines?.map((g, i) => {
               const isFocused = focusedKey === g.key;
               const isDimmed = focusedKey !== null && !isFocused;
               return (
@@ -527,8 +519,8 @@ export function KpiChart({
                   dataKey={g.key}
                   stroke={g.color}
                   strokeWidth={isFocused ? 2 : 1.5}
-                  strokeDasharray={isFocused ? "none" : "6 3"}
-                  strokeOpacity={isDimmed ? 0.12 : isFocused ? 1 : 0.75}
+                  strokeDasharray={isFocused ? "none" : dashOf(i)}
+                  strokeOpacity={isDimmed ? 0.15 : 1}
                   dot={false}
                   isAnimationActive={false}
                   legendType="none"
@@ -536,6 +528,17 @@ export function KpiChart({
                 />
               );
             })}
+            <Line
+              type="monotone"
+              dataKey="value"
+              stroke={color}
+              strokeWidth={2}
+              strokeOpacity={
+                focusedKey !== null && focusedKey !== "__main__" ? 0.15 : 1
+              }
+              dot={false}
+              isAnimationActive={false}
+            />
           </LineChart>
         </ResponsiveContainer>
 
@@ -550,7 +553,7 @@ export function KpiChart({
                 bottom: CM.bottom + X_AXIS_H,
                 left: Math.min(dragState.startPx, dragState.currentPx),
                 width: Math.abs(dragState.currentPx - dragState.startPx),
-                background: `${color}40`,
+                background: `color-mix(in srgb, ${color} 18%, transparent)`,
                 borderLeft: `1px solid ${color}`,
                 borderRight: `1px solid ${color}`,
               }}
@@ -575,16 +578,11 @@ export function KpiChart({
                 anomalies={anomalies!}
                 windowDays={visibleWindowDays ?? windowDays!}
                 windowStart={startDate}
-                dayOffset={internalBrushRange ? internalBrushRange[0] : 0}
+                dayOffset={firstDay}
                 onAnomalyChange={onAnomalyChange ?? (() => {})}
                 onSelect={onAnomalySelect}
                 readOnly={!onAnomalyChange}
-                getValueAtDay={(day) => {
-                  const idx =
-                    day - (internalBrushRange ? internalBrushRange[0] : 0);
-                  const v = displayValues[idx];
-                  return v !== undefined && v !== null ? v : null;
-                }}
+                getValueAtDay={(day) => drawnValues[day - firstDay] ?? null}
                 valueSuffix={valueSuffix}
               />
             </g>
@@ -597,7 +595,7 @@ export function KpiChart({
           <button
             type="button"
             onClick={resetZoom}
-            className="text-[10px] text-muted-foreground hover:text-foreground transition-colors px-1.5 py-0.5 rounded border border-border/50 hover:border-border"
+            className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-md hover:bg-muted"
           >
             Reset zoom
           </button>
@@ -605,21 +603,21 @@ export function KpiChart({
       )}
 
       {ghostLines && ghostLines.length > 0 && (
-        <div className="flex flex-wrap gap-x-3 gap-y-1">
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
           <button
             type="button"
             onClick={() => toggleFocus("__main__")}
-            className={`flex items-center gap-1 transition-opacity ${focusedKey !== null && focusedKey !== "__main__" ? "opacity-30" : "opacity-100"}`}
+            className={`flex items-center gap-1.5 transition-opacity ${focusedKey !== null && focusedKey !== "__main__" ? "opacity-30" : "opacity-100"}`}
           >
             <span
-              className="inline-block w-3 h-0.5 rounded"
+              className="inline-block w-6 h-0.5"
               style={{ backgroundColor: color }}
             />
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               {title || "value"}
             </span>
           </button>
-          {ghostLines.map((g) => {
+          {ghostLines.map((g, i) => {
             const isFocused = focusedKey === g.key;
             const isDimmed =
               focusedKey !== null && !isFocused && focusedKey !== "__main__";
@@ -628,22 +626,21 @@ export function KpiChart({
                 key={g.key}
                 type="button"
                 onClick={() => toggleFocus(g.key)}
-                className={`flex items-center gap-1 transition-opacity ${isDimmed ? "opacity-30" : "opacity-100"}`}
+                className={`flex items-center gap-1.5 transition-opacity ${isDimmed ? "opacity-30" : "opacity-100"}`}
               >
-                <svg width="16" height="5" aria-hidden>
+                <svg width="24" height="5" aria-hidden>
                   <line
                     x1="0"
                     y1="2.5"
-                    x2="16"
+                    x2="24"
                     y2="2.5"
                     stroke={g.color}
-                    strokeWidth={isFocused ? "2" : "1.5"}
-                    strokeDasharray={isFocused ? "none" : "4 2"}
-                    strokeOpacity="0.9"
+                    strokeWidth="2"
+                    strokeDasharray={isFocused ? "none" : dashOf(i)}
                   />
                 </svg>
                 <span
-                  className={`text-[10px] ${isFocused ? "text-foreground font-medium" : "text-muted-foreground/70"}`}
+                  className={`text-xs ${isFocused ? "text-foreground font-medium" : "text-muted-foreground"}`}
                 >
                   {g.label}
                 </span>
@@ -657,12 +654,12 @@ export function KpiChart({
         <div className="flex flex-col gap-0.5 mt-1">
           <MathFormula
             latex={formulaLatex}
-            className="text-[11px] text-muted-foreground/70 overflow-x-auto"
+            className="text-xs text-muted-foreground overflow-x-auto"
           />
           {formulaWhere && (
             <p
               data-testid="kpi-formula-where"
-              className="text-[10px] text-muted-foreground/50 font-mono leading-tight"
+              className="text-xs text-faint leading-tight"
             >
               {formulaWhere}
             </p>
