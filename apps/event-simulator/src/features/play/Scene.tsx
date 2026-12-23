@@ -220,7 +220,8 @@ export function Scene(props: Props) {
         if (progress[i] > 0) moving = true;
 
         // Along the arrow, or gently towards their own place.
-        const near = still ? 1 : 1 - Math.exp(-elapsed / 60);
+        const pull = progress[i] > 0 ? hop * 0.12 : 60;
+        const near = still ? 1 : 1 - Math.exp(-elapsed / pull);
         const target =
           progress[i] > 0
             ? pointAt(curves[from[i]][to[i]], progress[i])
