@@ -1,11 +1,11 @@
 name: Preview closed
 
 # Takes down the preview of a pull request once it is merged or closed.
+# One closed while in conflict with main runs nothing: the server takes its
+# preview down after 30 days.
 
 on:
-  # Not pull_request, which ignores the pull requests in conflict. Nothing of the
-  # pull request runs here: the checkout is the one of main.
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions:
@@ -19,7 +19,10 @@ concurrency:
 jobs:
   stop:
     name: Stop
-    if: github.event.pull_request.user.login != 'dependabot[bot]' # they have none
+    # The others have none, see "Preview" in ci.yml.
+    if: >-
+      github.event.pull_request.user.login != 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment:
@@ -27,6 +30,7 @@ jobs:
       deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main }
       - uses: ./.github/actions/deploy-demo
         with:
           command: stop ${{ github.event.number }}
