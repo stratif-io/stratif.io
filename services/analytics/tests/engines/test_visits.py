@@ -40,6 +40,20 @@ def test_the_visits_of_a_person(ask):
     ]
 
 
+def test_the_pages_of_a_person_follow_each_other(ask):
+    """The events of the same second come in the order of their names."""
+    pages = [ask("users/ann/events", limit=20, offset=n)["data"] for n in (0, 20, 40)]
+    assert [
+        (event["timestamp"][:19].replace("T", " "), event["event_name"])
+        for page in pages
+        for event in page
+    ] == [
+        (moment, name)
+        for moment in sorted(MOMENTS, reverse=True)
+        for name in sorted(f"event_{number}" for number in range(MOMENTS[moment]))
+    ]
+
+
 @pytest.mark.parametrize(("day", "number"), [("02", 2), ("03", 0)])
 def test_a_visit_counts_on_the_day_it_starts(ask, day, number):
     """Even when only the next day is asked for."""

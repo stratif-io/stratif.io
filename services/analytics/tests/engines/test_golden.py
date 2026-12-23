@@ -48,17 +48,9 @@ CASES: dict[str, tuple[str, dict]] = {
         {**PERIOD, "row_dimensions": "device_type", "measures": "unique_users"},
     ),
     "sessions_summary": ("sessions/summary", PERIOD),
-    # 19 rows end between two timestamps: a page that cuts through equal ones
-    # may legitimately differ from one engine to the next.
     "raw_events_page1": (
         "raw/events",
-        {
-            **PERIOD,
-            "offset": 0,
-            "limit": 19,
-            "sort_field": "timestamp",
-            "sort_order": "asc",
-        },
+        {**PERIOD, "limit": 25, "sort_field": "timestamp", "sort_order": "asc"},
     ),
     "raw_sessions_page1": ("raw/sessions", {**PERIOD, "offset": 0, "limit": 20}),
     "mission_control_metric_dau_mau": (

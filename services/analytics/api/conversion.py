@@ -7,11 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from services.analytics.core.auth import get_current_user
 from services.analytics.services import get_analytics_db
 from services.analytics.services.connection_executor import AnalyticsDatabase
-from services.analytics.services.validators import (
-    interpolate_sql,
-    parse_date,
-    to_sql_datetime,
-)
+from services.analytics.services.validators import interpolate_sql
 
 router = APIRouter(
     prefix="/api", tags=["conversion"], dependencies=[Depends(get_current_user)]
@@ -32,18 +28,7 @@ def get_conversion(
     Uses standard ANSI SQL (EXISTS, correlated subqueries) compatible with
     DuckDB, SQLite, PostgreSQL, MySQL, and most other engines.
     """
-    start_date = parse_date(start_date)
-    end_date = parse_date(end_date)
-    date_clauses: list[str] = []
-    date_params: list = []
-
-    if start_date:
-        date_clauses.append("timestamp >= ?")
-        date_params.append(to_sql_datetime(start_date, "00:00:00"))
-    if end_date:
-        date_clauses.append("timestamp <= ?")
-        date_params.append(to_sql_datetime(end_date, "23:59:59"))
-
+    date_clauses, date_params = db.between(start_date, end_date)
     date_filter = (" AND " + " AND ".join(date_clauses)) if date_clauses else ""
 
     # Two parameterised event_name bindings (entry, goal), each followed by date params.

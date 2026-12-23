@@ -196,6 +196,24 @@ def test_the_numbers_in_columns_only(ask):
     ]
 
 
+@pytest.mark.parametrize("page", ["raw/events", "users/user_FR/events"])
+def test_a_property_that_is_a_filter_is_there_once(
+    api, connection, ask, filter_by, page
+):
+    """A filter has the id of a property, or of a field that every event has.
+
+    An older one has the name or the path of its field.
+    """
+    before = ask(page)
+    schema = api.get(f"/api/connections/{connection}/schema").json()
+    properties = schema["custom_properties"]
+    ids = [prop["id"] for prop in properties]
+    ids += ["$user_id_field", "$event_name_field", "$timestamp_field"]
+    fields = [prop["path"] for prop in properties] + ["country", "user_id"]
+    filter_by(*({"ref": id} for id in ids), *({"field": field} for field in fields))
+    assert ask(page) == before
+
+
 @pytest.mark.parametrize("kind", ["number", "string"])
 def test_the_properties_that_are_numbers(ask, declare, kind):
     """What is in the events counts as much as what was declared."""

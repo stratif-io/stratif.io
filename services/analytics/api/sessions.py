@@ -8,11 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from services.analytics.core.auth import get_current_user
 from services.analytics.services import get_analytics_db
 from services.analytics.services.connection_executor import AnalyticsDatabase
-from services.analytics.services.validators import (
-    interpolate_sql,
-    parse_date,
-    to_sql_datetime,
-)
+from services.analytics.services.validators import interpolate_sql
 from services.analytics.services.views import session_ctes
 
 router = APIRouter(
@@ -29,18 +25,9 @@ def get_raw_sessions(
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
 ) -> dict:
     """Return paginated list of sessions with basic stats."""
-    start_date = parse_date(start_date)
-    end_date = parse_date(end_date)
     timeout = db.get_session_timeout_minutes()
     dialect = db.get_dialect()
-    where: list[str] = []
-    params: list = []
-    if start_date:
-        where.append("ds.start_time >= ?")
-        params.append(to_sql_datetime(start_date, "00:00:00"))
-    if end_date:
-        where.append("ds.start_time <= ?")
-        params.append(to_sql_datetime(end_date, "23:59:59"))
+    where, params = db.between(start_date, end_date, "ds.start_time")
     where_sql = ("WHERE " + " AND ".join(where)) if where else ""
 
     ctes = session_ctes(timeout, dialect)
@@ -97,16 +84,7 @@ def get_sessions_summary(
     ),
 ) -> dict:
     """Return session summary stats for the given date range, respecting dimension filters."""
-    event_where: list[str] = []
-    params: list = []
-
-    if start_date:
-        event_where.append("timestamp >= ?")
-        params.append(to_sql_datetime(start_date, "00:00:00"))
-    if end_date:
-        event_where.append("timestamp <= ?")
-        params.append(to_sql_datetime(end_date, "23:59:59"))
-
+    event_where, params = db.between(start_date, end_date)
     filter_clauses: list[str] = []
     if filters:
         filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
@@ -116,15 +94,7 @@ def get_sessions_summary(
     event_where_sql = "WHERE " + " AND ".join(event_where) if event_where else ""
 
     # Session date window: restrict to sessions that started in the date range.
-    session_where: list[str] = []
-    session_params: list = []
-    if start_date:
-        session_where.append("ds.start_time >= ?")
-        session_params.append(to_sql_datetime(start_date, "00:00:00"))
-    if end_date:
-        session_where.append("ds.start_time <= ?")
-        session_params.append(to_sql_datetime(end_date, "23:59:59"))
-
+    session_where, session_params = db.between(start_date, end_date, "ds.start_time")
     if filters and filter_clauses:
         session_where.append(
             f"ds.user_id IN (SELECT DISTINCT user_id FROM events {event_where_sql})"

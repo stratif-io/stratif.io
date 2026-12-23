@@ -1,5 +1,7 @@
 """Integration tests for GET /api/users endpoint."""
 
+import pytest
+
 
 class TestListUsersEndpoint:
     def test_returns_200_with_users(self, client):
@@ -52,3 +54,29 @@ class TestListUsersEndpoint:
         users = response.json()["data"]
         last_seens = [u["last_seen"] for u in users]
         assert last_seens == sorted(last_seens, reverse=True)
+
+
+class TestSearch:
+    @pytest.mark.parametrize(
+        ("search", "found"),
+        [("SER-1", ["user-1"]), ("user", ["user-2", "user-1"]), ("u%", []), ("_", [])],
+    )
+    def test_finds_what_contains_the_text(self, client, search, found):
+        body = client.get("/api/users", params={"search": search}).json()
+        assert [person["user_id"] for person in body["data"]] == found
+
+
+class TestTotal:
+    @pytest.mark.parametrize(
+        ("params", "total"),
+        [
+            ({}, 2),
+            ({"limit": 1}, 2),
+            ({"limit": 1, "offset": 50}, 2),
+            ({"search": "user-2"}, 1),
+            ({"start_date": "2024-01-16"}, 1),
+            ({"start_date": "2025-01-01"}, 0),
+        ],
+    )
+    def test_counts_everyone_who_matches_not_only_the_page(self, client, params, total):
+        assert client.get("/api/users", params=params).json()["total"] == total
