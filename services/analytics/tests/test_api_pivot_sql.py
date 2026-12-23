@@ -73,6 +73,13 @@ class TestPivotSqlField:
         assert "2024-01-01" in body["sql"] or "2024-01-" in body["sql"]
 
 
+def test_a_limit_does_not_cut_the_columns(client):
+    question = {"column_dimensions": "event_name", "measures": "count_events"}
+    whole = client.get("/api/pivot", params=question).json()
+    assert client.get("/api/pivot", params={**question, "limit": 1}).json() == whole
+    assert len(whole["column_headers"]) > 1
+
+
 def test_pivot_month_dimension(client):
     """month dim should group by start-of-month."""
     resp = client.get("/api/pivot?row_dimensions=month&measures=count_events")

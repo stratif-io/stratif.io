@@ -90,3 +90,32 @@ def test_all_time_returns_data(api, connection, path, params):
     response = api.get(f"/api/{path}", params={"connection_id": connection, **params})
     assert response.status_code == 200, response.text
     assert response.json()["data"] != []
+
+
+def test_a_limit_keeps_the_highest_rows_of_a_pivot(ask):
+    question = {"row_dimensions": "event_name", "measures": "count_events"}
+    pivot = ask("pivot", **question, limit=1)
+    assert pivot["data"] == [{"event_name": "page_view", "count_events": 720}]
+    assert pivot["sql"].split()[-2:] == ["LIMIT", "1"]
+
+
+def test_rows_of_equal_measure_come_in_the_order_of_their_names(ask):
+    question = {"row_dimensions": "country,event_name", "measures": "unique_users"}
+    assert ask("pivot", **question, limit=3)["data"] == [
+        {"country": "US", "event_name": "page_view", "unique_users": 4},
+        {"country": "FR", "event_name": "page_view", "unique_users": 3},
+        {"country": "FR", "event_name": "signup", "unique_users": 3},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("day", "number"),
+    [("2023-01-01", 0), ("2023-04-01", 6)],
+    ids=["sunday", "saturday"],
+)
+def test_the_days_of_the_week_count_from_sunday(ask, day, number):
+    period = {"start_date": day, "end_date": day}
+    question = {"row_dimensions": "day_of_week", "measures": "count_events"}
+    assert ask("pivot", **question, **period)["data"] == [
+        {"day_of_week": number, "count_events": 34}
+    ]

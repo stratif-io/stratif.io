@@ -1,10 +1,19 @@
 {
-  "dimensions": [],
+  "dimensions": ["country"],
   "column_dimensions": [],
   "measures": ["unique_users"],
   "data": [
     {
-      "unique_users": 10
+      "country": "FR",
+      "unique_users": 3
+    },
+    {
+      "country": "UK",
+      "unique_users": 3
+    },
+    {
+      "country": "US",
+      "unique_users": 4
     }
   ],
   "pivoted": false

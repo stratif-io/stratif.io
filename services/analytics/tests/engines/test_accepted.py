@@ -9,9 +9,9 @@ from collections.abc import Callable
 
 import pytest
 
-COUNTRY = {"field": "country"}
-IS_FRANCE = {"type": "equals", "filter": "FR"}
-IS_KINGDOM = {"type": "equals", "filter": "UK"}
+ANY_TEXT = pytest.mark.parametrize(
+    "text", ["it's", 'the "best"', "C:\\", "100%", "ready?"]
+)
 
 
 @pytest.fixture
@@ -22,21 +22,17 @@ def get(api, connection) -> Callable:
     return get
 
 
-@pytest.fixture
-def rows(api, connection) -> Callable:
-    """The rows of the pivot grid."""
-
-    def rows(**question):
-        params = {"connection_id": connection}
-        return api.post("/api/pivot/grid/rows", params=params, json=question)
-
-    return rows
-
-
-@pytest.mark.parametrize("name", ["it's", 'the "best"', "C:\\", "100%", "ready?"])
+@ANY_TEXT
 @pytest.mark.parametrize("end", ["start_event", "end_event"])
-def test_an_event_has_any_name(get, end, name):
-    response = get("path-analysis", **{end: name}, filters='{"country": "US"}')
+def test_an_event_has_any_name(get, end, text):
+    response = get("path-analysis", **{end: text}, filters='{"country": "US"}')
+    assert (response.status_code, response.json().get("data")) == (200, [])
+
+
+@ANY_TEXT
+def test_the_value_of_a_property_is_any_text(get, text):
+    kept = {"event_filter": text, "filters": json.dumps({"country": text})}
+    response = get("pivot", row_dimensions="city", measures="count_events", **kept)
     assert (response.status_code, response.json().get("data")) == (200, [])
 
 
@@ -67,48 +63,34 @@ def test_paths_refuse_other_properties_and_numbers(get, properties):
     assert get("path-analysis", event_filters=kept).status_code == 400
 
 
-def test_the_grid_groups_and_filters_by_the_properties(rows):
-    either = {"operator": "OR", "condition1": IS_FRANCE, "condition2": IS_KINGDOM}
-    response = rows(
-        rowGroupCols=[COUNTRY],
-        valueCols=[{"field": "event_count"}, {"field": "city", "aggFunc": "count"}],
-        filterModel={"country": either},
+def test_a_pivot_groups_and_filters_by_the_properties(get):
+    response = get(
+        "pivot",
+        row_dimensions="country",
+        measures="count_events,count_distinct:city",
         event_filter="signup",
-        extra_filters={"device_type": "Mobile"},
-        sortModel=[{"colId": "country"}],
+        filters='{"country": "FR|UK", "device_type": "Mobile"}',
     )
-    assert response.json()["rows"] == [
-        {"country": "FR", "event_count": 144, "city": 1},
-        {"country": "UK", "event_count": 72, "city": 1},
+    assert response.json()["data"] == [
+        {"country": "FR", "count_events": 144, "count_distinct_city": 1},
+        {"country": "UK", "count_events": 72, "count_distinct_city": 1},
     ]
 
 
 @pytest.mark.parametrize(
     "question",
     [
-        {"rowGroupCols": [{"field": "nowhere"}]},
-        {"valueCols": [{"field": "nowhere", "aggFunc": "max"}]},
-        {"pivotCols": [{"field": "nowhere"}], "pivotMode": True},
-        {"filterModel": {"nowhere": IS_FRANCE}},
-        {
-            "filterModel": {
-                "country": {
-                    "operator": "BUT",
-                    "condition1": IS_FRANCE,
-                    "condition2": IS_KINGDOM,
-                }
-            }
-        },
-        {"extra_filters": {"nowhere": "FR"}},
+        {"row_dimensions": "nowhere"},
+        {"column_dimensions": "nowhere"},
+        {"measures": "max:nowhere"},
+        {"measures": "median:city"},
     ],
-    ids=["group", "value", "column", "filter", "operator", "extra"],
+    ids=["row", "column", "property", "aggregate"],
 )
-def test_the_grid_refuses_other_words(rows, question):
-    assert rows(**question).status_code == 400
-
-
-def test_the_values_of_an_unknown_property_are_refused(get):
-    assert get("pivot/grid/filter-values", field="nowhere").status_code == 400
+def test_a_pivot_refuses_other_words(get, question):
+    answer = get("pivot", **{"measures": "count_events", **question}).json()
+    assert answer["error"].startswith("Invalid ")
+    assert answer["data"] == []
 
 
 def test_a_trend_refuses_an_unknown_unit(get):

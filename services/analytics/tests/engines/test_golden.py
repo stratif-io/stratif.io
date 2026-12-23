@@ -37,15 +37,15 @@ CASES: dict[str, tuple[str, dict]] = {
     ),
     "pivot_by_event": (
         "pivot",
-        {**PERIOD, "dimension": "event_name", "measures": "count_events"},
+        {**PERIOD, "row_dimensions": "event_name", "measures": "count_events"},
     ),
     "pivot_by_country": (
         "pivot",
-        {**PERIOD, "dimension": "country", "measures": "unique_users"},
+        {**PERIOD, "row_dimensions": "country", "measures": "unique_users"},
     ),
     "pivot_by_device": (
         "pivot",
-        {**PERIOD, "dimension": "device_type", "measures": "unique_users"},
+        {**PERIOD, "row_dimensions": "device_type", "measures": "unique_users"},
     ),
     "sessions_summary": ("sessions/summary", PERIOD),
     # 19 rows end between two timestamps: a page that cuts through equal ones
