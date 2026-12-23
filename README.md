@@ -1,50 +1,30 @@
-<div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg"/>
-    <img src="docs/logo.svg" alt="stratif.io"/>
-  </picture>
+<p>
+  <a href="https://stratif.io">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.webp" />
+      <img src="docs/banner-light.webp" alt="stratif.io: product analytics on your warehouse" width="100%" />
+    </picture>
+  </a>
+</p>
 
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)](pyproject.toml)
-[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)](package.json)
-[![ghcr.io](https://img.shields.io/badge/ghcr.io-latest-24292e?logo=github)](https://github.com/stratif-io/stratif.io/pkgs/container/stratif.io)
+**Open source and self-hosted.** stratif.io reads the events already in your tables, and answers in plain words, with a chart and its query. Nothing to send, nothing to copy.
 
-**The first open-source, self-hosted option for warehouse-native product analytics — works directly on your existing data warehouse.**
+[**Live demo**](https://demo.stratif.io) &nbsp;·&nbsp; [Film, 50 seconds](https://stratif.io/#film) &nbsp;·&nbsp; [Documentation](https://docs.stratif.io) &nbsp;·&nbsp; [Website](https://stratif.io)
 
-[Website](https://stratif.io) · [Live Demo](https://demo.stratif.io) · [Quick Start](#-quick-start) · [Docs](https://docs.stratif.io) · [Contributing](CONTRIBUTING.md)
+<p>
+  <a href="https://stratif.io/#film">
+    <picture>
+      <source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" type="image/avif" srcset="docs/demo-dark.avif" />
+      <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.webp" />
+      <source media="(prefers-reduced-motion: no-preference)" type="image/avif" srcset="docs/demo-light.avif" />
+      <img src="docs/demo-light.webp" alt="stratif.io at work. A word of the question changes, from event to country, and the chart follows. A funnel shows where people stop. Then the query and the table come out from under the chart." width="100%" />
+    </picture>
+  </a>
+</p>
 
-</div>
+<sub>The real app, on the invented events of a project tool: 13,465 people and 698,040 events in one year.</sub>
 
----
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/mc_dark.png"/>
-  <img src="docs/mc.png" alt="stratif.io Dashboard"/>
-</picture>
-
----
-
-## Why warehouse-native analytics?
-
-**Your events are already in your warehouse. Stop sending them somewhere else.** Every SaaS analytics platform makes you re-pipe your data into their system — creating vendor lock-in, duplicating data, and adding cost. stratif.io connects directly to your existing DuckDB, Postgres, Snowflake, or ClickHouse. No ingestion. No pipelines. No data ever leaves your infrastructure.
-
-**Open source and self-hosted.** No vendor lock-in, no surprise invoices. One install script and you own your analytics stack completely.
-
-**Learn product analytics hands-on.** stratif.io ships with a sample online store: 12,000 users and 250,000 realistic events, always up to date. Explore funnels, retention, and user journeys without needing your own data — no account, no credit card.
-
-### What is warehouse-native analytics?
-
-Warehouse-native analytics is a category of tools that run product analysis — funnels, retention, paths — directly on the events already in your data warehouse (DuckDB, Snowflake, ClickHouse, Databricks, Postgres). No ingestion pipeline. No SDK. No duplicate copy of your data in a third-party SaaS.
-
-### Who is stratif.io for — and who is it not for?
-
-**stratif.io is for you if** your product events are already in a SQL warehouse, you want self-hosted funnels, retention, and path analysis on that data, and you don't want to pay per event or hand your data to a SaaS vendor.
-
-**stratif.io is _not_ a full-stack replacement for Mixpanel or Amplitude.** It does not ship SDKs, experimentation, session replay, or push notifications. If you need those, pair stratif.io with a platform that does event collection, or keep using your current tool for those specific capabilities.
-
----
-
-## ⚡ Quick Start
+## Start
 
 ```bash
 curl -fsSL https://stratif.io/install.sh | sh
@@ -56,46 +36,71 @@ Or with Docker:
 docker run -p 127.0.0.1:6870:8000 -v stratifio:/data ghcr.io/stratif-io/stratif.io
 ```
 
-Open **http://localhost:6870**. There is nothing to configure. To update, back up or share it with a team, see [the installation guide](https://docs.stratif.io/analytics/installation/).
+Open **http://localhost:6870**. A sample store is there to explore, with 12,000 people and 250,000 events. No account, and nothing to configure.
 
----
+The script runs on Linux, and on macOS 14 or later. [The installation guide](https://docs.stratif.io/analytics/installation/) says how to update it, back it up, and share it with a team.
 
-## 🗄️ Supported Databases
+## Ask your events
 
-DuckDB · SQLite · PostgreSQL · ClickHouse · Snowflake · Databricks
+Each page is [a question in plain words](https://docs.stratif.io/analytics/asking-a-question/). Click a word to change it, and the answer follows.
 
-- **Point stratif.io at your database** — one row per event, with a timestamp, a user ID, and an event name
-- **Select your events table** — any additional columns are picked up automatically as filterable properties
-- **Explore** funnels, retention, journeys, sessions, and SQL directly in the UI
-
----
-
-## 📊 Comparison
-
-|                                 | stratif.io | Amplitude / Mixpanel | PostHog | Warehouse-native SaaS\* |
-| ------------------------------- | :--------: | :------------------: | :-----: | :---------------------: |
-| Open source                     |     ✅     |          ❌          |   ✅    |           ❌            |
-| Self-hosted                     |     ✅     |          ❌          |   ✅    |           ❌            |
-| Warehouse-native (no ingestion) |     ✅     |          ❌          |   ❌    |           ✅            |
-| No usage-based pricing          |     ✅     |          ❌          |   ❌    |           ❌            |
-| Sample data to learn with       |     ✅     |          ❌          |   ❌    |           ❌            |
-
-_\* Mitzu, Kubit, Optimizely (ex-NetSpring), Statsig — all closed-source, cloud-only, paid._
-
----
-
-PRs welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-**License:** Apache-2.0 © Carlo Abi Chahine
-
----
-
-<p align="center">
-  <a href="https://star-history.com/#stratif-io/stratif.io&Date">
-    <img src="https://api.star-history.com/svg?repos=stratif-io/stratif.io&type=Date" alt="Star History" width="500"/>
-  </a>
+<p>
+  <a href="https://docs.stratif.io/analytics/trends/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/trends-dark.webp" /><img src="docs/trends-light.webp" alt="What is growing? 308,677 events, 56% more than in the 13 weeks before, with one layer for each kind of event." width="406" /></picture></a>&emsp;
+  <a href="https://docs.stratif.io/analytics/funnel/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/funnel-dark.webp" /><img src="docs/funnel-light.webp" alt="Where do people stop? 2,521 of the 4,032 people who created a project never invited a teammate." width="406" /></picture></a>
 </p>
 
----
+<p>
+  <a href="https://docs.stratif.io/analytics/retention/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/retention-dark.webp" /><img src="docs/retention-light.webp" alt="Do they come back? People who arrived since November 2 come back more: 45% of them four weeks later, against 31% before." width="406" /></picture></a>&emsp;
+  <a href="https://docs.stratif.io/analytics/paths/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/paths-dark.webp" /><img src="docs/paths-light.webp" alt="How do they upgrade? 196 of 198 people go through an invite between signing up and paying." width="406" /></picture></a>
+</p>
 
-Built on the shoulders of giants — [React](https://react.dev), [FastAPI](https://fastapi.tiangolo.com), [SQLGlot](https://github.com/tobymao/sqlglot), [shadcn/ui](https://ui.shadcn.com), [TanStack Query](https://tanstack.com/query), [Zustand](https://zustand-demo.pmnd.rs), [Recharts](https://recharts.org), [Tailwind CSS](https://tailwindcss.com).
+<p>
+  <a href="https://docs.stratif.io/analytics/people/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/people-dark.webp" /><img src="docs/people-light.webp" alt="Who are they? What one person did, visit after visit, then event after event." width="406" /></picture></a>&emsp;
+  <a href="https://docs.stratif.io/analytics/sql/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sql-dark.webp" /><img src="docs/sql-light.webp" alt="Can I trust this number? The query behind the chart, where each word of the question has its place." width="406" /></picture></a>
+</p>
+
+The guide has a page for each: [trends](https://docs.stratif.io/analytics/trends/), [funnels](https://docs.stratif.io/analytics/funnel/), [retention](https://docs.stratif.io/analytics/retention/), [paths](https://docs.stratif.io/analytics/paths/), [people](https://docs.stratif.io/analytics/people/) and [SQL](https://docs.stratif.io/analytics/sql/). There is also an [overview](https://docs.stratif.io/analytics/overview/) of your main numbers, your [raw events](https://docs.stratif.io/analytics/events/), and [pivot tables](https://docs.stratif.io/analytics/pivot/).
+
+## Connect your database
+
+**DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks.** All it takes is a table with one row for each event: who, what and when.
+
+| user_id        | event_name    | timestamp           | plan     |
+| -------------- | ------------- | ------------------- | -------- |
+| prescott.pearl | Uploaded file | 2026-12-13 23:55:51 | Team     |
+| miles_ellison  | Shared report | 2026-12-13 23:51:30 | Business |
+| naoki_okada    | Shared report | 2026-12-13 23:48:21 | Team     |
+
+Your columns keep their names: you say once which one is which. Any other column can become a word of the question.
+
+stratif.io writes nothing to it by itself, but its SQL page runs what you type: give it a user who can only read. The credentials are encrypted, and stay on your machine. [How to connect each database](https://docs.stratif.io/analytics/connecting-a-warehouse/)
+
+## Is it for you?
+
+**Yes, if**
+
+- the events of your product are already in a SQL database, and you want them to stay there
+- you want to read the query behind a number before you trust it
+- you can run one command, or one container, on a machine of your own
+
+**Not yet, if you need**
+
+- something that collects events, session replay or feature flags: [PostHog](https://posthog.com) does all three
+- A/B tests: [GrowthBook](https://www.growthbook.io) runs them on your warehouse
+- accounts and roles: stratif.io has no login, so [share it behind your VPN or your proxy](https://docs.stratif.io/analytics/installation/#open-it-to-others)
+
+It replaces Mixpanel or Amplitude for trends, funnels, retention and paths, on events that you already store. Not for the rest.
+
+## What is warehouse-native analytics?
+
+A category of tools that run product analysis (funnels, retention, paths) directly on the events already in your data warehouse. No ingestion pipeline, no SDK, and no second copy of your data in someone else's cloud.
+
+## Take part
+
+- Something is broken, or missing? [Open an issue](https://github.com/stratif-io/stratif.io/issues/new/choose)
+- A question, or an idea? [Start a discussion](https://github.com/stratif-io/stratif.io/discussions)
+- Code? [The guide for contributors](.github/CONTRIBUTING.md) takes you from a clone to a running app in two commands
+
+And if stratif.io is useful to you, a star helps others find it.
+
+[Apache 2.0](LICENSE) © Carlo Abi Chahine. Built with [React](https://react.dev), [FastAPI](https://fastapi.tiangolo.com), [DuckDB](https://duckdb.org), [Radix UI](https://www.radix-ui.com), [TanStack Query](https://tanstack.com/query), [CodeMirror](https://codemirror.net) and [Tailwind CSS](https://tailwindcss.com).

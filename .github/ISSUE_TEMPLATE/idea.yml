@@ -1,0 +1,16 @@
+name: Something is missing
+description: A question that stratif.io cannot answer yet, a database, a page
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to find out, or to do?
+      description: The question behind the feature. It helps us more than the feature itself.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+      description: In SQL, in another tool, or not at all.
