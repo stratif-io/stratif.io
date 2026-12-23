@@ -46,7 +46,7 @@ class TestPathAnalysisIntegration:
             top_n=10,
             sql_dialect="duckdb",
         )
-        result = db.execute(query)
+        result = db.execute(query, ["Home"])
 
         for row in result:
             path = row[0]
@@ -64,7 +64,7 @@ class TestPathAnalysisIntegration:
             top_n=10,
             sql_dialect="duckdb",
         )
-        result = db.execute(query)
+        result = db.execute(query, ["Purchase"])
 
         for row in result:
             path = row[0]

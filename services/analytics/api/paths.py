@@ -3,7 +3,7 @@
 import json
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from services.analytics.core.auth import get_current_user
 from services.analytics.services import generate_path_analysis_query, get_analytics_db
@@ -18,6 +18,8 @@ from services.analytics.services.views import path_analysis_ctes
 router = APIRouter(
     prefix="/api", tags=["paths"], dependencies=[Depends(get_current_user)]
 )
+
+COMPARISONS = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 
 
 @router.get("/paths")
@@ -115,6 +117,50 @@ def get_paths(
     }
 
 
+def _event_filters_clause(
+    event_filters: dict[str, dict[str, Any]], db: AnalyticsDatabase
+) -> tuple[str, list]:
+    """SQL condition: one of these events, with these properties. And its values."""
+    any_of: list[str] = []
+    params: list = []
+    for event_name, properties in event_filters.items():
+        all_of = ["event_name = ?"]
+        params.append(event_name)
+        for key, value in properties.items():
+            clause, values = _property_clause(key, value, db)
+            all_of.append(clause)
+            params.extend(values)
+        any_of.append(f"({' AND '.join(all_of)})")
+    return f"({' OR '.join(any_of)})", params
+
+
+def _property_clause(
+    key: str, value: Any, db: AnalyticsDatabase
+) -> tuple[str, list[Any]]:
+    """SQL condition on a property, and its values.
+
+    ``price`` is equal to the value, or to one of a list, as ``price_in``. ``price_gt``,
+    ``_gte``, ``_lt`` and ``_lte`` compare it with a number, ``_like`` with a pattern.
+    """
+    name, _, ending = key.rpartition("_")
+    if ending in COMPARISONS:
+        number = f"CAST({db.get_property_expr(name)} AS REAL)"
+        try:
+            return f"{number} {COMPARISONS[ending]} ?", [float(value)]
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"Not a number: {value!r}") from None
+    if ending == "like":
+        return f"{db.get_property_expr(name)} LIKE ?", [value]
+    expr = db.get_property_expr(name if ending == "in" else key)
+    if isinstance(value, list):
+        return f"{expr} IN ({', '.join('?' * len(value))})", [str(v) for v in value]
+    if isinstance(value, bool):
+        return f"{expr} = ?", [str(value).lower()]
+    if isinstance(value, (int, float)):
+        return f"CAST({expr} AS REAL) = ?", [value]
+    return f"{expr} = ?", [value]
+
+
 @router.get("/path-analysis")
 def get_path_analysis(
     db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
@@ -180,12 +226,17 @@ def get_path_analysis(
         filter_clauses, filter_values = db.build_filter_clauses(json.loads(filters))
         extra_clauses.extend(filter_clauses)
         extra_params.extend(filter_values)
+    if parsed_event_filters:
+        clause, values = _event_filters_clause(parsed_event_filters, db)
+        extra_clauses.append(clause)
+        extra_params.extend(values)
+    # The two ends of a path come after all the other conditions.
+    extra_params.extend(event for event in (start_event, end_event) if event)
 
     query = generate_path_analysis_query(
         table_name="events",
         start_event=start_event,
         end_event=end_event,
-        event_filters=parsed_event_filters,
         max_time_between_events=max_time_between_events,
         time_unit=time_unit,
         min_path_length=min_path_length,

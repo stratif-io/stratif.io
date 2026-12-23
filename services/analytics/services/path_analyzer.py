@@ -32,7 +32,6 @@ from services.analytics.services.sql_builder import (
     cast_to_text,
     epoch_diff_seconds,
     interval_minutes_exceeded,
-    json_extract_string,
     lag_expr,
     string_concat,
 )
@@ -63,7 +62,6 @@ class PathAnalyzer:
         table_name: str,
         start_event: str | None = None,
         end_event: str | None = None,
-        event_filters: dict[str, dict[str, Any]] | None = None,
         max_time_between_events: int | None = None,
         time_unit: str = "seconds",
         min_path_length: int = 2,
@@ -88,10 +86,11 @@ class PathAnalyzer:
 
         Args:
             table_name:               Events table name.
-            start_event:              Paths must begin with this event.
-            end_event:                Paths must end with this event.
-            event_filters:            Dict of ``{event_name: {prop_key: value}}``
-                                      property filters applied to the base scan.
+            start_event:              Paths must begin with this event. The SQL has
+                                      a ``?`` for its name, after those of
+                                      *extra_where_conditions*.
+            end_event:                Paths must end with this event. Its ``?`` is
+                                      the last one.
             max_time_between_events:  Maximum gap between consecutive path events.
             time_unit:                Unit for *max_time_between_events*.
             min_path_length:          Minimum events in a path (≥ 2).
@@ -123,7 +122,6 @@ class PathAnalyzer:
             "table_name": table_name,
             "start_event": start_event,
             "end_event": end_event,
-            "event_filters": event_filters,
             "max_time_between_events": max_time_between_events,
             "time_unit": time_unit,
             "min_path_length": min_path_length,
@@ -171,10 +169,7 @@ class PathAnalyzer:
     def _build_where_conditions(
         self,
         date_range: tuple[str, str] | None,
-        event_filters: dict[str, dict[str, Any]] | None,
-        table_name: str,
         extra_where_conditions: list[str] | None,
-        dialect: str = "duckdb",
     ) -> list[str]:
         conditions: list[str] = []
         if date_range:
@@ -184,82 +179,7 @@ class PathAnalyzer:
             conditions.append(f"timestamp BETWEEN '{start_dt}' AND '{end_dt}'")
         if extra_where_conditions:
             conditions.extend(extra_where_conditions)
-        if event_filters:
-            sql = self._build_event_filter_sql(event_filters, dialect)
-            if sql:
-                conditions.append(f"({sql})")
         return conditions
-
-    def _build_event_filter_sql(
-        self, event_filters: dict[str, dict[str, Any]], dialect: str = "duckdb"
-    ) -> str:
-        or_conditions = []
-        for event_name, filters in event_filters.items():
-            safe = event_name.replace("'", "''")
-            and_conditions = [f"event_name = '{safe}'"]
-            for prop_key, prop_value in filters.items():
-                cond = self._build_property_filter_sql(prop_key, prop_value, dialect)
-                if cond:
-                    and_conditions.append(cond)
-            or_conditions.append("(" + " AND ".join(and_conditions) + ")")
-        return " OR ".join(or_conditions)
-
-    def _build_property_filter_sql(
-        self, prop_key: str, prop_value: Any, dialect: str = "duckdb"
-    ) -> str:
-        """Build a WHERE condition for a single JSON property filter.
-
-        Operator suffixes supported: ``_gt``, ``_lt``, ``_gte``, ``_lte``,
-        ``_in``, ``_like``.  Plain keys default to equality.
-        """
-        # Determine actual key and operator
-        if prop_key.endswith("_gt"):
-            key, op = prop_key[:-3], ">"
-        elif prop_key.endswith("_lt"):
-            key, op = prop_key[:-3], "<"
-        elif prop_key.endswith("_gte"):
-            key, op = prop_key[:-4], ">="
-        elif prop_key.endswith("_lte"):
-            key, op = prop_key[:-4], "<="
-        elif prop_key.endswith("_like"):
-            key = prop_key[:-5]
-            col_expr = json_extract_string("properties", key, dialect)
-            safe_val = str(prop_value).replace("'", "''")
-            return f"{col_expr} LIKE '{safe_val}'"
-        elif prop_key.endswith("_in"):
-            key = prop_key[:-3]
-            col_expr = json_extract_string("properties", key, dialect)
-            if isinstance(prop_value, list):
-                values = ", ".join(
-                    f"'{str(v).replace(chr(39), chr(39) * 2)}'" for v in prop_value
-                )
-                return f"{col_expr} IN ({values})"
-            return ""
-        else:
-            key, op = prop_key, None
-
-        col_expr = json_extract_string("properties", key, dialect)
-
-        if op:
-            # Comparison operator (>, <, >=, <=) — cast to REAL for numbers
-            safe_val = str(prop_value).replace("'", "''")
-            return f"CAST({col_expr} AS REAL) {op} {prop_value}"
-
-        # Equality
-        if isinstance(prop_value, bool):
-            safe_val = str(prop_value).lower()
-            return f"{col_expr} = '{safe_val}'"
-        if isinstance(prop_value, (int, float)):
-            return f"CAST({col_expr} AS REAL) = {prop_value}"
-        if isinstance(prop_value, list):
-            values = ", ".join(
-                f"'{str(v).replace(chr(39), chr(39) * 2)}'" for v in prop_value
-            )
-            return f"{col_expr} IN ({values})"
-        if isinstance(prop_value, str):
-            safe_val = prop_value.replace("'", "''")
-            return f"{col_expr} = '{safe_val}'"
-        return ""
 
     # ------------------------------------------------------------------
     # Strategy 1: DuckDB — window approach
@@ -270,7 +190,6 @@ class PathAnalyzer:
         table_name: str,
         start_event: str | None,
         end_event: str | None,
-        event_filters: dict[str, dict[str, Any]] | None,
         max_time_between_events: int | None,
         time_unit: str,
         min_path_length: int,
@@ -287,7 +206,7 @@ class PathAnalyzer:
         server has no memory for.
         """
         where_conditions = self._build_where_conditions(
-            date_range, event_filters, table_name, extra_where_conditions, "duckdb"
+            date_range, extra_where_conditions
         )
         where_clause = (
             ("WHERE " + " AND ".join(where_conditions)) if where_conditions else ""
@@ -367,11 +286,9 @@ events_sessionized AS (
     ) -> str:
         conditions = []
         if start_event:
-            safe = start_event.replace("'", "''")
-            conditions.append(f"events[1] = '{safe}'")
+            conditions.append("events[1] = ?")
         if end_event:
-            safe = end_event.replace("'", "''")
-            conditions.append(f"events[path_length] = '{safe}'")
+            conditions.append("events[path_length] = ?")
         return ("AND " + " AND ".join(conditions)) if conditions else ""
 
     def _duckdb_time_validation(self, max_time: int | None, time_unit: str) -> str:
@@ -397,7 +314,6 @@ events_sessionized AS (
         table_name: str,
         start_event: str | None,
         end_event: str | None,
-        event_filters: dict[str, dict[str, Any]] | None,
         max_time_between_events: int | None,
         time_unit: str,
         min_path_length: int,
@@ -416,9 +332,9 @@ events_sessionized AS (
         3. Assign per-session row numbers (seq) with ROW_NUMBER().
         4. For each path length L in [min..max], self-join L times on
            consecutive seq numbers within the same session, building the
-           path string with string_concat().  Filter start/end events and
-           time constraints here.
-        5. UNION ALL all length-specific CTEs into all_paths.
+           path string with string_concat().  Filter time constraints here.
+        5. UNION ALL all length-specific CTEs into all_paths, and keep the
+           paths with the right start and end events.
         6. Aggregate: COUNT, COUNT DISTINCT, window-function percentage,
            AVG duration.  MEDIAN is returned as NULL (no portable equivalent).
 
@@ -426,7 +342,7 @@ events_sessionized AS (
         are not produced (unlike the DuckDB strategy when group_by="user_id").
         """
         where_conditions = self._build_where_conditions(
-            date_range, event_filters, table_name, extra_where_conditions, dialect
+            date_range, extra_where_conditions
         )
         where_clause = (
             ("WHERE " + " AND ".join(where_conditions)) if where_conditions else ""
@@ -474,14 +390,8 @@ events_sessionized AS (
                 for i in range(2, length + 1)
             )
 
-            # Per-CTE WHERE: start/end event, time constraint
+            # Per-CTE WHERE: time constraint
             cte_where: list[str] = []
-            if start_event:
-                safe = start_event.replace("'", "''")
-                cte_where.append(f"e1.event_name = '{safe}'")
-            if end_event:
-                safe = end_event.replace("'", "''")
-                cte_where.append(f"e{length}.event_name = '{safe}'")
             if max_time_between_events:
                 max_secs = max_time_between_events * self._TIME_UNIT_SECONDS.get(
                     time_unit, 1
@@ -500,6 +410,8 @@ events_sessionized AS (
                 f"        e1.user_id,\n"
                 f"        {session_id_expr} AS session_id,\n"
                 f"        {path_expr} AS path,\n"
+                f"        e1.event_name AS first_event,\n"
+                f"        e{length}.event_name AS last_event,\n"
                 f"        {length} AS path_length,\n"
                 f"        {duration_expr} AS duration_sec\n"
                 f"    FROM session_seq e1\n"
@@ -512,6 +424,13 @@ events_sessionized AS (
         union_sql = "\n    UNION ALL\n    ".join(
             f"SELECT * FROM {name}" for name in path_cte_names
         )
+
+        ends = []
+        if start_event:
+            ends.append("first_event = ?")
+        if end_event:
+            ends.append("last_event = ?")
+        ends_sql = ("WHERE " + " AND ".join(ends)) if ends else ""
 
         lag_ts = lag_expr("timestamp", 1, dialect)
         lag_frame = (
@@ -566,6 +485,7 @@ SELECT
     AVG(duration_sec)                                            AS avg_time_to_complete,
     NULL                                                         AS median_time_to_complete
 FROM all_paths
+{ends_sql}
 GROUP BY path, path_length
 ORDER BY occurrence_count DESC
 LIMIT {top_n}
@@ -581,7 +501,6 @@ def generate_path_analysis_query(
     table_name: str,
     start_event: str | None = None,
     end_event: str | None = None,
-    event_filters: dict[str, dict[str, Any]] | None = None,
     max_time_between_events: int | None = None,
     time_unit: str = "seconds",
     min_path_length: int = 2,
@@ -599,7 +518,6 @@ def generate_path_analysis_query(
         table_name=table_name,
         start_event=start_event,
         end_event=end_event,
-        event_filters=event_filters,
         max_time_between_events=max_time_between_events,
         time_unit=time_unit,
         min_path_length=min_path_length,

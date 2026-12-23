@@ -1,15 +1,19 @@
 """Unit tests for path analysis and path funnel."""
 
+import json
+
 import duckdb
 import pytest
 
 from services.analytics.api.paths import get_paths
+from services.analytics.backends.duckdb import DuckDBBackend
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.path_analyzer import (
     PathAnalyzer,
     PathAnalyzerError,
     generate_path_analysis_query,
 )
+from services.analytics.tests.api_over import api_over
 
 
 class CapturingDB(AnalyticsDatabase):
@@ -131,6 +135,48 @@ class TestPathsLimitSQL:
             assert f"LIMIT {limit}" in query
 
 
+@pytest.fixture
+def orders():
+    """Three people who order for 5, 10 and 20, after the same two steps."""
+    conn = duckdb.connect(":memory:")
+    conn.execute("""
+        CREATE TABLE events AS
+        SELECT
+            'user_' || price AS user_id,
+            TIMESTAMP '2024-01-01 10:00:00' + INTERVAL (step) MINUTE AS timestamp,
+            ['view', 'cart', 'order'][step] AS event_name,
+            CASE WHEN step = 3 THEN price END AS price,
+            price = 5 AS is_first,
+        FROM (VALUES (5), (10), (20)) prices(price), range(1, 4) steps(step)
+    """)
+    exprs = {"price": "price", "is_first": "is_first"}
+    db = AnalyticsDatabase(
+        conn=conn, backend=DuckDBBackend(), events_cte=None, custom_prop_exprs=exprs
+    )
+    with api_over(db) as client:
+        yield client
+
+
+@pytest.mark.parametrize(
+    ("properties", "times"),
+    [
+        ({"price_gt": 10}, 1),
+        ({"price_gte": 10}, 2),
+        ({"price_lt": "10"}, 1),
+        ({"price_lte": 10, "price_gt": 5}, 1),
+        ({"price": 10}, 1),
+        ({"price_in": [5, 20]}, 2),
+        ({"is_first": False}, 2),
+        ({}, 3),
+    ],
+)
+def test_a_property_is_compared_with_a_value(orders, properties, times):
+    kept = json.dumps({"view": {}, "cart": {}, "order": properties})
+    question = {"start_event": "view", "end_event": "order", "event_filters": kept}
+    paths = orders.get("/api/path-analysis", params=question).json()["data"]
+    assert [path["occurrence_count"] for path in paths] == [times]
+
+
 class TestPathCountingModeCounts:
     """Integration tests running real DuckDB queries against toy data.
 
@@ -178,7 +224,8 @@ class TestPathCountingModeCounts:
             top_n=20,
             **options,
         )
-        rows = conn.execute(q).fetchall()
+        ends = [options[end] for end in ("start_event", "end_event") if end in options]
+        rows = conn.execute(q, ends).fetchall()
         # columns: path, path_length, occurrence_count, unique_users, ...
         return {r[0]: {"occ": r[2], "users": r[3]} for r in rows}
 
