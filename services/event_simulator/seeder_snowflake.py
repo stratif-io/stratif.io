@@ -136,7 +136,7 @@ class SnowflakeSeeder(BaseSeeder):
         log.info(
             "seeding_start",
             users=self.config.seed_users,
-            days=self.config.seed_days,
+            days=self.config.days,
             account=creds.get("account"),
             database=creds.get("database"),
         )
@@ -169,10 +169,7 @@ class SnowflakeSeeder(BaseSeeder):
 def main() -> None:
     seeder = SnowflakeSeeder()
     stats = seeder.seed()
-    print(
-        f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users "
-        f"({stats['completed_purchases']:,} purchases)"
-    )
+    print(f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users")
 
 
 if __name__ == "__main__":

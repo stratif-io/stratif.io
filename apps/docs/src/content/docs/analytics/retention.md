@@ -39,7 +39,7 @@ Industry benchmarks vary by product type:
 - **B2B SaaS:** M1 40–60%, M6 30–50%
 - **E-commerce:** M1 10–20%, M6 5–15%
 
-The sample dataset in the demo shows ~6–10% M1 retention, typical for a lightweight e-commerce browsing product where most visits are one-off searches.
+The sample dataset in the demo shows ~35% M1 retention, high for a store: it is made to show a curve that falls, then flattens as only loyal users remain.
 
 ## View the SQL
 

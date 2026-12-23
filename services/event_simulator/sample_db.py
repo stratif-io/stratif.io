@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
@@ -35,7 +35,7 @@ from services.event_simulator.seeder_duckdb import DuckDBSeeder
 
 RAW_TABLE = "events_seed"
 WEEK = timedelta(days=7)
-USERS = 5_000
+USERS = 40_000
 DAYS = 90
 
 PROPERTIES = ["country", "city", "device_type", "browser", "os", "referrer"]
@@ -74,7 +74,9 @@ def build(path: Path, users: int, days: int) -> None:
     config = SeedConfig(seed_users=users, seed_days=days + WEEK.days)
     DuckDBSeeder(config, db_path=str(partial), table_name=RAW_TABLE).seed()
     with duckdb.connect(str(partial)) as conn:
-        conn.execute(f"UPDATE {RAW_TABLE} SET timestamp = timestamp + ?", [WEEK])
+        # Seeds end yesterday in UTC, and the view yesterday on this computer.
+        late = date.today() - datetime.now(UTC).date()
+        conn.execute(f"UPDATE {RAW_TABLE} SET timestamp = timestamp + ?", [WEEK + late])
         conn.execute(rolling_view(conn))
     os.replace(partial, path)
 

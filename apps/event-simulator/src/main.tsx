@@ -1,30 +1,14 @@
-import React from "react";
+import { StrictMode, type JSX } from "react";
 import ReactDOM from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import App from "./App";
-import { HeaderOptionsPreview } from "./dev/HeaderOptionsPreview";
+import { PlayPage } from "./features/play/PlayPage";
+import { StoriesPage } from "./features/stories/StoriesPage";
 import "./index.css";
 import "katex/dist/katex.min.css";
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 5 * 60 * 1000,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
-
-const isDev = window.location.pathname === "/dev";
+const PAGES: Record<string, JSX.Element> = {
+  "/play": <PlayPage />,
+};
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    {isDev ? (
-      <HeaderOptionsPreview />
-    ) : (
-      <QueryClientProvider client={queryClient}>
-        <App />
-      </QueryClientProvider>
-    )}
-  </React.StrictMode>,
+  <StrictMode>{PAGES[window.location.pathname] ?? <StoriesPage />}</StrictMode>,
 );

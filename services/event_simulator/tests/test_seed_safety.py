@@ -96,20 +96,23 @@ def test_seed_fills_its_own_table_next_to_the_users(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     with duckdb.connect(str(database)) as conn:
         assert conn.execute("SELECT * FROM events").fetchall() == [("mine",)]
-        seeded = "SELECT count(*) > 0 FROM stratifio_ecommerce_steady"
+        seeded = "SELECT count(*) > 0 FROM stratifio_online_store"
         assert conn.execute(seeded).fetchone() == (True,)
 
 
-def test_axis_flags_change_the_data(tmp_path):
+def test_settings_change_the_data(tmp_path):
     database = tmp_path / "w.sqlite"
-    run_seed(tmp_path, "sqlite", database, "--seed", "1")
-    run_seed(tmp_path, "sqlite", database, "--seed", "1", "--stickiness", "one_shot")
+    for story in (["online_store"], ["online_store", "--settings", "sessions=9"]):
+        run_seed(tmp_path, "sqlite", database, "--users", "50", "--story", *story)
 
-    count = "SELECT count(*) FROM stratifio_ecommerce_steady{}_seed1"
     conn = sqlite3.connect(database)
-    default = conn.execute(count.format("")).fetchone()
-    one_shot = conn.execute(count.format("_stickiness_one_shot")).fetchone()
-    assert one_shot < default
+    tables = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+    ).fetchall()
+    usual, busy = (
+        conn.execute(f"SELECT count(*) FROM {name}").fetchone() for (name,) in tables
+    )
+    assert busy[0] > 3 * usual[0]
 
 
 def test_seed_reports_failure_through_its_exit_code(tmp_path):

@@ -71,7 +71,8 @@ class DuckDBSeeder(BaseSeeder):
             {
                 "user_id": [e[0] for e in events],
                 "event_name": [e[1] for e in events],
-                "timestamp": [e[2] for e in events],
+                # In UTC: DuckDB would write the time of this computer.
+                "timestamp": [e[2].replace(tzinfo=None) for e in events],
                 "properties": [json.dumps(e[3]) for e in events],
                 "server": [e[4] for e in events],
                 "traits": [json.dumps(e[5]) for e in events],
@@ -90,7 +91,7 @@ class DuckDBSeeder(BaseSeeder):
         out.parent.mkdir(parents=True, exist_ok=True)
 
         n = self.config.seed_users
-        log.info("seeding_start", users=n, days=self.config.seed_days, db=str(out))
+        log.info("seeding_start", users=n, days=self.config.days, db=str(out))
 
         self._conn = duckdb.connect(str(out))
         try:
@@ -106,10 +107,7 @@ class DuckDBSeeder(BaseSeeder):
 def main() -> None:
     seeder = DuckDBSeeder()
     stats = seeder.seed()
-    print(
-        f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users "
-        f"({stats['completed_purchases']:,} purchases)"
-    )
+    print(f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users")
 
 
 if __name__ == "__main__":

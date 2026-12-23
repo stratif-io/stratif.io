@@ -91,7 +91,7 @@ class ClickHouseSeeder(BaseSeeder):
         log.info(
             "seeding_start",
             users=self.config.seed_users,
-            days=self.config.seed_days,
+            days=self.config.days,
             host=creds.get("host"),
             database=creds.get("database"),
         )
@@ -116,10 +116,7 @@ class ClickHouseSeeder(BaseSeeder):
 def main() -> None:
     seeder = ClickHouseSeeder()
     stats = seeder.seed()
-    print(
-        f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users "
-        f"({stats['completed_purchases']:,} purchases)"
-    )
+    print(f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users")
 
 
 if __name__ == "__main__":

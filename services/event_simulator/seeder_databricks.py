@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -257,12 +258,10 @@ class DatabricksSeeder(BaseSeeder):
         log.info(
             "seeding_start",
             users=self.config.seed_users,
-            days=self.config.seed_days,
+            days=self.config.days,
             host=host,
             mode="parquet" if staging_volume else "insert",
         )
-
-        cfg = self._prepare_engine_cfg()
 
         connect_kwargs: dict[str, Any] = {
             "server_hostname": host,
@@ -272,42 +271,18 @@ class DatabricksSeeder(BaseSeeder):
         if staging_volume:
             connect_kwargs["staging_allowed_local_path"] = tempfile.gettempdir()
 
-        total_events = 0
-        user_ids: set[str] = set()
-        purchase_users: set[str] = set()
-
-        def _count(batch: list[tuple]) -> None:
-            nonlocal total_events
-            total_events += len(batch)
-            for ev in batch:
-                user_ids.add(ev[0])
-                if ev[1] in BaseSeeder._CONVERSION_EVENTS:
-                    purchase_users.add(ev[0])
-
         with sql.connect(**connect_kwargs) as self._conn:
             if self._overwrite_schema:
                 self._create_events_table()
 
             if staging_volume:
-                all_events: list[tuple] = []
-                for batch in self.events_via_engine(cfg):
-                    all_events.extend(batch)
-                    _count(batch)
-                self._bulk_load_parquet(all_events)
+                events = list(chain.from_iterable(self._generate()))
+                self._bulk_load_parquet(events)
+                users = {event[0] for event in events}
+                stats = {"total_events": len(events), "total_users": len(users)}
             else:
-                for batch in self.events_via_engine(cfg):
-                    self._insert_events(batch)
-                    _count(batch)
+                stats = self._run_engine_loop()
 
-        stats = {
-            "total_events": total_events,
-            "total_users": len(user_ids),
-            "new_users": len(user_ids),
-            "returning_users": 0,
-            "power_users": 0,
-            "browser_only": 0,
-            "completed_purchases": len(purchase_users),
-        }
         log.info("seeding_complete", **stats)
         return stats
 
@@ -315,10 +290,7 @@ class DatabricksSeeder(BaseSeeder):
 def main() -> None:
     seeder = DatabricksSeeder()
     stats = seeder.seed()
-    print(
-        f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users "
-        f"({stats['completed_purchases']:,} purchases)"
-    )
+    print(f"\nDone — {stats['total_events']:,} events, {stats['total_users']:,} users")
 
 
 if __name__ == "__main__":

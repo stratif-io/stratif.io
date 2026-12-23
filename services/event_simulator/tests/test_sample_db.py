@@ -24,7 +24,7 @@ NOW = datetime(2026, 1, 15, 14, 30)
 @pytest.fixture(scope="module")
 def sample(tmp_path_factory):
     path = tmp_path_factory.mktemp("sample") / "sample.duckdb"
-    sample_db.build(path, users=60, days=30)
+    sample_db.build(path, users=600, days=30)  # somebody comes every day
     return path
 
 

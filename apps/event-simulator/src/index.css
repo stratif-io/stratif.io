@@ -120,13 +120,6 @@ body {
   --warning-foreground: 240 39% 14%;
   --success: 142 72% 29%;
   --success-foreground: 138 76% 97%;
-
-  --anomaly-marketing-campaign: 347 83% 61%;
-  --anomaly-product-launch: 43 100% 50%;
-  --anomaly-outage: 0 68% 50%;
-  --anomaly-total-outage: 0 84% 40%;
-  --anomaly-feature-release: 213 82% 61%;
-  --anomaly-seasonal: 192 73% 59%;
 }
 
 .dark {
@@ -163,13 +156,6 @@ body {
   --warning-foreground: 240 39% 14%;
   --success: 142 71% 45%;
   --success-foreground: 138 76% 97%;
-
-  --anomaly-marketing-campaign: 347 85% 70%;
-  --anomaly-product-launch: 43 100% 62%;
-  --anomaly-outage: 0 72% 62%;
-  --anomaly-total-outage: 0 86% 55%;
-  --anomaly-feature-release: 213 85% 70%;
-  --anomaly-seasonal: 192 75% 68%;
 }
 
 html.dark {
@@ -262,4 +248,27 @@ textarea {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* The settings of a formula, in the colour of their slider. */
+.term-m {
+  color: hsl(var(--chart-7));
+}
+.term-h {
+  color: hsl(var(--chart-9));
+}
+.term-p {
+  color: hsl(var(--chart-1));
+}
+.term-v {
+  color: hsl(var(--chart-4));
+}
+.term-K {
+  color: hsl(var(--chart-10));
+}
+.term-w {
+  color: hsl(var(--chart-6));
+}
+.term-s {
+  color: hsl(var(--chart-5));
 }

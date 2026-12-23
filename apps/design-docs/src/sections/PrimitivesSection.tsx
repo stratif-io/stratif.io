@@ -13,6 +13,7 @@ import {
   Checkbox,
   Switch,
   Slider,
+  ParameterSlider,
   Progress,
   Skeleton,
   Spinner,
@@ -128,6 +129,20 @@ export function PrimitivesSection() {
           className="w-48"
         />
         <span className="text-sm text-muted-foreground">{sliderValue[0]}%</span>
+      </ComponentRow>
+
+      <ComponentRow label="ParameterSlider">
+        <ParameterSlider
+          label="Activity"
+          hint="Share of days on which a user who stays is active."
+          value={sliderValue[0]}
+          display={`${sliderValue[0]}%`}
+          min={0}
+          max={100}
+          step={1}
+          onChange={(value) => setSliderValue([value])}
+          className="w-72"
+        />
       </ComponentRow>
 
       <ComponentRow label="Progress">
