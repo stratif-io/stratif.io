@@ -133,7 +133,8 @@ class PostgreSQLBackend:
             if schema is None:
                 cursor.execute(
                     "SELECT schema_name FROM information_schema.schemata "
-                    "WHERE schema_name NOT IN ('pg_catalog','information_schema') ORDER BY 1"
+                    "WHERE schema_name <> 'information_schema' "
+                    "AND schema_name !~ '^pg_' ORDER BY 1"
                 )
                 rows = cursor.fetchall()
                 return [

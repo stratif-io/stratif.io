@@ -136,6 +136,7 @@ class ClickHouseBackend:
             return [
                 {"name": r[0], "full_name": r[0], "kind": "schema"}
                 for r in result.result_rows
+                if r[0].lower() not in ("system", "information_schema")
             ]
         result = conn.query(f"SHOW TABLES FROM `{schema}`")
         return [

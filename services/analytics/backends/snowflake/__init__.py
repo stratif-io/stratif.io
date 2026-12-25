@@ -141,7 +141,9 @@ class SnowflakeBackend:
                 cursor.execute("SHOW SCHEMAS")
                 rows = cursor.fetchall()
                 return [
-                    {"name": r[1], "full_name": r[1], "kind": "schema"} for r in rows
+                    {"name": r[1], "full_name": r[1], "kind": "schema"}
+                    for r in rows
+                    if r[1].upper() != "INFORMATION_SCHEMA"
                 ]
             cursor.execute(f'SHOW TABLES IN SCHEMA "{schema}"')
             rows = cursor.fetchall()
