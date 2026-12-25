@@ -91,10 +91,17 @@ class AnalyticsDatabase:
     def execute_with_columns(
         self, query: str, params: list | None = None
     ) -> tuple[list[str], list[tuple]]:
-        """Execute query and return (column_names, rows). Used by Query Studio."""
+        """The names of the columns, and the rows. For what people write themselves.
+
+        On a connection of its own: what somebody sets is not for the other pages, and
+        they do not wait for a long query.
+        """
         if self._events_cte:
             query = self._backend.prepend_events_cte(self._events_cte, query)
-        return self._backend.execute_with_columns(self._conn, query, params)
+        if not (self._pooled and self._pool_factory):
+            return self._backend.execute_with_columns(self._conn, query, params)
+        with contextlib.closing(self._pool_factory()) as conn:
+            return self._backend.execute_with_columns(conn, query, params)
 
     def get_dialect(self) -> str:
         """Backward-compatible: returns dialect string for sql_builder callers."""
