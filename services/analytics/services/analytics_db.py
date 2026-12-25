@@ -495,7 +495,7 @@ async def open_analytics_db(
     )
 
     def factory() -> Any:
-        return backend.open(credentials, read_only=not backend.use_pool)
+        return backend.open(credentials, read_only=True)
 
     def connect() -> AnalyticsDatabase:
         try:

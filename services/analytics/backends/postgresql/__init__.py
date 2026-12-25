@@ -63,7 +63,7 @@ class PostgreSQLBackend:
         if creds.sslmode:
             kwargs["sslmode"] = creds.sslmode
         conn = psycopg2.connect(**kwargs)
-        conn.autocommit = True
+        conn.set_session(readonly=read_only, autocommit=True)
         return conn
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:

@@ -28,7 +28,7 @@ class Warehouse:
         """The shared connection, on engines that keep one, or a new one."""
         if self.backend.use_pool:
             key = self.backend.pool_key(self.connection_id, self.credentials)
-            yield _pool_get(key, lambda: self.backend.open(self.credentials, False))[0]
+            yield _pool_get(key, lambda: self.backend.open(self.credentials))[0]
         else:
             with self.connect_alone() as conn:
                 yield conn

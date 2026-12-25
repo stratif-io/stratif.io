@@ -46,7 +46,10 @@ class SQLiteBackend:
 
     def open(self, credentials: BaseModel, read_only: bool = True) -> Any:
         creds = SQLiteCredentials.model_validate(credentials.model_dump())
-        return _sqlite3.connect(creds.file_path, check_same_thread=False)
+        conn = _sqlite3.connect(creds.file_path, check_same_thread=False)
+        if read_only:
+            conn.execute("PRAGMA query_only = ON")
+        return conn
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:
         return (connection_id, "sqlite")
