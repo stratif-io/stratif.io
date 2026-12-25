@@ -178,6 +178,14 @@ class AnalyticsDatabase:
         """SQL number written in ``expr``, or NULL when it is not one."""
         return self._backend.to_number(expr)
 
+    def as_text(self, expr: str) -> str:
+        """SQL text of a value of any kind."""
+        return self._backend.cast_to_text(expr)
+
+    def seconds_between(self, start: str, end: str) -> str:
+        """SQL number: the seconds from a moment to a later one."""
+        return self._backend.epoch_diff_seconds(start, end)
+
     def add_days(self, day: str, days: str) -> str:
         """SQL date that comes this number of days after ``day``."""
         return self._backend.add_days(day, days)

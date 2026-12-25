@@ -8,6 +8,7 @@ import asyncio
 import os
 from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, contextmanager
+from functools import partial
 
 import pytest
 from starlette.testclient import TestClient
@@ -159,41 +160,50 @@ def api(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
         reset_engine()
 
 
+Connected = Callable[[str, list[EventRow]], AbstractContextManager[str]]
+
+
 @pytest.fixture(scope="session")
-def connected(
-    api: TestClient, engine: str, credentials: dict
-) -> Callable[[str, list[EventRow]], AbstractContextManager[str]]:
+def connected(api: TestClient, engine: str, credentials: dict) -> Connected:
     """Connects to events of your own: ``with connected("test_orders", events)``.
 
     The table is dropped at the end, on a real account too: keep the ``test_``.
     """
+    return partial(_connected, api, engine, credentials)
 
-    @contextmanager
-    def connected(table: str, events: list[EventRow]) -> Generator[str]:
-        with events_loaded(engine, credentials, table, events):
-            created = api.post(
-                "/api/connections/",
-                json={"name": engine, "db_type": engine, "credentials": credentials},
-            )
-            assert created.status_code == 201, created.text
-            connection = created.json()["id"]
-            url = f"/api/connections/{connection}/schema"
-            found = api.get(f"{url}/detect", params={"events_table": table})
-            assert found.status_code == 200, found.text
-            detected = found.json()
-            configured = api.put(
-                url,
-                json={
-                    "events_table": detected["events_table"],
-                    "custom_properties": detected["proposed_custom_properties"],
-                    **detected["suggestions"],
-                },
-            )
-            assert configured.status_code == 200, configured.text
-            yield connection
-            api.delete(f"/api/connections/{connection}")
 
-    return connected
+@pytest.fixture(scope="session")
+def connected_to_duckdb(api: TestClient, duckdb_credentials: dict) -> Connected:
+    """The same on DuckDB, whatever the engine: to compare the others with it."""
+    return partial(_connected, api, "duckdb", duckdb_credentials)
+
+
+@contextmanager
+def _connected(
+    api: TestClient, engine: str, credentials: dict, table: str, events: list[EventRow]
+) -> Generator[str]:
+    with events_loaded(engine, credentials, table, events):
+        created = api.post(
+            "/api/connections/",
+            json={"name": engine, "db_type": engine, "credentials": credentials},
+        )
+        assert created.status_code == 201, created.text
+        connection = created.json()["id"]
+        url = f"/api/connections/{connection}/schema"
+        found = api.get(f"{url}/detect", params={"events_table": table})
+        assert found.status_code == 200, found.text
+        detected = found.json()
+        configured = api.put(
+            url,
+            json={
+                "events_table": detected["events_table"],
+                "custom_properties": detected["proposed_custom_properties"],
+                **detected["suggestions"],
+            },
+        )
+        assert configured.status_code == 200, configured.text
+        yield connection
+        api.delete(f"/api/connections/{connection}")
 
 
 @pytest.fixture(scope="session")
