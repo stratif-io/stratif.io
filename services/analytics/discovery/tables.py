@@ -10,6 +10,8 @@ from services.analytics.backends.base import DatabaseBackend, TableInfo
 
 # Enough rows to know what a column holds, and few enough to read them at once.
 FIRST_ROWS = 10_000
+# A list as short as the countries is worth a filter. A longer one is a text.
+MANY_VALUES = 250
 
 
 @dataclass(frozen=True)
@@ -20,6 +22,10 @@ class Sample:
     values: int
     low: str
     high: str
+
+    @property
+    def is_list(self) -> bool:
+        return 1 < self.values < min(MANY_VALUES, self.filled)
 
 
 class Table(Mapping[str, str]):

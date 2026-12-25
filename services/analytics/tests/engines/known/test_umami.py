@@ -2,6 +2,8 @@
 
 import pytest
 
+from services.analytics.tests.engines.known.script import insert
+
 SHOP, BLOG = (f"00000000-0000-4000-8000-00000000000{n}" for n in (1, 2))
 ANN, BOB, BOB_AT_WORK, LOST, READER = (
     f"00000000-0000-4000-9000-00000000000{n}" for n in range(1, 6)
@@ -77,15 +79,6 @@ CLICKHOUSE = """
 """
 
 
-def _sql(value: object) -> str:
-    return "NULL" if value is None else f"'{value}'"
-
-
-def _insert(table: str, **values: object) -> str:
-    texts = ", ".join(map(_sql, values.values()))
-    return f"INSERT INTO {table} ({', '.join(values)}) VALUES ({texts})"
-
-
 def _data(event_id: str, link: str, said: dict) -> list[dict]:
     """As Umami writes them: a number is also written as a text."""
     kinds = {str: 1, float: 2, bool: 3}
@@ -107,11 +100,11 @@ def script(engine: str) -> str:
     steps = [POSTGRESQL if in_postgres else CLICKHOUSE]
     if in_postgres:
         steps += [
-            _insert("website", website_id=SHOP, name="The shop"),
-            _insert("website", website_id=BLOG, name="The blog"),
+            insert("website", website_id=SHOP, name="The shop"),
+            insert("website", website_id=BLOG, name="The blog"),
         ]
         steps += [
-            _insert(
+            insert(
                 "session",
                 session_id=session,
                 website_id=BLOG if session == READER else SHOP,
@@ -140,7 +133,7 @@ def script(engine: str) -> str:
         # ClickHouse has no NULL here: an empty text says that there is nothing.
         empty = None if in_postgres else ""
         steps.append(
-            _insert(
+            insert(
                 "website_event",
                 **{k: empty if v is None else v for k, v in event.items()},
             )
@@ -148,7 +141,7 @@ def script(engine: str) -> str:
         link = "website_event_id" if in_postgres else "event_id"
         for n, data in enumerate(_data(event_id, link, said)):
             own = {"event_data_id": f"00000000-0000-4000-b000-0000000000{n:02}"}
-            steps.append(_insert("event_data", **(own if in_postgres else {}), **data))
+            steps.append(insert("event_data", **(own if in_postgres else {}), **data))
     return ";".join(steps)
 
 

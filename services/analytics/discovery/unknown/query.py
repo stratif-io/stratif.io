@@ -10,9 +10,6 @@ from services.analytics.discovery.unknown.actions import Action
 from services.analytics.discovery.unknown.base import Base
 from services.analytics.discovery.unknown.people import People
 
-# A list as short as the countries is worth a filter. A longer one is a text.
-MANY_VALUES = 250
-
 
 class Query:
     """One branch for each date of each table, then what is known of the people."""
@@ -195,8 +192,11 @@ def _worth_reading(base: Base, name: str) -> Iterator[tuple[str, str]]:
     table, sample = base.table(name), base.tables.sample(name)
     for column in table:
         real, kind, seen = table.name_of(column), table.type_of(column), sample[column]
-        is_list = 1 < seen.values < min(MANY_VALUES, seen.filled)
         if kind == "number" and names.is_amount(real) and seen.values > 1:
             yield column, "number"
-        elif kind in ("string", "boolean") and is_list and base.is_said(name, column):
+        elif (
+            kind in ("string", "boolean")
+            and seen.is_list
+            and base.is_said(name, column)
+        ):
             yield column, kind
