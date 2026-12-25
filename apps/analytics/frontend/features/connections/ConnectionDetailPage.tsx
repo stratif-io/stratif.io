@@ -7,12 +7,13 @@ import { ConnectionSetupLayout } from './components/ConnectionSetupLayout'
 import { Problem } from './components/Step'
 import { AdvancedStep } from './components/steps/AdvancedStep'
 import { CredentialsStep } from './components/steps/CredentialsStep'
+import { EventsStep } from './components/steps/EventsStep'
 import { FieldMapStep } from './components/steps/FieldMapStep'
-import { TableStep } from './components/steps/TableStep'
 import { engineName } from './engines'
 import { useConnection, useConnectionTest, useSchemaConfig } from './hooks/useConnectionsData'
 import { useSchemaForm } from './hooks/useSchemaForm'
 import { stepAt, stepsDone, type ConnectionStep } from './steps'
+import { firstAddress } from './utils/firstAddress'
 
 /** The settings, once we know them. They outlive the step where they change. */
 function Settings({ connection }: { connection: Connection }) {
@@ -22,7 +23,6 @@ function Settings({ connection }: { connection: Connection }) {
   const { data: saved } = useSchemaConfig(id)
   const { status } = useConnectionTest(id)
   const settings = useSchemaForm(id)
-  const { form, saveNow, upsert } = settings
 
   const step = stepAt(tab, saved)
   const open = (next: ConnectionStep) => navigate(`/connections/${id}/${next}`)
@@ -34,20 +34,18 @@ function Settings({ connection }: { connection: Connection }) {
       status={status}
       step={step}
       onStep={open}
-      done={stepsDone(form, status === 'connected')}
-      table={form.eventsTable}
+      done={stepsDone(settings.form, status === 'connected')}
+      table={settings.form.eventsTable}
     >
       {step === 'credentials' && (
-        <CredentialsStep connection={connection} onNext={() => open('table')} />
+        <CredentialsStep connection={connection} onNext={() => open('events')} />
       )}
-      {step === 'table' && (
-        <TableStep
+      {step === 'events' && (
+        <EventsStep
           connId={id}
-          currentTable={form.eventsTable}
-          save={upsert}
-          onConfirm={(eventsTable) =>
-            saveNow({ eventsTable }, { onSuccess: () => open('fieldmap') })
-          }
+          settings={settings}
+          onUsed={({ preview }) => navigate(firstAddress(id, preview))}
+          onNext={() => open('fieldmap')}
         />
       )}
       {step === 'fieldmap' && <FieldMapStep settings={settings} onNext={() => open('advanced')} />}

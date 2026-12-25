@@ -1,27 +1,17 @@
 ---
 title: Connect stratif.io to your data warehouse
-description: Point stratif.io at DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks. It needs one table with a row per event, that says who did what, and when.
+description: Point stratif.io at DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks. It finds the events in your tables by itself, and knows those of Umami, Segment and RudderStack.
 ---
 
-stratif.io asks its questions to the table where your events already are. You connect it once, in the app:
+stratif.io looks for your events in the database where they already are, and asks you what it cannot know. You do it once, in the app:
 
 1. Click the name of the connection, at the foot of the menu, then **Manage connections**.
 2. Click **Add connection**.
-3. Follow the four steps: the credentials, the table, the field map, and the advanced options if the usual ones do not suit you.
+3. Give the credentials, then choose **Use this setup** when the events look right. The pages open. The two other steps, the field map and the advanced options, are there for what you want to change.
+
+To change something later, choose **Setup** in the menu, in the section **Data**.
 
 stratif.io only reads your data. Give it a database user that has no other right. The credentials are stored encrypted, on your own server.
-
-## What the table needs
-
-One row for each event, and three columns, whatever they are called:
-
-| What             | For example               | Type          |
-| ---------------- | ------------------------- | ------------- |
-| Who did it       | `user_id`, `customer_id`  | text          |
-| What they did    | `event_name`, `action`    | text          |
-| When they did it | `timestamp`, `created_at` | date and time |
-
-Everything else that your events say, such as the country, the device or the plan, can be in columns of its own, or inside a JSON column such as `properties` or `traits`.
 
 ## Credentials
 
@@ -51,7 +41,7 @@ COPY FROM DATABASE source TO copy;
 - **Database**
 - **User** and **Password**
 
-The user needs `SELECT` on your events table.
+PostgreSQL 12 or later. The user needs `SELECT` on the tables that hold your events. stratif.io keeps four connections open at most.
 
 ### ClickHouse
 
@@ -76,9 +66,66 @@ stratif.io uses the HTTP interface, not the native protocol. The port is `8443` 
 
 A warehouse that was asleep needs up to a minute to answer the first test.
 
-## Table
+## Events
 
-Open a schema, or search a table by its name. Choose the one that holds the events, then click **Confirm table**.
+![The events that were found in the database of a gym, and the questions that the search asks](/screenshots/search.webp)
+
+stratif.io reads the names of your tables, their columns and their first rows, and proposes a setup. This is done by rules, without any AI: nothing leaves your server, and nothing is written in your database.
+
+The page then shows what this setup gives: how many events and people, the most common events, and what each one says. **Use this setup** keeps it, and opens the pages.
+
+### The tools that it knows
+
+Their tables are the same everywhere, so the setup is ready to use. You can still change it: which website, what counts, what a page view is called.
+
+| Tool                         | What it finds                                                                                                                                                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Umami**                    | The page views and the events of one website, in PostgreSQL or ClickHouse. Made with version 3.5                                                                                                                      |
+| **Segment**, **RudderStack** | The table of each event, the page views and the screens, put together. Made from the documentation of RudderStack: [tell us](https://github.com/stratif-io/stratif.io/issues/new/choose) if your tables are different |
+
+:::note
+Umami gives everybody a new identity each month, unless your site calls `umami.identify()`. Nobody can be seen coming back a month later: ask about days or weeks.
+
+Umami itself only counts the visitors who have a page view. stratif.io also counts those who sent an event without one. Untick **Events that the site sends** to find the same number.
+:::
+
+### Any other database
+
+It looks for the people first, such as `customers` or `user_id`. Then each date that leads to one of them is something that they did: `orders.paid_at` is the event "order paid", even when there are two tables between the order and the customer. A table that names its events gives them all. What is known of somebody can be in a second table, such as `candidates` or `user_profiles`: it is then known of everything that they do.
+
+This is a guess, so everything is asked. Each question has a first answer, and you change what is wrong:
+
+- **Who are the people?** It can be another table, when a database has customers and employees.
+- **What do they do?** Untick what a program does by itself, or what happens to people without them.
+- **Who does not count?** The staff, the tests, or somebody who does more than everybody else.
+
+The search reads whole tables to count what they hold. On a very large warehouse, it can take a while.
+
+### By hand
+
+**Choose a table** when one table has it all: one row for each event, and three columns, whatever they are called.
+
+| What             | For example               | Type          |
+| ---------------- | ------------------------- | ------------- |
+| Who did it       | `user_id`, `customer_id`  | text          |
+| What they did    | `event_name`, `action`    | text          |
+| When they did it | `timestamp`, `created_at` | date and time |
+
+Everything else that your events say, such as the country, the device or the plan, can be in columns of its own, or inside a JSON column such as `properties` or `traits`.
+
+**Write a query**, or **Edit the query** that the search found, for everything else. It gives the columns `user_id`, `timestamp` and `event_name`, and every other column says something about the event:
+
+```sql
+SELECT
+  customer_id AS user_id,
+  paid_at     AS timestamp,
+  'order paid' AS event_name,
+  amount
+FROM orders
+WHERE paid_at IS NOT NULL
+```
+
+Every page then asks its question to this query, as if it were a table.
 
 ## Field map
 

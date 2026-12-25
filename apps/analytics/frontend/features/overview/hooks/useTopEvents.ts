@@ -9,7 +9,7 @@ export function useTopEvents() {
   return useAnswer('overview-events', [], async (asked) => {
     const { data } = await fetchPivot(
       { ...asked, row_dimensions: [EVENT.name], measures: ['unique_users'], limit: FEW },
-      { meta: { cardName: 'What do they do?', querySnippet: 'people per event' } }
+      { meta: { cardName: 'Behavior', querySnippet: 'people per event' } }
     )
     return data
       .map((row) => ({ name: String(row[EVENT.name]), value: Number(row.unique_users) }))

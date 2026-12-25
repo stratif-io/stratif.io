@@ -58,6 +58,42 @@ describe("Layers", () => {
   });
 });
 
+describe("Layers with something under the ground", () => {
+  withBox(1000, 530);
+  const lifecycle = () =>
+    figure({
+      layers: [
+        { name: "Stayed", values: [0, 100, 150], fill: "navy" },
+        { name: "New", values: [300, 200, 150], fill: "teal" },
+        { name: "Gone", values: [0, -100, -50], fill: "red" },
+      ],
+      unit: "people",
+    });
+  const heights = (name: number) =>
+    document.querySelectorAll("path[style]")[name].getAttribute("d")!;
+
+  it("counts only what is above it", () => {
+    lifecycle();
+    expect(
+      screen.getByText("people, week of Sep 28").parentElement,
+    ).toHaveTextContent("300 people, week of Sep 28");
+  });
+
+  it("names it last, without a sign", () => {
+    lifecycle();
+    expect(legend()).toEqual(["New150", "Stayed150", "Gone50"]);
+  });
+
+  it("keeps the same scale on both sides", () => {
+    lifecycle();
+    // 300 people are 352.5 pixels high, and 100 are 117.5 pixels low.
+    expect([heights(1), heights(2)]).toEqual([
+      expect.stringMatching(/^M52 30C/),
+      expect.stringMatching(/^M52 382.5C.* 417 500C/),
+    ]);
+  });
+});
+
 describe("Layers on a phone", () => {
   withBox(358, 486);
 

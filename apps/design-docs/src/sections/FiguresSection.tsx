@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
+  Bars,
   Cohorts,
+  Columns,
   Compare,
   Curves,
   Flow,
@@ -22,9 +24,12 @@ import {
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
 import {
   COHORTS,
+  DAYS,
   EVENTS,
+  LIFECYCLE,
   PEOPLE,
   PEOPLE_BEFORE,
+  SOURCES,
   STEPS,
   TREE,
   WAYS,
@@ -107,6 +112,38 @@ export function FiguresSection() {
             mark={{ at: 4, text: "+7% in one week" }}
           />
         </div>
+      </ComponentRow>
+
+      <ComponentRow label="Layers, with what is gone under the ground">
+        <div className="h-[380px] w-full">
+          <Layers
+            layers={LIFECYCLE.map(({ name, values }, i) => ({
+              name,
+              values,
+              fill:
+                name === "Gone" ? "hsl(var(--hot))" : tone(toneAt(i, 3)).fill,
+            }))}
+            labels={WEEKS_IN_FULL}
+            ticks={WEEKS}
+            unit="people"
+            open={{ first: false, last: true, isNow: true }}
+          />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="Columns">
+        <div className="h-[300px] w-full">
+          <Columns rows={DAYS} scale="Days" />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="Bars">
+        <Bars
+          name="referrer"
+          heads={["New people", "Then did it", "Share"]}
+          rows={SOURCES}
+          className="w-full"
+        />
       </ComponentRow>
 
       <ComponentRow label="Compare">

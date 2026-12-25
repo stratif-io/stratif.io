@@ -1,7 +1,7 @@
-from pydantic import BaseModel
+from services.analytics.backends.base import Credentials
 
 
-class PostgreSQLCredentials(BaseModel):
+class PostgreSQLCredentials(Credentials):
     host: str
     port: int = 5432
     database: str

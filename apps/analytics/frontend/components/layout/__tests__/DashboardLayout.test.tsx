@@ -32,6 +32,7 @@ const open = (
     answers
   )
 const link = (name: string) => screen.getByRole('link', { name })
+const sections = () => screen.getAllByRole('group').map(({ textContent }) => textContent)
 const button = (name: string | RegExp) => screen.findByRole('button', { name })
 
 afterEach(() => {
@@ -40,25 +41,43 @@ afterEach(() => {
 })
 
 describe('the menu', () => {
-  it('has one name per page, and shows which one is open', () => {
+  it('has every page and every analysis in its section, and opens the one we are in', async () => {
     open()
-    const pages = within(screen.getByRole('navigation')).getAllByRole('link')
-    expect(pages.map(({ textContent }) => textContent)).toEqual([
-      'Overview',
-      'Trends',
-      'Funnel',
-      'Retention',
-      'Paths',
-      'People',
-      'Events',
-      'SQL',
+    await screen.findByRole('link', { name: 'Habits' })
+    expect(sections()).toEqual([
+      'AudienceSources, People',
+      'BehaviorTrendsPaths',
+      'ConversionFunnel',
+      'RetentionCohorts, Habits, Lifecycle',
+      'DataEvents, SQL, Setup',
     ])
     expect(link('Trends')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('leads to the setup of the warehouse that answers', async () => {
+    const { user, path } = open(`/trends?conn=two&${AUTUMN}`)
+    await user.click(link('Setup'))
+    expect(path()).toBe('/connections/two')
+    expect(link('Setup')).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('stays in the setup at each of its steps', () => {
+    open('/connections/one/fieldmap')
+    expect(link('Setup')).toHaveAttribute('aria-current', 'page')
+    expect(document.title).toBe('Setup — stratif.io')
   })
 
   it('names the page in the tab of the browser', () => {
     open('/paths')
     expect(document.title).toBe('Paths — stratif.io')
+  })
+
+  it('opens the page of an analysis, with its name', async () => {
+    const { user, path, words } = open()
+    await user.click(await screen.findByRole('link', { name: 'Habits' }))
+    expect([path(), words().from]).toEqual(['/analysis/habits', '2026-09-14'])
+    expect(document.title).toBe('Habits — stratif.io')
+    expect(link('Habits')).toHaveAttribute('aria-current', 'page')
   })
 
   it('takes the period and the conditions to the next page', async () => {
@@ -139,6 +158,7 @@ describe('the foot of the menu', () => {
     expect(onClick).toHaveBeenCalledOnce()
     await user.click(await button(/Warehouse/))
     expect(screen.queryByRole('menuitem', { name: 'Manage connections' })).toBeNull()
+    expect(screen.queryByText('Setup')).toBeNull()
   })
 
   it('changes the theme', async () => {
@@ -154,6 +174,7 @@ describe('the connection', () => {
     const { user, path } = open(undefined, { '/api/connections': [] })
     expect(await screen.findByText('Where are your events?')).toBeInTheDocument()
     expect(screen.queryByText('The page')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Setup' })).toBeNull()
     await user.click(await button('Connect a database'))
     expect(path()).toBe('/connections/new')
     expect(screen.getByText('The page')).toBeInTheDocument()
@@ -184,6 +205,13 @@ describe('the menu of a phone', () => {
     return { ...app, menu: within(screen.getByRole('dialog', { name: 'Menu' })) }
   }
   const isGone = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  it('has the room to show every page', async () => {
+    const { menu } = await openMenu()
+    await menu.findByRole('link', { name: 'Habits' })
+    const [audience] = menu.getAllByRole('group')
+    expect(audience).toHaveTextContent('AudienceSourcesPeople')
+  })
 
   it('is over the page until another one is chosen', async () => {
     const { user, path, menu } = await openMenu()

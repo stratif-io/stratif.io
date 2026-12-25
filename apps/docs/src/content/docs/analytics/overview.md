@@ -7,7 +7,7 @@ The first page answers "What happened?". It is the one to open in the morning.
 
 > What happened each **week** between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 
-![The overview: the answer, five measures, a curve against the period before, and three other questions](/screenshots/overview.webp)
+![The overview: the answer, five measures, a curve against the period before, and an answer for each section of the menu](/screenshots/overview.webp)
 
 ## Compared with the period before
 
@@ -40,10 +40,11 @@ The 30 minutes, the 30 days and the 4 days are [settings of the connection](/ana
 
 On the chart, each point is the number of its own day, week or month. For **People who left** by week, a point counts the people who were here the week before, and not in that week. The same person can be in several points, so they do not add up to the number above.
 
-## Three more questions
+## One answer for each section
 
-Under the chart, three other questions are already answered. Click one to open it:
+Under the chart, the sections of the menu each have an answer already. Click one to open its page:
 
-- **Where do they stop?** is a [funnel](/analytics/funnel/): the last one you looked at, or one made from your own events
-- **Do they come back?** is the [retention](/analytics/retention/) of the people who arrived in the period
-- **What do they do?** is the list of the events that most people did, and leads to the [trends](/analytics/trends/)
+- **Audience**: where new people come from, with the [sources](/analytics/more-questions/#sources)
+- **Behavior**: the events that most people did, which lead to the [trends](/analytics/trends/)
+- **Conversion**: where people stop in a [funnel](/analytics/funnel/): the last one you looked at, or one made from your own events
+- **Retention**: how many people come back, with the [cohorts](/analytics/retention/) of those who arrived in the period

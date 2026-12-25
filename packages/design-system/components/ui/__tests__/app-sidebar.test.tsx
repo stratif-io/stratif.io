@@ -320,6 +320,71 @@ describe("AppSidebar", () => {
   });
 });
 
+describe("a section that has an icon", () => {
+  const page = (label: string, active = false): SidebarItem => ({
+    key: label,
+    label,
+    icon: null,
+    active,
+    href: `/${label.toLowerCase()}`,
+    onClick: vi.fn(),
+  });
+  const menu = (items: SidebarItem[], collapsed = false) =>
+    render(
+      <AppSidebar
+        sections={[{ label: "Audience", icon: "👥", items }]}
+        collapsed={collapsed}
+        onCollapse={vi.fn()}
+      />,
+    );
+  const link = (name: string) => screen.getByRole("link", { name });
+  const names = () =>
+    screen
+      .getAllByRole("link")
+      .map((one) => one.getAttribute("aria-label") ?? one.textContent);
+
+  it("folds in two lines: its name, then what it holds", () => {
+    menu([page("Sources"), page("People")]);
+    expect(screen.getByRole("group", { name: "Audience" })).toHaveTextContent(
+      "AudienceSources, People",
+    );
+  });
+
+  it("opens its first page", () => {
+    const sources = page("Sources");
+    menu([sources, page("People")]);
+    fireEvent.click(link("Audience"));
+    expect(sources.onClick).toHaveBeenCalledOnce();
+  });
+
+  it("opens the page whose name is clicked, and no other", () => {
+    const [sources, people] = [page("Sources"), page("People")];
+    menu([sources, people]);
+    fireEvent.click(link("People"));
+    expect(people.onClick).toHaveBeenCalledOnce();
+    expect(sources.onClick).not.toHaveBeenCalled();
+  });
+
+  it("has one line for each of its pages while one of them is open", () => {
+    menu([page("Sources"), page("People", true)]);
+    expect(screen.getByRole("group")).toHaveTextContent(
+      "AudienceSourcesPeople",
+    );
+    expect(link("People")).toHaveAttribute("aria-current", "page");
+    expect(link("Audience")).not.toHaveAttribute("aria-current");
+  });
+
+  it("is only its icon in a narrow menu", () => {
+    menu([page("Sources"), page("People")], true);
+    expect(names()).toEqual(["Audience"]);
+  });
+
+  it("gives its place to its pages in a narrow menu, when one is open", () => {
+    menu([page("Sources"), page("People", true)], true);
+    expect(names()).toEqual(["Sources", "People"]);
+  });
+});
+
 describe("SidebarButton", () => {
   it("says a second thing under its name", () => {
     render(<SidebarButton icon={null} label="Acme" note="PostgreSQL" />);

@@ -1,0 +1,62 @@
+---
+title: Sources, delays, habits, lifecycle and signals
+description: Where new people come from, how long they take, how often they come, who leaves, and what goes with a purchase. Five analyses computed on your own data warehouse.
+---
+
+Five more questions, each with its page in the menu: Sources in the section **Audience**, Delays and Signals in **Conversion**, Habits and Lifecycle in **Retention**. They work as the others do: click a word to change it, then read the answer, its table or its SQL.
+
+## Sources
+
+> Where do new people come from, by **referrer**, and how many then do **PurchaseCompleted** between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
+
+![Sources: one line for each referrer, with its new people and those who then bought](/screenshots/sources.webp)
+
+- People are new with their first event of all time, and come from what this event says. **referrer** can be any property of your events: a campaign, a country, a device. With **event**, it is the first thing that they did: the page starts with it when your events do not say where people come from.
+- The light bar is how many they are. The dark one is how many of them then did the event, before the end of the period.
+- When the people of one place do it more than the others, and chance does not explain it, the answer names this place.
+
+## Delays
+
+> How long after **ProductViewed** do people do **PurchaseCompleted** between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
+
+![Delays: one column for each length of time, from under a minute to over 30 days](/screenshots/delays.webp)
+
+- The time goes from the first time somebody does one event in the period, to the first time they then do the other.
+- "Half of them take 4 days or less" is about the people who did both. The line under it says how many they are.
+
+## Habits
+
+> During how many **weeks** did people do **anything** between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
+
+![Habits: one column for each number of weeks](/screenshots/habits.webp)
+
+- Column 1 has the people who came in one week only, column 2 those who came in two of them, and so on. Those who came more than 30 times are in the last one.
+- **anything** can be one event: how many weeks people bought in, for example.
+- The line under the answer counts the regular ones, from 4 on. This number is the **Power user threshold** of [the connection](/analytics/connecting-a-warehouse/#advanced-options).
+
+## Lifecycle
+
+> Each **week**, how many people are new, stay, come back or leave between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
+
+![Lifecycle: who is there each week, and under the line, who is gone](/screenshots/lifecycle.webp)
+
+| Layer          | Who they are                                                |
+| -------------- | ----------------------------------------------------------- |
+| **New**        | It is the week of their first event of all time             |
+| **Here again** | They came the week before too                               |
+| **Back**       | They had come before, but not the week before               |
+| **Gone**       | They came the week before, and not this one. Under the line |
+
+A week that is not over has nobody gone: those who are missing can still come.
+
+## Signals
+
+> What do people do before **PurchaseCompleted**, more than the others, between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
+
+![Signals: the events that go with a purchase, with the share of people who buy with and without each one](/screenshots/signals.webp)
+
+- Each line is another event. **With it** is the share of the people who did this event, and then what you ask about. **Without it** is the same share among the others.
+- What people do after the event you ask about is left out: it cannot have led to it.
+- An event is there when enough people did it, and when the difference is more than chance.
+
+One goes with the other, and it may not be the reason. Those who start a checkout buy more often: this does not say that a bigger button would sell more.

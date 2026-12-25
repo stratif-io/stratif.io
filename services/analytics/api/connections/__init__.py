@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from .browse import router as _browse_router
 from .crud import router as _crud_router
+from .discover import router as _discover_router
 
 # Re-export models so SaaS can import from services.analytics.api.connections
 from .models import (
@@ -29,6 +30,7 @@ router = connections_router
 connections_router.include_router(_crud_router)
 connections_router.include_router(_detect_router)
 connections_router.include_router(_browse_router)
+connections_router.include_router(_discover_router)
 
 __all__ = [
     "connections_router",

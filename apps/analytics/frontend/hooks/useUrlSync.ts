@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { analysisPath } from '@/features/analyses/path'
 import { lastScope } from '@/features/question/hooks/useScope'
 import { pageWords, readScope, writeScope } from '@/lib/scope'
 import { useAppStore } from '@/stores'
 
-/** The pages that ask something: all of it is in their address. */
+/** The pages that ask something, with the analyses: all of it is in their address. */
 const QUESTIONS = [
   '/dashboard',
   '/trends',
@@ -29,7 +30,7 @@ export function useUrlSync(): boolean {
   const setActive = useAppStore((state) => state.setActiveConnectionId)
   const remember = useAppStore((state) => state.remember)
 
-  const asks = QUESTIONS.includes(pathname)
+  const asks = QUESTIONS.includes(pathname) || pathname.startsWith(analysisPath(''))
   const wanted = address.get('conn')
   const previous = useRef(active)
 

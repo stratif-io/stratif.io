@@ -7,9 +7,10 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { vi } from 'vitest'
 import { useUrlSync } from '@/hooks'
 import { useAppStore } from '@/stores'
+import type { Analysis } from '@/types'
 
 type Given = object | null | Promise<object>
-export type Answer = object | ((asked: URLSearchParams) => Given)
+export type Answer = object | ((asked: URLSearchParams, sent?: unknown) => Given)
 
 /** The day it is in every test that uses this file. */
 export const NOW = new Date('2026-12-23T10:02')
@@ -30,6 +31,43 @@ const EVENTS = [
   { event_name: 'Upgraded plan', count_events: 20, unique_users: 20 },
 ]
 
+/** Three of the analyses that the server knows, one of each figure. */
+const ANALYSES: Analysis[] = [
+  {
+    id: 'habits',
+    section: 'Retention',
+    name: 'Habits',
+    icon: 'M3 3h18',
+    question: 'During how many {unit}s did people do {event}',
+    words: { unit: { kind: 'unit' }, event: { kind: 'event', any: 'anything', step: 'last' } },
+    figure: 'columns',
+    counts: 'people',
+  },
+  {
+    id: 'lifecycle',
+    section: 'Retention',
+    name: 'Lifecycle',
+    icon: 'M3 3h18',
+    question: 'Each {unit}, how many people are new or leave',
+    words: { unit: { kind: 'unit' } },
+    figure: 'layers',
+    counts: 'people',
+  },
+  {
+    id: 'sources',
+    section: 'Audience',
+    name: 'Sources',
+    icon: 'M3 3h18',
+    question: 'Where do new people come from, by {by}, and how many then do {event}',
+    words: {
+      by: { kind: 'property', categories: ['marketing', 'geography', 'device'] },
+      event: { kind: 'event', any: null, step: 'last' },
+    },
+    figure: 'ranks',
+    counts: 'people',
+  },
+]
+
 /** A small warehouse, with two years of events. */
 const WAREHOUSE: Record<string, Answer> = {
   '/api/connections': [
@@ -43,9 +81,13 @@ const WAREHOUSE: Record<string, Answer> = {
       { ref: '', field: 'device_type', label: 'Device', icon: '' },
     ],
   },
+  '/api/analyses': ANALYSES,
   '/api/pivot/options': { dimensions: PROPERTIES, measures: [], numeric_dimensions: [] },
   '/api/pivot?event_name': { data: EVENTS },
   '/api/pivot?date': { data: [{ date: '2024-12-25', count_events: 10 }] },
+  '/api/path-funnel/first-steps': {
+    steps: ['Signed up', 'Opened project', 'Created project', 'Upgraded plan'],
+  },
 }
 
 /**
@@ -76,12 +118,13 @@ export function openAt(address: string, page: ReactNode, answers: Record<string,
       const path = pathname.replace(/\/$/, '')
       const pivot = `${path}?${asked.get('row_dimensions')}`
       const answer = known[pivot] ?? known[path]
-      questions.push({ path, asked, sent: init?.body && JSON.parse(String(init.body)) })
+      const sent = init?.body && JSON.parse(String(init.body))
+      questions.push({ path, asked, sent })
       if (!answer) return Response.json({ detail: `No answer for ${url}` }, { status: 500 })
       const stopped = new Promise<never>((_, stop) => {
         init?.signal?.addEventListener('abort', () => stop(init.signal!.reason))
       })
-      const given = typeof answer === 'function' ? answer(asked) : answer
+      const given = typeof answer === 'function' ? answer(asked, sent) : answer
       return Response.json(await Promise.race([given, stopped]))
     })
   )

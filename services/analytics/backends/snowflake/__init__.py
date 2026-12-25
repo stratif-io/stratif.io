@@ -11,10 +11,14 @@ from pydantic import BaseModel
 from services.analytics.backends._utils import (
     finite,
     infer_type,
+    percent_params,
     pick_events_table,
+    quoted,
     suggest_fields,
+    tables_of,
+    text_with_escapes,
 )
-from services.analytics.backends.base import ColumnInfo, SchemaInfo
+from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.snowflake.credentials import SnowflakeCredentials
 
 
@@ -122,8 +126,7 @@ class SnowflakeBackend:
         try:
             cursor = conn.cursor()
             try:
-                quoted = ".".join(f'"{p}"' for p in table.split("."))
-                cursor.execute(f"SELECT * FROM {quoted} LIMIT 0")
+                cursor.execute(f"SELECT * FROM {self.table_expr(table)} LIMIT 0")
                 return [d[0] for d in cursor.description or []]
             finally:
                 with contextlib.suppress(Exception):
@@ -138,7 +141,9 @@ class SnowflakeBackend:
                 cursor.execute("SHOW SCHEMAS")
                 rows = cursor.fetchall()
                 return [
-                    {"name": r[1], "full_name": r[1], "kind": "schema"} for r in rows
+                    {"name": r[1], "full_name": r[1], "kind": "schema"}
+                    for r in rows
+                    if r[1].upper() != "INFORMATION_SCHEMA"
                 ]
             cursor.execute(f'SHOW TABLES IN SCHEMA "{schema}"')
             rows = cursor.fetchall()
@@ -149,6 +154,18 @@ class SnowflakeBackend:
         finally:
             with contextlib.suppress(Exception):
                 cursor.close()
+
+    def read_tables(self, conn: Any) -> list[TableInfo]:
+        columns = self.execute(
+            conn,
+            "SELECT table_schema, table_name, column_name, data_type "
+            "FROM information_schema.columns "
+            "WHERE table_schema <> 'INFORMATION_SCHEMA' "
+            "ORDER BY table_schema, table_name, ordinal_position",
+            None,
+        )
+        here = self.execute(conn, "SELECT current_schema()", None)[0][0]
+        return tables_of(columns, [], here)
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
         tables = self.get_tables(conn)
@@ -186,7 +203,8 @@ class SnowflakeBackend:
                 # Avoids LATERAL FLATTEN, which is slow / buggy on fakesnow.
                 import json as _json
 
-                keys: set[str] = set()
+                # Whether every value that was read is a number.
+                keys: dict[str, bool] = {}
                 try:
                     cur_s = conn.cursor()
                     try:
@@ -198,17 +216,25 @@ class SnowflakeBackend:
                             if val is None:
                                 continue
                             obj = val if isinstance(val, dict) else _json.loads(val)
-                            if isinstance(obj, dict):
-                                keys.update(obj.keys())
+                            if not isinstance(obj, dict):
+                                continue
+                            for key, said in obj.items():
+                                is_number = type(said) in (int, float)
+                                if said is not None:
+                                    keys[key] = keys.get(key, True) and is_number
                     finally:
                         with contextlib.suppress(Exception):
                             cur_s.close()
                 except Exception:
-                    keys = set()
+                    keys = {}
                 if keys:
                     for key in sorted(keys):
                         proposed.append(
-                            {"name": key, "path": f"{col.name}.{key}", "type": "string"}
+                            {
+                                "name": key,
+                                "path": f"{col.name}.{key}",
+                                "type": "number" if keys[key] else "string",
+                            }
                         )
                 else:
                     proposed.append(
@@ -233,7 +259,7 @@ class SnowflakeBackend:
 
     def execute(self, conn: Any, query: str, params: list | None) -> list[tuple]:
         if params:
-            query = query.replace("?", "%s")
+            query = percent_params(query)
         cursor = conn.cursor()
         try:
             cursor.execute(query, params or None)
@@ -246,7 +272,7 @@ class SnowflakeBackend:
         self, conn: Any, query: str, params: list | None
     ) -> tuple[list[str], list[tuple]]:
         if params:
-            query = query.replace("?", "%s")
+            query = percent_params(query)
         cursor = conn.cursor()
         try:
             cursor.execute(query, params or None)
@@ -259,16 +285,18 @@ class SnowflakeBackend:
             with contextlib.suppress(Exception):
                 cursor.close()
 
+    def table_expr(self, name: str) -> str:
+        return quoted(name, '"')
+
     def build_events_cte(
         self,
-        source_table: str,
+        source: str,
         uid_field: str,
         ts_field: str,
         en_field: str,
         custom_props: list[dict],
     ) -> str:
         q = '"'
-        quoted_table = ".".join(f"{q}{p}{q}" for p in source_table.split("."))
         core = f"{q}{uid_field}{q} AS user_id, {q}{ts_field}{q} AS timestamp, {q}{en_field}{q} AS event_name"
         remapped_src = {uid_field, ts_field, en_field}
         extra_cols = sorted(
@@ -278,7 +306,7 @@ class SnowflakeBackend:
         extras = (
             (", " + ", ".join(f"{q}{c}{q}" for c in extra_cols)) if extra_cols else ""
         )
-        return f"(SELECT {core}{extras} FROM {quoted_table})"
+        return f"(SELECT {core}{extras} FROM {source})"
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         q = query.strip()
@@ -309,8 +337,17 @@ class SnowflakeBackend:
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)
 
+    def text(self, value: str) -> str:
+        return text_with_escapes(value)
+
     def cast_to_text(self, expr: str) -> str:
         return f"{expr}::string"
+
+    def as_timestamp(self, expr: str) -> str:
+        return f"CAST({expr} AS TIMESTAMP_NTZ)"
+
+    def from_epoch(self, seconds: str) -> str:
+        return f"TO_TIMESTAMP_NTZ({seconds})"
 
     def contains(self, expr: str) -> str:
         return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"
