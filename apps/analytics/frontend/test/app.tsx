@@ -7,6 +7,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { vi } from 'vitest'
 import { useUrlSync } from '@/hooks'
 import { useAppStore } from '@/stores'
+import type { Analysis } from '@/types'
 
 type Given = object | null | Promise<object>
 export type Answer = object | ((asked: URLSearchParams, sent?: unknown) => Given)
@@ -30,6 +31,40 @@ const EVENTS = [
   { event_name: 'Upgraded plan', count_events: 20, unique_users: 20 },
 ]
 
+/** Three of the analyses that the server knows, one of each figure. */
+const ANALYSES: Analysis[] = [
+  {
+    id: 'habits',
+    name: 'Habits',
+    icon: 'M3 3h18',
+    question: 'During how many {unit}s did people do {event}',
+    words: { unit: { kind: 'unit' }, event: { kind: 'event', any: 'anything', step: 'last' } },
+    figure: 'columns',
+    counts: 'people',
+  },
+  {
+    id: 'lifecycle',
+    name: 'Lifecycle',
+    icon: 'M3 3h18',
+    question: 'Each {unit}, how many people are new or leave',
+    words: { unit: { kind: 'unit' } },
+    figure: 'layers',
+    counts: 'people',
+  },
+  {
+    id: 'sources',
+    name: 'Sources',
+    icon: 'M3 3h18',
+    question: 'Where do new people come from, by {by}, and how many then do {event}',
+    words: {
+      by: { kind: 'property', category: 'marketing' },
+      event: { kind: 'event', any: null, step: 'last' },
+    },
+    figure: 'ranks',
+    counts: 'people',
+  },
+]
+
 /** A small warehouse, with two years of events. */
 const WAREHOUSE: Record<string, Answer> = {
   '/api/connections': [
@@ -43,6 +78,7 @@ const WAREHOUSE: Record<string, Answer> = {
       { ref: '', field: 'device_type', label: 'Device', icon: '' },
     ],
   },
+  '/api/analyses': ANALYSES,
   '/api/pivot/options': { dimensions: PROPERTIES, measures: [], numeric_dimensions: [] },
   '/api/pivot?event_name': { data: EVENTS },
   '/api/pivot?date': { data: [{ date: '2024-12-25', count_events: 10 }] },

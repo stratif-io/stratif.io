@@ -1,5 +1,7 @@
 import { randomId } from '@stratif-io/design-system'
 import {
+  Analysis,
+  AnalysisAnswer,
   RawEventsResponse,
   UserEventsResponse,
   UserListResponse,
@@ -228,6 +230,31 @@ export const fetchPathAnalysis = (
   if (params.connection_id) searchParams.set('connection_id', params.connection_id)
 
   return fetchApi<PathAnalysisResponse>(`/api/path-analysis?${searchParams}`, undefined, opts)
+}
+
+/** The questions that the server has an answer for. */
+export const fetchAnalyses = () => fetchApi<Analysis[]>('/api/analyses')
+
+export const fetchAnalysis = (
+  id: string,
+  {
+    words,
+    filters,
+    ...about
+  }: {
+    /** What each word of the question is. An empty one can be anything. */
+    words: Record<string, string>
+    unit?: string
+    start_date?: string
+    end_date?: string
+    filters?: Record<string, string | null>
+    connection_id?: string
+  },
+  opts?: TaskOpts
+) => {
+  const asked = { ...words, ...about, filters: serializeFilters(filters) ?? '' }
+  const searchParams = new URLSearchParams(Object.entries(asked).filter(([, value]) => value))
+  return fetchApi<AnalysisAnswer>(`/api/analyses/${id}?${searchParams}`, undefined, opts)
 }
 
 /** The steps of a funnel to start with. None when no event leads to another. */

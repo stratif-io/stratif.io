@@ -40,8 +40,9 @@ afterEach(() => {
 })
 
 describe('the menu', () => {
-  it('has one name per page, and shows which one is open', () => {
+  it('has one name per page and per analysis, and shows which one is open', async () => {
     open()
+    await screen.findByRole('link', { name: 'Habits' })
     const pages = within(screen.getByRole('navigation')).getAllByRole('link')
     expect(pages.map(({ textContent }) => textContent)).toEqual([
       'Overview',
@@ -49,6 +50,9 @@ describe('the menu', () => {
       'Funnel',
       'Retention',
       'Paths',
+      'Habits',
+      'Lifecycle',
+      'Sources',
       'People',
       'Events',
       'SQL',
@@ -59,6 +63,14 @@ describe('the menu', () => {
   it('names the page in the tab of the browser', () => {
     open('/paths')
     expect(document.title).toBe('Paths — stratif.io')
+  })
+
+  it('opens the page of an analysis, with its name', async () => {
+    const { user, path, words } = open()
+    await user.click(await screen.findByRole('link', { name: 'Habits' }))
+    expect([path(), words().from]).toEqual(['/analysis/habits', '2026-09-14'])
+    expect(document.title).toBe('Habits — stratif.io')
+    expect(link('Habits')).toHaveAttribute('aria-current', 'page')
   })
 
   it('takes the period and the conditions to the next page', async () => {

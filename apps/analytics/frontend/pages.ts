@@ -25,6 +25,9 @@ export const pages = [
   page('/paths', 'Paths', () =>
     import('@/features/analytics/paths/PathsPage').then((m) => m.PathsPage)
   ),
+  page('/analysis/:id', 'Analysis', () =>
+    import('@/features/analyses/AnalysisPage').then((m) => m.AnalysisPage)
+  ),
   page('/people', 'People', () => import('@/features/people/PeoplePage').then((m) => m.PeoplePage)),
   page('/events', 'Events', () => import('@/features/events/EventsPage').then((m) => m.EventsPage)),
   page('/query-studio', 'SQL', () =>

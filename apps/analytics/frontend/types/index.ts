@@ -296,6 +296,43 @@ export interface Discovery {
   notes: string[]
 }
 
+/** A word of a question that can change. */
+export type AnalysisWord =
+  /** `any` is what the question says when it can be anything. */
+  | { kind: 'event'; any: string | null; step: 'first' | 'last' }
+  | { kind: 'property'; category: string }
+  | { kind: 'unit' }
+
+/** A question that the server has an answer for. */
+export interface Analysis {
+  id: string
+  name: string
+  /** The lines of a drawing of 24 by 24. */
+  icon: string
+  /** The words that can change are between braces. */
+  question: string
+  words: Record<string, AnalysisWord>
+  figure: 'columns' | 'layers' | 'ranks'
+  /** What the figure counts. */
+  counts: string
+}
+
+export interface AnalysisColumn {
+  name: string
+  kind: 'text' | 'day' | 'number' | 'percent'
+}
+
+export type AnalysisValue = string | number | null
+
+export interface AnalysisAnswer {
+  sql: string
+  rows: AnalysisValue[][]
+  /** Without them, nothing happened. */
+  title?: string
+  detail?: string
+  columns?: AnalysisColumn[]
+}
+
 export interface MissionControlMetrics {
   total_events: number
   unique_users: number

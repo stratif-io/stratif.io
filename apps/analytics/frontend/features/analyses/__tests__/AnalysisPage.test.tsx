@@ -1,0 +1,207 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { openPage, type Answer } from '@/test/app'
+import { AnalysisPage } from '../AnalysisPage'
+
+const AUTUMN = 'from=2026-09-14&to=2026-12-13&per=week'
+const HABITS = {
+  title: '75% of the people came in one week only',
+  detail: '10 people of 400 came in 3 weeks or more.',
+  columns: [
+    { name: 'Weeks', kind: 'text' },
+    { name: 'People', kind: 'number' },
+  ],
+  rows: [
+    ['1', 300],
+    ['2', 90],
+    ['3', 10],
+  ],
+  sql: "SELECT … WHERE event_name = 'Signed up'",
+}
+const LIFECYCLE = {
+  title: 'A typical week gains 40 people and loses 30',
+  detail: '',
+  columns: [
+    { name: 'Week', kind: 'day' },
+    { name: 'New', kind: 'number' },
+    { name: 'Gone', kind: 'number' },
+  ],
+  rows: [
+    ['2026-12-07', 1040, -30],
+    ['2026-12-14', 12, null],
+  ],
+  sql: 'SELECT unit',
+}
+const SOURCES = {
+  title: '80% of new people come from FR',
+  detail: '',
+  columns: [
+    { name: 'country', kind: 'text' },
+    { name: 'New people', kind: 'number' },
+    { name: 'Then did it', kind: 'number' },
+    { name: 'Share', kind: 'percent' },
+  ],
+  rows: [
+    ['FR', 80, 20, 0.25],
+    [null, 20, 0, 0],
+  ],
+  sql: 'SELECT place',
+}
+const page = (path: string, answers: Record<string, Answer> = {}) =>
+  openPage(
+    <Routes>
+      <Route path="/analysis/:id" element={<AnalysisPage />} />
+    </Routes>,
+    `/analysis/${path}${path.includes('?') ? '&' : '?'}${AUTUMN}`,
+    {
+      '/api/analyses/habits': HABITS,
+      '/api/analyses/lifecycle': LIFECYCLE,
+      '/api/analyses/sources': SOURCES,
+      ...answers,
+    }
+  )
+const title = (name: string) => screen.findByRole('heading', { name })
+const word = (name: string | RegExp) => screen.findByRole('button', { name })
+const sentence = () => document.querySelector('p')!.textContent
+const cells = (row: HTMLElement) => [...row.children].map(({ textContent }) => textContent)
+
+afterEach(() => vi.useRealTimers())
+
+describe('the page of an analysis', () => {
+  it('asks its question in words, and shows its answer', async () => {
+    const { asked } = page('habits')
+    expect(await title(HABITS.title)).toBeVisible()
+    expect(screen.getByText(HABITS.detail)).toBeVisible()
+    expect(sentence()).toMatch(/^During how many weeks did people do anything between Sep 14/)
+    expect(asked('/api/analyses/habits')).toEqual([
+      { connection_id: 'one', start_date: '2026-09-14', end_date: '2026-12-13', unit: 'week' },
+    ])
+  })
+
+  it('asks again when a word changes', async () => {
+    const { user, words, asked } = page('habits')
+    await user.click(await word('Event: anything'))
+    await user.click(await screen.findByRole('option', { name: 'Signed up' }))
+    expect(words().event).toBe('Signed up')
+    await waitFor(() => expect(asked('/api/analyses/habits')[0].event).toBe('Signed up'))
+  })
+
+  it('says several days, or weeks, where the question does', async () => {
+    const { user, words } = page('habits')
+    await user.click(await word('Unit: weeks'))
+    await user.click(await screen.findByRole('option', { name: 'days' }))
+    expect(words().per).toBe('day')
+  })
+
+  it('starts with a property and an event that make sense, and puts them in the address', async () => {
+    const { words, asked } = page('sources')
+    await title('80% of new people come from France')
+    expect(words()).toMatchObject({ by: 'country', event: 'Upgraded plan' })
+    expect(asked('/api/analyses/sources')[0]).toMatchObject({
+      by: 'country',
+      event: 'Upgraded plan',
+    })
+  })
+
+  it('knows every property before it chooses one', async () => {
+    const dimensions = [
+      { value: 'country', label: 'Country' },
+      { value: 'referrer', label: 'Referrer' },
+    ]
+    const late = () =>
+      new Promise<object>((give) => setTimeout(() => give({ dimensions, measures: [] }), 80))
+    const { words } = page('sources', { '/api/pivot/options': late })
+    await waitFor(() => expect(words().by).toBe('referrer'))
+  })
+
+  it('names in its answer the countries that the server gives as codes', async () => {
+    const title = '31% of new people come from US'
+    const rows = [['US', 31, 1, 0.03]]
+    page('sources', { '/api/analyses/sources': { ...SOURCES, title, rows } })
+    expect(
+      await screen.findByRole('heading', {
+        name: '31% of new people come from the United States',
+      })
+    ).toBeVisible()
+  })
+
+  it('never keeps only one event when the question has its own', async () => {
+    const { asked } = page('habits?f_event_name=Signed+up&f_country=FR')
+    await title(HABITS.title)
+    expect(asked('/api/analyses/habits')[0].filters).toBe('{"country":"FR"}')
+  })
+
+  it('can be about one event when the question has none', async () => {
+    const { asked } = page('lifecycle?f_event_name=Signed+up')
+    await title(LIFECYCLE.title)
+    expect(asked('/api/analyses/lifecycle')[0].filters).toBe('{"event_name":"Signed up"}')
+  })
+})
+
+describe('the table of an analysis', () => {
+  const table = async (path: string) => {
+    page(`${path}?view=table`)
+    return (await screen.findAllByRole('row')).map(cells)
+  }
+
+  it('writes its values as people read them', async () => {
+    expect(await table('sources')).toEqual([
+      ['country', 'New people', 'Then did it', 'Share'],
+      ['France', '80', '20', '25%'],
+      ['no country', '20', '0', '0%'],
+    ])
+  })
+
+  it('names its weeks, and leaves out what is not known yet', async () => {
+    expect(await table('lifecycle')).toEqual([
+      ['Week', 'New', 'Gone'],
+      ['week of Dec 7', '1,040', '−30'],
+      ['week of Dec 14', '12', '–'],
+    ])
+  })
+})
+
+describe('an analysis without an answer', () => {
+  it('has no table when there is too little to say', async () => {
+    const tooFew = { ...SOURCES, title: 'Only 2 people did it', columns: [], rows: [] }
+    page('sources?view=table', { '/api/analyses/sources': tooFew })
+    expect(await title('Only 2 people did it')).toBeVisible()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('shows its SQL', async () => {
+    const { user } = page('habits?event=Signed+up')
+    await user.click(await screen.findByRole('radio', { name: 'SQL' }))
+    expect(await screen.findByText(/'Signed up'/)).toBeVisible()
+  })
+
+  it('says that nothing happened', async () => {
+    page('habits', { '/api/analyses/habits': { rows: [], sql: 'SELECT 1' } })
+    expect(await title('Nothing happened here')).toBeVisible()
+  })
+
+  it('has nothing to say about a warehouse without events', async () => {
+    page('sources', { '/api/pivot?event_name': { data: [] } })
+    expect(await title('Nothing happened here')).toBeVisible()
+  })
+
+  it('says why when the server cannot answer', async () => {
+    page('habits', { '/api/analyses/habits': () => Promise.reject(new Error('Too slow')) })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too slow')
+  })
+
+  it('says why when it cannot know the properties', async () => {
+    page('sources', {
+      '/api/pivot/options': () => Promise.reject(new Error('No table events')),
+      '/api/connections/one/filters': { filter_fields: [] },
+    })
+    expect(await screen.findByRole('alert')).toHaveTextContent('No table events')
+  })
+
+  it('says so when there is no such analysis', async () => {
+    page('happiness')
+    expect(await title('There is no analysis named “happiness”')).toBeVisible()
+    expect(within(document.body).queryByRole('alert')).toBeNull()
+  })
+})
