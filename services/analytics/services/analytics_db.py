@@ -291,6 +291,12 @@ class AnalyticsDatabase:
         return self._power_user_threshold_days
 
 
+def source_of_events(backend: DatabaseBackend, table: str, query: str) -> str:
+    """What the events are read from, as it is written after FROM."""
+    # A query has its own lines: the last one can be a comment.
+    return f"(\n{query}\n) AS source" if query else backend.table_expr(table)
+
+
 async def open_analytics_db(
     connection_id: str,
     session: "AsyncSession",
@@ -341,12 +347,7 @@ async def open_analytics_db(
         else "events"
     )
     events_query: str = schema_config.events_query if schema_config else ""
-    # Its own lines: the last one of a query can be a comment.
-    source = (
-        f"(\n{events_query}\n) AS source"
-        if events_query
-        else backend.table_expr(events_table)
-    )
+    source = source_of_events(backend, events_table, events_query)
     custom_props: list[dict] = (
         [
             {

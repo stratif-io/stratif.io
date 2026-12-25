@@ -42,6 +42,17 @@ class Warehouse:
             conn.close()
 
 
+@contextmanager
+def explained(what: str) -> Generator[None]:
+    """Says why a warehouse did not answer, instead of a server error."""
+    try:
+        yield
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(400, f"{what} failed: {error}") from error
+
+
 async def get_warehouse(conn_id: str, session: DBSession) -> Warehouse:
     connection = await session.get(Connection, conn_id)
     if not connection:
