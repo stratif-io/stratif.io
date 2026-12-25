@@ -183,6 +183,10 @@ export interface SchemaConfig {
   timestamp_field: string
   event_name_field: string
   events_table: string
+  /** Gives the events instead of a table, when they are in several ones. */
+  events_query?: string
+  /** What was answered when the events were looked for. */
+  answers?: Answers
   custom_properties: CustomProperty[]
   session_timeout_minutes: number
   resurrection_window_days?: number
@@ -238,6 +242,10 @@ export interface SchemaConfigBody {
   timestamp_field: string
   event_name_field: string
   events_table: string
+  /** Gives the events instead of a table, when they are in several ones. */
+  events_query?: string
+  /** What was answered when the events were looked for. */
+  answers?: Answers
   custom_properties: CustomProperty[]
   session_timeout_minutes: number
   resurrection_window_days?: number
@@ -253,6 +261,39 @@ export interface SchemaConfigBody {
 
 export interface FilterConfigBody {
   filter_fields: FilterField[]
+}
+
+/** By the id of a question. */
+export type Answers = Record<string, string[]>
+
+export interface DiscoveryQuestion {
+  id: string
+  text: string
+  options: { value: string; label: string; detail: string }[]
+  several: boolean
+  /** Whether nothing at all is an answer. */
+  optional: boolean
+  answer: string[]
+}
+
+/** The events of a database: how to read them, and what is in them. */
+export interface Discovery {
+  /** Nothing for a database that we do not know. */
+  tool: string | null
+  questions: DiscoveryQuestion[]
+  settings: SchemaConfigBody
+  filters: FilterField[]
+  preview: {
+    events: number
+    people: number
+    first: string | null
+    last: string | null
+    /** The most common ones. */
+    actions: { name: string; events: number; people: number }[]
+    /** How many there are in all. */
+    kinds: number
+  }
+  notes: string[]
 }
 
 export interface MissionControlMetrics {

@@ -22,7 +22,7 @@ it('shows the title, the four steps and what is inside', () => {
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Shop')
   expect(screen.getAllByRole('button').map((step) => step.textContent)).toEqual([
     '1Credentials',
-    '2Table',
+    '2Events',
     '3Field map',
     '4Advanced',
   ])
@@ -30,9 +30,9 @@ it('shows the title, the four steps and what is inside', () => {
 })
 
 it('marks the step that is open', () => {
-  const { step } = open({ step: 'table' })
-  expect(step('table')).toHaveAttribute('data-active', 'true')
-  expect(step('table')).toHaveAttribute('aria-current', 'step')
+  const { step } = open({ step: 'events' })
+  expect(step('events')).toHaveAttribute('data-active', 'true')
+  expect(step('events')).toHaveAttribute('aria-current', 'step')
   expect(step('credentials')).toHaveAttribute('data-active', 'false')
   expect(step('credentials')).not.toHaveAttribute('aria-current')
 })
@@ -41,7 +41,7 @@ it('marks the steps that are done', () => {
   const { step } = open({ done: ['credentials'] })
   expect(step('credentials')).toHaveAttribute('data-completed', 'true')
   expect(step('credentials')).toHaveAccessibleName('Credentials, done')
-  expect(step('table')).toHaveAttribute('data-completed', 'false')
+  expect(step('events')).toHaveAttribute('data-completed', 'false')
 })
 
 it('opens a step', async () => {
@@ -53,7 +53,7 @@ it('opens a step', async () => {
 it('opens no step of a connection that is not created', () => {
   const { step } = open({ onStep: undefined })
   expect(step('credentials')).toBeEnabled()
-  expect(step('table')).toBeDisabled()
+  expect(step('events')).toBeDisabled()
 })
 
 it('names the table of the events', () => {

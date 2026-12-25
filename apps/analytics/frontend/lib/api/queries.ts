@@ -16,6 +16,8 @@ import {
   FilterConfig,
   FilterConfigBody,
   SchemaDetectResponse,
+  Answers,
+  Discovery,
   TablesResponse,
   MissionControlMetricResponse,
   MissionControlTrendResponse,
@@ -346,6 +348,18 @@ export const fetchSchemaDetect = (connId: string, eventsTable?: string) => {
   const qs = eventsTable ? `?events_table=${encodeURIComponent(eventsTable)}` : ''
   return fetchApi<SchemaDetectResponse>(`/api/connections/${connId}/schema/detect${qs}`)
 }
+
+/** Looks for the events, or reads the query that somebody wrote. */
+export const fetchDiscovery = (
+  connId: string,
+  body: { answers: Answers } | { query: string },
+  opts?: TaskOpts
+) =>
+  fetchApi<Discovery>(
+    `/api/connections/${connId}/discover`,
+    { method: 'POST', body: JSON.stringify(body) },
+    opts
+  )
 
 export const fetchConnectionTables = (connId: string, opts?: TaskOpts) =>
   fetchApi<TablesResponse>(`/api/connections/${connId}/tables`, undefined, opts)

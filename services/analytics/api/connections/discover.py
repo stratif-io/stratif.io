@@ -78,6 +78,7 @@ def _settings(
 ) -> SchemaConfigBody:
     user_id, timestamp, event_name = found.core
     return SchemaConfigBody(
+        events_table="",
         events_query=found.query,
         answers={question.id: question.answer for question in questions},
         user_id_field=user_id,

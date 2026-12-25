@@ -1,5 +1,5 @@
 import { categoryOf } from '@/lib/categories'
-import type { CustomProperty, FilterField, SchemaConfig, SchemaConfigBody } from '@/types'
+import type { Answers, CustomProperty, FilterField, SchemaConfig, SchemaConfigBody } from '@/types'
 
 export type UserIdentityKey =
   'email_field' | 'first_name_field' | 'last_name_field' | 'date_of_birth_field' | 'phone_field'
@@ -10,6 +10,9 @@ export type SchemaFormState = {
   timestampField: string
   eventNameField: string
   eventsTable: string
+  /** Instead of a table, with what was answered when it was found. */
+  eventsQuery: string
+  answers: Answers
   sessionTimeoutMinutes: number
   resurrectionWindowDays: number
   powerUserThresholdDays: number
@@ -33,6 +36,8 @@ export const formFrom = (schema?: Partial<SchemaConfig> | null): SchemaFormState
   timestampField: schema?.timestamp_field ?? '',
   eventNameField: schema?.event_name_field ?? '',
   eventsTable: schema?.events_table ?? '',
+  eventsQuery: schema?.events_query ?? '',
+  answers: schema?.answers ?? {},
   sessionTimeoutMinutes: schema?.session_timeout_minutes ?? 30,
   resurrectionWindowDays: schema?.resurrection_window_days ?? 30,
   powerUserThresholdDays: schema?.power_user_threshold_days ?? 4,
@@ -81,12 +86,48 @@ export function withColumns(
   }
 }
 
+/** The form with the setup that was found. A property that we know keeps its name. */
+export function withFound(form: SchemaFormState, found: SchemaConfigBody): SchemaFormState {
+  const known = new Map(form.customProps.map((property) => [property.id, property]))
+  const { sessionTimeoutMinutes, resurrectionWindowDays, powerUserThresholdDays } = form
+  const { queryTimeoutSeconds, maxConcurrentQueries } = form
+  const next = formFrom(found)
+  return {
+    ...next,
+    customProps: next.customProps.map((property) => known.get(property.id) ?? property),
+    sessionTimeoutMinutes,
+    resurrectionWindowDays,
+    powerUserThresholdDays,
+    queryTimeoutSeconds,
+    maxConcurrentQueries,
+  }
+}
+
+/** The events of a table. It has none of the columns that a query gives. */
+export function withTable(form: SchemaFormState, eventsTable: string): SchemaFormState {
+  const { customProps, userIdField, timestampField, eventNameField, userIdentityFields } =
+    form.eventsQuery ? formFrom() : form
+  return {
+    ...form,
+    eventsTable,
+    eventsQuery: '',
+    answers: {},
+    customProps,
+    userIdField,
+    timestampField,
+    eventNameField,
+    userIdentityFields,
+  }
+}
+
 /** What the server is given. It refuses a property without a column: that one can wait. */
 export const bodyOf = (form: SchemaFormState): SchemaConfigBody => ({
   user_id_field: form.userIdField,
   event_name_field: form.eventNameField,
   timestamp_field: form.timestampField,
   events_table: form.eventsTable,
+  events_query: form.eventsQuery,
+  answers: form.answers,
   session_timeout_minutes: form.sessionTimeoutMinutes,
   resurrection_window_days: form.resurrectionWindowDays,
   power_user_threshold_days: form.powerUserThresholdDays,

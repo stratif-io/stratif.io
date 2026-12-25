@@ -9,7 +9,7 @@ import { useUrlSync } from '@/hooks'
 import { useAppStore } from '@/stores'
 
 type Given = object | null | Promise<object>
-export type Answer = object | ((asked: URLSearchParams) => Given)
+export type Answer = object | ((asked: URLSearchParams, sent?: unknown) => Given)
 
 /** The day it is in every test that uses this file. */
 export const NOW = new Date('2026-12-23T10:02')
@@ -76,12 +76,13 @@ export function openAt(address: string, page: ReactNode, answers: Record<string,
       const path = pathname.replace(/\/$/, '')
       const pivot = `${path}?${asked.get('row_dimensions')}`
       const answer = known[pivot] ?? known[path]
-      questions.push({ path, asked, sent: init?.body && JSON.parse(String(init.body)) })
+      const sent = init?.body && JSON.parse(String(init.body))
+      questions.push({ path, asked, sent })
       if (!answer) return Response.json({ detail: `No answer for ${url}` }, { status: 500 })
       const stopped = new Promise<never>((_, stop) => {
         init?.signal?.addEventListener('abort', () => stop(init.signal!.reason))
       })
-      const given = typeof answer === 'function' ? answer(asked) : answer
+      const given = typeof answer === 'function' ? answer(asked, sent) : answer
       return Response.json(await Promise.race([given, stopped]))
     })
   )

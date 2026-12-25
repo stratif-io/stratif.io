@@ -240,6 +240,11 @@ def test_the_answers_are_kept_with_the_settings(search):
     }
 
 
+def test_the_settings_read_the_query_and_no_table(search):
+    settings = search()["settings"]
+    assert (settings["events_table"], settings["events_query"][:6]) == ("", "SELECT")
+
+
 def test_only_the_properties_that_say_something_are_kept(search):
     settings = search()["settings"]
     found = {prop["name"]: prop["type"] for prop in settings["custom_properties"]}
