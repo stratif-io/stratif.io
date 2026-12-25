@@ -1,4 +1,4 @@
-"""One long-lived connection per warehouse, shared by every request."""
+"""Long-lived connections to the warehouses, shared by every request."""
 
 import contextlib
 import threading
@@ -36,7 +36,8 @@ def _pool_get(key: tuple, factory: Callable[[], Any]) -> tuple[Any, dict]:
     with entry.lock:
         if entry.error and entry.failed_at > asked_at:
             raise entry.error
-        if entry.conn is not None and time.monotonic() - entry.opened_at < _POOL_TTL:
+        # Not the monotonic clock: it stops while the computer sleeps.
+        if entry.conn is not None and time.time() - entry.opened_at < _POOL_TTL:
             return entry.conn, entry.meta
         _close(entry.conn)
         entry.conn, entry.meta, entry.error = None, {}, None
@@ -45,7 +46,7 @@ def _pool_get(key: tuple, factory: Callable[[], Any]) -> tuple[Any, dict]:
         except Exception as error:
             entry.error, entry.failed_at = error, time.monotonic()
             raise
-        entry.opened_at = time.monotonic()
+        entry.opened_at = time.time()
         return entry.conn, entry.meta
 
 

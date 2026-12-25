@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Check, ChevronRight, Database, Folder, Search, Table2, X } from 'lucide-react'
 import { Button, Input } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
@@ -14,10 +14,12 @@ interface TableStepProps {
   /** What became of the table that was confirmed. */
   save?: Save
   onConfirm: (table: string) => void
+  /** The other ways to say where the events are. */
+  others?: ReactNode
 }
 
 /** Which table holds the events: by its name, or through the schemas. */
-export function TableStep({ connId, currentTable, save, onConfirm }: TableStepProps) {
+export function TableStep({ connId, currentTable, save, onConfirm, others }: TableStepProps) {
   const [picked, setPicked] = useState(currentTable)
   const [search, setSearch] = useState('')
   const [path, setPath] = useState<(Place & { name: string })[]>([])
@@ -164,6 +166,7 @@ export function TableStep({ connId, currentTable, save, onConfirm }: TableStepPr
             </Button>
           </div>
         )}
+        {others}
       </div>
     </Step>
   )

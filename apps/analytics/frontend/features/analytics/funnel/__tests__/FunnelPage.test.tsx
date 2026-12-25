@@ -93,7 +93,21 @@ describe('Funnel', () => {
     ])
   })
 
-  it('says why when it cannot find its steps', async () => {
+  it('finds its steps in older events when nothing is recent', async () => {
+    const steps = ['Signed up', 'Upgraded plan']
+    const { words } = page(undefined, {
+      '/api/path-funnel/first-steps': (asked) => ({ steps: asked.has('start_date') ? [] : steps }),
+    })
+    await waitFor(() => expect(words().events).toBe('Signed up,Upgraded plan'))
+  })
+
+  it('says why when the server cannot find its steps', async () => {
+    const lost = () => Promise.reject(new Error('Too many events'))
+    page(undefined, { '/api/path-funnel/first-steps': lost })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many events')
+  })
+
+  it('says why when it cannot know the events', async () => {
     const lost = () => Promise.reject(new Error('No table events'))
     page(undefined, { '/api/pivot?event_name': lost })
     expect(await screen.findByRole('alert')).toHaveTextContent('No table events')

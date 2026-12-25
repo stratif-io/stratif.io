@@ -15,6 +15,25 @@ export const EVENTS = [
 export const PEOPLE = [2299, 2353, 2370, 2429, 2599, 2669];
 export const PEOPLE_BEFORE = [1510, 1560, 1602, 1655, 1698, 1732];
 
+/** Who is there each week, and who is not any more. */
+export const LIFECYCLE = [
+  { name: "Here again", values: [980, 1040, 1120, 1190, 1260, 1330] },
+  { name: "Back", values: [210, 230, 225, 260, 280, 290] },
+  { name: "New", values: [402, 398, 415, 421, 440, 452] },
+  { name: "Gone", values: [-340, -350, -330, -345, -360, null] },
+];
+
+export const DAYS = [840, 610, 455, 330, 260, 190, 345].map((value, i) => ({
+  name: i < 6 ? `${i + 1}` : "7 or more",
+  value,
+}));
+
+export const SOURCES = [
+  { name: "google", values: [1210, 402], numbers: ["1,210", "402", "33%"] },
+  { name: "newsletter", values: [640, 310], numbers: ["640", "310", "48%"] },
+  { name: "no referrer", values: [420, 96], numbers: ["420", "96", "23%"] },
+];
+
 export const STEPS: FlowStep[] = [
   { name: "Signed up", users: 5148, lost: 0 },
   { name: "Created project", users: 4032, lost: 1116 },

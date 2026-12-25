@@ -104,7 +104,8 @@ export function valueName({ name, label }: Property, value: unknown): string {
   return /country/i.test(name) && /^[A-Z]{2}$/.test(text) ? (COUNTRIES.of(text) ?? text) : text
 }
 
-const withArticle = (place: string) =>
+/** "the United States", in a sentence. */
+export const withArticle = (place: string) =>
   /^(United |Netherlands|Philippines)/.test(place) ? `the ${place}` : place
 
 /** The small word in front of a kind of property. */

@@ -93,7 +93,7 @@ export function ConnectionSetupLayout({
                 <span className="min-w-0">
                   {label}
                   {isDone && <span className="sr-only">, done</span>}
-                  {id === 'table' && table && (
+                  {id === 'events' && table && (
                     <span className="block truncate font-mono text-xs font-normal text-faint max-[1180px]:hidden">
                       {table}
                     </span>

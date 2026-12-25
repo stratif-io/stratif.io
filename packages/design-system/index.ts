@@ -128,5 +128,7 @@ export { WayTree, type WayNode } from "./components/figures/WayTree";
 export { Life, type LifeEvent } from "./components/figures/Life";
 export { YearStrip } from "./components/figures/YearStrip";
 export { Ranks } from "./components/figures/Ranks";
+export { Columns } from "./components/figures/Columns";
+export { Bars } from "./components/figures/Bars";
 export { heat, tone, toneAt, type Paint, type Tone } from "./lib/tones";
 export { count, percent } from "./lib/format";

@@ -1,7 +1,9 @@
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
+
+from services.analytics.backends.base import Credentials
 
 
-class SnowflakeCredentials(BaseModel):
+class SnowflakeCredentials(Credentials):
     model_config = ConfigDict(populate_by_name=True)
 
     account: str  # e.g. "xy12345.us-east-1"

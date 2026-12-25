@@ -10,6 +10,8 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react'
+import { useAnalyses } from '@/features/analyses/hooks/useAnalyses'
+import { analysisPath } from '@/features/analyses/path'
 import { useScope } from '@/features/question/hooks/useScope'
 import { writeScope } from '@/lib/scope'
 import { pageAt } from '@/pages'
@@ -33,12 +35,34 @@ function Funnel({ size }: { size: number }) {
   )
 }
 
-const MENU: [path: string, Icon: LucideIcon | typeof Funnel][] = [
+/** The drawing of an analysis, made of lines like the others. */
+const Lines = ({ d }: { d: string }) => (
+  <svg
+    width={16}
+    height={16}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden
+  >
+    <path d={d} />
+  </svg>
+)
+
+type Entry = [path: string, Icon: LucideIcon | typeof Funnel]
+
+const QUESTIONS: Entry[] = [
   ['/dashboard', LayoutDashboard],
   ['/trends', TrendingUp],
   ['/funnel', Funnel],
   ['/retention', Repeat2],
   ['/paths', Route],
+]
+/** They come after the analyses that the server knows. */
+const DATA: Entry[] = [
   ['/people', Users],
   ['/events', Activity],
   ['/query-studio', Terminal],
@@ -56,6 +80,12 @@ interface Props extends SidebarProps {
   onLeave?: () => void
 }
 
+const pageOf = ([path, Icon]: Entry) => ({
+  path,
+  name: pageAt(path)!.name,
+  icon: <Icon size={16} aria-hidden />,
+})
+
 /** The pages, each with the question in its address, then the warehouse and the theme. */
 export function Sidebar({ footerSections, hidden = [], onLeave }: Props) {
   const navigate = useNavigate()
@@ -64,13 +94,23 @@ export function Sidebar({ footerSections, hidden = [], onLeave }: Props) {
   const words = useAppStore((state) => state.pageWords)
   const isOpen = useAppStore((state) => state.sidebarOpen) || Boolean(onLeave)
   const setOpen = useAppStore((state) => state.setSidebarOpen)
+  const { data: analyses = [] } = useAnalyses()
 
-  const items = MENU.filter(([path]) => !hidden.includes(path)).map(([path, Icon]) => {
+  const pages = [
+    ...QUESTIONS.map(pageOf),
+    ...analyses.map(({ id, name, icon }) => ({
+      path: analysisPath(id),
+      name,
+      icon: <Lines d={icon} />,
+    })),
+    ...DATA.map(pageOf),
+  ].filter(({ path }) => !hidden.includes(path))
+  const items = pages.map(({ path, name, icon }) => {
     const href = `${path}?${writeScope(new URLSearchParams(words[path]), scope)}`
     return {
       key: path,
-      label: pageAt(path)!.name,
-      icon: <Icon size={16} aria-hidden />,
+      label: name,
+      icon,
       active: pathname === path,
       href,
       onClick: () => {

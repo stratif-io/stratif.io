@@ -9,11 +9,15 @@ from pydantic import BaseModel
 
 from services.analytics.backends._utils import (
     infer_type,
+    percent_params,
     pick_events_table,
+    quoted,
     sample_property_types,
     suggest_fields,
+    tables_of,
+    text_with_escapes,
 )
-from services.analytics.backends.base import ColumnInfo, SchemaInfo
+from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.clickhouse.credentials import ClickHouseCredentials
 
 _DATE_TRUNC_MAP = {
@@ -25,7 +29,9 @@ _DATE_TRUNC_MAP = {
     "year": "toStartOfYear",
 }
 
-_FROM_TABLE_RE = re.compile(r"\bFROM\s+(`[^`]+`|\S+)", re.IGNORECASE)
+
+# The table of the events, at the end of the step that reads it.
+_EVENTS_TABLE_RE = re.compile(r"(?<= FROM )(?:`[^`]+`\.?)+(?=\))")
 
 
 def _rows(result: Any) -> list[tuple]:
@@ -65,6 +71,7 @@ class ClickHouseBackend:
 
     def open(self, credentials: BaseModel, read_only: bool = True) -> Any:
         import clickhouse_connect
+        from clickhouse_connect.driver.exceptions import ProgrammingError
 
         creds = ClickHouseCredentials.model_validate(credentials.model_dump())
         client = clickhouse_connect.get_client(
@@ -75,8 +82,14 @@ class ClickHouseBackend:
             password=creds.password,
             secure=creds.secure,
         )
-        # Carried along so that execute() can read always_final.
-        client._creds = creds  # ty: ignore[missing-attribute]
+        if creds.always_final:
+            try:
+                # Of every table a query reads, in every step.
+                client.set_client_setting("final", 1)
+            except ProgrammingError:
+                # The account cannot change its settings (readonly = 1), or the server
+                # is older than this one: the query says it, for the events table only.
+                client.final_in_sql = True  # ty: ignore[missing-attribute]
         return client
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:
@@ -112,8 +125,7 @@ class ClickHouseBackend:
 
     def get_columns_for_browse(self, conn: Any, table: str) -> list[str]:
         try:
-            quoted = ".".join(f"`{p}`" for p in table.split("."))
-            result = conn.query(f"SELECT * FROM {quoted} LIMIT 0")
+            result = conn.query(f"SELECT * FROM {self.table_expr(table)} LIMIT 0")
             return list(result.column_names) if result.column_names else []
         except Exception:
             return []
@@ -124,12 +136,22 @@ class ClickHouseBackend:
             return [
                 {"name": r[0], "full_name": r[0], "kind": "schema"}
                 for r in result.result_rows
+                if r[0].lower() not in ("system", "information_schema")
             ]
         result = conn.query(f"SHOW TABLES FROM `{schema}`")
         return [
             {"name": r[0], "full_name": f"{schema}.{r[0]}", "kind": "table"}
             for r in result.result_rows
         ]
+
+    def read_tables(self, conn: Any) -> list[TableInfo]:
+        columns = conn.query(
+            "SELECT database, table, name, type FROM system.columns WHERE database "
+            "NOT IN ('system', 'INFORMATION_SCHEMA', 'information_schema') "
+            "AND NOT startsWith(table, '.inner') ORDER BY database, table, position"
+        ).result_rows
+        here = conn.query("SELECT currentDatabase()").result_rows[0][0]
+        return tables_of(columns, [], here)
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
         tables = self.get_tables(conn)
@@ -256,38 +278,30 @@ class ClickHouseBackend:
         )
 
     def execute(self, conn: Any, query: str, params: list | None) -> list[tuple]:
-        if params:
-            query = query.replace("?", "%s")
-        creds = getattr(conn, "_creds", None)
-        always_final = getattr(creds, "always_final", False)
-        if always_final:
-            query = _FROM_TABLE_RE.sub(lambda m: m.group(0) + " FINAL", query, count=1)
-        result = conn.query(query, parameters=params) if params else conn.query(query)
-        return _rows(result)
+        return self.execute_with_columns(conn, query, params)[1]
 
     def execute_with_columns(
         self, conn: Any, query: str, params: list | None
     ) -> tuple[list[str], list[tuple]]:
+        if getattr(conn, "final_in_sql", False):
+            query = _EVENTS_TABLE_RE.sub(r"\g<0> FINAL", query)
         if params:
-            query = query.replace("?", "%s")
-        creds = getattr(conn, "_creds", None)
-        always_final = getattr(creds, "always_final", False)
-        if always_final:
-            query = _FROM_TABLE_RE.sub(lambda m: m.group(0) + " FINAL", query, count=1)
+            query = percent_params(query)
         result = conn.query(query, parameters=params) if params else conn.query(query)
-        columns = list(result.column_names)
-        return columns, _rows(result)
+        return list(result.column_names), _rows(result)
+
+    def table_expr(self, name: str) -> str:
+        return quoted(name, "`")
 
     def build_events_cte(
         self,
-        source_table: str,
+        source: str,
         uid_field: str,
         ts_field: str,
         en_field: str,
         custom_props: list[dict],
     ) -> str:
         q = "`"
-        quoted_table = ".".join(f"{q}{p}{q}" for p in source_table.split("."))
         core = f"{q}{uid_field}{q} AS user_id, {q}{ts_field}{q} AS timestamp, {q}{en_field}{q} AS event_name"
         remapped_src = {uid_field, ts_field, en_field}
         extra_cols = sorted(
@@ -297,7 +311,7 @@ class ClickHouseBackend:
         extras = (
             (", " + ", ".join(f"{q}{c}{q}" for c in extra_cols)) if extra_cols else ""
         )
-        return f"(SELECT {core}{extras} FROM {quoted_table})"
+        return f"(SELECT {core}{extras} FROM {source})"
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         q = query.strip()
@@ -336,8 +350,18 @@ class ClickHouseBackend:
     def string_concat(self, *parts: str) -> str:
         return f"concat({', '.join(parts)})"
 
+    def text(self, value: str) -> str:
+        return text_with_escapes(value)
+
     def cast_to_text(self, expr: str) -> str:
         return f"toString({expr})"
+
+    def as_timestamp(self, expr: str) -> str:
+        # toDateTime reads neither the T nor the Z that many programs write in a date.
+        return f"parseDateTimeBestEffortOrNull({self.cast_to_text(expr)})"
+
+    def from_epoch(self, seconds: str) -> str:
+        return f"toDateTime({seconds}, 'UTC')"
 
     def contains(self, expr: str) -> str:
         return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"

@@ -1,0 +1,120 @@
+"""Where new people come from, and how many of each place do what matters."""
+
+from services.analytics.analyses.analysis import Analysis, Answer, Column
+from services.analytics.analyses.asked import EVENT_NAME, Asked
+from services.analytics.analyses.chance import CHANCE, strength
+from services.analytics.analyses.words import (
+    Event,
+    Property,
+    counted,
+    people,
+    percent,
+)
+
+MOST = 50  # places in the answer
+ENOUGH = 0.05, 20  # of the new people, and how many at least, to compare a place
+
+
+def sql(asked: Asked) -> str:
+    """A person comes from where they were seen first, even if they come back later."""
+    place = asked.property_of("by")
+    return f"""
+        WITH seen AS (
+            SELECT
+                timestamp,
+                {place} AS place,
+                ROW_NUMBER() OVER (
+                    PARTITION BY user_id
+                    ORDER BY timestamp, CASE WHEN {place} IS NULL THEN 1 ELSE 0 END, {place}
+                ) AS turn,
+                MAX(
+                    CASE WHEN {asked.did("event")} AND {asked.in_period} THEN 1 ELSE 0 END
+                ) OVER (PARTITION BY user_id) AS did
+            FROM events
+            WHERE {asked.fits}
+        )
+        SELECT
+            place,
+            COUNT(*) AS people,
+            SUM(did) AS reached,
+            COUNT(*) OVER () AS places,
+            SUM(COUNT(*)) OVER () AS all_people,
+            SUM(SUM(did)) OVER () AS all_reached
+        FROM seen
+        WHERE turn = 1 AND {asked.in_period}
+        GROUP BY place
+        ORDER BY people DESC, CASE WHEN place IS NULL THEN 1 ELSE 0 END, place
+        LIMIT {MOST}
+    """
+
+
+def answer(asked: Asked, rows: list[tuple]) -> Answer:
+    event, by = asked.words["event"], (asked.words["by"] or "").replace("_", " ")
+    come, those = "come from {}", "Those from {}"
+    if asked.words["by"] == EVENT_NAME:
+        by, come, those = "event", "start with “{}”", "Those who start with “{}”"
+    places = [(place, int(count), int(reached)) for place, count, reached, *_ in rows]
+    number, everybody, all_reached = map(int, rows[0][3:])
+
+    first, count, _ = places[0]
+    share = percent(count, everybody)
+    title = (
+        f"{share} of new people {come.format(first)}"
+        if first
+        else f"{share} of new people come with no {by}"
+    )
+    then = f"{people(all_reached)} of {everybody:,} then did “{event}”"
+    detail = f"{then}: {percent(all_reached, everybody)}."
+    if best := _best(places, everybody, all_reached):
+        rate = percent(best[2], best[1])
+        detail += f" {those.format(best[0])} do it the most: {rate}."
+    if number == 1 and not first:
+        title = f"The first event of new people has no {by}"
+        detail = "This is where the answer is read: choose a property that it has."
+
+    if others := number - len(places):
+        rest = everybody - sum(count for _, count, _ in places)
+        rest_reached = all_reached - sum(reached for *_, reached in places)
+        places.append((counted(others, "other"), rest, rest_reached))
+    return Answer(
+        title=title,
+        detail=detail,
+        columns=[
+            Column(by, "text"),
+            Column("New people"),
+            Column("Then did it"),
+            Column("Share", "percent"),
+        ],
+        rows=[
+            [place, count, reached, reached / count] for place, count, reached in places
+        ],
+    )
+
+
+def _best(
+    places: list[tuple[str | None, int, int]], everybody: int, all_reached: int
+) -> tuple[str, int, int] | None:
+    """The place whose people do it the most, if it is no chance and brings enough."""
+    share, least = ENOUGH
+    better = [
+        (place, count, reached)
+        for place, count, reached in places
+        if place
+        and count >= max(share * everybody, least)
+        and strength(count, reached, everybody, all_reached) > CHANCE
+    ]
+    return max(better, key=lambda one: one[2] / one[1], default=None)
+
+
+ANALYSIS = Analysis(
+    name="Sources",
+    question="Where do new people come from, by {by}, and how many then do {event}",
+    words={
+        "by": Property(categories=("marketing", "geography", "device")),
+        "event": Event(),
+    },
+    sql=sql,
+    answer=answer,
+    figure="ranks",
+    icon="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0zM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+)

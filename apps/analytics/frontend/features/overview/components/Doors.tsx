@@ -21,8 +21,8 @@ function useWay(question: Question) {
 }
 
 function Stops() {
-  const steps = useSteps()
-  const { query, funnel } = useFunnel(steps)
+  const { steps, query: search } = useSteps()
+  const { query, funnel } = useFunnel(steps, search)
   const way = useWay({ path: '/funnel', words: steps?.length ? { [WORD]: steps.join() } : {} })
   const answer = query.error
     ? MISSING

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from services.analytics.backends.base import DatabaseBackend
+from services.analytics.backends.base import ColumnInfo, DatabaseBackend, TableInfo
 from services.analytics.backends.databricks import DatabricksBackend
 from services.analytics.backends.databricks.credentials import DatabricksCredentials
 
@@ -116,6 +116,27 @@ class TestDatabricksBrowse:
             f"Expected 'events' in tables, got {tables}. "
             "Unity Catalog 4-col format: r[1] is schema name, r[-2] is table name."
         )
+
+
+class TestDatabricksTables:
+    def test_a_catalog_that_does_not_list_its_columns(self, backend):
+        """``hive_metastore``, older than Unity Catalog, has no information_schema."""
+        answers = {
+            "SELECT current_database()": [("shop",)],
+            "SHOW TABLES IN `shop`": [("shop", "orders", False), ("", "mine", True)],
+            "DESCRIBE TABLE `shop`.`orders`": [
+                ("id", "bigint", None),
+                ("day", "date", None),
+                ("# Partition Information", "", ""),
+                ("# col_name", "data_type", "comment"),
+                ("day", "date", None),
+            ],
+        }
+        conn, cursor = _make_conn()
+        cursor.execute.side_effect = lambda sql, _: setattr(cursor, "asked", sql)
+        cursor.fetchall.side_effect = lambda: answers[cursor.asked]
+        columns = [ColumnInfo("id", "bigint"), ColumnInfo("day", "date")]
+        assert backend.read_tables(conn) == [TableInfo("orders", columns)]
 
 
 class TestDatabricksCTE:
