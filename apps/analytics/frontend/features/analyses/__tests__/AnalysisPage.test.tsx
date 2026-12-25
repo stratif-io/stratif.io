@@ -115,6 +115,17 @@ describe('the page of an analysis', () => {
     await waitFor(() => expect(words().by).toBe('referrer'))
   })
 
+  it.each([
+    [['plan', 'browser', 'country', 'utm_source'], 'utm_source'],
+    [['plan', 'browser', 'country'], 'country'],
+    [['plan', 'browser'], 'browser'],
+    [['plan'], 'event_name'],
+  ])('starts with what says the best where people come from: of %j, %s', async (names, by) => {
+    const dimensions = names.map((value) => ({ value, label: value }))
+    const { words } = page('sources', { '/api/pivot/options': { dimensions, measures: [] } })
+    await waitFor(() => expect(words().by).toBe(by))
+  })
+
   it('names in its answer the countries that the server gives as codes', async () => {
     const title = '31% of new people come from US'
     const rows = [['US', 31, 1, 0.03]]

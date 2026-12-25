@@ -1,7 +1,7 @@
 """Where new people come from, and how many of each place do what matters."""
 
 from services.analytics.analyses.analysis import Analysis, Answer, Column
-from services.analytics.analyses.asked import Asked
+from services.analytics.analyses.asked import EVENT_NAME, Asked
 from services.analytics.analyses.chance import CHANCE, strength
 from services.analytics.analyses.words import (
     Event,
@@ -50,20 +50,24 @@ def sql(asked: Asked) -> str:
 
 def answer(asked: Asked, rows: list[tuple]) -> Answer:
     event, by = asked.words["event"], (asked.words["by"] or "").replace("_", " ")
+    come, those = "come from {}", "Those from {}"
+    if asked.words["by"] == EVENT_NAME:
+        by, come, those = "event", "start with “{}”", "Those who start with “{}”"
     places = [(place, int(count), int(reached)) for place, count, reached, *_ in rows]
     number, everybody, all_reached = map(int, rows[0][3:])
 
     first, count, _ = places[0]
     share = percent(count, everybody)
     title = (
-        f"{share} of new people come from {first}"
+        f"{share} of new people {come.format(first)}"
         if first
         else f"{share} of new people come with no {by}"
     )
     then = f"{people(all_reached)} of {everybody:,} then did “{event}”"
     detail = f"{then}: {percent(all_reached, everybody)}."
     if best := _best(places, everybody, all_reached):
-        detail += f" Those from {best[0]} do it the most: {percent(best[2], best[1])}."
+        rate = percent(best[2], best[1])
+        detail += f" {those.format(best[0])} do it the most: {rate}."
     if number == 1 and not first:
         title = f"The first event of new people has no {by}"
         detail = "This is where the answer is read: choose a property that it has."
@@ -105,7 +109,10 @@ def _best(
 ANALYSIS = Analysis(
     name="Sources",
     question="Where do new people come from, by {by}, and how many then do {event}",
-    words={"by": Property(category="marketing"), "event": Event()},
+    words={
+        "by": Property(categories=("marketing", "geography", "device")),
+        "event": Event(),
+    },
     sql=sql,
     answer=answer,
     figure="ranks",

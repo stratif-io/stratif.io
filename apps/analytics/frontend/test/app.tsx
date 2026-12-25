@@ -57,7 +57,7 @@ const ANALYSES: Analysis[] = [
     icon: 'M3 3h18',
     question: 'Where do new people come from, by {by}, and how many then do {event}',
     words: {
-      by: { kind: 'property', category: 'marketing' },
+      by: { kind: 'property', categories: ['marketing', 'geography', 'device'] },
       event: { kind: 'event', any: null, step: 'last' },
     },
     figure: 'ranks',

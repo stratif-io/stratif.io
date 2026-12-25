@@ -300,7 +300,7 @@ export interface Discovery {
 export type AnalysisWord =
   /** `any` is what the question says when it can be anything. */
   | { kind: 'event'; any: string | null; step: 'first' | 'last' }
-  | { kind: 'property'; category: string }
+  | { kind: 'property'; categories: string[] }
   | { kind: 'unit' }
 
 /** A question that the server has an answer for. */

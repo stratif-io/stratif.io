@@ -12,6 +12,8 @@ from services.analytics.services.validators import parse_date
 HOLE = "\ue000{}\ue001"
 HOLES = re.compile("\ue000(\\d+)\ue001")
 ALWAYS = "1 = 1"
+# What tells events apart in every database, even without any property.
+EVENT_NAME = "event_name"
 
 
 class Asked:
@@ -56,6 +58,8 @@ class Asked:
     def property_of(self, word: str) -> str:
         """SQL text of the property of this word, or NULL when the event has none."""
         name = self.words[word] or ""
+        if name == EVENT_NAME:
+            return EVENT_NAME
         return f"NULLIF({self.db.as_text(self.db.get_property_expr(name))}, '')"
 
     @property

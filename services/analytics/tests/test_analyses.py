@@ -79,6 +79,17 @@ def test_a_property_that_no_first_event_has_is_said(answer):
     )
 
 
+def test_a_first_event_can_be_the_best_source(answer):
+    totals = 2, 1_000, 60
+    rows = [("Home", 700, 14, *totals), ("Pricing", 300, 46, *totals)]
+    sources = answer("sources", rows, by="event_name", event="buy")
+    assert sources.title == "70% of new people start with “Home”"
+    assert sources.detail == (
+        "60 people of 1,000 then did “buy”: 6%. "
+        "Those who start with “Pricing” do it the most: 15%."
+    )
+
+
 def test_a_source_that_does_as_well_as_the_others_is_not_the_best(answer):
     """54% against 53%."""
     totals = 2, 12_000, 6_340

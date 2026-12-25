@@ -3,10 +3,13 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { useSteps } from '@/features/analytics/funnel/hooks/useSteps'
 import { useAsk } from '@/features/question/hooks/useAsk'
-import { useEvents, usePivotOptions, useProperties } from '@/features/question/hooks/useWarehouse'
+import {
+  EVENT,
+  useEvents,
+  usePivotOptions,
+  useProperties,
+} from '@/features/question/hooks/useWarehouse'
 import type { Analysis, AnalysisWord } from '@/types'
-
-const EVERY_EVENT = ['event_name', 'user_id'] // they tell nothing about where, or how
 
 /**
  * What each word of the question is: the one of the address, else one that makes sense here. Empty
@@ -25,11 +28,11 @@ export function useWords({ words: kinds }: Analysis) {
       const step = steps?.at(word.step === 'first' ? 0 : -1)
       return word.any ? '' : (step ?? (steps && events?.[0]?.name))
     }
-    if (options.isPending) return undefined
-    const named = properties.filter(({ name }) => !EVERY_EVENT.includes(name))
-    const isRight = ({ category }: { category: string }) =>
-      word.kind === 'property' && category === word.category
-    return (named.find(isRight) ?? named[0] ?? properties[0])?.name
+    if (word.kind !== 'property' || !options.data) return undefined
+    const [best = EVENT] = word.categories.flatMap((category) =>
+      properties.filter((property) => property.category === category)
+    )
+    return best.name
   }
 
   const words: Record<string, string> = {}

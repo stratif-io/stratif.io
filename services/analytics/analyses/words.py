@@ -21,8 +21,9 @@ class Property:
     """What tells people apart: their country, their source..."""
 
     kind: Literal["property"] = "property"
-    # The page starts with the first one of this category.
-    category: str = "marketing"
+    # The page starts with the first one of these categories, from the best to the worst,
+    # or else with the name of the event.
+    categories: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
