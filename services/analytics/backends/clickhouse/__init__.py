@@ -28,7 +28,8 @@ _DATE_TRUNC_MAP = {
 }
 
 
-_FROM_TABLE_RE = re.compile(r"\bFROM\s+(`[^`]+`|\S+)", re.IGNORECASE)
+# The table of the events, at the end of the step that reads it.
+_EVENTS_TABLE_RE = re.compile(r"(?<= FROM )(?:`[^`]+`\.?)+(?=\))")
 
 
 def _rows(result: Any) -> list[tuple]:
@@ -68,6 +69,7 @@ class ClickHouseBackend:
 
     def open(self, credentials: BaseModel, read_only: bool = True) -> Any:
         import clickhouse_connect
+        from clickhouse_connect.driver.exceptions import ProgrammingError
 
         creds = ClickHouseCredentials.model_validate(credentials.model_dump())
         client = clickhouse_connect.get_client(
@@ -78,8 +80,14 @@ class ClickHouseBackend:
             password=creds.password,
             secure=creds.secure,
         )
-        # Carried along so that execute() can read always_final.
-        client._creds = creds  # ty: ignore[missing-attribute]
+        if creds.always_final:
+            try:
+                # Of every table a query reads, in every step.
+                client.set_client_setting("final", 1)
+            except ProgrammingError:
+                # The account cannot change its settings (readonly = 1), or the server
+                # is older than this one: the query says it, for the events table only.
+                client.final_in_sql = True  # ty: ignore[missing-attribute]
         return client
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:
@@ -258,27 +266,17 @@ class ClickHouseBackend:
         )
 
     def execute(self, conn: Any, query: str, params: list | None) -> list[tuple]:
-        if params:
-            query = percent_params(query)
-        creds = getattr(conn, "_creds", None)
-        always_final = getattr(creds, "always_final", False)
-        if always_final:
-            query = _FROM_TABLE_RE.sub(lambda m: m.group(0) + " FINAL", query, count=1)
-        result = conn.query(query, parameters=params) if params else conn.query(query)
-        return _rows(result)
+        return self.execute_with_columns(conn, query, params)[1]
 
     def execute_with_columns(
         self, conn: Any, query: str, params: list | None
     ) -> tuple[list[str], list[tuple]]:
+        if getattr(conn, "final_in_sql", False):
+            query = _EVENTS_TABLE_RE.sub(r"\g<0> FINAL", query)
         if params:
             query = percent_params(query)
-        creds = getattr(conn, "_creds", None)
-        always_final = getattr(creds, "always_final", False)
-        if always_final:
-            query = _FROM_TABLE_RE.sub(lambda m: m.group(0) + " FINAL", query, count=1)
         result = conn.query(query, parameters=params) if params else conn.query(query)
-        columns = list(result.column_names)
-        return columns, _rows(result)
+        return list(result.column_names), _rows(result)
 
     def table_expr(self, name: str) -> str:
         return quoted(name, "`")

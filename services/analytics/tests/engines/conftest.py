@@ -81,7 +81,9 @@ def clickhouse_credentials() -> Iterator[dict]:
     from testcontainers.community.clickhouse import ClickHouseContainer
 
     _need_docker()
-    with ClickHouseContainer("clickhouse/clickhouse-server:24-alpine") as server:
+    image = ClickHouseContainer("clickhouse/clickhouse-server:24-alpine")
+    # To make an account that can only read.
+    with image.with_env("CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT", "1") as server:
         yield {
             "host": server.get_container_host_ip(),
             "port": int(server.get_exposed_port(8123)),
