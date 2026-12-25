@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { Answer } from '@stratif-io/design-system'
 import { Failed } from '@/features/question/components/Failed'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
@@ -12,6 +12,7 @@ import { AnalysisSentence } from './components/AnalysisSentence'
 import { AnalysisTable } from './components/AnalysisTable'
 import { useAnalyses } from './hooks/useAnalyses'
 import { useAnalysis } from './hooks/useAnalysis'
+import { useWordsInAddress } from './hooks/useWords'
 
 /** Every standard analysis: the server gives its question, then its answer. */
 export function AnalysisPage() {
@@ -24,9 +25,11 @@ export function AnalysisPage() {
 }
 
 function Question({ analysis }: { analysis: Analysis }) {
+  const [address] = useSearchParams()
   const { data: events } = useEvents()
-  const { query, shown, sql, isEmpty, ...question } = useAnalysis(analysis)
+  const { query, shown, sql, isEmpty, ...question } = useAnalysis(analysis, address)
   const { words, unit } = question
+  useWordsInAddress(words)
   const sqlWords = useSqlWords({
     Unit: [literal(unit)],
     ...Object.fromEntries(

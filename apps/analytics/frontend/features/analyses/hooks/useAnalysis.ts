@@ -16,12 +16,12 @@ function useWholeUnits() {
   return { unit: all.includes(unit) ? unit : all[0], units: all }
 }
 
-/** The words of an analysis, and its answer. */
-export function useAnalysis(analysis: Analysis) {
+/** The words of an analysis, some of them chosen, and its answer. */
+export function useAnalysis(analysis: Analysis, chosen: URLSearchParams) {
   const { asked } = useScope()
   const properties = useProperties()
   const { unit, units } = useWholeUnits()
-  const { words, query: search } = useWords(analysis)
+  const { words, query: search } = useWords(analysis, chosen)
 
   const kinds = Object.entries(analysis.words)
   const has = (kind: string) => kinds.some(([, word]) => word.kind === kind)

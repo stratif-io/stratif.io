@@ -1,9 +1,12 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { lastScope } from '@/features/question/hooks/useScope'
+import { useAppStore } from '@/stores'
 import { openPage, type Answer } from '@/test/app'
 import { OverviewPage } from '../OverviewPage'
 
 const AUTUMN = '/dashboard?from=2026-09-14&to=2026-12-13&per=week'
+const SCOPE = { conn: 'one', from: '2026-09-14', to: '2026-12-13', per: 'week' }
 const FIGURES: Record<string, [now: number, before: number]> = {
   unique_users: [7520, 5059],
   total_events: [308_677, 197_653],
@@ -19,6 +22,18 @@ const SERVER: Record<string, Answer> = {
     return { current, previous, sql: ['SELECT COUNT(DISTINCT user_id) FROM events', 'SELECT 2'] }
   },
   '/api/mission-control/trend': { data: [{ date: '2026-12-07', value: 2669 }], sql: 'SELECT 3' },
+  '/api/analyses/sources': {
+    title: '80% of new people come from FR',
+    detail: '',
+    columns: [
+      { name: 'country', kind: 'text' },
+      { name: 'New people', kind: 'number' },
+    ],
+    rows: [
+      ['FR', 80],
+      [null, 20],
+    ],
+  },
   '/api/path-funnel': {
     data: [
       { step: 1, event: 'Signed up', users: 100, occurrences: 100 },
@@ -174,26 +189,54 @@ describe('Overview', () => {
     expect(await tabs()).toHaveLength(5)
   })
 
-  it('opens on three other questions, with their answer', async () => {
-    const { user, path, words } = page()
-    expect(await door(/Where do they stop\? 60 people stop before “Created project”/)).toBeVisible()
-    expect(await door(/Do they come back\? 60% of people come back the week after/)).toBeVisible()
-    await user.click(await door(/What do they do\? 100 people did “Signed up”/))
-    expect([path(), words()]).toEqual([
-      '/trends',
-      { conn: 'one', from: '2026-09-14', to: '2026-12-13', per: 'week', measure: 'unique_users' },
+  it('answers for each section of the menu, in the same order', async () => {
+    page()
+    await door(/^Audience 80%/)
+    await door(/^Conversion 60/)
+    await door(/^Retention 60%/)
+    const doors = screen.getAllByRole('link').map(({ textContent }) => textContent)
+    expect(doors).toEqual([
+      expect.stringMatching(/^Audience80% of new people come from France/),
+      expect.stringMatching(/^Behavior100 people did “Signed up”/),
+      expect.stringMatching(/^Conversion60 people stop before “Created project”/),
+      expect.stringMatching(/^Retention60% of people come back the week after/),
     ])
   })
 
-  it('keeps the other answers when one is missing', async () => {
-    page(AUTUMN, { '/api/retention': () => Promise.reject(new Error('Too slow')) })
-    expect(await door(/Do they come back\? This question has no answer yet/)).toBeVisible()
+  it('leads to the page of an answer, with its question', async () => {
+    const { user, path, words } = page()
+    await user.click(await door(/^Audience 80%/))
+    expect([path(), words()]).toEqual([
+      '/analysis/sources',
+      { ...SCOPE, by: 'country', event: 'Upgraded plan' },
+    ])
+  })
+
+  it('keeps the words of these questions out of its own address', async () => {
+    const { words } = page()
+    await door(/^Audience 80%/)
+    expect(words()).toEqual(SCOPE)
+  })
+
+  it('asks where people come from as its page did the last time', async () => {
+    const { asked } = page()
+    act(() => useAppStore.getState().remember(lastScope(), '/analysis/sources', 'by=plan'))
+    await waitFor(() => expect(asked('/api/analyses/sources')[0].by).toBe('plan'))
+  })
+
+  it.each([
+    ['Audience', '/api/analyses'],
+    ['Audience', '/api/analyses/sources'],
+    ['Retention', '/api/retention'],
+  ])('keeps the other answers when the one of %s is missing', async (section, path) => {
+    page(AUTUMN, { [path]: () => Promise.reject(new Error('Too slow')) })
+    expect(await door(`${section} No answer yet`)).toBeVisible()
     expect(await door(/60 people stop before/)).toBeVisible()
   })
 
   it('does not wait for a funnel when the events are not known', async () => {
     page(AUTUMN, { '/api/pivot?event_name': () => Promise.reject(new Error('Too slow')) })
-    expect(await door(/Where do they stop\? This question has no answer yet/)).toBeVisible()
+    expect(await door(/^Conversion No answer yet/)).toBeVisible()
   })
 
   it('shows the SQL of the number that is open', async () => {

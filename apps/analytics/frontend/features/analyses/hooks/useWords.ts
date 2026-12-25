@@ -12,12 +12,10 @@ import {
 import type { Analysis, AnalysisWord } from '@/types'
 
 /**
- * What each word of the question is: the one of the address, else one that makes sense here. Empty
- * when it can be anything. As long as one is not known, `query` is what it waits for.
+ * What each word of the question is: the one that somebody chose, else one that makes sense here.
+ * Empty when it can be anything. As long as one is not known, `query` is what it waits for.
  */
-export function useWords({ words: kinds }: Analysis) {
-  const [address] = useSearchParams()
-  const ask = useAsk()
+export function useWords({ words: kinds }: Analysis, chosen: URLSearchParams) {
   const { data: events } = useEvents()
   const { steps, query: search } = useSteps()
   const options = usePivotOptions()
@@ -39,18 +37,22 @@ export function useWords({ words: kinds }: Analysis) {
   let query: UseQueryResult | undefined
   for (const [name, word] of Object.entries(kinds)) {
     if (word.kind === 'unit') continue // it is in the address of every page
-    const value = address.get(name) ?? usual(word)
+    const value = chosen.get(name) ?? usual(word)
     if (value === undefined) query = word.kind === 'event' ? search : options
     else words[name] = value
   }
 
-  // The words we found go to the address too: it holds the whole question.
+  return { words, query }
+}
+
+/** Puts the words we found in the address of the page: it holds the whole question. */
+export function useWordsInAddress(words: Record<string, string>) {
+  const [address] = useSearchParams()
+  const ask = useAsk()
   const found = JSON.stringify(
     Object.fromEntries(Object.entries(words).filter(([name, value]) => value && !address.has(name)))
   )
   useEffect(() => {
     if (found !== '{}') ask({ words: JSON.parse(found), replace: true })
   }, [ask, found])
-
-  return { words, query }
 }
