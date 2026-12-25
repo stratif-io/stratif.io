@@ -12,11 +12,12 @@ it.each([
   ['Overview', '/dashboard'],
   ['Trends', '/trends'],
   ['Funnel', '/funnel'],
-  ['Retention', '/retention'],
+  ['Cohorts', '/retention'],
   ['Paths', '/paths'],
   ['People', '/people'],
   ['Events', '/events'],
   ['SQL', '/query-studio'],
+  ['Setup', '/connections/:id/:tab?'],
 ])('opens %s from the menu', (name, path) => {
   openAt(
     '/',

@@ -35,6 +35,7 @@ const EVENTS = [
 const ANALYSES: Analysis[] = [
   {
     id: 'habits',
+    section: 'Retention',
     name: 'Habits',
     icon: 'M3 3h18',
     question: 'During how many {unit}s did people do {event}',
@@ -44,6 +45,7 @@ const ANALYSES: Analysis[] = [
   },
   {
     id: 'lifecycle',
+    section: 'Retention',
     name: 'Lifecycle',
     icon: 'M3 3h18',
     question: 'Each {unit}, how many people are new or leave',
@@ -53,6 +55,7 @@ const ANALYSES: Analysis[] = [
   },
   {
     id: 'sources',
+    section: 'Audience',
     name: 'Sources',
     icon: 'M3 3h18',
     question: 'Where do new people come from, by {by}, and how many then do {event}',

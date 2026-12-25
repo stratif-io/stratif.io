@@ -89,6 +89,7 @@ def _detail(unit: str, day: date, counts: tuple[int, ...]) -> str:
 
 
 ANALYSIS = Analysis(
+    section="Retention",
     name="Lifecycle",
     question="Each {unit}, how many people are new, stay, come back or leave",
     words={"unit": Unit()},

@@ -3,7 +3,7 @@ title: Sources, delays, habits, lifecycle and signals
 description: Where new people come from, how long they take, how often they come, who leaves, and what goes with a purchase. Five analyses computed on your own data warehouse.
 ---
 
-Five more questions, each with its page in the menu. They work as the others do: click a word to change it, then read the answer, its table or its SQL.
+Five more questions, each with its page in the menu: Sources in the section **Audience**, Delays and Signals in **Conversion**, Habits and Lifecycle in **Retention**. They work as the others do: click a word to change it, then read the answer, its table or its SQL.
 
 ## Sources
 

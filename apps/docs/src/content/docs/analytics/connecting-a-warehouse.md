@@ -9,6 +9,8 @@ stratif.io looks for your events in the database where they already are, and ask
 2. Click **Add connection**.
 3. Give the credentials, then choose **Use this setup** when the events look right. The pages open. The two other steps, the field map and the advanced options, are there for what you want to change.
 
+To change something later, choose **Setup** in the menu, in the section **Data**.
+
 stratif.io only reads your data. Give it a database user that has no other right. The credentials are stored encrypted, on your own server.
 
 ## Credentials

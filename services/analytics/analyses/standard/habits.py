@@ -56,6 +56,7 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
 
 
 ANALYSIS = Analysis(
+    section="Retention",
     name="Habits",
     question="During how many {unit}s did people do {event}",
     words={"unit": Unit(), "event": Event(any="anything")},

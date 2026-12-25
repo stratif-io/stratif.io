@@ -22,7 +22,11 @@ def test_the_list_says_what_can_be_asked(client):
     habits = next(
         one for one in client.get("/api/analyses").json() if one["id"] == "habits"
     )
-    assert [habits["name"], habits["counts"]] == ["Habits", "people"]
+    assert [habits["section"], habits["name"], habits["counts"]] == [
+        "Retention",
+        "Habits",
+        "people",
+    ]
     assert habits["words"]["event"] == {
         "kind": "event",
         "any": "anything",

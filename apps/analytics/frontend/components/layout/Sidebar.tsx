@@ -1,10 +1,14 @@
+import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { AppSidebar, cn, type SidebarSection } from '@stratif-io/design-system'
+import { AppSidebar, cn, type SidebarItem, type SidebarSection } from '@stratif-io/design-system'
 import {
   Activity,
   LayoutDashboard,
+  MousePointerClick,
   Repeat2,
   Route,
+  SlidersHorizontal,
+  Table2,
   Terminal,
   TrendingUp,
   Users,
@@ -16,6 +20,7 @@ import { useScope } from '@/features/question/hooks/useScope'
 import { writeScope } from '@/lib/scope'
 import { pageAt } from '@/pages'
 import { useAppStore } from '@/stores'
+import type { Section } from '@/types'
 import { ConnectionMenu } from './ConnectionMenu'
 import { ThemeMenu } from './ThemeMenu'
 
@@ -52,20 +57,35 @@ const Lines = ({ d }: { d: string }) => (
   </svg>
 )
 
-type Entry = [path: string, Icon: LucideIcon | typeof Funnel]
+type Icon = LucideIcon | typeof Funnel
+/** The analyses that the server puts in this section. */
+const ANALYSES = 'analyses'
+/** The connection that answers. */
+const SETUP = '/connections/:id'
 
-const QUESTIONS: Entry[] = [
-  ['/dashboard', LayoutDashboard],
-  ['/trends', TrendingUp],
-  ['/funnel', Funnel],
-  ['/retention', Repeat2],
-  ['/paths', Route],
-]
-/** They come after the analyses that the server knows. */
-const DATA: Entry[] = [
-  ['/people', Users],
-  ['/events', Activity],
-  ['/query-studio', Terminal],
+/** What the pages are about. The Overview answers in the same order. */
+const SECTIONS: {
+  name: Section | 'Data'
+  Icon: Icon
+  pages: (typeof ANALYSES | [path: string, Icon: Icon])[]
+}[] = [
+  { name: 'Audience', Icon: Users, pages: [ANALYSES, ['/people', Users]] },
+  {
+    name: 'Behavior',
+    Icon: MousePointerClick,
+    pages: [['/trends', TrendingUp], ['/paths', Route], ANALYSES],
+  },
+  { name: 'Conversion', Icon: Funnel, pages: [['/funnel', Funnel], ANALYSES] },
+  { name: 'Retention', Icon: Repeat2, pages: [['/retention', Repeat2], ANALYSES] },
+  {
+    name: 'Data',
+    Icon: Table2,
+    pages: [
+      ['/events', Activity],
+      ['/query-studio', Terminal],
+      [SETUP, SlidersHorizontal],
+    ],
+  },
 ]
 
 export interface SidebarProps {
@@ -80,11 +100,7 @@ interface Props extends SidebarProps {
   onLeave?: () => void
 }
 
-const pageOf = ([path, Icon]: Entry) => ({
-  path,
-  name: pageAt(path)!.name,
-  icon: <Icon size={16} aria-hidden />,
-})
+const drawn = (Icon: Icon) => <Icon size={16} aria-hidden />
 
 /** The pages, each with the question in its address, then the warehouse and the theme. */
 export function Sidebar({ footerSections, hidden = [], onLeave }: Props) {
@@ -94,35 +110,48 @@ export function Sidebar({ footerSections, hidden = [], onLeave }: Props) {
   const words = useAppStore((state) => state.pageWords)
   const isOpen = useAppStore((state) => state.sidebarOpen) || Boolean(onLeave)
   const setOpen = useAppStore((state) => state.setSidebarOpen)
+  const active = useAppStore((state) => state.activeConnectionId)
   const { data: analyses = [] } = useAnalyses()
 
-  const pages = [
-    ...QUESTIONS.map(pageOf),
-    ...analyses.map(({ id, name, icon }) => ({
-      path: analysisPath(id),
-      name,
-      icon: <Lines d={icon} />,
-    })),
-    ...DATA.map(pageOf),
-  ].filter(({ path }) => !hidden.includes(path))
-  const items = pages.map(({ path, name, icon }) => {
-    const href = `${path}?${writeScope(new URLSearchParams(words[path]), scope)}`
-    return {
-      key: path,
-      label: name,
-      icon,
-      active: pathname === path,
-      href,
-      onClick: () => {
-        navigate(href)
-        onLeave?.()
-      },
-    }
+  const item = (path: string, icon: ReactNode, name = pageAt(path)!.name, href = path) => ({
+    key: path,
+    label: name,
+    icon,
+    active: pathname === path || pathname.startsWith(`${path}/`),
+    href,
+    onClick: () => {
+      navigate(href)
+      onLeave?.()
+    },
   })
+  /** A page that asks something: its address holds the whole question. */
+  const asking = (path: string, icon: ReactNode, name?: string) =>
+    item(path, icon, name, `${path}?${writeScope(new URLSearchParams(words[path]), scope)}`)
+
+  const itemsOf = ({ name, pages }: (typeof SECTIONS)[number]): SidebarItem[] =>
+    pages
+      .flatMap((page) => {
+        if (page === ANALYSES)
+          return analyses
+            .filter(({ section }) => section === name)
+            .map(({ id, name, icon }) => asking(analysisPath(id), <Lines d={icon} />, name))
+        const [path, Icon] = page
+        if (path !== SETUP) return asking(path, drawn(Icon))
+        return active ? item(path.replace(':id', active), drawn(Icon)) : []
+      })
+      .filter(({ key }) => !hidden.some((path) => key.startsWith(path)))
 
   return (
     <AppSidebar
-      sections={[{ label: '', items }]}
+      sections={[
+        { label: '', items: [asking('/dashboard', drawn(LayoutDashboard))] },
+        ...SECTIONS.map((section) => ({
+          label: section.name,
+          // On a phone the menu has the whole screen: it shows every page.
+          icon: onLeave ? undefined : drawn(section.Icon),
+          items: itemsOf(section),
+        })),
+      ]}
       footerSections={footerSections}
       collapsed={!isOpen}
       onCollapse={(collapsed) => setOpen(!collapsed)}

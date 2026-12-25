@@ -90,6 +90,7 @@ def _detail(goal: str | None, signals: list[list]) -> str:
 
 
 ANALYSIS = Analysis(
+    section="Conversion",
     name="Signals",
     question="What do people do before {event}, more than the others,",
     words={"event": Event()},

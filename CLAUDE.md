@@ -86,7 +86,7 @@ install.sh, Dockerfile, docker-compose.yml
 
 ## Adding an analysis
 
-One file in `services/analytics/analyses/standard/`, that ends with `ANALYSIS = Analysis(...)`: the question and its words, one query, the sentence that answers with its table, and the figure that draws it (`analysis.py` says what each one expects). Its page, its entry in the menu, its table and its SQL are made from it, and `test_every_analysis.py` compares its answer on every engine. `habits.py` is the shortest one to start from. Then say what it does in `apps/docs/src/content/docs/analytics/more-questions.md`.
+One file in `services/analytics/analyses/standard/`, that ends with `ANALYSIS = Analysis(...)`: the section of the menu that has it, the question and its words, one query, the sentence that answers with its table, and the figure that draws it (`analysis.py` says what each one expects). Its page, its entry in the menu, its table and its SQL are made from it, and `test_every_analysis.py` compares its answer on every engine. `habits.py` is the shortest one to start from. Then say what it does in `apps/docs/src/content/docs/analytics/more-questions.md`.
 
 A page of its own, as below, is for what a figure cannot draw.
 
@@ -97,7 +97,7 @@ One file in `services/analytics/discovery/known/`, that ends with `TOOL = Tool(.
 ## Adding a page
 
 1. `features/<feature>/<Feature>Page.tsx`, with its hooks in `hooks/`
-2. One line in `pages.ts`, one item in `components/layout/Sidebar.tsx`
+2. One line in `pages.ts`, one in the right section of `components/layout/Sidebar.tsx`
 3. The query in `lib/api/queries.ts`, its types in `types/index.ts`
 4. The route in `services/analytics/api/`, registered in `services/analytics/main.py`
 

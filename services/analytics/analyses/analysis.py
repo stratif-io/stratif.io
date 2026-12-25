@@ -25,7 +25,8 @@ class Answer:
 
 @dataclass(frozen=True)
 class Analysis:
-    # In the menu.
+    # In the menu: its section, then its own name.
+    section: Literal["Audience", "Behavior", "Conversion", "Retention"]
     name: str
     # Its words are between braces. The period and the conditions come after it.
     question: str

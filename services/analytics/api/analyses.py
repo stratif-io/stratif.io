@@ -29,6 +29,7 @@ def get_analyses() -> list[dict]:
     return [
         {
             "id": id,
+            "section": analysis.section,
             "name": analysis.name,
             "icon": analysis.icon,
             "question": analysis.question,

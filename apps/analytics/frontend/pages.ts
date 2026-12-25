@@ -19,7 +19,7 @@ export const pages = [
   page('/funnel', 'Funnel', () =>
     import('@/features/analytics/funnel/FunnelPage').then((m) => m.FunnelPage)
   ),
-  page('/retention', 'Retention', () =>
+  page('/retention', 'Cohorts', () =>
     import('@/features/analytics/retention/RetentionPage').then((m) => m.RetentionPage)
   ),
   page('/paths', 'Paths', () =>
@@ -42,7 +42,7 @@ export const pages = [
   page('/connections/new', 'New connection', () =>
     import('@/features/connections/NewConnectionPage').then((m) => m.NewConnectionPage)
   ),
-  page('/connections/:id/:tab?', 'Connection', () =>
+  page('/connections/:id/:tab?', 'Setup', () =>
     import('@/features/connections/ConnectionDetailPage').then((m) => m.ConnectionDetailPage)
   ),
   page('/query-log', 'Query log', () =>

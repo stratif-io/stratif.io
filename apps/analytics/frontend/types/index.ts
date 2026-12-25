@@ -304,8 +304,12 @@ export type AnalysisWord =
   | { kind: 'unit' }
 
 /** A question that the server has an answer for. */
+/** What a page is about: a part of the menu, and of the Overview. */
+export type Section = 'Audience' | 'Behavior' | 'Conversion' | 'Retention'
+
 export interface Analysis {
   id: string
+  section: Section
   name: string
   /** The lines of a drawing of 24 by 24. */
   icon: string

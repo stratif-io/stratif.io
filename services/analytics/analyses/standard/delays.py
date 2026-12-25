@@ -92,6 +92,7 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
 
 
 ANALYSIS = Analysis(
+    section="Conversion",
     name="Delays",
     question="How long after {start} do people do {end}",
     words={"start": Event(step="first"), "end": Event(step="last")},

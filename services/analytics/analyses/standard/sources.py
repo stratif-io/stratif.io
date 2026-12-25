@@ -107,6 +107,7 @@ def _best(
 
 
 ANALYSIS = Analysis(
+    section="Audience",
     name="Sources",
     question="Where do new people come from, by {by}, and how many then do {event}",
     words={
