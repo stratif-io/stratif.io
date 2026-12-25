@@ -46,6 +46,9 @@ const WAREHOUSE: Record<string, Answer> = {
   '/api/pivot/options': { dimensions: PROPERTIES, measures: [], numeric_dimensions: [] },
   '/api/pivot?event_name': { data: EVENTS },
   '/api/pivot?date': { data: [{ date: '2024-12-25', count_events: 10 }] },
+  '/api/path-funnel/first-steps': {
+    steps: ['Signed up', 'Opened project', 'Created project', 'Upgraded plan'],
+  },
 }
 
 /**

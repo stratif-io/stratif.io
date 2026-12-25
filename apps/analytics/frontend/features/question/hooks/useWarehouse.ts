@@ -12,7 +12,7 @@ import { useScope } from './useScope'
 
 /** What we know of a warehouse before any question: its properties, its events, its days. */
 
-const daysAgo = (days: number) => format(subDays(new Date(), days), 'yyyy-MM-dd')
+export const daysAgo = (days: number) => format(subDays(new Date(), days), 'yyyy-MM-dd')
 const about = (querySnippet: string) => ({
   meta: { cardName: 'Your events', querySnippet, auxiliary: true },
 })

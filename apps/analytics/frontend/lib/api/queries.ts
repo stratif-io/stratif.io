@@ -230,6 +230,17 @@ export const fetchPathAnalysis = (
   return fetchApi<PathAnalysisResponse>(`/api/path-analysis?${searchParams}`, undefined, opts)
 }
 
+/** The steps of a funnel to start with. None when no event leads to another. */
+export const fetchFirstSteps = async (params: { connection_id?: string; start_date?: string }) => {
+  const asked = new URLSearchParams(Object.entries(params).filter(([, value]) => value))
+  const { steps } = await fetchApi<{ steps: string[] }>(
+    `/api/path-funnel/first-steps?${asked}`,
+    undefined,
+    { meta: { cardName: 'Funnel', querySnippet: 'its first steps', auxiliary: true } }
+  )
+  return steps
+}
+
 export const fetchPathFunnel = (
   params: {
     events: string[]
