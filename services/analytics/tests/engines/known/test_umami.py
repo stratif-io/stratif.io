@@ -233,6 +233,7 @@ def test_an_answer_changes_what_is_found(search):
 def test_the_answers_are_kept_with_the_settings(search):
     """So that the next search starts from them, even if the first guess changed."""
     assert search(pages=["path"])["settings"]["answers"] == {
+        "tool": ["Umami"],
         "website": [SHOP],
         "counted": ["pages", "events"],
         "pages": ["path"],

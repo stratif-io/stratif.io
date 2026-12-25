@@ -3,6 +3,9 @@
 import re
 from dataclasses import dataclass, field
 
+# Who, when and what: the columns that every setup gives.
+CORE = ("user_id", "timestamp", "event_name")
+
 
 @dataclass(frozen=True)
 class Property:
@@ -16,13 +19,9 @@ class Property:
 
 @dataclass
 class Found:
-    """The events of a database. The columns are those of the query, or of the table."""
+    """The events of a database: ``user_id``, ``timestamp``, ``event_name``, and more."""
 
-    query: str = ""
-    table: str = ""
-    user_id: str = "user_id"
-    timestamp: str = "timestamp"
-    event_name: str = "event_name"
+    query: str
     properties: list[Property] = field(default_factory=list)
     # The names of the properties worth a filter. Every question says the first two.
     filters: list[str] = field(default_factory=list)

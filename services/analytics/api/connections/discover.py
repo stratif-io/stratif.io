@@ -7,8 +7,8 @@ from pydantic import BaseModel
 
 from services.analytics.discovery import Search, search
 from services.analytics.discovery.ask import Question
-from services.analytics.discovery.found import Found, Property
-from services.analytics.discovery.preview import Preview, preview
+from services.analytics.discovery.found import CORE, Found, Property
+from services.analytics.discovery.preview import Preview, preview, warnings
 from services.analytics.services.analytics_db import (
     AnalyticsDatabase,
     source_of_events,
@@ -45,28 +45,29 @@ def discover_events(warehouse: WarehouseDep, body: DiscoverBody) -> Discovery:
         if not done:
             raise HTTPException(404, "No events were found")
         found = done.found
-        source = source_of_events(backend, found.table, found.query)
-        columns = (found.user_id, found.timestamp, found.event_name)
-        events = backend.build_events_cte(source, *columns, [])
+        source = source_of_events(backend, "", found.query)
+        events = backend.build_events_cte(source, *CORE, [])
+        db = AnalyticsDatabase(conn, backend, events)
+        seen = preview(db)
         return Discovery(
             tool=done.tool,
             questions=done.questions,
             settings=_settings(connection, done),
             filters=_filters(connection, found),
-            preview=preview(AnalyticsDatabase(conn, backend, events)),
-            notes=found.notes,
+            preview=seen,
+            notes=[*found.notes, *warnings(db, seen)],
         )
 
 
 def _settings(connection: str, done: Search) -> SchemaConfigBody:
     found = done.found
+    user_id, timestamp, event_name = CORE
     return SchemaConfigBody(
         events_query=found.query,
-        events_table=found.table,
         answers={question.id: question.answer for question in done.questions},
-        user_id_field=found.user_id,
-        timestamp_field=found.timestamp,
-        event_name_field=found.event_name,
+        user_id_field=user_id,
+        timestamp_field=timestamp,
+        event_name_field=event_name,
         custom_properties=[
             CustomProperty(
                 id=_id(connection, one),

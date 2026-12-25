@@ -88,7 +88,7 @@ def find(tables: Tables, ask: Ask) -> Found:
     if "event_data" in tables:
         data, join = _data(tables, event, site, set(columns))
         properties += data
-        columns |= {one.path: f"d.{_quoted(tables, one.path)}" for one in data}
+        columns |= {one.path: f"d.{tables.quoted(one.path)}" for one in data}
         joins += join
     return Found(
         query=tables.select(columns, *joins, f"WHERE {of_site}\n  AND {counted}"),
@@ -233,13 +233,8 @@ def _data(
         return [], []
     rows = tables.select(columns, f"FROM {data}", of_site, f"GROUP BY {link}")
     lines = rows.replace("\n", "\n  ")
-    same = f"d.{_quoted(tables, 'event_id')} = {event['event_id']}"
+    same = f"d.{tables.quoted('event_id')} = {event['event_id']}"
     return properties, [f"LEFT JOIN (\n  {lines}\n) AS d ON {same}"]
-
-
-def _quoted(tables: Tables, name: str) -> str:
-    mark = tables.backend.identifier_quote_char
-    return f"{mark}{name}{mark}"
 
 
 TOOL = Tool(

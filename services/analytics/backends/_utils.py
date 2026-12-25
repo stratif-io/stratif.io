@@ -164,6 +164,7 @@ def infer_type(sql_type: str) -> str:
             "DOUBLE",
             "DECIMAL",
             "NUMERIC",
+            "NUMBER",
             "REAL",
             "HUGEINT",
             "BIGINT",

@@ -232,6 +232,47 @@ def run(api: TestClient, connection: str) -> Callable[[str], list[list]]:
     return run
 
 
+@pytest.fixture(scope="module")
+def filled(api, request, tmp_path_factory) -> Iterator[Callable[[str, str], str]]:
+    """A connection to a database of its own: ``filled("sqlite", "CREATE TABLE …")``.
+
+    Snowflake and Databricks give a schema. It is dropped at the end.
+    """
+    connections, undo = [], []
+    module = request.module.__name__.rpartition("test_")[-1]
+
+    def empty(engine: str, credentials: dict, name: str) -> dict:
+        if "file_path" in credentials:
+            return {"file_path": str(tmp_path_factory.mktemp(engine) / name)}
+        place = "SCHEMA" if "schema" in credentials else "DATABASE"
+        run(engine, credentials, f"DROP {place} IF EXISTS {name}")
+        run(engine, credentials, f"CREATE {place} {name}")
+        undo.append((engine, credentials, f"DROP {place} {name}"))
+        return {**credentials, place.lower(): name}
+
+    def run(engine: str, credentials: dict, script: str) -> None:
+        backend = get_backend(engine)
+        conn = backend.open(backend.parse_credentials(credentials), read_only=False)
+        for step in filter(str.strip, script.split(";")):
+            backend.execute(conn, step, None)
+        conn.close()
+
+    def filled(engine: str, script: str) -> str:
+        name = f"test_{module}_{len(connections) + 1}"
+        credentials = request.getfixturevalue(f"{engine}_credentials")
+        credentials = empty(engine, credentials, name)
+        run(engine, credentials, script)
+        body = {"name": name, "db_type": engine, "credentials": credentials}
+        connections.append(api.post("/api/connections/", json=body).json()["id"])
+        return connections[-1]
+
+    yield filled
+    for connection in connections:
+        api.delete(f"/api/connections/{connection}")
+    for step in undo:
+        run(*step)
+
+
 # ── Backends alone ───────────────────────────────────────────────────────────
 
 

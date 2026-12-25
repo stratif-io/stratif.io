@@ -1,10 +1,25 @@
 """The tables of a database, and what it takes to write a query on them."""
 
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
+from dataclasses import dataclass
 
 from services.analytics.backends._utils import infer_type
 from services.analytics.backends.base import DatabaseBackend, TableInfo
+
+# Enough rows to know what a column holds, and few enough to read them at once.
+FIRST_ROWS = 10_000
+
+
+@dataclass(frozen=True)
+class Sample:
+    """What the first rows say of a column, as texts."""
+
+    filled: int
+    values: int
+    low: str
+    high: str
 
 
 class Table(Mapping[str, str]):
@@ -34,6 +49,17 @@ class Table(Mapping[str, str]):
         name = self._columns[column].name.replace(mark, mark * 2)
         return f"{self.alias}.{mark}{name}{mark}"
 
+    def name_of(self, column: str) -> str:
+        """The name with its capitals, that can separate words: ``createdAt``."""
+        return self._columns[column].name
+
+    def sql_type_of(self, column: str) -> str:
+        """``varchar`` for a ``VARCHAR(20)``, ``date`` for a ``Nullable(Date)``."""
+        raw = self._columns[column].type.lower()
+        return (
+            re.sub(r"nullable\(|lowcardinality\(", "", raw).partition("(")[0].strip(")")
+        )
+
     def type_of(self, column: str) -> str:
         """``string``, ``number``, ``boolean`` or ``timestamp``."""
         return infer_type(self._columns[column].type)
@@ -44,8 +70,10 @@ class Tables:
 
     def __init__(self, backend: DatabaseBackend, conn, infos: Iterable[TableInfo]):
         self.backend = backend
-        self._conn = conn
-        self._infos = {_last(info.name).lower(): info for info in infos}
+        self.conn = conn
+        self._infos = {last_name(info.name): info for info in infos}
+        self._samples: dict[str, dict[str, Sample]] = {}
+        self._doubles: dict[tuple[str, str], bool] = {}
 
     def __contains__(self, name: str) -> bool:
         return name in self._infos
@@ -60,13 +88,74 @@ class Tables:
         return Table(self._infos[name], alias, self.backend)
 
     def rows(self, query: str) -> list[tuple]:
-        return self.backend.execute(self._conn, query, None)
+        return self.backend.execute(self.conn, query, None)
+
+    def forget_unreadable(self) -> list[str]:
+        """Leaves out the tables that give an error: a view on a table that is gone."""
+        unreadable = []
+        for name in self:
+            try:
+                self.sample(name)
+            except Exception:
+                # This gives an error too, when the database is what does not answer.
+                self.rows("SELECT 1")
+                unreadable.append(name)
+                # Without a table to read, the reason is worth more than their names.
+                if len(unreadable) == len(self):
+                    raise
+        return [self._infos.pop(name).name for name in unreadable]
+
+    def sample(self, name: str) -> dict[str, Sample]:
+        """What each column of a table holds, read once."""
+        if name not in self._samples:
+            table = self.table(name, "t")
+            texts, reads = [], []
+            for number, value in enumerate(table.values()):
+                texts.append(f"{self.backend.cast_to_text(value)} AS c{number}")
+                reads += [
+                    read.format(f"c{number}")
+                    for read in (
+                        "COUNT({})",
+                        "COUNT(DISTINCT {})",
+                        "MIN({})",
+                        "MAX({})",
+                    )
+                ]
+            rows = f"SELECT {', '.join(texts)} FROM {table} LIMIT {FIRST_ROWS}"
+            found = self.rows(f"SELECT {', '.join(reads)} FROM ({rows}) AS some_rows")[
+                0
+            ]
+            self._samples[name] = {
+                column: Sample(*found[4 * number : 4 * number + 4])
+                for number, column in enumerate(table)
+            }
+        return self._samples[name]
+
+    def is_unique(self, name: str, column: str) -> bool:
+        """Whether no two rows have the same value, in the whole table."""
+        sample = self.sample(name)[column]
+        if sample.values < sample.filled:
+            return False
+        if sample.filled < FIRST_ROWS:
+            return True
+        if (name, column) not in self._doubles:
+            table = self.table(name, "t")
+            doubles = self.rows(
+                f"SELECT {table[column]} FROM {table} WHERE {table[column]} IS NOT NULL "
+                "GROUP BY 1 HAVING COUNT(*) > 1 LIMIT 1"
+            )
+            self._doubles[name, column] = bool(doubles)
+        return not self._doubles[name, column]
+
+    def quoted(self, name: str) -> str:
+        """A name that we gave, as Snowflake keeps it: without capitals."""
+        mark = self.backend.identifier_quote_char
+        return f"{mark}{name}{mark}"
 
     def select(self, columns: dict[str, str], *clauses: str) -> str:
         """A query that people can read and change: one column per line."""
-        mark = self.backend.identifier_quote_char
         lines = ",\n".join(
-            f"  {value} AS {mark}{name}{mark}" for name, value in columns.items()
+            f"  {value} AS {self.quoted(name)}" for name, value in columns.items()
         )
         return "\n".join([f"SELECT\n{lines}", *filter(None, clauses)])
 
@@ -103,5 +192,6 @@ def by_schema(backend: DatabaseBackend, conn) -> dict[str, Tables]:
     return {name: Tables(backend, conn, schemas[name]) for name in sorted(schemas)}
 
 
-def _last(name: str) -> str:
-    return name.rpartition(".")[2]
+def last_name(table: str) -> str:
+    """``sales.Orders`` is ``orders`` for the search."""
+    return table.rpartition(".")[2].lower()

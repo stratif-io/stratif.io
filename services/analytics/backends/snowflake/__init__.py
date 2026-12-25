@@ -201,7 +201,8 @@ class SnowflakeBackend:
                 # Avoids LATERAL FLATTEN, which is slow / buggy on fakesnow.
                 import json as _json
 
-                keys: set[str] = set()
+                # Whether every value that was read is a number.
+                keys: dict[str, bool] = {}
                 try:
                     cur_s = conn.cursor()
                     try:
@@ -213,17 +214,25 @@ class SnowflakeBackend:
                             if val is None:
                                 continue
                             obj = val if isinstance(val, dict) else _json.loads(val)
-                            if isinstance(obj, dict):
-                                keys.update(obj.keys())
+                            if not isinstance(obj, dict):
+                                continue
+                            for key, said in obj.items():
+                                is_number = type(said) in (int, float)
+                                if said is not None:
+                                    keys[key] = keys.get(key, True) and is_number
                     finally:
                         with contextlib.suppress(Exception):
                             cur_s.close()
                 except Exception:
-                    keys = set()
+                    keys = {}
                 if keys:
                     for key in sorted(keys):
                         proposed.append(
-                            {"name": key, "path": f"{col.name}.{key}", "type": "string"}
+                            {
+                                "name": key,
+                                "path": f"{col.name}.{key}",
+                                "type": "number" if keys[key] else "string",
+                            }
                         )
                 else:
                     proposed.append(

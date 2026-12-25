@@ -13,8 +13,9 @@ class Question(BaseModel):
     id: str
     text: str
     options: list[Option]
-    # Several options can be chosen, and one is always enough.
     several: bool
+    # Whether nothing at all is an answer.
+    optional: bool = False
     answer: list[str]
 
 
@@ -32,30 +33,38 @@ class Ask:
     def one(
         self, id: str, text: str, options: list[Option], guess: str | None = None
     ) -> str:
-        return self._answer(id, text, options, [guess or options[0].value], False)[0]
+        answer = self._given(id, options)
+        if len(answer) != 1:
+            answer = [guess or options[0].value]
+        self._keep(id=id, text=text, options=options, several=False, answer=answer)
+        return answer[0]
 
     def several(
-        self, id: str, text: str, options: list[Option], guess: list[str]
-    ) -> list[str]:
-        return self._answer(id, text, options, guess, True)
-
-    def _answer(
         self,
         id: str,
         text: str,
         options: list[Option],
         guess: list[str],
-        several: bool,
+        optional: bool = False,
     ) -> list[str]:
-        given = self._answers.get(id, [])
-        # An answer of last month may name something that is gone.
-        answer = [option.value for option in options if option.value in given]
-        if not answer or (len(answer) > 1 and not several):
+        answer = self._given(id, options)
+        is_none = optional and self._answers.get(id) == []
+        if not answer and not is_none:
             answer = guess
-        if len(options) > 1:
-            self.questions.append(
-                Question(
-                    id=id, text=text, options=options, several=several, answer=answer
-                )
-            )
+        self._keep(
+            id=id,
+            text=text,
+            options=options,
+            several=True,
+            optional=optional,
+            answer=answer,
+        )
         return answer
+
+    def _given(self, id: str, options: list[Option]) -> list[str]:
+        """Without those that are gone since: a setup can be searched again."""
+        given = self._answers.get(id, [])
+        return [option.value for option in options if option.value in given]
+
+    def _keep(self, **question: object) -> None:
+        self.questions.append(Question.model_validate(question))
