@@ -5,7 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
+
+
+class Credentials(BaseModel):
+    """What opens a database. Its errors reach the log: without the values."""
+
+    model_config = ConfigDict(hide_input_in_errors=True)
 
 
 @dataclass
