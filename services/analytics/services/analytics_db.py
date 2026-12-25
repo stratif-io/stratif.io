@@ -340,6 +340,13 @@ async def open_analytics_db(
         if schema_config and schema_config.events_table
         else "events"
     )
+    events_query: str = schema_config.events_query if schema_config else ""
+    # Its own lines: the last one of a query can be a comment.
+    source = (
+        f"(\n{events_query}\n) AS source"
+        if events_query
+        else backend.table_expr(events_table)
+    )
     custom_props: list[dict] = (
         [
             {
@@ -369,6 +376,7 @@ async def open_analytics_db(
         or ts_f != "timestamp"
         or en_f != "event_name"
         or events_table != "events"
+        or bool(events_query)
     )
 
     filter_config = conn_obj.filter_config
@@ -469,20 +477,18 @@ async def open_analytics_db(
         return prop_exprs, f_exprs
 
     events_cte = (
-        backend.build_events_cte(events_table, uid_f, ts_f, en_f, custom_props)
+        backend.build_events_cte(source, uid_f, ts_f, en_f, custom_props)
         if needs_remap
         else None
     )
 
-    _quoted_table = ".".join(f"{_iq}{p}{_iq}" for p in events_table.split("."))
-
     def _get_available_columns(
         conn: object, col_types: dict[str, str]
-    ) -> frozenset[str]:
-        if _get_col_types:
-            return frozenset(col_types.keys())
-        cols = backend.get_table_columns(conn, _quoted_table)
-        return cols or frozenset()
+    ) -> frozenset[str] | None:
+        """Of a table read as it is: otherwise the settings already say them."""
+        if needs_remap:
+            return None
+        return frozenset(col_types) or backend.get_table_columns(conn, source) or None
 
     pool_key = (
         backend.pool_key(connection_id, credentials) if backend.use_pool else None
@@ -503,16 +509,16 @@ async def open_analytics_db(
             raise
 
         # Asked once per connection: it is one more round trip to the warehouse.
-        if _get_col_types and _quoted_table not in kept:
-            kept[_quoted_table] = _get_col_types(conn, _quoted_table)
-        col_types: dict[str, str] = kept.get(_quoted_table, {})
+        if _get_col_types and source not in kept:
+            kept[source] = _get_col_types(conn, source)
+        col_types: dict[str, str] = kept.get(source, {})
         custom_prop_exprs, filter_exprs = _build_exprs(col_types)
 
         db = AnalyticsDatabase(
             conn,
             backend,
             events_cte=events_cte,
-            available_columns=_get_available_columns(conn, col_types) or None,
+            available_columns=_get_available_columns(conn, col_types),
             filter_fields=filter_fields,
             filter_exprs=filter_exprs,
             custom_props=custom_props,

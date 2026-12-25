@@ -11,7 +11,9 @@ from pydantic import BaseModel
 from services.analytics.backends._utils import (
     finite,
     infer_type,
+    percent_params,
     pick_events_table,
+    quoted,
     suggest_fields,
 )
 from services.analytics.backends.base import ColumnInfo, SchemaInfo
@@ -122,8 +124,7 @@ class SnowflakeBackend:
         try:
             cursor = conn.cursor()
             try:
-                quoted = ".".join(f'"{p}"' for p in table.split("."))
-                cursor.execute(f"SELECT * FROM {quoted} LIMIT 0")
+                cursor.execute(f"SELECT * FROM {self.table_expr(table)} LIMIT 0")
                 return [d[0] for d in cursor.description or []]
             finally:
                 with contextlib.suppress(Exception):
@@ -233,7 +234,7 @@ class SnowflakeBackend:
 
     def execute(self, conn: Any, query: str, params: list | None) -> list[tuple]:
         if params:
-            query = query.replace("?", "%s")
+            query = percent_params(query)
         cursor = conn.cursor()
         try:
             cursor.execute(query, params or None)
@@ -246,7 +247,7 @@ class SnowflakeBackend:
         self, conn: Any, query: str, params: list | None
     ) -> tuple[list[str], list[tuple]]:
         if params:
-            query = query.replace("?", "%s")
+            query = percent_params(query)
         cursor = conn.cursor()
         try:
             cursor.execute(query, params or None)
@@ -259,16 +260,18 @@ class SnowflakeBackend:
             with contextlib.suppress(Exception):
                 cursor.close()
 
+    def table_expr(self, name: str) -> str:
+        return quoted(name, '"')
+
     def build_events_cte(
         self,
-        source_table: str,
+        source: str,
         uid_field: str,
         ts_field: str,
         en_field: str,
         custom_props: list[dict],
     ) -> str:
         q = '"'
-        quoted_table = ".".join(f"{q}{p}{q}" for p in source_table.split("."))
         core = f"{q}{uid_field}{q} AS user_id, {q}{ts_field}{q} AS timestamp, {q}{en_field}{q} AS event_name"
         remapped_src = {uid_field, ts_field, en_field}
         extra_cols = sorted(
@@ -278,7 +281,7 @@ class SnowflakeBackend:
         extras = (
             (", " + ", ".join(f"{q}{c}{q}" for c in extra_cols)) if extra_cols else ""
         )
-        return f"(SELECT {core}{extras} FROM {quoted_table})"
+        return f"(SELECT {core}{extras} FROM {source})"
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         q = query.strip()

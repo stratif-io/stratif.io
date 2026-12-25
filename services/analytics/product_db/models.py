@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from services.analytics.product_db.base import Base
@@ -49,6 +49,8 @@ class ConnectionSchemaConfig(Base):
         String, nullable=False, default="event_name"
     )
     events_table: Mapped[str] = mapped_column(String, nullable=False, default="events")
+    events_query: Mapped[str] = mapped_column(String, nullable=False, default="")
+    answers: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     session_timeout_minutes: Mapped[int] = mapped_column(
         Integer, nullable=False, default=30
     )

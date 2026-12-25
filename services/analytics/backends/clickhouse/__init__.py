@@ -9,7 +9,9 @@ from pydantic import BaseModel
 
 from services.analytics.backends._utils import (
     infer_type,
+    percent_params,
     pick_events_table,
+    quoted,
     sample_property_types,
     suggest_fields,
 )
@@ -24,6 +26,7 @@ _DATE_TRUNC_MAP = {
     "quarter": "toStartOfQuarter",
     "year": "toStartOfYear",
 }
+
 
 _FROM_TABLE_RE = re.compile(r"\bFROM\s+(`[^`]+`|\S+)", re.IGNORECASE)
 
@@ -112,8 +115,7 @@ class ClickHouseBackend:
 
     def get_columns_for_browse(self, conn: Any, table: str) -> list[str]:
         try:
-            quoted = ".".join(f"`{p}`" for p in table.split("."))
-            result = conn.query(f"SELECT * FROM {quoted} LIMIT 0")
+            result = conn.query(f"SELECT * FROM {self.table_expr(table)} LIMIT 0")
             return list(result.column_names) if result.column_names else []
         except Exception:
             return []
@@ -257,7 +259,7 @@ class ClickHouseBackend:
 
     def execute(self, conn: Any, query: str, params: list | None) -> list[tuple]:
         if params:
-            query = query.replace("?", "%s")
+            query = percent_params(query)
         creds = getattr(conn, "_creds", None)
         always_final = getattr(creds, "always_final", False)
         if always_final:
@@ -269,7 +271,7 @@ class ClickHouseBackend:
         self, conn: Any, query: str, params: list | None
     ) -> tuple[list[str], list[tuple]]:
         if params:
-            query = query.replace("?", "%s")
+            query = percent_params(query)
         creds = getattr(conn, "_creds", None)
         always_final = getattr(creds, "always_final", False)
         if always_final:
@@ -278,16 +280,18 @@ class ClickHouseBackend:
         columns = list(result.column_names)
         return columns, _rows(result)
 
+    def table_expr(self, name: str) -> str:
+        return quoted(name, "`")
+
     def build_events_cte(
         self,
-        source_table: str,
+        source: str,
         uid_field: str,
         ts_field: str,
         en_field: str,
         custom_props: list[dict],
     ) -> str:
         q = "`"
-        quoted_table = ".".join(f"{q}{p}{q}" for p in source_table.split("."))
         core = f"{q}{uid_field}{q} AS user_id, {q}{ts_field}{q} AS timestamp, {q}{en_field}{q} AS event_name"
         remapped_src = {uid_field, ts_field, en_field}
         extra_cols = sorted(
@@ -297,7 +301,7 @@ class ClickHouseBackend:
         extras = (
             (", " + ", ".join(f"{q}{c}{q}" for c in extra_cols)) if extra_cols else ""
         )
-        return f"(SELECT {core}{extras} FROM {quoted_table})"
+        return f"(SELECT {core}{extras} FROM {source})"
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         q = query.strip()

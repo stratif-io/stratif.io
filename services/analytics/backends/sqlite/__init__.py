@@ -76,8 +76,7 @@ class SQLiteBackend:
 
     def get_columns_for_browse(self, conn: Any, table: str) -> list[str]:
         try:
-            quoted = ".".join(f'"{p}"' for p in table.split("."))
-            cursor = conn.execute(f"SELECT * FROM {quoted} LIMIT 0")
+            cursor = conn.execute(f"SELECT * FROM {self.table_expr(table)} LIMIT 0")
             return [d[0] for d in cursor.description or []]
         except Exception:
             return []
@@ -209,9 +208,13 @@ class SQLiteBackend:
         rows = cursor.fetchall()
         return columns, rows
 
+    def table_expr(self, name: str) -> str:
+        # ``main``: the table, not a step of the query that has the same name.
+        return f'main."{name}"'
+
     def build_events_cte(
         self,
-        source_table: str,
+        source: str,
         uid_field: str,
         ts_field: str,
         en_field: str,
@@ -227,8 +230,7 @@ class SQLiteBackend:
         extras = (
             (", " + ", ".join(f"{q}{c}{q}" for c in extra_cols)) if extra_cols else ""
         )
-        # ``main``: the table, not a step of the query that has the same name.
-        return f'(SELECT {core}{extras} FROM main."{source_table}")'
+        return f"(SELECT {core}{extras} FROM {source})"
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         return _EVENTS_REF_RE.sub(lambda m: f"{m.group(1)} {cte_body}", query.strip())

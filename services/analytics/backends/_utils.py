@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections.abc import Callable
 from typing import Any
@@ -27,17 +28,45 @@ def validate_identifier(name: str | None, *, label: str = "identifier") -> None:
         raise ValueError(f"Invalid {label}: {name!r}")
 
 
+def quoted(name: str, mark: str) -> str:
+    """``sales.orders`` between the quotes of an engine, part by part."""
+    return ".".join(f"{mark}{part}{mark}" for part in name.split("."))
+
+
+# Comments, names and texts: a sign between them is only a sign.
+_ASIDE = r"""--[^\n]*|/\*.*?\*/|"[^"]*"|`[^`]*`"""
+_PARAMS = re.compile(rf"{_ASIDE}|'(?:[^']|'')*'|\?", re.DOTALL)
+_PARAMS_WITH_ESCAPES = re.compile(rf"{_ASIDE}|'(?:[^'\\]|\\.|'')*'|\?", re.DOTALL)
+
+
+def write_params(
+    query: str, written: Callable[[int], str], *, escapes: bool = True
+) -> str:
+    """The query, with each ``?`` written the way a driver wants it.
+
+    ``escapes``: in the texts of this engine, ``\\'`` is a quote and not the end.
+    """
+    pattern = _PARAMS_WITH_ESCAPES if escapes else _PARAMS
+    numbers = itertools.count()
+    return pattern.sub(
+        lambda found: written(next(numbers)) if found[0] == "?" else found[0], query
+    )
+
+
+def percent_params(query: str, *, escapes: bool = True) -> str:
+    """For the drivers that want ``%s``, and that read any other ``%`` too."""
+    return write_params(query.replace("%", "%%"), lambda _: "%s", escapes=escapes)
+
+
 def _to_named_params(query: str, params: list[Any]) -> tuple[str, dict[str, Any]]:
     """Convert positional ? params to named :p0, :p1, ... params."""
     named: dict[str, Any] = {}
-    parts = query.split("?")
-    result: list[str] = [parts[0]]
-    for i, part in enumerate(parts[1:]):
-        key = f"p{i}"
-        named[key] = params[i] if i < len(params) else None
-        result.append(f":{key}")
-        result.append(part)
-    return "".join(result), named
+
+    def name(i: int) -> str:
+        named[f"p{i}"] = params[i] if i < len(params) else None
+        return f":p{i}"
+
+    return write_params(query, name), named
 
 
 _KNOWN_USER_ID = ("user_id", "userid", "user", "account_id", "customer_id", "uid")

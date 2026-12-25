@@ -13,6 +13,7 @@ from services.analytics.backends._utils import (
     finite,
     infer_type,
     pick_events_table,
+    quoted,
     suggest_fields,
 )
 from services.analytics.backends.base import ColumnInfo, SchemaInfo
@@ -311,20 +312,22 @@ class DatabricksBackend:
             with contextlib.suppress(Exception):
                 cursor.close()
 
+    def table_expr(self, name: str) -> str:
+        return quoted(name, "`")
+
     def build_events_cte(
         self,
-        source_table: str,
+        source: str,
         uid_field: str,
         ts_field: str,
         en_field: str,
         custom_props: list[dict],
     ) -> str:
         q = "`"
-        quoted_table = ".".join(f"{q}{p}{q}" for p in source_table.split("."))
         core = f"{q}{uid_field}{q} AS user_id, {q}{ts_field}{q} AS timestamp, {q}{en_field}{q} AS event_name"
         remapped_src = {uid_field, ts_field, en_field}
         excl = ", ".join(f"{q}{c}{q}" for c in sorted(remapped_src))
-        return f"(SELECT {core}, * EXCEPT ({excl}) FROM {quoted_table})"
+        return f"(SELECT {core}, * EXCEPT ({excl}) FROM {source})"
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         q = query.strip()

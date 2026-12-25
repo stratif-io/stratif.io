@@ -60,14 +60,21 @@ class DatabaseBackend(Protocol):
     def execute_with_columns(
         self, conn: Any, query: str, params: list | None
     ) -> tuple[list[str], list[tuple]]: ...
+    def table_expr(self, name: str) -> str:
+        """A table as it is written after FROM. ``sales.orders`` has two parts."""
+        ...
+
     def build_events_cte(
         self,
-        source_table: str,
+        source: str,
         uid_field: str,
         ts_field: str,
         en_field: str,
         custom_props: list[dict],
-    ) -> str: ...
+    ) -> str:
+        """The events with the names we use. ``source`` is what comes after FROM."""
+        ...
+
     def prepend_events_cte(self, cte_body: str, query: str) -> str: ...
     def date_trunc(self, unit: str, col: str) -> str: ...
     def add_days(self, day: str, days: str) -> str: ...

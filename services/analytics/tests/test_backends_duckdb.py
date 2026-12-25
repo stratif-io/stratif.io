@@ -191,7 +191,7 @@ class TestDuckDBDetectSchema:
 class TestDuckDBCTE:
     def test_build_events_cte_with_remap(self, backend):
         cte = backend.build_events_cte(
-            source_table="raw_events",
+            source='"raw_events"',
             uid_field="uid",
             ts_field="ts",
             en_field="action",
