@@ -17,8 +17,10 @@ from services.analytics.backends._utils import (
     quoted,
     sample_property_types,
     suggest_fields,
+    tables_of,
+    text_as_it_is,
 )
-from services.analytics.backends.base import ColumnInfo, SchemaInfo
+from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.duckdb.credentials import DuckDBCredentials
 
 
@@ -120,6 +122,22 @@ class DuckDBBackend:
             {"name": r[0], "full_name": f"{schema}.{r[0]}", "kind": "table"}
             for r in rows
         ]
+
+    def read_tables(self, conn: Any) -> list[TableInfo]:
+        columns = conn.execute(
+            "SELECT schema_name, table_name, column_name, data_type "
+            "FROM duckdb_columns() "
+            "WHERE NOT internal AND database_name = current_database() "
+            "ORDER BY schema_name, table_name, column_index"
+        ).fetchall()
+        links = conn.execute(
+            "SELECT schema_name, table_name, constraint_column_names[1], schema_name, "
+            "referenced_table, referenced_column_names[1] FROM duckdb_constraints() "
+            "WHERE constraint_type = 'FOREIGN KEY' AND len(constraint_column_names) = 1 "
+            "AND database_name = current_database()"
+        ).fetchall()
+        here = conn.execute("SELECT current_schema()").fetchall()[0][0]
+        return tables_of(columns, links, here)
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
         tables_result = conn.execute(
@@ -279,8 +297,17 @@ class DuckDBBackend:
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)
 
+    def text(self, value: str) -> str:
+        return text_as_it_is(value)
+
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
+
+    def as_timestamp(self, expr: str) -> str:
+        return f"CAST({expr} AS TIMESTAMP)"
+
+    def from_epoch(self, seconds: str) -> str:
+        return f"make_timestamp(CAST(({seconds}) * 1e6 AS BIGINT))"
 
     def contains(self, expr: str) -> str:
         return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"

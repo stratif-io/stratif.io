@@ -15,8 +15,10 @@ from services.analytics.backends._utils import (
     pick_events_table,
     quoted,
     suggest_fields,
+    tables_of,
+    text_with_escapes,
 )
-from services.analytics.backends.base import ColumnInfo, SchemaInfo
+from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.snowflake.credentials import SnowflakeCredentials
 
 
@@ -150,6 +152,18 @@ class SnowflakeBackend:
         finally:
             with contextlib.suppress(Exception):
                 cursor.close()
+
+    def read_tables(self, conn: Any) -> list[TableInfo]:
+        columns = self.execute(
+            conn,
+            "SELECT table_schema, table_name, column_name, data_type "
+            "FROM information_schema.columns "
+            "WHERE table_schema <> 'INFORMATION_SCHEMA' "
+            "ORDER BY table_schema, table_name, ordinal_position",
+            None,
+        )
+        here = self.execute(conn, "SELECT current_schema()", None)[0][0]
+        return tables_of(columns, [], here)
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
         tables = self.get_tables(conn)
@@ -312,8 +326,17 @@ class SnowflakeBackend:
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)
 
+    def text(self, value: str) -> str:
+        return text_with_escapes(value)
+
     def cast_to_text(self, expr: str) -> str:
         return f"{expr}::string"
+
+    def as_timestamp(self, expr: str) -> str:
+        return f"CAST({expr} AS TIMESTAMP_NTZ)"
+
+    def from_epoch(self, seconds: str) -> str:
+        return f"TO_TIMESTAMP_NTZ({seconds})"
 
     def contains(self, expr: str) -> str:
         return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"

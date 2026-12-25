@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import itertools
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
-from services.analytics.backends.base import ColumnInfo
+from services.analytics.backends.base import ColumnInfo, TableInfo
 
 # Permissive identifier pattern: letters, digits, underscore, dash, dot.
 # Dot allowed so callers can pass "schema.table" where relevant.
@@ -31,6 +31,41 @@ def validate_identifier(name: str | None, *, label: str = "identifier") -> None:
 def quoted(name: str, mark: str) -> str:
     """``sales.orders`` between the quotes of an engine, part by part."""
     return ".".join(f"{mark}{part}{mark}" for part in name.split("."))
+
+
+def tables_of(
+    columns: Iterable[Sequence], links: Iterable[Sequence], here: str
+) -> list[TableInfo]:
+    """The tables, from rows of schema, table, column and type.
+
+    A link is a schema, a table and a column, then those it points to. The tables
+    of ``here``, the schema in use, need no other name than theirs.
+    """
+
+    def name(schema: str, table: str) -> str:
+        return table if schema == here else f"{schema}.{table}"
+
+    tables: dict[str, TableInfo] = {}
+    for schema, table, column, sql_type in columns:
+        # A dot separates the schema: no way to name a table that has one.
+        if "." not in schema and "." not in table:
+            found = tables.setdefault(
+                name(schema, table), TableInfo(name(schema, table))
+            )
+            found.columns.append(ColumnInfo(column, sql_type))
+    for schema, table, column, other_schema, other_table, key in links:
+        if found := tables.get(name(schema, table)):
+            found.links[column] = (name(other_schema, other_table), key)
+    return list(tables.values())
+
+
+def text_with_escapes(value: str) -> str:
+    """For the engines where ``\\`` means something between quotes."""
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def text_as_it_is(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
 
 
 # Comments, names and texts: a sign between them is only a sign.

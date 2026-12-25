@@ -15,8 +15,10 @@ from services.analytics.backends._utils import (
     quoted,
     sample_property_types,
     suggest_fields,
+    tables_of,
+    text_as_it_is,
 )
-from services.analytics.backends.base import ColumnInfo, SchemaInfo
+from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.postgresql.credentials import PostgreSQLCredentials
 
 # How long to wait for a server that does not answer.
@@ -149,6 +151,44 @@ class PostgreSQLBackend:
         finally:
             with contextlib.suppress(Exception):
                 cursor.close()
+
+    def read_tables(self, conn: Any) -> list[TableInfo]:
+        # Not information_schema: it lists the parts of a partitioned table too.
+        relations = """
+            FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
+            WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND NOT c.relispartition
+            AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'
+            AND has_schema_privilege(n.oid, 'USAGE')
+            AND has_table_privilege(c.oid, 'SELECT')
+        """
+        columns = self.execute(
+            conn,
+            f"""
+            SELECT r.nspname, r.relname, a.attname, format_type(a.atttypid, a.atttypmod)
+            FROM (SELECT n.nspname, c.relname, c.oid {relations}) AS r
+            JOIN pg_attribute AS a ON a.attrelid = r.oid
+            WHERE a.attnum > 0 AND NOT a.attisdropped
+            ORDER BY r.nspname, r.relname, a.attnum
+            """,
+            None,
+        )
+        links = self.execute(
+            conn,
+            f"""
+            SELECT t.nspname, t.relname, a.attname, o.nspname, o.relname, b.attname
+            FROM pg_constraint AS k
+            JOIN (SELECT n.nspname, c.relname, c.oid {relations}) AS t
+                ON t.oid = k.conrelid
+            JOIN (SELECT n.nspname, c.relname, c.oid {relations}) AS o
+                ON o.oid = k.confrelid
+            JOIN pg_attribute AS a ON a.attrelid = t.oid AND a.attnum = k.conkey[1]
+            JOIN pg_attribute AS b ON b.attrelid = o.oid AND b.attnum = k.confkey[1]
+            WHERE k.contype = 'f' AND cardinality(k.conkey) = 1
+            """,
+            None,
+        )
+        here = self.execute(conn, "SELECT current_schema()", None)[0][0]
+        return tables_of(columns, links, here)
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
         cur1 = conn.cursor()
@@ -364,8 +404,17 @@ class PostgreSQLBackend:
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)
 
+    def text(self, value: str) -> str:
+        return text_as_it_is(value)
+
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
+
+    def as_timestamp(self, expr: str) -> str:
+        return f"CAST({expr} AS TIMESTAMP)"
+
+    def from_epoch(self, seconds: str) -> str:
+        return f"to_timestamp({seconds})"
 
     def contains(self, expr: str) -> str:
         return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"

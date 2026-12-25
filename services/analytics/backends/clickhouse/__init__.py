@@ -14,8 +14,10 @@ from services.analytics.backends._utils import (
     quoted,
     sample_property_types,
     suggest_fields,
+    tables_of,
+    text_with_escapes,
 )
-from services.analytics.backends.base import ColumnInfo, SchemaInfo
+from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.clickhouse.credentials import ClickHouseCredentials
 
 _DATE_TRUNC_MAP = {
@@ -140,6 +142,15 @@ class ClickHouseBackend:
             {"name": r[0], "full_name": f"{schema}.{r[0]}", "kind": "table"}
             for r in result.result_rows
         ]
+
+    def read_tables(self, conn: Any) -> list[TableInfo]:
+        columns = conn.query(
+            "SELECT database, table, name, type FROM system.columns WHERE database "
+            "NOT IN ('system', 'INFORMATION_SCHEMA', 'information_schema') "
+            "AND NOT startsWith(table, '.inner') ORDER BY database, table, position"
+        ).result_rows
+        here = conn.query("SELECT currentDatabase()").result_rows[0][0]
+        return tables_of(columns, [], here)
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
         tables = self.get_tables(conn)
@@ -338,8 +349,18 @@ class ClickHouseBackend:
     def string_concat(self, *parts: str) -> str:
         return f"concat({', '.join(parts)})"
 
+    def text(self, value: str) -> str:
+        return text_with_escapes(value)
+
     def cast_to_text(self, expr: str) -> str:
         return f"toString({expr})"
+
+    def as_timestamp(self, expr: str) -> str:
+        # toDateTime reads neither the T nor the Z that many programs write in a date.
+        return f"parseDateTimeBestEffortOrNull({self.cast_to_text(expr)})"
+
+    def from_epoch(self, seconds: str) -> str:
+        return f"toDateTime({seconds}, 'UTC')"
 
     def contains(self, expr: str) -> str:
         return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"

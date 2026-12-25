@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel
@@ -14,6 +14,16 @@ class ColumnInfo:
 
     name: str
     type: str  # raw SQL type string, e.g. "VARCHAR", "BIGINT"
+
+
+@dataclass
+class TableInfo:
+    """A table that can be read, named as ``table_expr`` wants it."""
+
+    name: str
+    columns: list[ColumnInfo] = field(default_factory=list)
+    # {"customer_id": ("customers", "id")}, on the engines that keep them.
+    links: dict[str, tuple[str, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -55,6 +65,10 @@ class DatabaseBackend(Protocol):
     def browse(
         self, conn: Any, catalog: str | None, schema: str | None
     ) -> list[dict]: ...
+    def read_tables(self, conn: Any) -> list[TableInfo]:
+        """Every table of the database, whatever its schema."""
+        ...
+
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo: ...
     def execute(self, conn: Any, query: str, params: list | None) -> list[tuple]: ...
     def execute_with_columns(
@@ -85,7 +99,19 @@ class DatabaseBackend(Protocol):
         self, earlier: str, later: str, minutes: int
     ) -> str: ...
     def string_concat(self, *parts: str) -> str: ...
+    def text(self, value: str) -> str:
+        """A text between quotes, for a query that is kept. Otherwise use ``?``."""
+        ...
+
     def cast_to_text(self, expr: str) -> str: ...
+    def as_timestamp(self, expr: str) -> str:
+        """A day, or a text that has a date, as a moment."""
+        ...
+
+    def from_epoch(self, seconds: str) -> str:
+        """The moment that comes this number of seconds after 1970."""
+        ...
+
     def contains(self, expr: str) -> str: ...
     def to_number(self, expr: str) -> str:
         """The value as a number, or NULL when it is not one."""

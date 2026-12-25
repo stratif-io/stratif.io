@@ -13,8 +13,10 @@ from services.analytics.backends._utils import (
     pick_events_table,
     sample_property_types,
     suggest_fields,
+    tables_of,
+    text_as_it_is,
 )
-from services.analytics.backends.base import ColumnInfo, SchemaInfo
+from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.sqlite.credentials import SQLiteCredentials
 
 _EVENTS_REF_RE = re.compile(r"\b(FROM|JOIN)\s+events\b", re.IGNORECASE)
@@ -89,6 +91,33 @@ class SQLiteBackend:
             "SELECT name FROM sqlite_master WHERE type IN ('table','view') ORDER BY name"
         ).fetchall()
         return [{"name": r[0], "full_name": r[0], "kind": "table"} for r in rows]
+
+    def read_tables(self, conn: Any) -> list[TableInfo]:
+        columns, broken = [], []
+        for name in self.get_tables(conn):
+            if name.startswith("sqlite_"):
+                continue
+            try:
+                columns += conn.execute(
+                    "SELECT 'main', ?1, name, type FROM pragma_table_info(?1)", (name,)
+                ).fetchall()
+            except _sqlite3.OperationalError:  # a view on a table that is gone
+                broken.append(TableInfo(name))
+        links = conn.execute(
+            # A link that names no column is to the key of the other table.
+            """
+            SELECT 'main', m.name, k."from", 'main', o.name, c.name
+            FROM sqlite_master AS m
+            JOIN pragma_foreign_key_list(m.name) AS k
+            JOIN sqlite_master AS o
+                ON o.type = 'table' AND o.name = k."table" COLLATE NOCASE
+            JOIN pragma_table_info(o.name) AS c
+                ON c.name = k."to" COLLATE NOCASE OR (k."to" IS NULL AND c.pk = 1)
+            WHERE m.type = 'table'
+            GROUP BY m.name, k.id HAVING COUNT(*) = 1
+            """
+        ).fetchall()
+        return tables_of(columns, links, "main") + broken
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
         tables_result = conn.execute(
@@ -270,8 +299,17 @@ class SQLiteBackend:
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)
 
+    def text(self, value: str) -> str:
+        return text_as_it_is(value)
+
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
+
+    def as_timestamp(self, expr: str) -> str:
+        return f"datetime({expr})"
+
+    def from_epoch(self, seconds: str) -> str:
+        return f"datetime({seconds}, 'unixepoch')"
 
     def contains(self, expr: str) -> str:
         return f"INSTR(LOWER({self.cast_to_text(expr)}), LOWER(?)) > 0"

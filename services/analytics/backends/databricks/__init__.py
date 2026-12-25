@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import re
+from collections.abc import Iterable, Iterator, Sequence
 from typing import Any
 
 from pydantic import BaseModel
@@ -15,8 +16,10 @@ from services.analytics.backends._utils import (
     pick_events_table,
     quoted,
     suggest_fields,
+    tables_of,
+    text_with_escapes,
 )
-from services.analytics.backends.base import ColumnInfo, SchemaInfo
+from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.databricks.credentials import DatabricksCredentials
 
 
@@ -207,6 +210,35 @@ class DatabricksBackend:
             with contextlib.suppress(Exception):
                 cursor.close()
 
+    def read_tables(self, conn: Any) -> list[TableInfo]:
+        here = self.execute(conn, "SELECT current_database()", None)[0][0]
+        try:
+            columns: Iterable[Sequence] = self.execute(
+                conn,
+                "SELECT table_schema, table_name, column_name, data_type "
+                "FROM information_schema.columns "
+                "WHERE table_schema <> 'information_schema' "
+                "ORDER BY table_schema, table_name, ordinal_position",
+                None,
+            )
+        except Exception:
+            # ``hive_metastore``, older than Unity Catalog, has no such list.
+            columns = self._described(conn, here)
+        return tables_of(columns, [], here)
+
+    def _described(self, conn: Any, schema: str) -> Iterator[Sequence]:
+        """The columns of a schema, one table at a time."""
+        for *_, table, is_temporary in self.execute(
+            conn, f"SHOW TABLES IN `{schema}`", None
+        ):
+            if is_temporary:
+                continue
+            described = self.execute(conn, f"DESCRIBE TABLE `{schema}`.`{table}`", None)
+            for column, sql_type, *_ in described:
+                if not column or column.startswith("#"):
+                    break  # the partitions come next, and are columns already said
+                yield schema, table, column, sql_type
+
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
         cursor = conn.cursor()
         try:
@@ -358,8 +390,17 @@ class DatabricksBackend:
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)
 
+    def text(self, value: str) -> str:
+        return text_with_escapes(value)
+
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS STRING)"
+
+    def as_timestamp(self, expr: str) -> str:
+        return f"CAST({expr} AS TIMESTAMP)"
+
+    def from_epoch(self, seconds: str) -> str:
+        return f"timestamp_seconds({seconds})"
 
     def contains(self, expr: str) -> str:
         return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"
