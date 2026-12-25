@@ -5,9 +5,10 @@ import uuid
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from services.analytics.discovery import Search, search
+from services.analytics.backends.base import DatabaseBackend
+from services.analytics.discovery import by_hand, search
 from services.analytics.discovery.ask import Question
-from services.analytics.discovery.found import CORE, Found, Property
+from services.analytics.discovery.found import Found, Property
 from services.analytics.discovery.preview import Preview, preview, warnings
 from services.analytics.services.analytics_db import (
     AnalyticsDatabase,
@@ -24,6 +25,8 @@ router = APIRouter()
 class DiscoverBody(BaseModel):
     # {"website": ["…"]}, by the id of a question.
     answers: dict[str, list[str]] = {}
+    # What somebody wrote, instead of a search.
+    query: str = ""
 
 
 class Discovery(BaseModel):
@@ -40,31 +43,43 @@ class Discovery(BaseModel):
 def discover_events(warehouse: WarehouseDep, body: DiscoverBody) -> Discovery:
     """Nothing is saved, and nothing is written in the warehouse."""
     backend, connection = warehouse.backend, warehouse.connection_id
-    with explained("The search"), warehouse.connect() as conn:
-        done = search(backend, conn, body.answers)
-        if not done:
+    # On a connection of its own: the pages do not wait for a long search.
+    with explained("The search"), warehouse.connect_alone() as conn:
+        tool, questions = None, []
+        if body.query.strip():
+            found = _by_hand(backend, conn, body.query)
+        elif done := search(backend, conn, body.answers):
+            tool, questions, found = done.tool, done.questions, done.found
+        else:
             raise HTTPException(404, "No events were found")
-        found = done.found
         source = source_of_events(backend, "", found.query)
-        events = backend.build_events_cte(source, *CORE, [])
+        events = backend.build_events_cte(source, *found.core, [])
         db = AnalyticsDatabase(conn, backend, events)
         seen = preview(db)
         return Discovery(
-            tool=done.tool,
-            questions=done.questions,
-            settings=_settings(connection, done),
+            tool=tool,
+            questions=questions,
+            settings=_settings(connection, found, questions),
             filters=_filters(connection, found),
             preview=seen,
             notes=[*found.notes, *warnings(db, seen)],
         )
 
 
-def _settings(connection: str, done: Search) -> SchemaConfigBody:
-    found = done.found
-    user_id, timestamp, event_name = CORE
+def _by_hand(backend: DatabaseBackend, conn, query: str) -> Found:
+    try:
+        return by_hand.read(backend, conn, query)
+    except by_hand.WrongColumns as wrong:
+        raise HTTPException(400, str(wrong)) from wrong
+
+
+def _settings(
+    connection: str, found: Found, questions: list[Question]
+) -> SchemaConfigBody:
+    user_id, timestamp, event_name = found.core
     return SchemaConfigBody(
         events_query=found.query,
-        answers={question.id: question.answer for question in done.questions},
+        answers={question.id: question.answer for question in questions},
         user_id_field=user_id,
         timestamp_field=timestamp,
         event_name_field=event_name,

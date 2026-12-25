@@ -66,3 +66,68 @@ def test_every_page_reads_the_query(ask, path, params):
     answer = ask(path, **{"start_date": "2024-01-01", **params})
     assert answer["data"] != []
     assert "signup" not in json.dumps(answer["data"])
+
+
+@pytest.fixture
+def read(api, connection):
+    """What a query gives, before it is saved."""
+
+    def read(query: str):
+        return api.post(
+            f"/api/connections/{connection}/discover", json={"query": query}
+        )
+
+    return read
+
+
+def test_the_columns_of_a_query_are_read(read, stored_name):
+    query = (
+        "SELECT user_id, timestamp, event_name, properties, LENGTH(event_name) AS size "
+        "FROM test_queried"
+    )
+    answer = read(query)
+    assert answer.status_code == 200, answer.text
+    found = answer.json()
+    settings = found["settings"]
+    assert settings["events_query"] == query
+    assert settings["user_id_field"] == stored_name("user_id")
+    kinds = {prop["name"]: prop["type"] for prop in settings["custom_properties"]}
+    assert kinds["size"] == "number"
+    assert kinds["city"] == "string"
+    assert found["preview"]["events"] == len(EVENTS)
+
+
+def test_two_properties_never_have_the_same_name(read):
+    answer = read(
+        "SELECT user_id, timestamp, event_name, 'Lyon' AS city, properties "
+        "FROM test_queried"
+    )
+    properties = answer.json()["settings"]["custom_properties"]
+    names = [prop["name"] for prop in properties]
+    assert [name for name in names if "city" in name] == ["city", "properties_city"]
+
+
+def test_a_query_that_gives_a_name_twice_can_be_saved_or_says_why(
+    api, connection, read
+):
+    answer = read(
+        "SELECT user_id, timestamp, event_name, 1 AS country, 2 AS country "
+        "FROM test_queried"
+    )
+    url = f"/api/connections/{connection}/schema"
+    settings = answer.json().get("settings")
+    is_saved = settings and api.put(url, json=settings).status_code == 200
+    assert is_saved or (answer.status_code, "country" in answer.text) == (400, True)
+
+
+def test_a_query_without_the_three_columns_is_refused(read):
+    answer = read("SELECT user_id, timestamp FROM test_queried")
+    assert answer.status_code == 400
+    assert answer.json()["detail"] == (
+        "The query must give user_id, timestamp and event_name. There is no event_name."
+    )
+
+
+@pytest.fixture
+def stored_name(engine):
+    return str.upper if engine == "snowflake" else str

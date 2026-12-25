@@ -3,7 +3,6 @@
 import re
 from dataclasses import dataclass, field
 
-# Who, when and what: the columns that every setup gives.
 CORE = ("user_id", "timestamp", "event_name")
 
 
@@ -19,9 +18,11 @@ class Property:
 
 @dataclass
 class Found:
-    """The events of a database: ``user_id``, ``timestamp``, ``event_name``, and more."""
+    """The query that gives the events of a database, and what is in it."""
 
     query: str
+    # Who, when and what: the names of these columns.
+    core: tuple[str, str, str] = CORE
     properties: list[Property] = field(default_factory=list)
     # The names of the properties worth a filter. Every question says the first two.
     filters: list[str] = field(default_factory=list)
