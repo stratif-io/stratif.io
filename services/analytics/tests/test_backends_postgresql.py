@@ -110,11 +110,17 @@ class TestPostgreSQLCTE:
         assert "uid" in cte and "user_id" in cte
         assert "EXCLUDE" not in cte and "EXCEPT" not in cte
 
-    def test_prepend_events_cte(self, backend):
-        result = backend.prepend_events_cte(
-            "(SELECT * FROM raw)", "SELECT 1 FROM events"
+    def test_the_events_are_never_copied_before_they_are_filtered(self, backend):
+        """Read twice in a query, PostgreSQL would write all of them on the side."""
+        events = "(SELECT * FROM raw)"
+        assert backend.prepend_events_cte(events, "SELECT 1 FROM events") == (
+            "WITH events AS NOT MATERIALIZED (SELECT * FROM raw) SELECT 1 FROM events"
         )
-        assert result.startswith("WITH events AS")
+        steps = "WITH people AS (SELECT 1) SELECT 1 FROM people"
+        assert backend.prepend_events_cte(events, steps) == (
+            "WITH events AS NOT MATERIALIZED (SELECT * FROM raw), "
+            "people AS (SELECT 1) SELECT 1 FROM people"
+        )
 
     def test_build_events_cte_with_custom_props_includes_root_col(self, backend):
         cte = backend.build_events_cte(

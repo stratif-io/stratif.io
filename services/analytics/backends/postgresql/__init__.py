@@ -336,7 +336,8 @@ class PostgreSQLBackend:
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         q = query.strip()
-        cte_def = f"events AS {cte_body}"
+        # Read twice in a query, the events would first be copied, all of them.
+        cte_def = f"events AS NOT MATERIALIZED {cte_body}"
         m = re.match(r"(with\s+)", q, re.IGNORECASE)
         if m:
             return q[: m.end()] + cte_def + ", " + q[m.end() :]
