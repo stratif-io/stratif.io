@@ -60,9 +60,12 @@ class TestPostgreSQLCredentials:
         )
         assert isinstance(creds, PostgreSQLCredentials)
 
-    def test_pool_key(self, backend):
+    def test_requests_share_four_connections_in_turn(self, backend):
         creds = PostgreSQLCredentials(host="h", database="d", user="u", password="p")
-        assert backend.pool_key("c1", creds) == ("c1", "postgres")
+        keys = [backend.pool_key("c1", creds) for _ in range(8)]
+        assert keys[:4] == keys[4:]
+        assert len(set(keys)) == 4
+        assert {key[0] for key in keys} == {"c1"}
 
 
 class TestPostgreSQLExecution:

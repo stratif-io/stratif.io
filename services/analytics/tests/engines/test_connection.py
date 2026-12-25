@@ -1,6 +1,8 @@
 """Contract tests: connection open and error handling."""
 
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -43,3 +45,22 @@ def test_no_query_can_write(api, connection):
         json={"sql": f"DELETE FROM {TABLE_NAME} WHERE 1 = 0"},
     ).json()
     assert re.search("read-?only", answer["error"])
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [pytest.param("postgresql", marks=pytest.mark.xdist_group("postgresql"))],
+    indirect=True,
+)
+def test_a_question_does_not_wait_for_a_long_one(api, connection):
+    """PostgreSQL answers one query at a time on a connection: there are several."""
+
+    def ask(sql):
+        where = {"connection_id": connection}
+        return api.post("/api/query-studio/execute", params=where, json={"sql": sql})
+
+    with ThreadPoolExecutor() as threads:
+        long = threads.submit(ask, "SELECT pg_sleep(1)")
+        time.sleep(0.2)
+        assert ask("SELECT 1").json()["rows"] == [[1]]
+        assert not long.done()

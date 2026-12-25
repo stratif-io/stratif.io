@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import re
+from itertools import cycle
 from typing import Any
 
 from pydantic import BaseModel
@@ -23,9 +24,14 @@ from services.analytics.backends.postgresql.credentials import PostgreSQLCredent
 
 # How long to wait for a server that does not answer.
 CONNECT_SECONDS = 10
+# A connection answers one query at a time, and a page asks about ten of them.
+CONNECTIONS = 4
 
 
 class PostgreSQLBackend:
+    def __init__(self) -> None:
+        self._turn = cycle(range(CONNECTIONS))
+
     @property
     def dialect_name(self) -> str:
         return "postgres"
@@ -69,7 +75,7 @@ class PostgreSQLBackend:
         return conn
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:
-        return (connection_id, "postgres")
+        return (connection_id, "postgres", next(self._turn))
 
     def is_connection_error(self, exc: Exception) -> bool:
         try:
