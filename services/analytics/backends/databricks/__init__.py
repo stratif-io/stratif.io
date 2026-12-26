@@ -9,6 +9,7 @@ import json
 import re
 import urllib.request
 from collections.abc import Iterable, Iterator, Sequence
+from http.client import HTTPException
 from typing import Any
 from urllib.error import HTTPError
 
@@ -61,19 +62,39 @@ def _token_for(creds: DatabricksCredentials) -> str:
     from databricks.sql.exc import OperationalError
 
     pair = base64.b64encode(f"{creds.client_id}:{creds.client_secret}".encode())
-    request = urllib.request.Request(
-        f"https://{creds.host}/oidc/v1/token",
-        data=b"grant_type=client_credentials&scope=sql",
-        headers={"Authorization": f"Basic {pair.decode()}"},
-    )
     try:
-        with urllib.request.urlopen(request, timeout=30) as answer:
-            return json.load(answer)["access_token"]
+        answer = _ask(
+            creds.host,
+            data=b"grant_type=client_credentials&scope=sql",
+            headers={"Authorization": f"Basic {pair.decode()}"},
+        )
+        return json.loads(answer)["access_token"]
     except HTTPError as refusal:
         why = refusal.read(300).decode(errors="replace")
-    except (OSError, ValueError, KeyError) as error:
+    except (ValueError, KeyError) as error:
         why = str(error)
     raise OperationalError(f"Databricks gave no token to this client ID: {why}")
+
+
+def _find(host: str) -> None:
+    """The driver would look for a wrong host for 15 minutes, before it says so."""
+    # A refusal is an answer: the driver says the rest.
+    with contextlib.suppress(HTTPError):
+        _ask(host)
+
+
+def _ask(host: str, **asked: Any) -> bytes:
+    """What the page of a workspace that gives the tokens says."""
+    from databricks.sql.exc import OperationalError
+
+    try:
+        request = urllib.request.Request(f"https://{host}/oidc/v1/token", **asked)
+        with urllib.request.urlopen(request, timeout=10) as answer:
+            return answer.read()
+    except HTTPError:
+        raise
+    except (OSError, HTTPException, ValueError) as error:
+        raise OperationalError(f"No answer from {host}: {error}") from error
 
 
 class DatabricksBackend:
@@ -107,6 +128,8 @@ class DatabricksBackend:
         from databricks import sql as dbsql
 
         creds = DatabricksCredentials.model_validate(credentials.model_dump())
+        if creds.token:
+            _find(creds.host)
         return dbsql.connect(
             server_hostname=creds.host,
             http_path=creds.http_path,

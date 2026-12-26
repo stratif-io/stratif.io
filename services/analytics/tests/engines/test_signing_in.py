@@ -6,6 +6,7 @@ every other test.
 
 import logging
 import threading
+import time
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -217,6 +218,18 @@ def test_the_address_of_databricks_is_its_host_too(workspace):
         sign_in(
             "databricks", {**workspace, "host": host, "token": databricks_stub.TOKEN}
         )
+
+
+@on_databricks
+def test_databricks_says_at_once_that_a_host_is_wrong(workspace):
+    """Its driver would look for it for 15 minutes."""
+    began = time.monotonic()
+    wrong = {**workspace, "host": "dbc-1234.cloud.databricks.invalid"}
+    said = refusal("databricks", {**wrong, "token": databricks_stub.TOKEN})
+    assert "No answer from dbc-1234.cloud.databricks.invalid" in said
+    program = {"client_id": databricks_stub.CLIENT_ID, "client_secret": "a secret"}
+    assert "No answer from" in refusal("databricks", {**wrong, **program})
+    assert time.monotonic() - began < 20
 
 
 @on_databricks

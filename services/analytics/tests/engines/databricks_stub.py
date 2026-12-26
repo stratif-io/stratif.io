@@ -279,16 +279,20 @@ def _token_for(request: urllib.request.Request) -> io.BytesIO:
 
     https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m
     """
-    url = f"https://{HOST}/oidc/v1/token"
-    asked = (request.full_url, request.get_method(), request.data)
-    assert asked == (url, "POST", b"grant_type=client_credentials&scope=sql")
+    assert request.full_url == f"https://{HOST}/oidc/v1/token"
+    if request.data is None:
+        raise _refusal(request, 405, "Method Not Allowed")
+    assert request.data == b"grant_type=client_credentials&scope=sql"
     pair = base64.b64encode(f"{CLIENT_ID}:{CLIENT_SECRET}".encode()).decode()
     if request.get_header("Authorization") != f"Basic {pair}":
-        why = {"error_description": "Client authentication failed"}
-        body = io.BytesIO(json.dumps({"error": "invalid_client", **why}).encode())
-        raise HTTPError(url, 401, "Unauthorized", Message(), body)
+        raise _refusal(request, 401, "Client authentication failed")
     answer = {"access_token": TOKEN, "token_type": "Bearer", "expires_in": 3600}
     return io.BytesIO(json.dumps(answer).encode())
+
+
+def _refusal(request: urllib.request.Request, code: int, why: str) -> HTTPError:
+    body = io.BytesIO(json.dumps({"error_description": why}).encode())
+    return HTTPError(request.full_url, code, why, Message(), body)
 
 
 class _Session:
