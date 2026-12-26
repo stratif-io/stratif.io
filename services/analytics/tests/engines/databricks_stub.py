@@ -49,6 +49,14 @@ MACROS = """
     CREATE TEMP MACRO seconds_of(moment) AS
         CAST(FLOOR(EPOCH(CAST(moment AS TIMESTAMPTZ))) AS BIGINT);
     CREATE TEMP MACRO moment_of(seconds) AS TO_TIMESTAMP(CAST(seconds AS DOUBLE));
+    CREATE TEMP MACRO is_object(value) AS
+        typeof(value) = 'JSON' AND COALESCE(json_type(to_json(value)) = 'OBJECT', false);
+    CREATE TEMP MACRO try_text_of(value) AS CASE
+        WHEN typeof(value) <> 'JSON' THEN CAST(value AS VARCHAR)
+        WHEN NOT is_object(value) THEN to_json(value) ->> '$' END;
+    CREATE TEMP MACRO text_of(value) AS CASE
+        WHEN is_object(value) THEN error('[INVALID_VARIANT_CAST] OBJECT to STRING')
+        ELSE try_text_of(value) END;
 """
 
 # https://docs.databricks.com/aws/en/sql/language-manual/information-schema/columns
@@ -431,8 +439,13 @@ def _in_duckdb(node: exp.Expr) -> exp.Expr:
             return exp.func("seconds_of", node.this)
         case exp.Anonymous(name="timestamp_seconds"):
             return exp.func("moment_of", *node.expressions)
-        case exp.Anonymous(name=name) if name not in ("seconds_of", "moment_of"):
+        case exp.Anonymous(name=name) if f"MACRO {name}(" not in MACROS:
             raise Refused(f"[UNRESOLVED_ROUTINE] Cannot resolve routine `{name}`")
+        case exp.Cast(to=exp.DataType(this=exp.DataType.Type.TEXT)):
+            # A VARIANT gives the text of what it holds, unless that has names inside.
+            # https://docs.databricks.com/aws/en/sql/language-manual/functions/cast
+            attempt = "try_" if isinstance(node, exp.TryCast) else ""
+            return exp.func(f"{attempt}text_of", node.this.transform(_in_duckdb))
         case exp.DateAdd() | exp.TsOrDsAdd():
             days = exp.cast(node.expression, "INT")
             return exp.paren(exp.cast(node.this, "DATE") + days)

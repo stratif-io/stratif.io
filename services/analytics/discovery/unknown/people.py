@@ -104,7 +104,7 @@ def _groups(base: Base, people: People) -> Iterator[tuple[Option, str, bool]]:
     for column in person:
         name, kind = person.name_of(column), person.type_of(column)
         said = " ".join(names.words(name))
-        text = base.write.cast_to_text(person[column])
+        text = person.text(column)
         if names.is_not_counted(said) and _is_yes_or_no(kind, sample[column]):
             yes = person[column] if kind == "boolean" else f"{person[column]} = 1"
             if count := base.count(people.table, yes, "p"):

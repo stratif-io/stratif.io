@@ -107,7 +107,7 @@ class Query:
                 # Otherwise ClickHouse says 0 of the people who have no row.
                 known = f"CASE WHEN {value} IS NOT NULL THEN {value} END"
             else:
-                known = f"NULLIF({text(value)}, '')"
+                known = f"NULLIF({table.text(column)}, '')"
             columns[path] = f"MAX({known})"
         return self._base.tables.select(columns, f"FROM {table}", "GROUP BY 1")
 

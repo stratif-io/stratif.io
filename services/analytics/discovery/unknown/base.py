@@ -54,7 +54,7 @@ class Base:
     ) -> list[tuple[str, int]]:
         """The values of a column, the most common first, and their number of rows."""
         table = self.table(name)
-        value = self.write.cast_to_text(table[column])
+        value = table.text(column)
         where = " AND ".join(filter(None, [f"{value} <> ''", condition]))
         return self.tables.rows(
             f"SELECT {value}, COUNT(*) FROM {table} WHERE {where} "

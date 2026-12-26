@@ -171,9 +171,12 @@ class DatabricksBackend:
     def resolve_prop_expr(self, path: str, col_types: dict[str, str]) -> str:
         """A field of a STRUCT or a key of a MAP, or a key of the JSON in a column."""
         name, _, key = path.partition(".")
-        if not key or col_types.get(name) in ("struct", "map"):
-            return quoted(path, "`")
-        return self.json_extract_string(f"`{name}`", key)
+        kind = col_types.get(name)
+        if key and kind not in ("struct", "map"):
+            return self.json_extract_string(f"`{name}`", key)
+        value = quoted(path, "`")
+        # A VARIANT, that the driver calls a string, can be neither grouped nor compared.
+        return f"TRY_CAST({value} AS STRING)" if not key and kind == "string" else value
 
     def table_exists(self, conn: Any, table_name: str) -> bool:
         try:

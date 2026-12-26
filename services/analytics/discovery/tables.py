@@ -60,6 +60,14 @@ class Table(Mapping[str, str]):
         name = self._columns[column].name.replace(mark, mark * 2)
         return f"{self.alias}.{mark}{name}{mark}"
 
+    def text(self, column: str) -> str:
+        """Its values as texts. One with others inside is a JSON: Databricks makes no
+        text of the VARIANT that holds an object."""
+        value = self[column]
+        if self.is_nested(column):
+            value = self._backend.nested(value)
+        return self._backend.cast_to_text(value)
+
     def name_of(self, column: str) -> str:
         """The name with its capitals, that can separate words: ``createdAt``."""
         return self._columns[column].name
@@ -157,8 +165,8 @@ class Tables:
         """The question of a sample. It has as many answers as the widest table."""
         table = self.table(name, "t")
         texts, reads = [], []
-        for number, value in enumerate(table.values()):
-            texts.append(f"{self.backend.cast_to_text(value)} AS c{number}")
+        for number, column in enumerate(table):
+            texts.append(f"{table.text(column)} AS c{number}")
             reads += [
                 read.format(f"c{number}")
                 for read in ("COUNT({})", "COUNT(DISTINCT {})", "MIN({})", "MAX({})")
