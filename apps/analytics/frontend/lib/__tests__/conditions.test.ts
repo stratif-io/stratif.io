@@ -11,6 +11,7 @@ import {
 const country = { name: 'country', label: 'country', category: 'geography' }
 const device = { name: 'device_type', label: 'device', category: 'device' }
 const plan = { name: 'plan', label: 'plan', category: 'other' }
+const browser = { name: 'browser', label: 'browser', category: 'device' }
 const referrer = { name: 'referrer', label: 'referrer', category: 'marketing' }
 const event = { name: 'event_name', label: 'event', category: 'event' }
 const person = { name: 'user_id', label: 'person', category: 'user' }
@@ -128,6 +129,10 @@ describe('valueName', () => {
     [country, 'France', 'France'],
     [country, 'XX', 'XX'],
     [plan, 'FR', 'FR'],
+    [browser, 'chrome', 'Chrome'],
+    [browser, 'crios', 'Chrome (iOS)'],
+    [browser, 'Netscape', 'Netscape'],
+    [plan, 'chrome', 'chrome'],
   ])('reads %o %s as %s', (property, value, name) => {
     expect(valueName(property, value)).toBe(name)
   })

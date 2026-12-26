@@ -137,6 +137,22 @@ describe('the page of an analysis', () => {
     ).toBeVisible()
   })
 
+  it('names the browsers in the same way, the longest first', async () => {
+    const answer = {
+      ...SOURCES,
+      title: '31% of new people come from edge-chromium',
+      rows: [
+        ['edge', 2, 0, 0],
+        ['edge-chromium', 31, 1, 0.03],
+      ],
+    }
+    page('sources?by=browser', {
+      '/api/analyses/sources': answer,
+      '/api/pivot/options': { dimensions: [{ value: 'browser', label: 'Browser' }], measures: [] },
+    })
+    expect(await title('31% of new people come from Edge')).toBeVisible()
+  })
+
   it('shows what each property looks like', async () => {
     const { user } = page('sources')
     await user.click(await word('By: country'))

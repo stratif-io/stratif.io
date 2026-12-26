@@ -26,16 +26,16 @@ export function subjectsOf({
   )
 }
 
-/** A sentence of the server, which knows the countries by their codes. */
+/** A sentence of the server, which knows the countries and the browsers by their codes. */
 export function said(sentence: string, { rows, by }: Shown): string {
   if (!by) return sentence
   const codes = rows
     .map(([value]) => String(value))
-    .filter((value) => /^[A-Z]{2}$/.test(value) && valueName(by, value) !== value)
-  return codes.reduce(
-    (text, code) =>
-      text.replace(new RegExp(`\\b${code}\\b`, 'g'), withArticle(valueName(by, code))),
-    sentence
+    .filter((value) => value && valueName(by, value) !== value)
+    .sort((a, b) => b.length - a.length) // "edge-chromium" is not "edge"
+  if (codes.length === 0) return sentence
+  return sentence.replace(new RegExp(`\\b(${codes.join('|')})\\b`, 'g'), (code) =>
+    withArticle(valueName(by, code))
   )
 }
 

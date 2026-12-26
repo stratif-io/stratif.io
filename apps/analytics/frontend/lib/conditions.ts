@@ -93,6 +93,26 @@ function plural(word: string): string {
 export const allOf = (label: string) => `all ${plural(label)}`
 
 const COUNTRIES = new Intl.DisplayNames('en', { type: 'region' })
+/** The library that Umami and others use to tell them apart has words of its own. */
+const BROWSERS: Record<string, string> = {
+  chrome: 'Chrome',
+  'chromium-webview': 'Chrome (in an app)',
+  crios: 'Chrome (iOS)',
+  edge: 'Edge (old)',
+  'edge-chromium': 'Edge',
+  'edge-ios': 'Edge (iOS)',
+  facebook: 'Facebook',
+  firefox: 'Firefox',
+  fxios: 'Firefox (iOS)',
+  instagram: 'Instagram',
+  ios: 'Safari (iOS)',
+  'ios-webview': 'Safari (in an app)',
+  opera: 'Opera',
+  'opera-mini': 'Opera Mini',
+  safari: 'Safari',
+  samsung: 'Samsung Internet',
+  yandexbrowser: 'Yandex',
+}
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 /** A value as people read it. */
@@ -102,6 +122,7 @@ export function valueName({ name, label }: Property, value: unknown): string {
   const text = String(value)
   if (name === 'day_of_week') return DAYS[Number(value)] ?? text
   if (name === 'hour') return `${text}:00`
+  if (/browser/i.test(name)) return BROWSERS[text] ?? text
   return /country/i.test(name) && /^[A-Z]{2}$/.test(text) ? (COUNTRIES.of(text) ?? text) : text
 }
 
