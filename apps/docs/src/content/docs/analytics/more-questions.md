@@ -12,6 +12,7 @@ Five more questions, each with its page in the menu: Sources in the section **Au
 ![Sources: one line for each referrer, with its new people and those who then bought](/screenshots/sources.webp)
 
 - People are new with their first event of all time, and come from what this event says. **referrer** can be any property of your events: a campaign, a country, a device. With **event**, it is the first thing that they did: the page starts with it when your events do not say where people come from.
+- **direct or unknown** is everybody whose browser did not say where they came from. They typed the address, or used a bookmark, or a link in an app or an email. Robots are there too.
 - The light bar is how many they are. The dark one is how many of them then did the event, before the end of the period.
 - When the people of one place do it more than the others, and chance does not explain it, the answer names this place.
 

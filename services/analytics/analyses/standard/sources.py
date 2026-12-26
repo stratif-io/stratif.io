@@ -1,5 +1,7 @@
 """Where new people come from, and how many of each place do what matters."""
 
+import re
+
 from services.analytics.analyses.analysis import Analysis, Answer, Column
 from services.analytics.analyses.asked import EVENT_NAME, Asked
 from services.analytics.analyses.chance import CHANCE, strength
@@ -13,6 +15,7 @@ from services.analytics.analyses.words import (
 
 MOST = 50  # places in the answer
 ENOUGH = 0.05, 20  # of the new people, and how many at least, to compare a place
+REFERRER = re.compile("referr?(er|ing)", re.IGNORECASE)  # "initial_referring_domain"
 
 
 def sql(asked: Asked) -> str:
@@ -68,6 +71,12 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
     if best := _best(places, everybody, all_reached):
         rate = percent(best[2], best[1])
         detail += f" {those.format(best[0])} do it the most: {rate}."
+    if not first and REFERRER.search(by):
+        title = f"{share} of new people come from an unknown place"
+        detail = (
+            "It can be a typed address, a bookmark, a link in an app or an email, "
+            f"or a robot. {detail}"
+        )
     if number == 1 and not first:
         title = f"The first event of new people has no {by}"
         detail = "This is where the answer is read: choose a property that it has."

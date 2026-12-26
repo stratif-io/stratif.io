@@ -97,7 +97,8 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 
 /** A value as people read it. */
 export function valueName({ name, label }: Property, value: unknown): string {
-  if (value === null || value === undefined || value === '') return `no ${label}`
+  if (value === null || value === undefined || value === '')
+    return /referr?(er|ing)/i.test(name) ? 'direct or unknown' : `no ${label}`
   const text = String(value)
   if (name === 'day_of_week') return DAYS[Number(value)] ?? text
   if (name === 'hour') return `${text}:00`

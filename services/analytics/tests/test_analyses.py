@@ -70,6 +70,24 @@ def test_the_best_source_is_one_that_brings_enough_people(answer):
     assert sources.rows[-1] == ["1 other", 48, 4, 4 / 48]
 
 
+def test_a_person_without_a_referrer_comes_from_an_unknown_place(answer):
+    totals = 2, 900, 60
+    rows = [(None, 600, 30, *totals), ("github.com", 300, 30, *totals)]
+    sources = answer("sources", rows, by="referrer", event="buy")
+    assert sources.title == "67% of new people come from an unknown place"
+    assert sources.detail.startswith(
+        "It can be a typed address, a bookmark, a link in an app or an email, or a robot. "
+        "60 people of 900 then did “buy”: 7%."
+    )
+
+
+def test_another_property_that_is_missing_says_nothing_of_the_place(answer):
+    totals = 2, 900, 60
+    rows = [(None, 600, 30, *totals), ("google", 300, 30, *totals)]
+    sources = answer("sources", rows, by="utm_source", event="buy")
+    assert sources.title == "67% of new people come with no utm source"
+
+
 def test_a_property_that_no_first_event_has_is_said(answer):
     rows = [(None, 1_000, 60, 1, 1_000, 60)]
     sources = answer("sources", rows, by="utm_source", event="buy")
