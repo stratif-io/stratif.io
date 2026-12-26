@@ -5,17 +5,14 @@ The API is NOT used here — this is raw DDL/DML.
 
 Columns: user_id, timestamp, event_name, properties
 
-Insertion policy
-----------------
-- Databricks MUST go through UC volume staging (Parquet → COPY INTO).
-  Direct row-by-row INSERT is forbidden — it is orders of magnitude too slow.
-  Credentials must include catalog, schema, and staging_volume.
-- All other backends receive batches of 500 rows.
+The rows go in batches of 500. Databricks takes 256 parameters at most in a query: its
+rows are written in the text, which a loader of tests can do.
 """
 
 from __future__ import annotations
 
 import contextlib
+import re
 from collections.abc import Generator
 from typing import Any
 
@@ -82,7 +79,10 @@ _CREATE = {
 }
 
 # How a row is written where properties are not plain text.
-_ROW = {"postgres": "(?, ?, ?, ?::jsonb)"}
+_ROW = {
+    "postgres": "(?, ?, ?, ?::jsonb)",
+    "databricks": "(?, CAST(? AS TIMESTAMP), ?, ?)",
+}
 _ROWS = {
     "snowflake": "SELECT column1, column2, column3, PARSE_JSON(column4) FROM VALUES"
 }
@@ -104,11 +104,7 @@ def events_loaded(
         finally:
             conn.close()
 
-    run(
-        drop_table,
-        create_table,
-        lambda *into: insert_rows(*into, events, cred_dict=credentials),
-    )
+    run(drop_table, create_table, lambda *into: insert_rows(*into, events))
     yield
     run(drop_table)
 
@@ -121,117 +117,38 @@ def create_table(backend: DatabaseBackend, conn: Any, table: str) -> None:
 
 
 def insert_rows(
-    backend: DatabaseBackend,
-    conn: Any,
-    table: str,
-    events: list[EventRow],
-    cred_dict: dict | None = None,
+    backend: DatabaseBackend, conn: Any, table: str, events: list[EventRow]
 ) -> None:
-    """Insert all these events into the table.
-
-    Databricks MUST supply cred_dict with catalog / schema / staging_volume so
-    data is staged via a UC volume (Parquet → COPY INTO).  Direct row-by-row
-    INSERT is explicitly forbidden for Databricks — raise early rather than
-    silently run for minutes.
-    """
     dialect = backend.dialect_name
-
-    if dialect == "databricks":
-        if not cred_dict:
-            raise ValueError(
-                "Databricks insert_rows requires cred_dict with catalog, schema, "
-                "and staging_volume.  Direct row-by-row INSERT is forbidden."
-            )
-        _insert_rows_databricks_volume(backend, conn, table, events, cred_dict)
-        return
-
     row = _ROW.get(dialect, "(?, ?, ?, ?)")
     rows = _ROWS.get(dialect, "VALUES")
     for start in range(0, len(events), 500):
         batch = events[start : start + 500]
-        backend.execute(
-            conn,
+        values = [value for event in batch for value in event.values()]
+        query = (
             f"INSERT INTO {table} (user_id, timestamp, event_name, properties) "
-            f"{rows} {', '.join([row] * len(batch))}",
-            [value for event in batch for value in event.values()],
+            f"{rows} {', '.join([row] * len(batch))}"
         )
+        if dialect == "databricks":
+            query, values = _with_its_values(backend, query, values), []
+        backend.execute(conn, query, values)
 
 
-def _insert_rows_databricks_volume(
-    backend: DatabaseBackend,
-    conn: Any,
-    table: str,
-    events: list[EventRow],
-    cred_dict: dict,
-) -> None:
-    """Fast Databricks bulk insert via Unity Catalog volume staging.
-
-    1. Serialise the events to Parquet in memory using pyarrow.
-    2. PUT the Parquet file to /Volumes/{catalog}/{schema}/{staging_volume}/{table}.parquet
-       via the SQL connector staging PUT (no Files API token scope required).
-    3. COPY INTO the table from the volume path.
-
-    Raises ValueError if catalog / schema / staging_volume are missing — there is
-    no row-by-row fallback.
-    """
-    catalog = cred_dict.get("catalog")
-    schema = cred_dict.get("schema") or cred_dict.get("schema_name")
-    staging_volume = cred_dict.get("staging_volume")
-
-    if not (catalog and schema and staging_volume):
-        raise ValueError(
-            f"Databricks seeding requires catalog, schema, and staging_volume in "
-            f"credentials (got catalog={catalog!r}, schema={schema!r}, "
-            f"staging_volume={staging_volume!r}).  "
-            f"Add them to connections.yaml under databricks.credentials."
-        )
-
-    import io
-
-    import databricks.sql as dsql
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-
-    host = cred_dict["host"]
-    http_path = cred_dict["http_path"]
-    token = cred_dict["token"]
-    volume_path = f"/Volumes/{catalog}/{schema}/{staging_volume}/{table}.parquet"
-
-    # --- Build Parquet in memory ---
-    buf = io.BytesIO()
-    pq.write_table(pa.Table.from_pylist(events), buf)
-    buf.seek(0)
-
-    # --- PUT via SQL connector staging (no Files API scope required) ---
-    staging_conn = dsql.connect(
-        server_hostname=host,
-        http_path=http_path,
-        access_token=token,
-        staging_allowed_local_path="/tmp",
-    )
-    staging_cursor = staging_conn.cursor()
-    try:
-        staging_cursor.execute(
-            f"PUT '__input_stream__' INTO '{volume_path}' OVERWRITE",
-            input_stream=buf,
-        )
-    finally:
-        staging_cursor.close()
-        staging_conn.close()
-
-    # --- COPY INTO ---
-    # Parquet preserves column names; CAST timestamp string to TIMESTAMP at load time.
-    copy_sql = f"""
-        COPY INTO {table}
-        FROM (
-            SELECT user_id, CAST(timestamp AS TIMESTAMP), event_name, properties
-            FROM '{volume_path}'
-        )
-        FILEFORMAT = PARQUET
-        COPY_OPTIONS ('force' = 'true')
-    """
-    backend.execute(conn, copy_sql, None)
+def _with_its_values(backend: DatabaseBackend, query: str, values: list) -> str:
+    texts = iter(values)
+    return re.sub(r"\?", lambda _: backend.text(next(texts)), query)
 
 
 def drop_table(backend: DatabaseBackend, conn: Any, table: str) -> None:
     backend.execute(conn, f"DROP TABLE IF EXISTS {table}", None)
+
+
+def steps(engine: str, script: str) -> list[str]:
+    """The statements of a script, as this engine wants them."""
+    if engine == "databricks":
+        # No text without a length but STRING, no NULL after a type, and typed dates.
+        script = re.sub(r"\bVARCHAR\b", "STRING", script)
+        script = re.sub(r"\b(STRING|TIMESTAMP|INTEGER|FLOAT) NULL\b", r"\1", script)
+        script = re.sub(r"'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)'", r"TIMESTAMP'\1'", script)
+        script = re.sub(r"'(\d{4}-\d\d-\d\d)'", r"DATE'\1'", script)
+    return [step for step in script.split(";") if step.strip()]

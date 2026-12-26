@@ -1,121 +1,280 @@
-"""DBAPI2-compatible Databricks stub backed by DuckDB in-memory.
+"""An imitation of a Databricks workspace, on DuckDB.
 
-Used in contract tests to validate connection flow, credential parsing,
-and basic query shapes without a real Databricks workspace.
-See KNOWN_LIMITATIONS.md for what this stub does NOT cover.
+sqlglot translates the SQL. What it does not do is here: the commands, the lists of
+Unity Catalog, and some of what Databricks refuses while DuckDB accepts it. It shows
+that stratif.io and its SQL hold together, and not that Databricks takes this SQL.
 """
 
 from __future__ import annotations
 
 import re
+import threading
+from collections.abc import Callable, Iterator, Sequence
+from datetime import UTC, datetime
+from functools import cache
+from typing import Any
 
 import duckdb
+import pytest
+import sqlglot
+from databricks import sql as dbsql
+from databricks.sql.exc import DatabaseError, RequestError, ServerOperationError
+from databricks.sql.types import Row
+from sqlglot import exp
+from sqlglot.errors import SqlglotError
 
-_TEXT = re.compile(r"'(?:[^'\\]|\\.)*'", re.DOTALL)
+HOST = "imitation.cloud.databricks.com"
+HTTP_PATH = "/sql/1.0/warehouses/imitation"
+TOKEN = "dapi-imitation"
 
+# As in the settings of a workspace whose owner lives far from Greenwich.
+TIMEZONE = "America/Los_Angeles"
 
-def _adapt_query(query: str, parameters: dict | list | None) -> tuple[str, list]:
-    """Translate Databricks SQL quirks to DuckDB-compatible SQL.
+# In DuckDB, under the names that the translation gives them.
+MACROS = """
+    CREATE TEMP MACRO seconds_of(moment) AS
+        CAST(FLOOR(EPOCH(CAST(moment AS TIMESTAMPTZ))) AS BIGINT);
+    CREATE TEMP MACRO moment_of(seconds) AS TO_TIMESTAMP(CAST(seconds AS DOUBLE));
+"""
 
-    1. Backtick identifiers -> double-quote identifiers.
-    2. Named params (:p0, :p1, ...) -> positional ? with ordered values list.
-    3. * EXCEPT (...) -> * EXCLUDE (...) for DuckDB compatibility.
-    4. SHOW TABLES IN catalog.schema -> information_schema query.
-    5. A backslash between quotes, which DuckDB does not read.
-    """
-    texts: list[str] = []
-
-    def keep(text: re.Match) -> str:
-        value = re.sub(r"\\(.)", r"\1", text[0][1:-1])
-        texts.append("'" + value.replace("'", "''") + "'")
-        return f"$text{len(texts) - 1}$"
-
-    q, values = _adapt_code(_TEXT.sub(keep, query), parameters)
-    return re.sub(r"\$text(\d+)\$", lambda n: texts[int(n[1])], q), values
-
-
-def _adapt_code(query: str, parameters: dict | list | None) -> tuple[str, list]:
-    # Backtick -> double-quote
-    q = re.sub(r"`([^`]*)`", r'"\1"', query)
-
-    # current_catalog() / current_database() stubs
-    q = q.replace("current_catalog()", "'main'").replace("current_database()", "'main'")
-
-    # SHOW TABLES IN "cat"."sch" -> DuckDB information_schema query
-    show_tables_re = re.compile(
-        r'SHOW\s+TABLES\s+IN\s+"[^"]*"\."([^"]*)"', re.IGNORECASE
-    )
-
-    def _show_tables_repl(m: re.Match) -> str:
-        schema = m.group(1)
-        return f"SELECT table_name FROM information_schema.tables WHERE table_schema = '{schema}'"
-
-    q = show_tables_re.sub(_show_tables_repl, q)
-
-    # Plain SHOW TABLES fallback
-    q = re.sub(
-        r"\bSHOW\s+TABLES\b",
-        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'",
-        q,
-        flags=re.IGNORECASE,
-    )
-
-    # * EXCEPT (...) -> * EXCLUDE (...) for DuckDB
-    q = re.sub(r"\*\s+EXCEPT\s*\(", "* EXCLUDE (", q, flags=re.IGNORECASE)
-
-    # Named params :p0, :p1, ... -> positional ?
-    if isinstance(parameters, dict) and parameters:
-        named_re = re.compile(r":p(\d+)\b")
-        result = named_re.sub("?", q)
-        ordered_keys = sorted(parameters.keys(), key=lambda k: int(k[1:]))
-        positional_values = [parameters[k] for k in ordered_keys]
-        return result, positional_values
-
-    if isinstance(parameters, list):
-        return q, parameters
-
-    return q, []
+# https://docs.databricks.com/aws/en/sql/language-manual/information-schema/columns
+COLUMNS = """
+    CREATE OR REPLACE TEMP TABLE information_schema_columns (table_catalog TEXT,
+        table_schema TEXT, table_name TEXT, column_name TEXT, ordinal_position INT,
+        data_type TEXT, full_data_type TEXT)
+"""
 
 
-class _Cursor:
-    def __init__(self, conn: duckdb.DuckDBPyConnection) -> None:
-        self._conn = conn
-        self.description: list | None = None
-        self._results: list[tuple] = []
+class Workspace:
+    """What every connection shares: the catalogs, and their tables."""
 
-    def execute(self, query: str, parameters: dict | list | None = None) -> None:
-        adapted_query, adapted_params = _adapt_query(query, parameters)
-        rel = self._conn.execute(adapted_query, adapted_params)
-        self._results = rel.fetchall()
-        desc = rel.description
-        self.description = desc if desc else None
+    def __init__(self) -> None:
+        self._db = duckdb.connect(":memory:")
+        for catalog in ("workspace", "samples"):
+            self._db.execute(f"ATTACH ':memory:' AS {catalog}")
+        self._db.execute('CREATE SCHEMA workspace."default"')
 
-    def fetchall(self) -> list[tuple]:
-        return self._results
+    def patch(self, patched: pytest.MonkeyPatch) -> None:
+        patched.setattr(dbsql, "connect", self.connect)
 
-    def fetchone(self) -> tuple | None:
-        if self._results:
-            return self._results[0]
-        return None
-
-    def close(self) -> None:
-        pass
+    def connect(
+        self,
+        server_hostname: str,
+        http_path: str,
+        access_token: str | None = None,
+        *,
+        credentials_provider: Callable[[], Callable[[], dict]] | None = None,
+        catalog: str | None = None,
+        schema: str | None = None,
+        session_configuration: dict[str, str] | None = None,
+    ) -> _Connection:
+        if credentials_provider:
+            headers = credentials_provider()()
+            access_token = headers["Authorization"].removeprefix("Bearer ")
+        if (server_hostname, http_path, access_token) != (HOST, HTTP_PATH, TOKEN):
+            raise RequestError("Error during request to server: Invalid access token.")
+        zone = (session_configuration or {}).get("TIMEZONE", TIMEZONE)
+        connection = _Connection(self._db.cursor(), zone)
+        connection.go_to(catalog or "workspace", schema or "default")
+        return connection
 
 
 class _Connection:
-    def __init__(self) -> None:
-        self._db = duckdb.connect(":memory:")
-        self._db.execute(
-            "CREATE MACRO timestamp_seconds(s) AS make_timestamp(CAST(s * 1e6 AS BIGINT))"
-        )
+    def __init__(self, db: duckdb.DuckDBPyConnection, timezone: str) -> None:
+        self._db = db
+        self._lock = threading.Lock()
+        self._db.execute(f"SET TimeZone = '{timezone}'")
+        self._db.execute(MACROS)
+
+    def go_to(self, catalog: str, schema: str) -> None:
+        try:
+            self._db.execute(f'USE "{catalog}"."{schema}"')
+        except duckdb.Error as missing:
+            name = f"`{catalog}`.`{schema}`"
+            raise DatabaseError(f"[SCHEMA_NOT_FOUND] {name} not found") from missing
 
     def cursor(self) -> _Cursor:
-        return _Cursor(self._db)
+        return _Cursor(self._db, self._lock)
 
     def close(self) -> None:
         self._db.close()
 
 
-def connect(**kwargs) -> _Connection:  # noqa: ARG001
-    """Drop-in replacement for databricks.sql.connect() backed by DuckDB."""
-    return _Connection()
+class _Cursor:
+    def __init__(self, db: duckdb.DuckDBPyConnection, lock: threading.Lock) -> None:
+        self._db = db
+        self._lock = lock  # the pages of a connection share it
+        self.description: list[tuple] | None = None
+        self._rows: Iterator[Row] = iter(())
+
+    def execute(self, operation: str, parameters: dict | None = None) -> _Cursor:
+        with self._lock:
+            try:
+                self._run(operation, parameters or {})
+            except (duckdb.Error, SqlglotError, Refused) as error:
+                raise ServerOperationError(str(error)) from error
+        return self
+
+    def _run(self, operation: str, parameters: dict) -> None:
+        if len(parameters) > 256:
+            raise Refused("[BAD_REQUEST] Too many parameters")
+        for command, answer in _COMMANDS.items():
+            if said := re.fullmatch(command, operation.strip(), re.IGNORECASE):
+                names, rows = answer(self._db, *said.groups())
+                return self._answer([(name, "string") for name in names], rows)
+        if "information_schema" in operation.lower():
+            self._list_columns()
+        found = self._db.execute(translated(operation), parameters)
+        described = [(name, _simple(kind)) for name, kind, *_ in found.description]
+        return self._answer(described, found.fetchall())
+
+    def _answer(self, described: list[tuple], rows: Sequence[tuple]) -> None:
+        self.description = [
+            (*column, None, None, None, None, None) for column in described
+        ]
+        row = Row(*(name for name, _ in described))
+        self._rows = iter([row(*map(_value, values)) for values in rows])
+
+    def _list_columns(self) -> None:
+        self._db.execute(COLUMNS)
+        rows = self._db.execute(
+            "SELECT database_name, schema_name, table_name, column_name, column_index, "
+            "data_type FROM duckdb_columns() WHERE NOT internal"
+        ).fetchall()
+        for *where, kind in rows:
+            # As the API of Unity Catalog names the types.
+            simple = _simple(kind).upper().replace("BIGINT", "LONG")
+            self._db.execute(
+                "INSERT INTO information_schema_columns VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [*where, simple, _type(kind)],
+            )
+
+    def fetchall(self) -> list[Row]:
+        return list(self._rows)
+
+    def fetchone(self) -> Row | None:
+        return next(self._rows, None)
+
+    def close(self) -> None:
+        pass
+
+
+def _value(value: Any) -> Any:
+    """With pyarrow, the connector gives moments that know their time zone."""
+    return value.astimezone(UTC) if isinstance(value, datetime) else value
+
+
+# ── The commands ─────────────────────────────────────────────────────────────
+
+
+def _show_catalogs(db: duckdb.DuckDBPyConnection) -> tuple[list[str], list[tuple]]:
+    sql = "SELECT database_name FROM duckdb_databases() WHERE NOT internal ORDER BY 1"
+    names = [row for row in db.execute(sql).fetchall() if row[0] != "memory"]
+    return ["catalog"], names
+
+
+def _show_schemas(
+    db: duckdb.DuckDBPyConnection, catalog: str
+) -> tuple[list[str], list[tuple]]:
+    sql = (
+        "SELECT schema_name FROM duckdb_schemas() WHERE database_name = ? "
+        "AND (NOT internal OR schema_name = 'information_schema') ORDER BY 1"
+    )
+    return ["databaseName"], db.execute(sql, [_name(catalog)]).fetchall()
+
+
+def _show_tables(
+    db: duckdb.DuckDBPyConnection, schema: str
+) -> tuple[list[str], list[tuple]]:
+    """Views too, as in Unity Catalog."""
+    catalog, _, name = ".".join(_parts(schema)).rpartition(".")
+    sql = (
+        "SELECT table_schema, table_name, false FROM information_schema.tables "
+        "WHERE table_catalog = ? AND table_schema = ? ORDER BY 2"
+    )
+    here = db.execute("SELECT current_database()").fetchall()[0][0]
+    rows = db.execute(sql, [catalog or here, name]).fetchall()
+    return ["database", "tableName", "isTemporary"], rows
+
+
+def _describe(
+    db: duckdb.DuckDBPyConnection, table: str
+) -> tuple[list[str], list[tuple]]:
+    name = ".".join(f'"{part}"' for part in _parts(table))
+    rows = db.execute(f"DESCRIBE {name}").fetchall()
+    columns = [(column, _type(kind), None) for column, kind, *_ in rows]
+    return ["col_name", "data_type", "comment"], columns
+
+
+_NAMES = r"((?:`[^`]+`|\w+)(?:\.(?:`[^`]+`|\w+))*)"
+_COMMANDS: dict[str, Callable] = {
+    r"SHOW CATALOGS": _show_catalogs,
+    rf"SHOW SCHEMAS IN {_NAMES}": _show_schemas,
+    rf"SHOW TABLES IN {_NAMES}": _show_tables,
+    rf"DESCRIBE (?:TABLE )?{_NAMES}": _describe,
+}
+
+
+def _parts(names: str) -> list[str]:
+    return [part.strip("`") for part in re.findall(r"`[^`]+`|\w+", names)]
+
+
+def _name(quoted: str) -> str:
+    return _parts(quoted)[0]
+
+
+# ── The SQL ──────────────────────────────────────────────────────────────────
+
+
+class Refused(Exception):
+    """What Databricks does not accept, although DuckDB would."""
+
+
+@cache
+def translated(sql: str) -> str:
+    if re.search(r"\bVARCHAR\b(?!\s*\()", sql.upper()):
+        raise Refused("[DATATYPE_MISSING_SIZE] VARCHAR requires a length parameter")
+    tree = sqlglot.parse_one(sql, read="databricks").transform(_in_duckdb)
+    return tree.sql("duckdb")
+
+
+def _in_duckdb(node: exp.Expr) -> exp.Expr:
+    match node:
+        case exp.StrToUnix():
+            return exp.func("seconds_of", node.this)
+        case exp.Anonymous(name="timestamp_seconds"):
+            return exp.func("moment_of", *node.expressions)
+        case exp.Anonymous(name=name) if name not in ("seconds_of", "moment_of"):
+            raise Refused(f"[UNRESOLVED_ROUTINE] Cannot resolve routine `{name}`")
+        case exp.DateAdd() | exp.TsOrDsAdd():
+            days = exp.cast(node.expression, "INT")
+            return exp.paren(exp.cast(node.this, "DATE") + days)
+        case exp.DayOfWeek():
+            # From 1 for Sunday, and not from 0. Built again, it would come back here.
+            return exp.paren(
+                exp.func("date_part", exp.Literal.string("dow"), node.this) + 1
+            )
+        case exp.JSONExtract(args={"variant_extract": True}):
+            # ``props:['plan']`` gives a text, and not a JSON between quotes.
+            return exp.JSONExtractScalar(this=node.this, expression=node.expression)
+        case exp.DataType(this=exp.DataType.Type.VARIANT):
+            return exp.DataType.build("JSON")
+        case exp.CurrentCatalog():
+            return exp.func("current_database")
+        case exp.CurrentDatabase():
+            return exp.func("current_schema")
+        case exp.Table() if node.db.lower() == "information_schema":
+            columns = exp.select("*").from_("information_schema_columns")
+            here = "table_catalog = CURRENT_DATABASE()"
+            return columns.where(here, dialect="duckdb").subquery(node.name)
+    return node
+
+
+def _type(kind: object) -> str:
+    """A type of DuckDB, as Databricks describes it: ``struct<a:string,b:bigint>``."""
+    name = exp.DataType.build(str(kind), dialect="duckdb").sql("databricks").lower()
+    return name.replace(": ", ":").replace(", ", ",").replace("json", "variant")
+
+
+def _simple(kind: object) -> str:
+    return re.split(r"[<(]", _type(kind))[0]

@@ -1771,6 +1771,7 @@ dev = [
     { name = "pytest-asyncio" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "sqlglot" },
     { name = "testcontainers", extra = ["clickhouse"] },
     { name = "ty" },
 ]
@@ -1810,6 +1811,7 @@ dev = [
     { name = "pytest-asyncio", specifier = ">=0.24.0" },
     { name = "pytest-xdist", specifier = ">=3.6.0" },
     { name = "ruff", specifier = ">=0.15.2" },
+    { name = "sqlglot", specifier = ">=30" },
     { name = "testcontainers", extras = ["clickhouse", "postgres"], specifier = ">=4.8" },
     { name = "ty", specifier = ">=0.0.17" },
 ]

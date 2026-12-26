@@ -18,7 +18,7 @@ from services.analytics.config import settings
 from services.analytics.main import app
 from services.analytics.product_db.database import init_product_db, reset_engine
 from services.analytics.tests.engines.dataset import EVENTS, TABLE_NAME, EventRow
-from services.analytics.tests.engines.loader import events_loaded
+from services.analytics.tests.engines.loader import events_loaded, steps
 from services.event_simulator.connections_config import load_connections_yaml
 
 # One xdist worker per engine, so that each database starts only once.
@@ -119,10 +119,22 @@ def snowflake_credentials() -> Iterator[dict]:
 
 
 @pytest.fixture(scope="session")
-def databricks_credentials() -> dict:
-    return _from_connections_yaml("databricks") or pytest.skip(
-        "databricks is not enabled in connections.yaml"
-    )
+def databricks_credentials() -> Iterator[dict]:
+    """The workspace of connections.yaml if there is one, an imitation otherwise."""
+    if account := _from_connections_yaml("databricks"):
+        yield account
+        return
+
+    from services.analytics.tests.engines import databricks_stub as stub
+
+    with pytest.MonkeyPatch.context() as patched:
+        stub.Workspace().patch(patched)
+        yield {
+            "host": stub.HOST,
+            "http_path": stub.HTTP_PATH,
+            "token": stub.TOKEN,
+            "schema": "default",
+        }
 
 
 def _need_docker() -> None:
@@ -260,13 +272,14 @@ def filled(api, request, tmp_path_factory) -> Iterator[Callable[[str, str], str]
         place = "SCHEMA" if "schema" in credentials else "DATABASE"
         run(engine, credentials, f"DROP {place} IF EXISTS {name}")
         run(engine, credentials, f"CREATE {place} {name}")
-        undo.append((engine, credentials, f"DROP {place} {name}"))
+        cascade = "CASCADE" if place == "SCHEMA" else ""
+        undo.append((engine, credentials, f"DROP {place} {name} {cascade}"))
         return {**credentials, place.lower(): name}
 
     def run(engine: str, credentials: dict, script: str) -> None:
         backend = get_backend(engine)
         conn = backend.open(backend.parse_credentials(credentials), read_only=False)
-        for step in filter(str.strip, script.split(";")):
+        for step in steps(engine, script):
             backend.execute(conn, step, None)
         conn.close()
 
@@ -318,8 +331,9 @@ def _seeded(
     backend = get_backend(engine)
     conn = backend.open(backend.parse_credentials(credentials), read_only=False)
     backend.execute(conn, "DROP TABLE IF EXISTS test_events", None)
-    for sql in THREE_EVENTS.format(timestamp=timestamp, options=options).split(";"):
-        backend.execute(conn, sql, None)
+    script = THREE_EVENTS.format(timestamp=timestamp, options=options)
+    for step in steps(engine, script):
+        backend.execute(conn, step, None)
     yield conn
     backend.execute(conn, "DROP TABLE test_events", None)
     conn.close()
@@ -354,12 +368,5 @@ def snowflake_conn(snowflake_credentials: dict) -> Iterator:
 
 
 @pytest.fixture(scope="session")
-def databricks_conn() -> Iterator:
-    """An imitation that runs on DuckDB, see README.md."""
-    from services.analytics.tests.engines.databricks_stub import connect
-
-    conn = connect(server_hostname="stub", http_path="/sql/stub", access_token="stub")
-    for sql in THREE_EVENTS.format(timestamp="TIMESTAMP", options="").split(";"):
-        conn.cursor().execute(sql)
-    yield conn
-    conn.close()
+def databricks_conn(databricks_credentials: dict) -> Iterator:
+    yield from _seeded("databricks", databricks_credentials)

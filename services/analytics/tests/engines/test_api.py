@@ -52,7 +52,8 @@ def test_a_deleted_connection_is_closed(api, engine, credentials):
 def test_the_schema_is_detected(api, connection):
     response = api.get(f"/api/connections/{connection}/schema/detect")
     detected = json.loads(response.text.lower())  # Snowflake answers in capitals
-    assert detected["events_table"] == TABLE_NAME
+    # Databricks says its catalog and its schema too.
+    assert detected["events_table"].rpartition(".")[2] == TABLE_NAME
     assert detected["suggestions"] == {
         "user_id_field": "user_id",
         "timestamp_field": "timestamp",

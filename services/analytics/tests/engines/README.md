@@ -4,14 +4,14 @@ These tests run the same questions on each database we support. They need no
 setup: `uv run pytest services/analytics/tests/engines`. Add `-k postgresql` for
 a single engine.
 
-| Engine     | Where it runs                                             |
-| ---------- | --------------------------------------------------------- |
-| DuckDB     | a temporary file                                          |
-| SQLite     | a temporary file                                          |
-| PostgreSQL | a container. Skipped without Docker, required in CI       |
-| ClickHouse | a container. Skipped without Docker, required in CI       |
-| Snowflake  | [fakesnow](https://github.com/tekumara/fakesnow), locally |
-| Databricks | a real account only, except the tests of the backend      |
+| Engine     | Where it runs                                                  |
+| ---------- | -------------------------------------------------------------- |
+| DuckDB     | a temporary file                                               |
+| SQLite     | a temporary file                                               |
+| PostgreSQL | a container. Skipped without Docker, required in CI            |
+| ClickHouse | a container. Skipped without Docker, required in CI            |
+| Snowflake  | an imitation, [fakesnow](https://github.com/tekumara/fakesnow) |
+| Databricks | an imitation, `databricks_stub.py`                             |
 
 - `test_golden.py`: every page returns the numbers stored in `golden/`.
 - `test_api.py`: credentials, schema detection, every page without dates, and what
@@ -28,24 +28,42 @@ a single engine.
   answer on every engine.
 - `test_first_steps.py`: the funnel that is proposed first.
 - `test_events_query.py`: events that come from a query, and not from a table.
+- `test_names.py`: a table called `events`, properties called `Plan` and `plan`.
+- `test_columns_with_keys.py`: each type of column where Snowflake and Databricks keep
+  the properties of an event.
 - `known/`: the tables of each tool that we know, as the tool creates them.
 - `test_unknown_database.py`, `test_misleading_database.py`, `test_tracking_database.py`:
   what the search guesses of a shop, of names that say something else, and of a table
   that names its events.
 - `test_silence.py`: a warehouse that does not answer slows nobody else down.
 - `test_connection.py`, `test_dialect.py`, `test_queries.py`, `test_schema.py`:
-  the backend classes alone. Databricks is imitated by `databricks_stub.py`.
+  the backend classes alone.
 
 Most tests share the events of `dataset.py`. A module that needs its own replaces
 the fixture `connection`, as `test_visits.py` does. One that needs its own tables
 calls `filled`.
 
+## Two imitations
+
+No test here talks to Snowflake or to Databricks. Both imitations translate the SQL to
+DuckDB with sqlglot, so they show that our questions give the same numbers, and not that
+the warehouse accepts the way we write them. What the reference of each one refuses,
+and DuckDB accepts, is added by hand when we find it, with the link to its page:
+
+- `snowflake_rules.py`: a step that reads a table of its own name, an interval that is
+  compared, a path in a text.
+- `databricks_stub.py`: a function that it does not know, `VARCHAR` without a length,
+  more than 256 parameters. The sessions start in the time zone of Los Angeles, to show
+  that the app asks for its own.
+
+They say nothing of what only the real ones have: the rights of an account, a warehouse
+that sleeps, the time and the price of a query.
+
 ## With a real Snowflake or Databricks account
 
 Copy `connections.yaml.example` to `connections.yaml` at the root of the
-repository, fill in the engine and set `enabled: true`. The tests create the table
-`deterministic_events` and others that start with `test_`, and drop them at the end.
+repository, fill in the engine and set `enabled: true`. The same tests then run on the
+account: they create the table `deterministic_events`, and tables and schemas that start
+with `test_`, and drop them at the end. The account must be allowed to create a schema.
 
-Neither imitation proves that the SQL runs on the real thing. Fakesnow and the
-Databricks stub translate it to DuckDB, so run the tests on a real account after
-changing one of these two backends.
+Do it after a change in one of these two backends.
