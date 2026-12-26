@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bucketNames, bucketOf, buckets, cutEnds, sameMoment } from '../buckets'
+import { bucketAfter, bucketNames, bucketOf, buckets, cutEnds, sameMoment } from '../buckets'
 
 const at = (text: string) => new Date(text.includes('T') ? text : `${text}T00:00`)
 const period = (from: string, to: string) => ({
@@ -37,6 +37,17 @@ describe('bucketOf', () => {
     ['2026-12-13T09:00:00+00:00', 'hour', '2026-12-13T09'],
   ] as const)('%s by %s is %s', (value, unit, bucket) => {
     expect(bucketOf(value, unit)).toBe(bucket)
+  })
+})
+
+describe('bucketAfter', () => {
+  it.each([
+    ['hour', '2026-12-13T23', '2026-12-14T00'],
+    ['day', '2026-12-31', '2027-01-01'],
+    ['week', '2026-12-28', '2027-01-04'],
+    ['month', '2026-01-01', '2026-02-01'],
+  ] as const)('the %s after %s starts on %s', (unit, bucket, after) => {
+    expect(bucketAfter(bucket, unit)).toBe(after)
   })
 })
 

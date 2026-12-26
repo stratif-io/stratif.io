@@ -47,6 +47,8 @@ services/analytics/         The API
   api/                      Routes
   services/                 SQL builders, cache, connection pool, encryption
   backends/<engine>/        Everything specific to a database engine
+  discovery/                Finds the events of a database. `known/`: the tools we know
+  analyses/standard/        One file per question: its words, its query, its answer
   product_db/               Connections and settings, in SQLite or PostgreSQL
   tests/engines/            The same questions to every engine, see its README
 services/event_simulator/   Sample data and `uv run seed`
@@ -82,10 +84,20 @@ install.sh, Dockerfile, docker-compose.yml
 
 **Commits** follow `type(scope): description`. `feat`, `fix` and `perf` become the release notes: write them for users. Add `!` when they have to do something.
 
+## Adding an analysis
+
+One file in `services/analytics/analyses/standard/`, that ends with `ANALYSIS = Analysis(...)`: the section of the menu that has it, the question and its words, one query, the sentence that answers with its table, and the figure that draws it (`analysis.py` says what each one expects). Its page, its entry in the menu, its table and its SQL are made from it, and `test_every_analysis.py` compares its answer on every engine. `habits.py` is the shortest one to start from. Then say what it does in `apps/docs/src/content/docs/analytics/more-questions.md`.
+
+A page of its own, as below, is for what a figure cannot draw.
+
+## Adding a tool that we know
+
+One file in `services/analytics/discovery/known/`, that ends with `TOOL = Tool(...)`: the tables that prove that it is there, and the function that writes the query of its events. What it cannot know, it asks, always with a first answer. Its test creates the tables of the tool in `services/analytics/tests/engines/known/`.
+
 ## Adding a page
 
 1. `features/<feature>/<Feature>Page.tsx`, with its hooks in `hooks/`
-2. One line in `pages.ts`, one item in `components/layout/Sidebar.tsx`
+2. One line in `pages.ts`, one in the right section of `components/layout/Sidebar.tsx`
 3. The query in `lib/api/queries.ts`, its types in `types/index.ts`
 4. The route in `services/analytics/api/`, registered in `services/analytics/main.py`
 

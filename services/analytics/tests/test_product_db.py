@@ -285,11 +285,11 @@ async def test_init_product_db_backfills_new_schema_config_columns(
         assert "max_concurrent_queries" in cols
 
         row = raw.execute(
-            "SELECT query_timeout_seconds, max_concurrent_queries "
-            "FROM connection_schema_configs WHERE id = ?",
+            "SELECT query_timeout_seconds, max_concurrent_queries, events_query, "
+            "answers FROM connection_schema_configs WHERE id = ?",
             (config_id,),
         ).fetchone()
-        assert row == (10, 5)
+        assert row == (10, 5, "", "{}")
 
     # 4. Idempotent: running init again must not raise.
     db_module.reset_engine()

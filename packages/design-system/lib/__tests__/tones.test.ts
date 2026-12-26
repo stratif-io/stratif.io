@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { heat, tone, toneAt } from "../tones";
+import { LOGOS } from "../icon-files";
+import { colourAt, colourOf, heat, tone, toneAt } from "../tones";
 
 describe("toneAt", () => {
   it("goes from the deepest tone to the lightest", () => {
@@ -14,10 +15,6 @@ describe("toneAt", () => {
   it("gives the last tone to every value after the eighth", () => {
     expect([6, 7, 8, 40].map((rank) => toneAt(rank, 41))).toEqual([7, 8, 8, 8]);
   });
-
-  it("gives a value that is not in the list the tone of the others", () => {
-    expect(toneAt(-1, 5)).toBe("other");
-  });
 });
 
 describe("tone", () => {
@@ -26,6 +23,39 @@ describe("tone", () => {
       fill: "hsl(var(--tone-3))",
       ink: "hsl(var(--on-tone-3))",
     });
+  });
+});
+
+describe("colourAt", () => {
+  it("gives a colour to each of the three most common values", () => {
+    expect([0, 1, 2].map(colourAt)).toEqual([
+      "hsl(var(--value-1))",
+      "hsl(var(--value-2))",
+      "hsl(var(--value-3))",
+    ]);
+  });
+
+  it("gives the same grey to all the others, known or not", () => {
+    const grey = "hsl(var(--value-other))";
+    expect([3, 40, -1].map(colourAt)).toEqual([grey, grey, grey]);
+  });
+});
+
+describe("colourOf", () => {
+  it("is the one of the logo", () => {
+    expect(colourOf("logos/chrome")).toBe("hsl(var(--brand-blue))");
+  });
+
+  it("keeps red for the one thing to look at", () => {
+    expect(colourOf("logos/youtube")).toBe(colourAt(-1));
+  });
+
+  it("knows every logo", () => {
+    expect(LOGOS.filter((logo) => !colourOf(`logos/${logo}`))).toEqual([]);
+  });
+
+  it("has nothing for a flag: too many are blue or red", () => {
+    expect([colourOf("flags/fr"), colourOf()]).toEqual([undefined, undefined]);
   });
 });
 

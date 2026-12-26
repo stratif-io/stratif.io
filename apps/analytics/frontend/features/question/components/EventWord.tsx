@@ -14,7 +14,7 @@ interface EventWordProps extends Pick<WordMenuProps, 'end' | 'last'> {
 /** An event in the sentence, the most common ones first in its menu. */
 export function EventWord({ name, value, any, end, onChange, last }: EventWordProps) {
   const { data: events = [] } = useEvents()
-  const { paint } = usePaint(EVENT)
+  const paint = usePaint(EVENT)
   return (
     <WordMenu
       name={name}
@@ -25,7 +25,7 @@ export function EventWord({ name, value, any, end, onChange, last }: EventWordPr
         ...events.map((event) => ({
           value: event.name,
           label: event.name,
-          colour: paint(event.name).fill,
+          colour: paint(event.name),
         })),
       ]}
       values={[value ?? '']}

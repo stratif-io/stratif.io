@@ -1,4 +1,4 @@
-"""One connection per warehouse, shared, and opened without holding up the others."""
+"""Connections are shared, and opened without holding up the other warehouses."""
 
 import threading
 import time
@@ -71,6 +71,14 @@ def test_a_connection_that_died_is_replaced_only_once():
     pool._pool_get(KEY, lambda: "new")
     pool._pool_evict(KEY, "dead")  # another request had noticed too
     assert pool._pool_get(KEY, lambda: "newer") == ("new", {})
+
+
+def test_a_connection_is_opened_again_after_the_computer_slept(monkeypatch):
+    """The database closed it in the meantime."""
+    pool._pool_get(KEY, lambda: "before")
+    an_hour_later = time.time() + 3600
+    monkeypatch.setattr(pool.time, "time", lambda: an_hour_later)
+    assert pool._pool_get(KEY, lambda: "after") == ("after", {})
 
 
 def test_a_connection_that_is_edited_or_deleted_is_forgotten():

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import itertools
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
-from services.analytics.backends.base import ColumnInfo
+from services.analytics.backends.base import ColumnInfo, TableInfo
 
 # Permissive identifier pattern: letters, digits, underscore, dash, dot.
 # Dot allowed so callers can pass "schema.table" where relevant.
@@ -27,17 +28,80 @@ def validate_identifier(name: str | None, *, label: str = "identifier") -> None:
         raise ValueError(f"Invalid {label}: {name!r}")
 
 
+def quoted(name: str, mark: str) -> str:
+    """``sales.orders`` between the quotes of an engine, part by part."""
+    return ".".join(f"{mark}{part}{mark}" for part in name.split("."))
+
+
+def tables_of(
+    columns: Iterable[Sequence], links: Iterable[Sequence], here: str
+) -> list[TableInfo]:
+    """The tables, from rows of schema, table, column and type.
+
+    A link is a schema, a table and a column, then those it points to. The tables
+    of ``here``, the schema in use, need no other name than theirs.
+    """
+
+    def name(schema: str, table: str) -> str:
+        return table if schema == here else f"{schema}.{table}"
+
+    tables: dict[str, TableInfo] = {}
+    for schema, table, column, sql_type in columns:
+        # A dot separates the schema: no way to name a table that has one.
+        if "." not in schema and "." not in table:
+            found = tables.setdefault(
+                name(schema, table), TableInfo(name(schema, table))
+            )
+            found.columns.append(ColumnInfo(column, sql_type))
+    for schema, table, column, other_schema, other_table, key in links:
+        if found := tables.get(name(schema, table)):
+            found.links[column] = (name(other_schema, other_table), key)
+    return list(tables.values())
+
+
+def text_with_escapes(value: str) -> str:
+    """For the engines where ``\\`` means something between quotes."""
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def text_as_it_is(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+# Comments, names and texts: a sign between them is only a sign.
+_ASIDE = r"""--[^\n]*|/\*.*?\*/|"[^"]*"|`[^`]*`"""
+_PARAMS = re.compile(rf"{_ASIDE}|'(?:[^']|'')*'|\?", re.DOTALL)
+_PARAMS_WITH_ESCAPES = re.compile(rf"{_ASIDE}|'(?:[^'\\]|\\.|'')*'|\?", re.DOTALL)
+
+
+def write_params(
+    query: str, written: Callable[[int], str], *, escapes: bool = True
+) -> str:
+    """The query, with each ``?`` written the way a driver wants it.
+
+    ``escapes``: in the texts of this engine, ``\\'`` is a quote and not the end.
+    """
+    pattern = _PARAMS_WITH_ESCAPES if escapes else _PARAMS
+    numbers = itertools.count()
+    return pattern.sub(
+        lambda found: written(next(numbers)) if found[0] == "?" else found[0], query
+    )
+
+
+def percent_params(query: str, *, escapes: bool = True) -> str:
+    """For the drivers that want ``%s``, and that read any other ``%`` too."""
+    return write_params(query.replace("%", "%%"), lambda _: "%s", escapes=escapes)
+
+
 def _to_named_params(query: str, params: list[Any]) -> tuple[str, dict[str, Any]]:
     """Convert positional ? params to named :p0, :p1, ... params."""
     named: dict[str, Any] = {}
-    parts = query.split("?")
-    result: list[str] = [parts[0]]
-    for i, part in enumerate(parts[1:]):
-        key = f"p{i}"
-        named[key] = params[i] if i < len(params) else None
-        result.append(f":{key}")
-        result.append(part)
-    return "".join(result), named
+
+    def name(i: int) -> str:
+        named[f"p{i}"] = params[i] if i < len(params) else None
+        return f":p{i}"
+
+    return write_params(query, name), named
 
 
 _KNOWN_USER_ID = ("user_id", "userid", "user", "account_id", "customer_id", "uid")
@@ -100,6 +164,7 @@ def infer_type(sql_type: str) -> str:
             "DOUBLE",
             "DECIMAL",
             "NUMERIC",
+            "NUMBER",
             "REAL",
             "HUGEINT",
             "BIGINT",

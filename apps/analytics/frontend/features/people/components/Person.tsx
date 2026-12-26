@@ -4,7 +4,7 @@ import { useSteps } from '@/features/analytics/funnel/hooks/useSteps'
 import { useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
 import { Failed } from '@/features/question/components/Failed'
 import { useScope } from '@/features/question/hooks/useScope'
-import { EVENT, useEvents, usePaint, useProperties } from '@/features/question/hooks/useWarehouse'
+import { EVENT, usePaint, useProperties } from '@/features/question/hooks/useWarehouse'
 import { saidDay } from '@/lib/moments'
 import { clock } from '@/lib/period'
 import { useEventsOf } from '../hooks/usePeople'
@@ -20,13 +20,12 @@ export function Person({ name }: { name: string }) {
   const query = useEventsOf(name)
   const { connection } = useScope()
   const settings = useSchemaConfig(connection ?? '')
-  const steps = useSteps()
-  const { isPending: areStepsLate } = useEvents()
+  const { steps, query: search } = useSteps()
   const known = useProperties()
-  const { paint } = usePaint(EVENT)
+  const paint = usePaint(EVENT)
   const now = clock()
 
-  const isReady = !settings.isPending && !(areStepsLate && !steps)
+  const isReady = !settings.isPending && Boolean(steps || search.error)
   const pause = settings.data?.session_timeout_minutes ?? PAUSE
   const { data, hasNextPage } = query
   const life = useMemo(() => {
@@ -77,7 +76,7 @@ export function Person({ name }: { name: string }) {
           name,
           label: isFirst ? `${name}, ${saidDay(at, now)}` : undefined,
         }))}
-        fill={(name) => paint(name).fill}
+        fill={paint}
         className="mb-[18px] mt-5"
       />
       <div className="grid grid-cols-[minmax(0,1fr)_236px] items-start gap-11 max-[1180px]:grid-cols-1 max-[1180px]:gap-6">

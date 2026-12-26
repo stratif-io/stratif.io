@@ -23,7 +23,7 @@ Each event also has a country, a city, a device, a browser, an operating system 
 
 1. In [Trends](/analytics/trends/), click the dates and take the last 90 days: is the store growing, and which events come first?
 2. In [Funnel](/analytics/funnel/), see where people stop between looking at a product and paying. Then change the country or the device.
-3. In [Retention](/analytics/retention/), choose **week** to see how many people come back week after week.
+3. In [Cohorts](/analytics/retention/), choose **week** to see how many people come back week after week.
 4. In [Paths](/analytics/paths/), start from `AddToCart` to see what people do with a full cart.
 5. In [People](/analytics/people/), read what somebody did, visit by visit.
 

@@ -65,6 +65,10 @@ class SchemaConfigBody(BaseModel):
     timestamp_field: str = "timestamp"
     event_name_field: str = "event_name"
     events_table: str = "events"
+    # Read instead of the table, when there is one.
+    events_query: str = ""
+    # What was answered to the search of the events, to ask it again.
+    answers: dict[str, Any] = {}
     custom_properties: list[CustomProperty] = []
     session_timeout_minutes: int = 30
     resurrection_window_days: int = 30
@@ -77,6 +81,12 @@ class SchemaConfigBody(BaseModel):
     last_name_field: str | None = None
     date_of_birth_field: str | None = None
     phone_field: str | None = None
+
+    @field_validator("events_query")
+    @classmethod
+    def without_its_end(cls, query: str) -> str:
+        """It goes between parentheses, where no semicolon can end it."""
+        return query.strip().rstrip(";").rstrip()
 
 
 class SchemaConfigResponse(SchemaConfigBody):

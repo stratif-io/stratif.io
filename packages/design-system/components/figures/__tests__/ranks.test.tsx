@@ -21,3 +21,9 @@ it("draws each value against the first one", () => {
     "50%",
   ]);
 });
+
+it("shows what a value looks like", () => {
+  render(<Ranks rows={[{ name: "France", value: 12, icon: "flags/fr" }]} />);
+  const flag = screen.getByRole("listitem").querySelector("img");
+  expect(flag).toHaveAttribute("src", expect.stringContaining("fr.svg"));
+});

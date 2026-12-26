@@ -8,6 +8,15 @@ describe('categoryOf', () => {
     ).toEqual(['time', 'user', 'device', 'geography'])
   })
 
+  it('does not see "os" inside another word', () => {
+    expect(['os', 'os_name', 'hostname', 'cost'].map((value) => categoryOf({ value }))).toEqual([
+      'device',
+      'device',
+      'other',
+      'other',
+    ])
+  })
+
   it('is the one that was chosen, when there is one', () => {
     expect(categoryOf({ value: 'country', category: 'marketing' })).toBe('marketing')
   })

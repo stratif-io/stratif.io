@@ -24,12 +24,21 @@ a single engine.
   or month alone.
 - `test_paths.py`, `test_visits.py`: what people do next, and when a visit ends.
 - `test_properties.py`: events that lack a property, texts that are not numbers.
+- `analyses/`: each question of `analyses/standard/` on a small story, and the same
+  answer on every engine.
+- `test_first_steps.py`: the funnel that is proposed first.
+- `test_events_query.py`: events that come from a query, and not from a table.
+- `known/`: the tables of each tool that we know, as the tool creates them.
+- `test_unknown_database.py`, `test_misleading_database.py`, `test_tracking_database.py`:
+  what the search guesses of a shop, of names that say something else, and of a table
+  that names its events.
 - `test_silence.py`: a warehouse that does not answer slows nobody else down.
 - `test_connection.py`, `test_dialect.py`, `test_queries.py`, `test_schema.py`:
   the backend classes alone. Databricks is imitated by `databricks_stub.py`.
 
 Most tests share the events of `dataset.py`. A module that needs its own replaces
-the fixture `connection`, as `test_visits.py` does.
+the fixture `connection`, as `test_visits.py` does. One that needs its own tables
+calls `filled`.
 
 ## With a real Snowflake or Databricks account
 

@@ -38,19 +38,23 @@
     "id": "geography",
     "label": "Geography",
     "icon": "Globe2",
-    "patterns": ["(country|city|region|state|geo|locale|timezone)"]
+    "patterns": ["(country|city|region|state|geo|locale|timezone)", "(^|_)(pays|ville)(_|$)"]
   },
   {
     "id": "device",
     "label": "Device",
     "icon": "Laptop",
-    "patterns": ["(device|browser|os|platform|screen|viewport)"]
+    "patterns": ["(device|browser|platform|screen|viewport)", "(^|_)os(_|$)"]
   },
   {
     "id": "marketing",
     "label": "Marketing",
     "icon": "Target",
-    "patterns": ["^utm_", "(referrer|campaign|channel|source|medium)"]
+    "patterns": [
+      "^utm_",
+      "(referrer|campaign|channel|source|medium)",
+      "(^|_)(origine?|provenance|canal)(_|$)"
+    ]
   },
   {
     "id": "other",

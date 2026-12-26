@@ -1,8 +1,9 @@
 import { count } from "../../lib/format";
+import { Value, type IconName } from "../ui/value";
 
 export interface RanksProps {
   /** The highest first. */
-  rows: { name: string; value: number }[];
+  rows: { name: string; value: number; icon?: IconName }[];
   className?: string;
 }
 
@@ -10,12 +11,14 @@ export interface RanksProps {
 export function Ranks({ rows, className }: RanksProps) {
   return (
     <ul className={className}>
-      {rows.map(({ name, value }) => (
+      {rows.map(({ name, value, icon }) => (
         <li
           key={name}
           className="relative flex justify-between gap-3 pb-[11px] text-[13.5px] font-[520]"
         >
-          <span className="truncate">{name}</span>
+          <span className="truncate">
+            <Value icon={icon}>{name}</Value>
+          </span>
           <span className="text-muted-foreground">{count(value)}</span>
           <i
             aria-hidden="true"

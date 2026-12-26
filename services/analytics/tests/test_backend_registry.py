@@ -1,5 +1,8 @@
 """Tests for backend registry."""
 
+import pytest
+from pydantic import ValidationError
+
 from services.analytics.backends import get_backend
 
 
@@ -14,7 +17,21 @@ def test_clickhouse_registered():
 
 
 def test_unknown_raises():
-    import pytest
-
     with pytest.raises(ValueError, match="Unsupported db_type"):
         get_backend("oracle")
+
+
+@pytest.mark.parametrize(
+    "engine, secret",
+    [
+        ("postgresql", "password"),
+        ("clickhouse", "password"),
+        ("snowflake", "password"),
+        ("databricks", "token"),
+    ],
+)
+def test_the_error_of_an_incomplete_connection_hides_its_secret(engine, secret):
+    with pytest.raises(ValidationError) as error:
+        get_backend(engine).parse_credentials({secret: "hunter2"})
+
+    assert "hunter2" not in str(error.value)

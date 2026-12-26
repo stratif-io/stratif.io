@@ -87,6 +87,11 @@ export function bucketsBetween(first: string, last: string, unit: Granularity): 
   return names
 }
 
+/** The unit that comes just after this one. */
+export function bucketAfter(bucket: string, unit: Granularity): string {
+  return nameOf(next(timeOf(bucket), unit), unit)
+}
+
 /** Every unit that a period touches. */
 export function buckets({ from, to }: Pick<Period, 'from' | 'to'>, unit: Granularity): string[] {
   const start = (date: Date) => nameOf(startOf(onTheWall(date), unit), unit)

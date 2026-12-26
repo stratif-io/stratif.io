@@ -1,10 +1,13 @@
+import type { IconName } from '@stratif-io/design-system'
 import categories from '@/config/dimension-categories.json'
 import { valueName, type Property } from '@/lib/conditions'
+import { iconOf } from '@/lib/icons'
 import { capital } from '@/lib/words'
 
 export interface Trait {
   label: string
   value: string
+  icon?: IconName
   /** The kind of property it is. */
   category: string
 }
@@ -25,6 +28,7 @@ export function traitsOf(known: Property[], row: Row): Trait[] {
     .map(({ property, value, ...trait }) => ({
       ...trait,
       value: valueName(property, plain(value)),
+      icon: iconOf(property, value),
     }))
     .sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category))
 }

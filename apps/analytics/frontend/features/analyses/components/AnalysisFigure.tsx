@@ -1,0 +1,74 @@
+import { Bars, Columns, Layers, tone, toneAt } from '@stratif-io/design-system'
+import { bucketNames, openEnds } from '@/lib/buckets'
+import { clock } from '@/lib/period'
+import type { Analysis, AnalysisValue } from '@/types'
+import { subjectsOf, written, type Shown } from '../answer'
+
+interface Props {
+  analysis: Pick<Analysis, 'figure' | 'counts'>
+  shown: Shown
+}
+
+/** The rows of an answer, drawn the way its analysis asks for. */
+export function AnalysisFigure({ analysis, shown }: Props) {
+  if (!shown.rows.length) return null
+  const Figure = { columns: AsColumns, layers: AsLayers, ranks: AsRanks }[analysis.figure]
+  return <Figure analysis={analysis} shown={shown} />
+}
+
+const HEIGHT = 'max-desk:h-[420px]' // on a small screen, the page leaves it to the figure
+
+function AsColumns({ shown }: Props) {
+  const subjects = subjectsOf(shown)
+  return (
+    <Columns
+      rows={shown.rows.map(([, value], i) => ({ ...subjects[i], value: Number(value) }))}
+      scale={shown.columns[0].name}
+      className={HEIGHT}
+    />
+  )
+}
+
+function AsLayers({ analysis, shown }: Props) {
+  const { columns, rows, unit } = shown
+  const days = rows.map(([day]) => String(day))
+  const isUnder = (values: AnalysisValue[]) => values.some((value) => Number(value) < 0)
+  const layers = columns.slice(1).map(({ name }, i) => ({
+    name,
+    values: rows.map((row) => row[i + 1] as number | null),
+  }))
+  const above = layers.filter(({ values }) => !isUnder(values))
+  return (
+    <Layers
+      layers={layers.map((layer) => ({
+        ...layer,
+        fill: isUnder(layer.values)
+          ? 'hsl(var(--hot))'
+          : tone(toneAt(above.indexOf(layer), above.length)).fill,
+      }))}
+      {...bucketNames(days, unit)}
+      unit={analysis.counts}
+      open={{ ...openEnds(days, unit, clock()), first: false }}
+      className={HEIGHT}
+    />
+  )
+}
+
+function AsRanks({ shown }: Props) {
+  const { columns, rows, by } = shown
+  const [first, ...heads] = columns
+  const subjects = subjectsOf(shown)
+  // A second bar is on the same scale as the first, or it is only a number.
+  const drawn = heads[0].kind === heads[1]?.kind ? 2 : 1
+  return (
+    <Bars
+      name={by?.label ?? first.name}
+      heads={heads.map(({ name }) => name)}
+      rows={rows.map(([, ...values], i) => ({
+        ...subjects[i],
+        values: values.slice(0, drawn).map(Number),
+        numbers: values.map((value, k) => written(value, heads[k].kind)),
+      }))}
+    />
+  )
+}

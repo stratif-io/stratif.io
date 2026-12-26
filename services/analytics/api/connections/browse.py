@@ -5,23 +5,14 @@ slow to answer does not stop everyone else.
 """
 
 from collections.abc import Generator
-from contextlib import contextmanager
 
 from fastapi import APIRouter, HTTPException
 
 from services.analytics.backends._utils import validate_identifier
 
-from .warehouse import WarehouseDep
+from .warehouse import WarehouseDep, explained
 
 router = APIRouter()
-
-
-@contextmanager
-def _explained(what: str) -> Generator[None]:
-    try:
-        yield
-    except Exception as error:
-        raise HTTPException(400, f"{what} failed: {error}") from error
 
 
 def _check(**identifiers: str | None) -> None:
@@ -38,14 +29,14 @@ def browse_connection(
 ):
     """One level of the tree: what is in this catalog, or in this schema."""
     _check(catalog=catalog, schema=schema)
-    with _explained("Browse"), warehouse.connect() as conn:
+    with explained("Browse"), warehouse.connect() as conn:
         return {"items": warehouse.backend.browse(conn, catalog=catalog, schema=schema)}
 
 
 @router.get("/{conn_id}/tables")
 def list_tables(warehouse: WarehouseDep):
     """Every table, in one list, for the Query Studio catalog."""
-    with _explained("Browse"), warehouse.connect() as conn:
+    with explained("Browse"), warehouse.connect() as conn:
         return {"tables": list(_tables(warehouse.backend, conn))}
 
 
@@ -71,5 +62,5 @@ def _tables(
 def list_columns(warehouse: WarehouseDep, table: str):
     """The columns of a table, given by its full name."""
     _check(table=table)
-    with _explained("Column fetch"), warehouse.connect() as conn:
+    with explained("Column fetch"), warehouse.connect() as conn:
         return {"columns": warehouse.backend.get_columns_for_browse(conn, table)}

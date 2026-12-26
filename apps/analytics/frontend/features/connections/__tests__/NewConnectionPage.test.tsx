@@ -41,12 +41,12 @@ it('can do without a password and a port', async () => {
   expect(screen.getByLabelText('Password')).toBeValid()
 })
 
-it('creates a connection, then opens its tables', async () => {
+it('creates a connection, then looks for its events', async () => {
   const { user, sent, path } = open()
   await type(user, 'Connection name', 'Shop')
   await type(user, 'File path or S3 path', '/data/shop.duckdb')
   await create(user)
-  await waitFor(() => expect(path()).toBe('/connections/new/table'))
+  await waitFor(() => expect(path()).toBe('/connections/new/events'))
   expect(sent('/api/connections')).toEqual([
     { name: 'Shop', db_type: 'duckdb', credentials: { file_path: '/data/shop.duckdb' } },
   ])

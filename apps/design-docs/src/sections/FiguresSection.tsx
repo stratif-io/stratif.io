@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
+  Bars,
   Cohorts,
+  Columns,
   Compare,
   Curves,
   Flow,
@@ -9,9 +11,12 @@ import {
   MiniCohorts,
   MiniFlow,
   Ranks,
+  Rings,
+  Segmented,
   WayTree,
   Ways,
   YearStrip,
+  colourAt,
   count,
   heat,
   tone,
@@ -20,11 +25,18 @@ import {
   type Tone,
 } from "@stratif-io/design-system";
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
+import { Painted } from "../components/Painted";
 import {
   COHORTS,
+  DATES,
+  DAYS,
   EVENTS,
+  LIFECYCLE,
   PEOPLE,
   PEOPLE_BEFORE,
+  PLANS,
+  PLANS_BY_DAY,
+  SOURCES,
   STEPS,
   TREE,
   WAYS,
@@ -32,12 +44,31 @@ import {
   WEEKS_IN_FULL,
 } from "../data";
 
-const TONES: Tone[] = [1, 2, 3, 4, 5, 6, 7, 8, "other"];
+const TONES: Tone[] = [1, 2, 3, 4, 5, 6, 7, 8];
+const VALUES = ["the first", "the second", "the third", "all the others"];
 const SHARES = [0, 0.2, 0.4, 0.6, 0.8, 1];
 
-const paintOf = (name: string) => {
-  const rank = EVENTS.findIndex((event) => event.name === name);
-  return tone(toneAt(rank, EVENTS.length));
+const colourOf = (name: string) =>
+  colourAt(EVENTS.findIndex((event) => event.name === name));
+
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
+/** Plans over time, and everything together. */
+const ringsOf = (plans: typeof PLANS) => {
+  const all = plans[0].values.map((_, i) =>
+    sum(plans.map(({ values }) => values[i])),
+  );
+  return {
+    whole: { name: "All events", values: all, total: sum(all) },
+    rows: plans.map(({ name, values }, i) => ({
+      name,
+      values,
+      total: sum(values),
+      fill: colourAt(i),
+    })),
+    unit: "events",
+    says: (value: number) => `${count(value)} events`,
+  };
 };
 
 function Swatch({ paint, children }: { paint: Paint; children: string }) {
@@ -66,14 +97,41 @@ function YearStripDemo() {
   );
 }
 
+function RingsDemo() {
+  const [by, setBy] = useState("nothing");
+  const rings = ringsOf(PLANS);
+  return (
+    <div className="grid w-full gap-4">
+      <Segmented
+        label="Split"
+        options={[
+          { value: "nothing", label: "All together" },
+          { value: "plan", label: "By plan" },
+        ]}
+        value={by}
+        onChange={setBy}
+        className="justify-self-start"
+      />
+      <Rings
+        {...rings}
+        rows={by === "plan" ? rings.rows : []}
+        labels={WEEKS_IN_FULL}
+        ticks={WEEKS}
+        per="week"
+        className="h-[480px]"
+      />
+    </div>
+  );
+}
+
 export function FiguresSection() {
   return (
     <ComponentSection
       id="figures"
       title="Figures"
-      note="One hue, from deep to light. The warm colour is for the one thing to look at. Names stand next to what they name."
+      note="Teal is for the whole, and for its parts. A value among others has a colour of its own, and the warm one is for the one thing to look at. Names stand next to what they name."
     >
-      <ComponentRow label="tone(rank), for what has a name">
+      <ComponentRow label="tone(rank), for the parts of a whole">
         <div className="flex w-full max-w-2xl">
           {TONES.map((name) => (
             <Swatch key={name} paint={tone(name)}>
@@ -81,6 +139,16 @@ export function FiguresSection() {
             </Swatch>
           ))}
         </div>
+      </ComponentRow>
+
+      <ComponentRow label="colourAt(rank), for the values of a property. Texts keep their ink">
+        <ul className="flex flex-wrap gap-x-8 gap-y-3 text-sm font-medium">
+          {VALUES.map((name, i) => (
+            <Painted key={name} colour={colourAt(i)}>
+              {name}
+            </Painted>
+          ))}
+        </ul>
       </ComponentRow>
 
       <ComponentRow label="heat(share), for how much">
@@ -93,20 +161,66 @@ export function FiguresSection() {
         </div>
       </ComponentRow>
 
-      <ComponentRow label="Layers">
+      <ComponentRow label="Rings, for how a whole is shared over time. The surface of a ring is its number">
+        <div className="flex h-[520px] w-full">
+          <Rings
+            {...ringsOf(PLANS)}
+            labels={WEEKS_IN_FULL}
+            ticks={WEEKS}
+            per="week"
+            mark={{ at: 3, name: "Trial", text: "1,650" }}
+            open={{ first: false, last: true, isNow: true }}
+            className="flex-1"
+          />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="Rings, when there are too many of them: ribbons, as thick as their number">
+        <div className="flex h-[480px] w-full">
+          <Rings
+            {...ringsOf(PLANS_BY_DAY)}
+            labels={DATES}
+            ticks={DATES}
+            per="day"
+            className="flex-1"
+          />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="Rings, with nothing to separate: the curve has all the room. The figure moves from one question to the next">
+        <RingsDemo />
+      </ComponentRow>
+
+      <ComponentRow label="Layers, with what is gone under the ground">
         <div className="h-[380px] w-full">
           <Layers
-            layers={EVENTS.map(({ name, values }) => ({
+            layers={LIFECYCLE.map(({ name, values }, i) => ({
               name,
               values,
-              fill: paintOf(name).fill,
+              fill:
+                name === "Gone" ? "hsl(var(--hot))" : tone(toneAt(i, 3)).fill,
             }))}
             labels={WEEKS_IN_FULL}
             ticks={WEEKS}
-            unit="events"
-            mark={{ at: 4, text: "+7% in one week" }}
+            unit="people"
+            open={{ first: false, last: true, isNow: true }}
           />
         </div>
+      </ComponentRow>
+
+      <ComponentRow label="Columns">
+        <div className="h-[300px] w-full">
+          <Columns rows={DAYS} scale="Days" />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="Bars">
+        <Bars
+          name="referrer"
+          heads={["New people", "Then did it", "Share"]}
+          rows={SOURCES}
+          className="w-full"
+        />
       </ComponentRow>
 
       <ComponentRow label="Compare">
@@ -119,6 +233,34 @@ export function FiguresSection() {
             ticks={WEEKS}
             format={count}
             names={["These 6 weeks", "The 6 before"]}
+          />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="Compare, for one curve, with the one thing to look at">
+        <div className="h-[240px] w-full">
+          <Compare
+            name="Events per week"
+            now={ringsOf(PLANS).whole.values}
+            labels={WEEKS_IN_FULL}
+            ticks={WEEKS}
+            format={count}
+            mark={{ at: 3, text: "+31% in one week" }}
+            open={{ first: false, last: true, isNow: true }}
+          />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="Compare, bare, for a value among others that has no size: an average">
+        <div className="h-[150px] w-full max-w-xs">
+          <Compare
+            bare
+            name="Team: average price"
+            now={[41, 44, 43, 48, 52, 51]}
+            labels={WEEKS_IN_FULL}
+            ticks={WEEKS}
+            format={count}
+            colour={colourAt(0)}
           />
         </div>
       </ComponentRow>
@@ -159,7 +301,7 @@ export function FiguresSection() {
 
       <ComponentRow label="WayTree">
         <div className="h-[330px] w-full">
-          <WayTree root={TREE} paint={paintOf} />
+          <WayTree root={TREE} fill={colourOf} />
         </div>
       </ComponentRow>
 
@@ -173,7 +315,7 @@ export function FiguresSection() {
             })),
             { at: 34, name: "Left comment", label: "First comment" },
           ]}
-          fill={(name) => paintOf(name).fill}
+          fill={colourOf}
           className="w-full"
         />
       </ComponentRow>

@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores'
 import { useUrlSync } from '@/hooks/useUrlSync'
+import { pages } from '@/pages'
 import { useAsk } from '../useAsk'
 import { useScope } from '../useScope'
 
@@ -111,6 +112,16 @@ describe('ask', () => {
 })
 
 describe('another connection', () => {
+  const asking = pages
+    .map(({ path }) => path.replace(':id', 'habits'))
+    .filter((path) => !/^\/(connections|query-log)/.test(path))
+
+  it.each(asking)('in the menu: %s asks this one', (path) => {
+    const page = open(`${path}?conn=one&${AUTUMN}`)
+    act(() => useAppStore.getState().setActiveConnectionId('two'))
+    expect(page.current.scope.connection).toBe('two')
+  })
+
   it('in the address: the page waits until the store has it', () => {
     const page = open(`/trends?conn=two&${AUTUMN}&f_country=France`)
     expect(page.current.settled).toBe(true)

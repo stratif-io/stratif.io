@@ -563,8 +563,7 @@ class TestFilterExprs(TestOpenAnalyticsDbIdentityFieldFilters):
 
 @pytest.mark.asyncio
 async def test_dotted_events_table_quoted_per_part():
-    """get_table_columns must receive each part of a dotted table name quoted
-    separately, e.g. `catalog`.`schema`.`table` not `catalog.schema.table`."""
+    """`catalog`.`schema`.`table`, not `catalog.schema.table`."""
     from unittest.mock import AsyncMock, MagicMock, patch
 
     import duckdb
@@ -575,17 +574,12 @@ async def test_dotted_events_table_quoted_per_part():
     backend = DuckDBBackend()
     real_conn = duckdb.connect(":memory:")
 
-    captured_calls: list[str] = []
-
-    def capture_columns(conn, table_expr):
-        captured_calls.append(table_expr)
-        return frozenset()
-
     schema_config = MagicMock()
     schema_config.user_id_field = "uid"
     schema_config.timestamp_field = "ts"
     schema_config.event_name_field = "en"
     schema_config.events_table = "cat.sch.tbl"
+    schema_config.events_query = ""
     schema_config.custom_properties = []
     schema_config.session_timeout_minutes = 30
     schema_config.resurrection_window_days = 30
@@ -617,15 +611,13 @@ async def test_dotted_events_table_quoted_per_part():
             return_value={"file_path": ":memory:"},
         ),
         patch.object(backend, "open", return_value=real_conn),
-        patch.object(backend, "get_table_columns", side_effect=capture_columns),
+        patch.object(backend, "get_table_columns") as columns,
     ):
-        await open_analytics_db("conn-x", session, {"duckdb": backend})
+        db = await open_analytics_db("conn-x", session, {"duckdb": backend})
 
-    assert len(captured_calls) == 1
-    q = backend.identifier_quote_char
-    assert captured_calls[0] == f"{q}cat{q}.{q}sch{q}.{q}tbl{q}", (
-        f"Expected per-part quoting but got: {captured_calls[0]!r}"
-    )
+    assert str(db._events_cte).endswith(' FROM "cat"."sch"."tbl")')
+    # The settings say which columns there are: no need to ask the warehouse.
+    columns.assert_not_called()
 
 
 def test_execute_reconnects_when_the_shared_connection_died(monkeypatch):

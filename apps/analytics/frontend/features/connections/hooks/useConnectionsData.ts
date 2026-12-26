@@ -1,5 +1,6 @@
 import { QUERY_STALE_TIME } from '@/lib/constants'
 import {
+  keepPreviousData,
   queryOptions,
   useMutation,
   useQuery,
@@ -15,6 +16,7 @@ import {
   fetchConnectionCredentials,
   fetchConnectionTables,
   fetchConnections,
+  fetchDiscovery,
   fetchFilterConfig,
   fetchSchemaConfig,
   fetchSchemaDetect,
@@ -192,6 +194,21 @@ export function useUpsertFilterConfig(connId: string) {
 export function useDetectSchema(connId: string) {
   return useMutation({
     mutationFn: (eventsTable?: string) => fetchSchemaDetect(connId, eventsTable),
+  })
+}
+
+/** The events of a database, after these answers or for this query. */
+export function useDiscovery(connId: string, asked: Parameters<typeof fetchDiscovery>[1]) {
+  return useQuery({
+    queryKey: ['connections', connId, 'discover', asked],
+    queryFn: () =>
+      fetchDiscovery(connId, asked, {
+        meta: { cardName: 'Connection', querySnippet: 'looking for the events', auxiliary: true },
+      }),
+    enabled: !('query' in asked) || Boolean(asked.query),
+    placeholderData: keepPreviousData,
+    retry: false,
+    staleTime: QUERY_STALE_TIME.default,
   })
 }
 

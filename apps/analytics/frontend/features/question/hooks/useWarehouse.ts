@@ -1,18 +1,19 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { tone, toneAt, type Paint } from '@stratif-io/design-system'
+import { colourAt, colourOf } from '@stratif-io/design-system'
 import { format, subDays } from 'date-fns'
 import { useFilterConfig, useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
 import { fetchPivot, fetchPivotOptions } from '@/lib/api'
 import { propertiesFrom, valueName, type Property } from '@/lib/conditions'
 import { QUERY_STALE_TIME } from '@/lib/constants'
 import { MOST_DAYS } from '@/lib/history'
+import { iconOf } from '@/lib/icons'
 import { earlier } from '@/lib/period'
 import { useScope } from './useScope'
 
 /** What we know of a warehouse before any question: its properties, its events, its days. */
 
-const daysAgo = (days: number) => format(subDays(new Date(), days), 'yyyy-MM-dd')
+export const daysAgo = (days: number) => format(subDays(new Date(), days), 'yyyy-MM-dd')
 const about = (querySnippet: string) => ({
   meta: { cardName: 'Your events', querySnippet, auxiliary: true },
 })
@@ -96,19 +97,20 @@ function useValues(property: Property | null) {
 export const useEvents = () => useValues(EVENT)
 
 /**
- * The colour of each value of a property. It follows the value, not its place in this answer: a
- * condition that takes some values away does not paint the others again. `seen` stands in for the
- * order of the year until we know it.
+ * The colour of each value of a property: the one of its logo, or of its rank when it has none. It
+ * follows the value, not its place in this answer: a condition that takes some values away does not
+ * paint the others again. Events are ranked by how often they happen, and the rest by people, since
+ * a robot can send more events than a country.
  */
-export function usePaint(property: Property | null, seen?: string[]) {
+export function usePaint(property: Property | null) {
   const { data } = useValues(property)
-  const key = JSON.stringify(data?.map(({ name }) => name) ?? seen ?? [])
+  const by = property?.name === EVENT.name ? 'events' : 'people'
   return useMemo(() => {
-    const order: string[] = JSON.parse(key)
-    const ranks = new Map(order.map((name, rank) => [name, rank]))
-    const paint = (name: string): Paint => tone(toneAt(ranks.get(name) ?? -1, ranks.size))
-    return { order, paint }
-  }, [key])
+    const ranked = [...(data ?? [])].sort((a, b) => b[by] - a[by])
+    const ranks = new Map(ranked.map(({ name }, rank) => [name, rank]))
+    return (name: string) =>
+      (property && colourOf(iconOf(property, name))) ?? colourAt(ranks.get(name) ?? -1)
+  }, [data, by, property])
 }
 
 /** How many events there were each day, for two years. */

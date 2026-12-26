@@ -139,6 +139,41 @@ def test_to_number_reads_what_is_a_number(backend_and_conn, value, number):
     assert backend.execute(conn, query, None)[0][0] == number
 
 
+@pytest.mark.parametrize(
+    "value", ["it's", "back\\slash", "100% ?", 'a "name"', "`é`", "a\\'b", ""]
+)
+def test_a_text_is_written_as_it_is(backend_and_conn, value):
+    backend, conn = backend_and_conn
+    query = f"SELECT {backend.text(value)}"
+    assert backend.execute(conn, query, None)[0][0] == value
+    query = f"SELECT {backend.text(value)}, COUNT(*) FROM test_events WHERE user_id = ?"
+    assert tuple(backend.execute(conn, query, ["u1"])[0]) == (value, 2)
+
+
+@pytest.mark.parametrize("seconds", ["1704103200", "1704103200000 / 1000"])
+def test_from_epoch_counts_from_1970(backend_and_conn, seconds):
+    backend, conn = backend_and_conn
+    moment = backend.execute(conn, f"SELECT {backend.from_epoch(seconds)}", None)
+    assert str(moment[0][0])[:19] == "2024-01-01 10:00:00"
+
+
+@pytest.mark.parametrize("day", ["DATE('2024-01-01')", "'2024-01-01'"])
+def test_a_day_is_a_moment(backend_and_conn, day):
+    backend, conn = backend_and_conn
+    moment = backend.execute(conn, f"SELECT {backend.as_timestamp(day)}", None)
+    assert str(moment[0][0])[:19] == "2024-01-01 00:00:00"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["2024-01-01 10:00:00", "2024-01-01T10:00:00Z", "2024-01-01T10:00:00.123456Z"],
+)
+def test_a_text_can_be_a_moment(backend_and_conn, text):
+    backend, conn = backend_and_conn
+    moment = backend.execute(conn, f"SELECT {backend.as_timestamp(f"'{text}'")}", None)
+    assert str(moment[0][0])[:19] == "2024-01-01 10:00:00"
+
+
 def test_add_days_goes_over_the_end_of_a_month(backend_and_conn):
     backend, conn = backend_and_conn
     day = backend.add_days("DATE('2024-02-28')", "n")

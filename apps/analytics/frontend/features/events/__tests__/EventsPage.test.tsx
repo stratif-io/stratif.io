@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AnalyticsProvider } from '@/lib/analytics'
 import { downloadXlsx } from '@/lib/download-xlsx'
-import { openPage, type Answer } from '@/test/app'
+import { iconsIn, openPage, type Answer } from '@/test/app'
 import { EventsPage } from '../EventsPage'
 
 vi.mock('@/lib/download-xlsx')
@@ -92,6 +92,12 @@ describe('Events', () => {
       'Mobile',
       'Team, "yearly"',
     ])
+  })
+
+  it('shows the flag of a country', async () => {
+    page()
+    const [, first] = (await table()).getAllByRole('row')
+    expect(iconsIn(first)).toEqual(['fr'])
   })
 
   it('leads to a person, with the same question about when and where', async () => {

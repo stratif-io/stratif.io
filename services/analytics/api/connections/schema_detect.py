@@ -208,9 +208,22 @@ _CATEGORY_PATTERNS: list[tuple[str, list[str]]] = [
             r"\.(email|first_name|last_name|phone|date_of_birth)$",
         ],
     ),
-    ("geography", [r"(country|city|region|state|geo|locale|timezone)"]),
-    ("device", [r"(device|browser|os|platform|screen|viewport)"]),
-    ("marketing", [r"^utm_", r"(referrer|campaign|channel|source|medium)"]),
+    (
+        "geography",
+        [
+            r"(country|city|region|state|geo|locale|timezone)",
+            r"(^|_)(pays|ville)(_|$)",
+        ],
+    ),
+    ("device", [r"(device|browser|platform|screen|viewport)", r"(^|_)os(_|$)"]),
+    (
+        "marketing",
+        [
+            r"^utm_",
+            r"(referrer|campaign|channel|source|medium)",
+            r"(^|_)(origine?|provenance|canal)(_|$)",
+        ],
+    ),
     ("other", [r".*"]),
 ]
 

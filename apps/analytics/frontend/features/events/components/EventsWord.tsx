@@ -9,7 +9,7 @@ import { withCondition } from '@/lib/conditions'
 export function EventsWord() {
   const { filters } = useScope()
   const { data: events = [] } = useEvents()
-  const { paint } = usePaint(EVENT)
+  const paint = usePaint(EVENT)
   const { track } = useAnalytics()
   const ask = useAsk()
 
@@ -23,7 +23,7 @@ export function EventsWord() {
         word={some || 'events'}
         options={[
           { value: '', label: 'all events' },
-          ...events.map(({ name }) => ({ value: name, label: name, colour: paint(name).fill })),
+          ...events.map(({ name }) => ({ value: name, label: name, colour: paint(name) })),
           ...gone.map((name) => ({ value: name, label: name })),
         ]}
         values={names}

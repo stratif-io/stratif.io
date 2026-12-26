@@ -11,6 +11,8 @@ import re
 
 import duckdb
 
+_TEXT = re.compile(r"'(?:[^'\\]|\\.)*'", re.DOTALL)
+
 
 def _adapt_query(query: str, parameters: dict | list | None) -> tuple[str, list]:
     """Translate Databricks SQL quirks to DuckDB-compatible SQL.
@@ -19,7 +21,20 @@ def _adapt_query(query: str, parameters: dict | list | None) -> tuple[str, list]
     2. Named params (:p0, :p1, ...) -> positional ? with ordered values list.
     3. * EXCEPT (...) -> * EXCLUDE (...) for DuckDB compatibility.
     4. SHOW TABLES IN catalog.schema -> information_schema query.
+    5. A backslash between quotes, which DuckDB does not read.
     """
+    texts: list[str] = []
+
+    def keep(text: re.Match) -> str:
+        value = re.sub(r"\\(.)", r"\1", text[0][1:-1])
+        texts.append("'" + value.replace("'", "''") + "'")
+        return f"$text{len(texts) - 1}$"
+
+    q, values = _adapt_code(_TEXT.sub(keep, query), parameters)
+    return re.sub(r"\$text(\d+)\$", lambda n: texts[int(n[1])], q), values
+
+
+def _adapt_code(query: str, parameters: dict | list | None) -> tuple[str, list]:
     # Backtick -> double-quote
     q = re.sub(r"`([^`]*)`", r'"\1"', query)
 
@@ -90,6 +105,9 @@ class _Cursor:
 class _Connection:
     def __init__(self) -> None:
         self._db = duckdb.connect(":memory:")
+        self._db.execute(
+            "CREATE MACRO timestamp_seconds(s) AS make_timestamp(CAST(s * 1e6 AS BIGINT))"
+        )
 
     def cursor(self) -> _Cursor:
         return _Cursor(self._db)

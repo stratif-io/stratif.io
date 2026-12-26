@@ -19,11 +19,14 @@ export const pages = [
   page('/funnel', 'Funnel', () =>
     import('@/features/analytics/funnel/FunnelPage').then((m) => m.FunnelPage)
   ),
-  page('/retention', 'Retention', () =>
+  page('/retention', 'Cohorts', () =>
     import('@/features/analytics/retention/RetentionPage').then((m) => m.RetentionPage)
   ),
   page('/paths', 'Paths', () =>
     import('@/features/analytics/paths/PathsPage').then((m) => m.PathsPage)
+  ),
+  page('/analysis/:id', 'Analysis', () =>
+    import('@/features/analyses/AnalysisPage').then((m) => m.AnalysisPage)
   ),
   page('/people', 'People', () => import('@/features/people/PeoplePage').then((m) => m.PeoplePage)),
   page('/events', 'Events', () => import('@/features/events/EventsPage').then((m) => m.EventsPage)),
@@ -39,7 +42,7 @@ export const pages = [
   page('/connections/new', 'New connection', () =>
     import('@/features/connections/NewConnectionPage').then((m) => m.NewConnectionPage)
   ),
-  page('/connections/:id/:tab?', 'Connection', () =>
+  page('/connections/:id/:tab?', 'Setup', () =>
     import('@/features/connections/ConnectionDetailPage').then((m) => m.ConnectionDetailPage)
   ),
   page('/query-log', 'Query log', () =>

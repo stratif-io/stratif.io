@@ -90,11 +90,28 @@ describe("scaleFor", () => {
   });
 
   it("counts in whole numbers when there are only a few", () => {
-    expect(scaleFor(3).at).toEqual([0, 1, 2, 3]);
+    expect(scaleFor(9).at).toEqual([0, 5, 10]);
   });
 
   it("keeps small shares readable", () => {
     expect(scaleFor(0.21, 3).at).toEqual([0, 0.1, 0.2]);
+  });
+
+  it("goes under zero with the numbers", () => {
+    expect(scaleFor(300, 3, false, -250)).toEqual({
+      top: 315,
+      at: [-200, 0, 200],
+    });
+  });
+
+  it("stops at zero when all of them are under it", () => {
+    const { top, at } = scaleFor(0, 3, false, -700);
+    expect([at, top > 0 && top < 100]).toEqual([[-500, -250, 0], true]);
+  });
+
+  it("can have only its ends", () => {
+    expect(scaleFor(300, 3, true).at).toEqual([0, 300]);
+    expect(scaleFor(300, 3, true, -250).at).toEqual([-200, 0, 400]);
   });
 
   it("still has a scale when there is nothing", () => {

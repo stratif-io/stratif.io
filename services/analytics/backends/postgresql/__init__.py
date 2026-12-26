@@ -4,24 +4,34 @@ from __future__ import annotations
 
 import contextlib
 import re
+from itertools import cycle
 from typing import Any
 
 from pydantic import BaseModel
 
 from services.analytics.backends._utils import (
     infer_type,
+    percent_params,
     pick_events_table,
+    quoted,
     sample_property_types,
     suggest_fields,
+    tables_of,
+    text_as_it_is,
 )
-from services.analytics.backends.base import ColumnInfo, SchemaInfo
+from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.postgresql.credentials import PostgreSQLCredentials
 
 # How long to wait for a server that does not answer.
 CONNECT_SECONDS = 10
+# A connection answers one query at a time, and a page asks about ten of them.
+CONNECTIONS = 4
 
 
 class PostgreSQLBackend:
+    def __init__(self) -> None:
+        self._turn = cycle(range(CONNECTIONS))
+
     @property
     def dialect_name(self) -> str:
         return "postgres"
@@ -61,11 +71,11 @@ class PostgreSQLBackend:
         if creds.sslmode:
             kwargs["sslmode"] = creds.sslmode
         conn = psycopg2.connect(**kwargs)
-        conn.autocommit = True
+        conn.set_session(readonly=read_only, autocommit=True)
         return conn
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:
-        return (connection_id, "postgres")
+        return (connection_id, "postgres", next(self._turn))
 
     def is_connection_error(self, exc: Exception) -> bool:
         try:
@@ -115,8 +125,7 @@ class PostgreSQLBackend:
         try:
             cursor = conn.cursor()
             try:
-                quoted = ".".join(f'"{p}"' for p in table.split("."))
-                cursor.execute(f"SELECT * FROM {quoted} LIMIT 0")
+                cursor.execute(f"SELECT * FROM {self.table_expr(table)} LIMIT 0")
                 return [d[0] for d in cursor.description or []]
             finally:
                 with contextlib.suppress(Exception):
@@ -130,7 +139,8 @@ class PostgreSQLBackend:
             if schema is None:
                 cursor.execute(
                     "SELECT schema_name FROM information_schema.schemata "
-                    "WHERE schema_name NOT IN ('pg_catalog','information_schema') ORDER BY 1"
+                    "WHERE schema_name <> 'information_schema' "
+                    "AND schema_name !~ '^pg_' ORDER BY 1"
                 )
                 rows = cursor.fetchall()
                 return [
@@ -148,6 +158,44 @@ class PostgreSQLBackend:
         finally:
             with contextlib.suppress(Exception):
                 cursor.close()
+
+    def read_tables(self, conn: Any) -> list[TableInfo]:
+        # Not information_schema: it lists the parts of a partitioned table too.
+        relations = """
+            FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
+            WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND NOT c.relispartition
+            AND n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'
+            AND has_schema_privilege(n.oid, 'USAGE')
+            AND has_table_privilege(c.oid, 'SELECT')
+        """
+        columns = self.execute(
+            conn,
+            f"""
+            SELECT r.nspname, r.relname, a.attname, format_type(a.atttypid, a.atttypmod)
+            FROM (SELECT n.nspname, c.relname, c.oid {relations}) AS r
+            JOIN pg_attribute AS a ON a.attrelid = r.oid
+            WHERE a.attnum > 0 AND NOT a.attisdropped
+            ORDER BY r.nspname, r.relname, a.attnum
+            """,
+            None,
+        )
+        links = self.execute(
+            conn,
+            f"""
+            SELECT t.nspname, t.relname, a.attname, o.nspname, o.relname, b.attname
+            FROM pg_constraint AS k
+            JOIN (SELECT n.nspname, c.relname, c.oid {relations}) AS t
+                ON t.oid = k.conrelid
+            JOIN (SELECT n.nspname, c.relname, c.oid {relations}) AS o
+                ON o.oid = k.confrelid
+            JOIN pg_attribute AS a ON a.attrelid = t.oid AND a.attnum = k.conkey[1]
+            JOIN pg_attribute AS b ON b.attrelid = o.oid AND b.attnum = k.confkey[1]
+            WHERE k.contype = 'f' AND cardinality(k.conkey) = 1
+            """,
+            None,
+        )
+        here = self.execute(conn, "SELECT current_schema()", None)[0][0]
+        return tables_of(columns, links, here)
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
         cur1 = conn.cursor()
@@ -282,7 +330,7 @@ class PostgreSQLBackend:
 
     def execute(self, conn: Any, query: str, params: list | None) -> list[tuple]:
         if params:
-            query = query.replace("?", "%s")
+            query = percent_params(query, escapes=False)
         cursor = conn.cursor()
         try:
             cursor.execute(query, params or None)
@@ -297,7 +345,7 @@ class PostgreSQLBackend:
         self, conn: Any, query: str, params: list | None
     ) -> tuple[list[str], list[tuple]]:
         if params:
-            query = query.replace("?", "%s")
+            query = percent_params(query, escapes=False)
         cursor = conn.cursor()
         try:
             cursor.execute(query, params or None)
@@ -310,16 +358,18 @@ class PostgreSQLBackend:
             with contextlib.suppress(Exception):
                 cursor.close()
 
+    def table_expr(self, name: str) -> str:
+        return quoted(name, '"')
+
     def build_events_cte(
         self,
-        source_table: str,
+        source: str,
         uid_field: str,
         ts_field: str,
         en_field: str,
         custom_props: list[dict],
     ) -> str:
         q = '"'
-        quoted_table = ".".join(f"{q}{p}{q}" for p in source_table.split("."))
         core = f"{q}{uid_field}{q} AS user_id, {q}{ts_field}{q} AS timestamp, {q}{en_field}{q} AS event_name"
         remapped_src = {uid_field, ts_field, en_field}
         extra_cols = sorted(
@@ -329,11 +379,12 @@ class PostgreSQLBackend:
         extras = (
             (", " + ", ".join(f"{q}{c}{q}" for c in extra_cols)) if extra_cols else ""
         )
-        return f"(SELECT {core}{extras} FROM {quoted_table})"
+        return f"(SELECT {core}{extras} FROM {source})"
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         q = query.strip()
-        cte_def = f"events AS {cte_body}"
+        # Read twice in a query, the events would first be copied, all of them.
+        cte_def = f"events AS NOT MATERIALIZED {cte_body}"
         m = re.match(r"(with\s+)", q, re.IGNORECASE)
         if m:
             return q[: m.end()] + cte_def + ", " + q[m.end() :]
@@ -360,8 +411,17 @@ class PostgreSQLBackend:
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)
 
+    def text(self, value: str) -> str:
+        return text_as_it_is(value)
+
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
+
+    def as_timestamp(self, expr: str) -> str:
+        return f"CAST({expr} AS TIMESTAMP)"
+
+    def from_epoch(self, seconds: str) -> str:
+        return f"to_timestamp({seconds})"
 
     def contains(self, expr: str) -> str:
         return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"

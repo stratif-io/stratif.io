@@ -1,32 +1,33 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { count } from "../../lib/format";
 import {
   bandPath,
   baseOf,
   dodge,
-  flagOn,
   indexAt,
   scaleFor,
+  sharesOf,
   xOf,
   yOf,
   type Frame,
   type Point,
 } from "../../lib/geometry";
 import { useBox } from "../../lib/use-box";
+import { useReading } from "../../lib/use-reading";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
-import { Dates, Levels, Numbers, OpenEnds, type OpenEndsProps } from "./Axes";
+import { Dates, Levels, Numbers, OpenEnds, type Open } from "./Axes";
 
 export interface Layer {
   name: string;
-  /** One number per period. */
-  values: number[];
+  /** One number per period, or null as long as it is not known. */
+  values: (number | null)[];
   /** A CSS colour, from lib/tones. */
   fill: string;
 }
 
 export interface LayersProps {
-  /** From the ground up. */
+  /** From the ground up. Those with negative numbers are under it. */
   layers: Layer[];
   /** Each period in full: "week of Sep 14". */
   labels: string[];
@@ -35,9 +36,7 @@ export interface LayersProps {
   /** What is counted: "events". */
   unit: string;
   format?: (value: number) => string;
-  /** The one thing to look at. */
-  mark?: { at: number; text: string };
-  open?: OpenEndsProps["open"];
+  open?: Open;
   className?: string;
 }
 
@@ -45,21 +44,29 @@ const NAMES = 218; // the column on the right
 const NARROW = 700;
 const ROW = 27; // a line of the legend, on a narrow screen
 const FADED = "opacity-[0.28]";
-const LETTER = 7; // about as wide as that, in the words of a flag
 
-/** Running totals: the top of each layer, then the ground under the first one. */
-function edges(rows: number[][], frame: Frame): Point[][] {
-  const sums = new Array<number>(frame.count).fill(0);
-  const line = () =>
-    sums.map((sum, i): Point => [xOf(frame, i), yOf(frame, sum)]);
-  const lines = [line()];
-  for (const row of rows) {
+const numbersOf = ({ values }: Layer) => values.map((value) => value ?? 0);
+const isUnder = (values: number[]) => values.some((value) => value < 0);
+
+/** The two sides of each layer. They pile up from the ground, or go down from it. */
+function sidesOf(
+  rows: number[][],
+  frame: Frame,
+): { top: Point[]; bottom: Point[] }[] {
+  const above = new Array<number>(frame.count).fill(0);
+  const under = [...above];
+  return rows.map((row) => {
+    const sums = isUnder(row) ? under : above;
+    const line = () =>
+      sums.map((sum, i): Point => [xOf(frame, i), yOf(frame, sum)]);
+    const near = line();
     row.forEach((value, i) => {
       sums[i] += value;
     });
-    lines.push(line());
-  }
-  return lines;
+    return sums === under
+      ? { top: near, bottom: line() }
+      : { top: line(), bottom: near };
+  });
 }
 
 function Bands({
@@ -73,13 +80,16 @@ function Bands({
   lit: number | null;
   onLight: (index: number) => void;
 }) {
-  const lines = edges(useTween(layers.map((layer) => layer.values)), frame);
+  const shares = useTween(
+    layers.map((layer) => sharesOf(numbersOf(layer), frame)),
+  );
+  const sides = sidesOf(shares, { ...frame, max: 1 });
   return (
     <g>
       {layers.map((layer, i) => (
         <path
           key={layer.name}
-          d={bandPath(lines[i + 1] ?? [], lines[i])}
+          d={bandPath(sides[i]?.top ?? [], sides[i]?.bottom ?? [])}
           style={{ fill: layer.fill }}
           strokeWidth={i ? 1.5 : 0}
           onPointerEnter={() => onLight(i)}
@@ -100,23 +110,24 @@ export function Layers({
   ticks,
   unit,
   format = count,
-  mark,
   open,
   className,
 }: LayersProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
-  const [read, setRead] = useState<number | null>(null);
+  const last = labels.length - 1;
+  const { read, setRead, keys } = useReading(labels.length, last);
   const [lit, setLit] = useState<number | null>(null);
 
   const small = width < NARROW;
-  const last = labels.length - 1;
-  const at = Math.min(read ?? last, last);
-  const totals = labels.map((_, i) =>
-    layers.reduce((sum, layer) => sum + (layer.values[i] ?? 0), 0),
-  );
+  const at = read ?? last;
+  const rows = layers.map(numbersOf);
+  const totalOf = (rows: number[][]) =>
+    labels.map((_, i) => rows.reduce((sum, row) => sum + (row[i] ?? 0), 0));
+  const totals = totalOf(rows.filter((row) => !isUnder(row)));
+  const deepest = -Math.min(0, ...totalOf(rows.filter(isUnder)));
   const scale = scaleFor(Math.max(...totals, 1));
   const legend = small ? 62 + Math.ceil(layers.length / 2) * ROW : 30;
-  const frame: Frame = {
+  const whole: Frame = {
     left: small ? 0 : 52,
     top: 30,
     width: Math.max(1, width - (small ? 0 : 52 + NAMES)),
@@ -124,39 +135,36 @@ export function Layers({
     count: labels.length,
     max: scale.top,
   };
-  const base = baseOf(frame);
+  // What is under the ground is on the same scale as the rest.
+  const share = scale.top / (scale.top + deepest);
+  const frame = { ...whole, height: whole.height * share };
+  const floor = baseOf(whole);
   const right = frame.left + frame.width;
 
-  const ends = edges(
-    layers.map((layer) => layer.values),
-    frame,
+  // On a phone the numbers of the side are over the first layers.
+  const covered = Math.max(
+    0,
+    ...totals.filter((_, i) => small && xOf(frame, i) < 45),
   );
-  const line = ends[layers.length];
-  const point = mark && line[mark.at];
-  const flag = point && {
-    point,
-    text: mark.text,
-    words: flagOn(line, mark.at, 13 + mark.text.length * LETTER, frame),
-  };
-  // On a phone the numbers of the side are over the first layers, and a flag there.
-  const beside = small ? line.filter(([x]) => x < 45) : [];
-  const tops = beside.map(([, y]) => y);
-  if (flag && beside.includes(flag.point)) tops.push(flag.words.y - 7);
-  const covered = ((base - Math.min(base, ...tops)) / frame.height) * frame.max;
-  const middles = layers.map(
-    (_, i) => ((ends[i][last]?.[1] ?? 0) + (ends[i + 1][last]?.[1] ?? 0)) / 2,
+  const middles = sidesOf(rows, frame).map(
+    ({ top, bottom }) => ((top[last]?.[1] ?? 0) + (bottom[last]?.[1] ?? 0)) / 2,
   );
-  const places = dodge([...middles].reverse(), 25, 64, base - 10).reverse();
+  // The names, from the top down.
+  const order = [
+    ...[...rows.keys()].filter((i) => !isUnder(rows[i])).reverse(),
+    ...[...rows.keys()].filter((i) => isUnder(rows[i])),
+  ];
+  const heights = dodge(
+    order.map((i) => middles[i]),
+    25,
+    64,
+    floor - 10,
+  );
+  const places = layers.map((_, i) => heights[order.indexOf(i)]);
 
   const leave = () => {
     setRead(null);
     setLit(null);
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    setRead(Math.min(last, Math.max(0, at + step)));
   };
 
   return (
@@ -164,9 +172,7 @@ export function Layers({
       ref={ref}
       role="group"
       aria-label={`${unit} over time. Left and right arrows read each period`}
-      tabIndex={0}
-      onKeyDown={onKeyDown}
-      onBlur={leave}
+      {...keys}
       className={cn("relative h-full min-w-0", className)}
     >
       {width > 0 && height > 0 && labels.length > 0 && (
@@ -186,7 +192,7 @@ export function Layers({
           >
             <Levels frame={frame} scale={scale} />
             <Bands layers={layers} frame={frame} lit={lit} onLight={setLit} />
-            <OpenEnds frame={frame} open={open} />
+            <OpenEnds frame={whole} open={open} />
             <Numbers
               frame={frame}
               scale={scale}
@@ -194,11 +200,15 @@ export function Layers({
               small={small}
               covered={covered}
             />
-            <Dates frame={frame} ticks={ticks} room={small ? 66 : 78} />
-            {flag && read === null && <Mark {...flag} />}
+            <Dates
+              frame={whole}
+              ticks={ticks}
+              room={small ? 66 : 78}
+              open={open}
+            />
             {read !== null && (
               <path
-                d={`M${xOf(frame, at)} ${frame.top - 8}V${base}`}
+                d={`M${xOf(frame, at)} ${frame.top - 8}V${floor}`}
                 className="pointer-events-none stroke-foreground"
                 strokeWidth={1.5}
               />
@@ -209,7 +219,7 @@ export function Layers({
             className="absolute"
             style={
               small
-                ? { top: base + 32, left: 0, right: 0 }
+                ? { top: floor + 32, left: 0, right: 0 }
                 : { left: right, width: NAMES, top: 0, height }
             }
             onPointerLeave={() => setLit(null)}
@@ -243,8 +253,10 @@ export function Layers({
               </svg>
             )}
             <ul className={cn(small && "grid grid-cols-2 gap-x-[18px]")}>
-              {layers
-                .map((layer, i) => (
+              {order.map((i) => {
+                const layer = layers[i];
+                const value = layer.values[at];
+                return (
                   <li
                     key={layer.name}
                     title={layer.name}
@@ -264,51 +276,15 @@ export function Layers({
                     />
                     <span className="truncate">{layer.name}</span>
                     <b className="ml-auto font-medium text-muted-foreground">
-                      {format(layer.values[at] ?? 0)}
+                      {value === null ? "–" : format(Math.abs(value ?? 0))}
                     </b>
                   </li>
-                ))
-                .reverse()}
+                );
+              })}
             </ul>
           </div>
         </>
       )}
     </div>
-  );
-}
-
-/** A flag planted on the curve, in the warm colour. */
-function Mark({
-  point: [x, y],
-  text,
-  words,
-}: {
-  point: Point;
-  text: string;
-  words: ReturnType<typeof flagOn>;
-}) {
-  return (
-    <g className="pointer-events-none">
-      <path
-        d={`M${x} ${y - 6}V${words.y - 12}`}
-        className="stroke-hot"
-        strokeWidth={1.5}
-      />
-      <circle
-        cx={x}
-        cy={y}
-        r={4.5}
-        className="fill-hot stroke-background"
-        strokeWidth={2}
-      />
-      <text
-        x={x + (words.flip ? -9 : 9)}
-        y={words.y}
-        textAnchor={words.flip ? "end" : "start"}
-        className="fill-foreground text-[13px] font-semibold"
-      >
-        {text}
-      </text>
-    </g>
   );
 }

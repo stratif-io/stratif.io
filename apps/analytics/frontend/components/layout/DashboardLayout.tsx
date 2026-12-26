@@ -4,6 +4,8 @@ import { Drawer, QueryError, TooltipProvider } from '@stratif-io/design-system'
 import { Menu } from 'lucide-react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { NoConnectionScreen } from '@/components/ui/no-connection-screen'
+import { useAnalyses } from '@/features/analyses/hooks/useAnalyses'
+import { analysisPath } from '@/features/analyses/path'
 import { useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
 import { useActiveConnection, useUrlSync } from '@/hooks'
 import { getSemaphore } from '@/lib/api/semaphore'
@@ -21,6 +23,13 @@ function useQueryLimit() {
   const { data: schema } = useSchemaConfig(active ?? '')
   const limit = schema?.max_concurrent_queries ?? 5
   useEffect(() => getSemaphore().setMax(limit), [limit])
+}
+
+/** The analyses share one page, and each has its own name. */
+function usePageName(pathname: string) {
+  const { data: analyses } = useAnalyses()
+  const analysis = analyses?.find(({ id }) => pathname === analysisPath(id))
+  return analysis?.name ?? pageAt(pathname)?.name
 }
 
 /** Goes inside the Suspense, whose effects wait for the first page. */
@@ -42,7 +51,7 @@ export function DashboardLayout(sidebar: SidebarProps) {
   useQueryLimit()
 
   const [isMenuOpen, setMenuOpen] = useState(false)
-  const name = pageAt(pathname)?.name
+  const name = usePageName(pathname)
   useEffect(() => {
     document.title = name ? `${name} — stratif.io` : 'stratif.io'
   }, [name])

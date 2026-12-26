@@ -222,6 +222,8 @@ async def upsert_schema_config(
     config.timestamp_field = body.timestamp_field
     config.event_name_field = body.event_name_field
     config.events_table = body.events_table
+    config.events_query = body.events_query
+    config.answers = body.answers
     config.session_timeout_minutes = body.session_timeout_minutes
     config.resurrection_window_days = body.resurrection_window_days
     config.power_user_threshold_days = body.power_user_threshold_days
@@ -441,6 +443,8 @@ def _schema_config_response(config: ConnectionSchemaConfig) -> dict:
         "timestamp_field": config.timestamp_field,
         "event_name_field": config.event_name_field,
         "events_table": config.events_table,
+        "events_query": config.events_query,
+        "answers": config.answers,
         "session_timeout_minutes": config.session_timeout_minutes,
         "resurrection_window_days": config.resurrection_window_days,
         "power_user_threshold_days": config.power_user_threshold_days,

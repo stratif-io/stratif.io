@@ -22,8 +22,8 @@ const EVENT = {
 describe('What an event says of somebody', () => {
   it('has the properties we know, one kind after the other', () => {
     expect(traitsOf(KNOWN, EVENT)).toEqual([
-      { label: 'Country', value: 'United States', category: 'geography' },
-      { label: 'Browser', value: 'Chrome', category: 'device' },
+      { label: 'Country', value: 'United States', category: 'geography', icon: 'flags/us' },
+      { label: 'Browser', value: 'Chrome', category: 'device', icon: 'logos/chrome' },
       { label: 'Plan', value: 'Business', category: 'other' },
       { label: 'Company size', value: '40', category: 'other' },
     ])

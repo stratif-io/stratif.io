@@ -115,6 +115,14 @@ describe('the table', () => {
     expect(byCountry().total).toEqual([300, 210, 90])
   })
 
+  it('shows what a country looks like, in a row and in a column', () => {
+    const byRow = [{ country: 'ES', count_events: 90 }]
+    expect([
+      pivot({ rows: [COUNTRY], byRow }).lines[0].icons,
+      byCountry().heads.map(({ icon }) => icon),
+    ]).toEqual([['flags/es'], [undefined, undefined, 'flags/fr', 'flags/es']])
+  })
+
   it('has several numbers under each value', () => {
     expect(names(byCountry({ measures: [EVENTS, PEOPLE] }))).toEqual([
       'Week',

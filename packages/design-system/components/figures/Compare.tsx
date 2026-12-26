@@ -1,20 +1,22 @@
-import { useState, type KeyboardEvent } from "react";
 import {
-  bandPath,
   baseOf,
   dodge,
+  flagOf,
   indexAt,
   linePath,
+  pointsOf,
   scaleFor,
+  sharesOf,
   xOf,
   yOf,
   type Frame,
-  type Point,
 } from "../../lib/geometry";
 import { useBox } from "../../lib/use-box";
+import { useReading } from "../../lib/use-reading";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
-import { Dates, Levels, Numbers, OpenEnds, type OpenEndsProps } from "./Axes";
+import { Dates, Levels, Numbers, type Open } from "./Axes";
+import { Curve, Flag } from "./Curve";
 
 export interface CompareProps {
   /** What the line counts, for people who cannot see it: "People per week". */
@@ -27,7 +29,9 @@ export interface CompareProps {
   format: (value: number) => string;
   /** This period, then the one before: at the end of each line, or under them on a phone. */
   names?: [now: string, before: string];
-  open?: OpenEndsProps["open"];
+  /** The one thing to look at. */
+  mark?: { at: number; text: string };
+  open?: Open;
   /** Only the highest number on the side: for a small figure among others. */
   bare?: boolean;
   /** Colour of the line, when it stands for a value that has its own. */
@@ -37,40 +41,40 @@ export interface CompareProps {
 
 const NAMES = 128;
 
+const numbersOf = (values: (number | null)[]) =>
+  values.map((value) => value ?? 0);
+
 function Lines({
   now,
   before,
   frame,
+  open,
   colour,
-}: Pick<CompareProps, "now" | "before" | "colour"> & { frame: Frame }) {
+}: Pick<CompareProps, "now" | "before" | "open" | "colour"> & {
+  frame: Frame;
+}) {
   const [current, earlier] = useTween(
-    before ? [now, before.map((value) => value ?? 0)] : [now],
-  ).map((row) => row.map((v, i): Point => [xOf(frame, i), yOf(frame, v)]));
-  const base = baseOf(frame);
+    [now, ...(before ? [numbersOf(before)] : [])].map((values) =>
+      sharesOf(values, frame),
+    ),
+  ).map((shares) => pointsOf(shares, frame));
   return (
-    <g className="fill-none">
-      <path
-        d={bandPath(
-          current,
-          current.map(([x]) => [x, base]),
-        )}
-        className="fill-data/10"
-      />
+    <>
       {earlier && (
         <path
           d={linePath(earlier.filter((_, i) => before?.[i] !== null))}
-          className="stroke-faint"
+          className="fill-none stroke-faint"
           strokeWidth={1.5}
           strokeDasharray="4 4"
         />
       )}
-      <path
-        d={linePath(current)}
-        className="stroke-data"
-        style={{ stroke: colour }}
-        strokeWidth={2.25}
+      <Curve
+        points={current}
+        base={baseOf(frame)}
+        open={open}
+        colour={colour}
       />
-    </g>
+    </>
   );
 }
 
@@ -83,21 +87,22 @@ export function Compare({
   ticks,
   format,
   names,
+  mark,
   open,
   bare = false,
   colour,
   className,
 }: CompareProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
-  const [at, setAt] = useState<number | null>(null);
+  const { read, setRead, keys } = useReading(now.length);
 
   const small = width < 600;
-  const last = now.length - 1;
-  const highest = Math.max(0, ...now, ...(before ?? []).map((v) => v ?? 0));
-  const scale = scaleFor(highest, 3, bare || small);
+  const numbers = [0, ...now, ...numbersOf(before ?? [])];
+  const lowest = Math.min(...numbers);
+  const scale = scaleFor(Math.max(...numbers), 3, bare || small, lowest);
   const left = small ? 0 : 52;
   const under = small && before ? names : undefined;
-  const frame: Frame = {
+  const whole: Frame = {
     left,
     top: bare ? 12 : 20,
     width: Math.max(1, width - left - (small ? 4 : names ? NAMES : 10)),
@@ -105,25 +110,19 @@ export function Compare({
     count: now.length,
     max: scale.top,
   };
-  const read = at === null ? null : Math.min(at, last);
+  // What is under zero is on the same scale as the rest.
+  const share = scale.top / (scale.top - lowest);
+  const frame = { ...whole, height: whole.height * share };
+  const points = pointsOf(sharesOf(now, frame), frame);
+  const flag = mark && points[mark.at] && flagOf(points, mark, frame);
   const then = read === null ? null : (before?.[read] ?? null);
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const from = read ?? (step > 0 ? -1 : last + 1);
-    setAt(Math.min(last, Math.max(0, from + step)));
-  };
 
   return (
     <div
       ref={ref}
       role="group"
       aria-label={`${name}. Left and right arrows read each period`}
-      tabIndex={0}
-      onKeyDown={onKeyDown}
-      onBlur={() => setAt(null)}
+      {...keys}
       className={cn("relative h-full min-w-0", className)}
     >
       {width > 0 && height > 0 && now.length > 0 && (
@@ -134,22 +133,33 @@ export function Compare({
           className="absolute inset-0 block touch-pan-y overflow-visible"
           onPointerMove={(event) => {
             const box = event.currentTarget.getBoundingClientRect();
-            setAt(indexAt(frame, event.clientX - box.left));
+            setRead(indexAt(frame, event.clientX - box.left));
           }}
-          onPointerLeave={() => setAt(null)}
+          onPointerLeave={() => setRead(null)}
         >
           <Levels frame={frame} scale={scale} />
-          <Lines now={now} before={before} frame={frame} colour={colour} />
-          <OpenEnds frame={frame} open={open} />
-          <Numbers frame={frame} scale={scale} format={format} small={small} />
-          <Dates frame={frame} ticks={ticks} room={small ? 66 : 92} />
+          <Lines {...{ now, before, frame, open, colour }} />
+          <Numbers
+            frame={frame}
+            scale={scale}
+            format={format}
+            small={small}
+            covered={small ? flag?.covered : undefined}
+          />
+          <Dates
+            frame={whole}
+            ticks={ticks}
+            room={small ? 66 : 92}
+            open={open}
+          />
           {names && !small && (
             <Ends names={names} now={now} before={before} frame={frame} />
           )}
+          {flag && read === null && <Flag {...flag} />}
           {read !== null && (
             <g className="pointer-events-none">
               <path
-                d={`M${xOf(frame, read)} ${frame.top}V${baseOf(frame)}`}
+                d={`M${xOf(frame, read)} ${frame.top}V${baseOf(whole)}`}
                 className="stroke-foreground"
                 strokeWidth={1.5}
               />
@@ -158,6 +168,7 @@ export function Compare({
                 cy={yOf(frame, now[read])}
                 r={4.5}
                 className="fill-data stroke-background"
+                style={{ fill: colour }}
                 strokeWidth={2}
               />
             </g>

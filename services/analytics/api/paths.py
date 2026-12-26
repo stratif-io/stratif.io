@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from services.analytics.core.auth import get_current_user
 from services.analytics.services import generate_path_analysis_query, get_analytics_db
 from services.analytics.services.connection_executor import AnalyticsDatabase
+from services.analytics.services.first_steps import first_steps
 from services.analytics.services.validators import interpolate_sql, parse_date
 
 router = APIRouter(
@@ -167,6 +168,15 @@ def get_path_analysis(
         "total_paths": len(data),
         "data": data,
     }
+
+
+@router.get("/path-funnel/first-steps")
+def get_first_steps(
+    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
+) -> dict[str, list[str]]:
+    """The steps of a funnel to start with. None when no event leads to another."""
+    return {"steps": first_steps(db, start_date)}
 
 
 @router.get("/path-funnel")

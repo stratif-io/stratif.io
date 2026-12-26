@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { randomId } from '@stratif-io/design-system'
-import type { FilterField, SchemaConfigBody, SchemaDetectColumn } from '@/types'
+import type { Discovery, FilterField, SchemaConfigBody, SchemaDetectColumn } from '@/types'
 import { migrateFilterFields } from '../utils/migrateFilterFields'
 import {
   bodyOf,
@@ -10,6 +10,7 @@ import {
   mappedColumns,
   withCategory,
   withColumns,
+  withFound,
   type EnabledFields,
   type SchemaFormState,
 } from '../utils/schema'
@@ -42,6 +43,8 @@ const SUGGESTIONS = [
 
 export type SchemaForm = ReturnType<typeof useSchemaForm>
 
+const byRef = (fields: FilterField[]): EnabledFields =>
+  Object.fromEntries(fields.map(({ ref, label, icon }) => [ref, { label, icon }]))
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const after = <T>(update: SetStateAction<T>, before: T) =>
   typeof update === 'function' ? (update as (before: T) => T)(before) : update
@@ -64,7 +67,7 @@ export function useSchemaForm(connId: string) {
   const loadedFields = useMemo((): EnabledFields => {
     if (!isKnown || !filterConfigLoaded) return {}
     const saved = migrateFilterFields(filterConfig?.filter_fields ?? [], schemaConfig)
-    return Object.fromEntries(saved.map(({ ref, label, icon }) => [ref, { label, icon }]))
+    return byRef(saved)
   }, [isKnown, filterConfigLoaded, filterConfig, schemaConfig])
 
   const [changedForm, setChangedForm] = useState<SchemaFormState>()
@@ -128,6 +131,16 @@ export function useSchemaForm(connId: string) {
     schemaSave.forget()
     setChangedForm(next)
     saveSchema(bodyOf(next), options)
+  }
+
+  /** The setup that was found, with the filters that still make sense or else its own. */
+  function adopt(found: Discovery, options?: Parameters<typeof upsert.mutate>[1]) {
+    const next = withFound(form, found.settings)
+    const fields = filtersOf(next, enabledFields).length ? enabledFields : byRef(found.filters)
+    filterSave.forget()
+    setChangedFields(fields)
+    saveFilters(filtersOf(next, fields))
+    saveNow(next, options)
   }
 
   function toggleFilter(ref: string, label: string, icon: string) {
@@ -195,6 +208,7 @@ export function useSchemaForm(connId: string) {
     updateForm,
     setForm,
     saveNow,
+    adopt,
     pendingDetections,
     setPendingDetections,
     detectedColumns,

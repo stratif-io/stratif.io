@@ -40,6 +40,7 @@ const open = (step: string, answers?: Record<string, Answer>) =>
       '/api/connections/shop/filters': { filter_fields: [] },
       '/api/connections/shop/credentials': { fields: { host: 'db.example.com' } },
       '/api/connections/shop/tables': { tables: [] },
+      '/api/connections/shop/discover': () => new Promise<never>(() => {}),
       '/api/connections/shop/browse': {
         items: [{ name: 'orders', full_name: 'main.orders', kind: 'table' }],
       },
@@ -67,7 +68,7 @@ it('is titled with the name of the connection', async () => {
 
 it.each([
   ['the credentials, when nothing else is known', null, 'Credentials'],
-  ['the table, when it is missing', { ...SCHEMA, events_table: '' }, 'Select the events table'],
+  ['the events, when they are missing', { ...SCHEMA, events_table: '' }, 'Your events'],
   ['the columns otherwise', SCHEMA, 'Field map'],
 ])('opens %s', async (_, schema, name) => {
   open('', { '/api/connections/shop/schema': () => schema as object })
@@ -116,7 +117,7 @@ it('tells that the database does not answer', async () => {
 })
 
 it('changes the table, and keeps the other settings', async () => {
-  const { user, path, sent } = open('/table')
+  const { user, path, sent } = open('/events')
   await user.click(await screen.findByRole('button', { name: 'orders' }))
   await user.click(screen.getByRole('button', { name: /confirm table/i }))
   await waitFor(() => expect(path()).toBe('/connections/shop/fieldmap'))
@@ -125,18 +126,20 @@ it('changes the table, and keeps the other settings', async () => {
       ...SCHEMA,
       custom_properties: [expect.objectContaining(SCHEMA.custom_properties[0])],
       events_table: 'main.orders',
+      events_query: '',
+      answers: {},
     }),
   ])
 })
 
 it('says why the table could not be changed', async () => {
-  const { user, path } = open('/table', {
+  const { user, path } = open('/events', {
     '/api/connections/shop/schema': inTurn(() => SCHEMA, refuse),
   })
   await user.click(await screen.findByRole('button', { name: 'orders' }))
   await user.click(screen.getByRole('button', { name: /confirm table/i }))
   expect(await screen.findByRole('alert')).toHaveTextContent('The disk is full')
-  expect(path()).toBe('/connections/shop/table')
+  expect(path()).toBe('/connections/shop/events')
 })
 
 it('sends a refused filter again', async () => {
@@ -183,6 +186,18 @@ it('keeps a change of the last second when another step opens', async () => {
     expect(sent('/api/connections/shop/schema')).toEqual([
       expect.objectContaining({ max_concurrent_queries: 7, user_id_field: 'uid' }),
     ])
+  )
+})
+
+it('keeps the query of the events when an option changes', async () => {
+  const query = { events_table: '', events_query: 'SELECT 1', answers: { website: ['one'] } }
+  const { user, sent } = open('/advanced', {
+    '/api/connections/shop/schema': { ...SCHEMA, ...query },
+  })
+  await user.type(await screen.findByLabelText('Max concurrent queries'), '0')
+  await user.click(screen.getByTestId('step-nav-fieldmap'))
+  await waitFor(() =>
+    expect(sent('/api/connections/shop/schema')).toEqual([expect.objectContaining(query)])
   )
 })
 

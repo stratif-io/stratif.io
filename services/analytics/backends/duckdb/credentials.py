@@ -1,9 +1,11 @@
 """Credentials model for DuckDB connections."""
 
-from pydantic import BaseModel, model_validator
+from pydantic import model_validator
+
+from services.analytics.backends.base import Credentials
 
 
-class DuckDBCredentials(BaseModel):
+class DuckDBCredentials(Credentials):
     file_path: str | None = None
     s3_path: str | None = None
 

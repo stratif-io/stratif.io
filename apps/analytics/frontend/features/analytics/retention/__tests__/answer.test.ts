@@ -73,6 +73,24 @@ describe('retentionOf', () => {
     })
   })
 
+  it('does not take chance for a change', () => {
+    // Two people of eleven came back, after days when one or nobody did.
+    const days = [
+      cohort('2026-12-24', 12, []),
+      cohort('2026-12-23', 7, [0]),
+      cohort('2026-12-22', 11, [18.2, 9.1]),
+      cohort('2026-12-21', 4, [0, 0, 0]),
+      cohort('2026-12-20', 3, [0, 0, 0, 0]),
+      cohort('2026-12-19', 3, [33.3, 0, 0, 0]),
+      cohort('2026-12-18', 5, [0, 0, 0, 0]),
+      cohort('2026-12-17', 4, [0, 0, 0, 0]),
+    ]
+    expect(retentionOf(days, 'day')).toMatchObject({
+      title: '8% of people come back the day after they arrive',
+      turn: -1,
+    })
+  })
+
   it('stops at the last week that somebody has lived', () => {
     expect(retentionOf(weeks(3, [60, 45]), 'week')).toMatchObject({
       detail: 'Two weeks later, 45% of them are still here.',

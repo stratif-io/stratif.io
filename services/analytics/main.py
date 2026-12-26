@@ -36,6 +36,7 @@ class APITrailingSlashMiddleware(BaseHTTPMiddleware):
 
 
 from services.analytics.api import (  # noqa: E402
+    analyses_router,
     connections_router,
     conversion_router,
     events_router,
@@ -105,6 +106,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(analyses_router)
 app.include_router(retention_router)
 app.include_router(events_router)
 app.include_router(paths_router)

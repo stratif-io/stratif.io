@@ -50,6 +50,13 @@ Git hooks check the files you commit and format them.
 | `apps/docs/`                | [docs.stratif.io](https://docs.stratif.io). `bun run dev:docs` to preview |
 | `apps/event-simulator/`     | An editor of simulator scenarios. `bun run dev:simulator`                 |
 
+## Add a question, or a tool
+
+- **A question** is one Python file in `services/analytics/analyses/standard/`: its words, its query and its answer. The interface makes its page.
+- **A tool whose tables we know**, as Umami, is one Python file in `services/analytics/discovery/known/`. Whoever connects its database has nothing to set up.
+
+[CLAUDE.md](../CLAUDE.md) says what goes in each.
+
 ## Releases
 
 Each pull request has its own copy of the demo, `https://demo-<number>.pr.stratif.io`: a comment gives the link. It follows the commits, and leaves when the pull request is closed. Only the maintainers can open it, and a pull request from a fork has none.

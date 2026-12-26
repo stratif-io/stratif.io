@@ -30,9 +30,32 @@ describe('what we know of a warehouse', () => {
     expect(await said('Boarded')).toBeInTheDocument()
   })
 
-  it('gives an event the same tone on every page', async () => {
-    openPage(<Probe of={() => usePaint(EVENT).paint('Completed task').fill} />, AUTUMN)
-    expect(await said('--tone-1')).toBeInTheDocument()
+  it('gives the most common event the same colour on every page', async () => {
+    openPage(<Probe of={() => usePaint(EVENT)('Completed task')} />, AUTUMN)
+    expect(await said('--value-1')).toBeInTheDocument()
+  })
+
+  it('ranks other values by people: a robot can send more events than a country', async () => {
+    const country = { name: 'country', label: 'country', category: 'geography' }
+    openPage(<Probe of={() => usePaint(country)('France')} />, AUTUMN, {
+      '/api/pivot?country': {
+        data: [
+          { country: 'PY', count_events: 1000, unique_users: 2 },
+          { country: 'FR', count_events: 100, unique_users: 50 },
+        ],
+      },
+    })
+    expect(await said('--value-1')).toBeInTheDocument()
+  })
+
+  it('gives a browser the colour of its logo, whatever its rank', async () => {
+    const browser = { name: 'browser', label: 'browser', category: 'device' }
+    openPage(<Probe of={() => usePaint(browser)('Firefox')} />, AUTUMN, {
+      '/api/pivot?browser': {
+        data: [{ browser: 'firefox', count_events: 100, unique_users: 50 }],
+      },
+    })
+    expect(await said('--brand-orange')).toBeInTheDocument()
   })
 
   it('knows its properties, and the names chosen for its filters', async () => {

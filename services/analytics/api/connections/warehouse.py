@@ -28,7 +28,7 @@ class Warehouse:
         """The shared connection, on engines that keep one, or a new one."""
         if self.backend.use_pool:
             key = self.backend.pool_key(self.connection_id, self.credentials)
-            yield _pool_get(key, lambda: self.backend.open(self.credentials, False))[0]
+            yield _pool_get(key, lambda: self.backend.open(self.credentials))[0]
         else:
             with self.connect_alone() as conn:
                 yield conn
@@ -40,6 +40,17 @@ class Warehouse:
             yield conn
         finally:
             conn.close()
+
+
+@contextmanager
+def explained(what: str) -> Generator[None]:
+    """Says why a warehouse did not answer, instead of a server error."""
+    try:
+        yield
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(400, f"{what} failed: {error}") from error
 
 
 async def get_warehouse(conn_id: str, session: DBSession) -> Warehouse:

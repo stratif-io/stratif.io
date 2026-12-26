@@ -91,10 +91,17 @@ class AnalyticsDatabase:
     def execute_with_columns(
         self, query: str, params: list | None = None
     ) -> tuple[list[str], list[tuple]]:
-        """Execute query and return (column_names, rows). Used by Query Studio."""
+        """The names of the columns, and the rows. For what people write themselves.
+
+        On a connection of its own: what somebody sets is not for the other pages, and
+        they do not wait for a long query.
+        """
         if self._events_cte:
             query = self._backend.prepend_events_cte(self._events_cte, query)
-        return self._backend.execute_with_columns(self._conn, query, params)
+        if not (self._pooled and self._pool_factory):
+            return self._backend.execute_with_columns(self._conn, query, params)
+        with contextlib.closing(self._pool_factory()) as conn:
+            return self._backend.execute_with_columns(conn, query, params)
 
     def get_dialect(self) -> str:
         """Backward-compatible: returns dialect string for sql_builder callers."""
@@ -177,6 +184,14 @@ class AnalyticsDatabase:
     def to_number(self, expr: str) -> str:
         """SQL number written in ``expr``, or NULL when it is not one."""
         return self._backend.to_number(expr)
+
+    def as_text(self, expr: str) -> str:
+        """SQL text of a value of any kind."""
+        return self._backend.cast_to_text(expr)
+
+    def seconds_between(self, start: str, end: str) -> str:
+        """SQL number: the seconds from a moment to a later one."""
+        return self._backend.epoch_diff_seconds(start, end)
 
     def add_days(self, day: str, days: str) -> str:
         """SQL date that comes this number of days after ``day``."""
@@ -291,6 +306,12 @@ class AnalyticsDatabase:
         return self._power_user_threshold_days
 
 
+def source_of_events(backend: DatabaseBackend, table: str, query: str) -> str:
+    """What the events are read from, as it is written after FROM."""
+    # A query has its own lines: the last one can be a comment.
+    return f"(\n{query}\n) AS source" if query else backend.table_expr(table)
+
+
 async def open_analytics_db(
     connection_id: str,
     session: "AsyncSession",
@@ -340,6 +361,8 @@ async def open_analytics_db(
         if schema_config and schema_config.events_table
         else "events"
     )
+    events_query: str = schema_config.events_query if schema_config else ""
+    source = source_of_events(backend, events_table, events_query)
     custom_props: list[dict] = (
         [
             {
@@ -369,6 +392,7 @@ async def open_analytics_db(
         or ts_f != "timestamp"
         or en_f != "event_name"
         or events_table != "events"
+        or bool(events_query)
     )
 
     filter_config = conn_obj.filter_config
@@ -469,27 +493,25 @@ async def open_analytics_db(
         return prop_exprs, f_exprs
 
     events_cte = (
-        backend.build_events_cte(events_table, uid_f, ts_f, en_f, custom_props)
+        backend.build_events_cte(source, uid_f, ts_f, en_f, custom_props)
         if needs_remap
         else None
     )
 
-    _quoted_table = ".".join(f"{_iq}{p}{_iq}" for p in events_table.split("."))
-
     def _get_available_columns(
         conn: object, col_types: dict[str, str]
-    ) -> frozenset[str]:
-        if _get_col_types:
-            return frozenset(col_types.keys())
-        cols = backend.get_table_columns(conn, _quoted_table)
-        return cols or frozenset()
+    ) -> frozenset[str] | None:
+        """Of a table read as it is: otherwise the settings already say them."""
+        if needs_remap:
+            return None
+        return frozenset(col_types) or backend.get_table_columns(conn, source) or None
 
     pool_key = (
         backend.pool_key(connection_id, credentials) if backend.use_pool else None
     )
 
     def factory() -> Any:
-        return backend.open(credentials, read_only=not backend.use_pool)
+        return backend.open(credentials, read_only=True)
 
     def connect() -> AnalyticsDatabase:
         try:
@@ -503,16 +525,16 @@ async def open_analytics_db(
             raise
 
         # Asked once per connection: it is one more round trip to the warehouse.
-        if _get_col_types and _quoted_table not in kept:
-            kept[_quoted_table] = _get_col_types(conn, _quoted_table)
-        col_types: dict[str, str] = kept.get(_quoted_table, {})
+        if _get_col_types and source not in kept:
+            kept[source] = _get_col_types(conn, source)
+        col_types: dict[str, str] = kept.get(source, {})
         custom_prop_exprs, filter_exprs = _build_exprs(col_types)
 
         db = AnalyticsDatabase(
             conn,
             backend,
             events_cte=events_cte,
-            available_columns=_get_available_columns(conn, col_types) or None,
+            available_columns=_get_available_columns(conn, col_types),
             filter_fields=filter_fields,
             filter_exprs=filter_exprs,
             custom_props=custom_props,

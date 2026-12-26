@@ -1,5 +1,6 @@
 import { count, percent } from '@stratif-io/design-system'
 import type { Value } from '@/features/question/hooks/useWarehouse'
+import { sum } from '@/lib/numbers'
 import { people } from '@/lib/words'
 import type { PathAnalysisData } from '@/types'
 import type { PathsQuestion } from './question'
@@ -29,7 +30,6 @@ export const waysOf = (rows: Row[]): Way[] =>
     }))
     .sort((a, b) => b.people - a.people || b.times - a.times)
 
-export const sum = (counts: number[]) => counts.reduce((all, one) => all + one, 0)
 const timesOf = (ways: Way[]) => sum(ways.map(({ times }) => times))
 
 export type Counts = Pick<Value, 'events' | 'people'>

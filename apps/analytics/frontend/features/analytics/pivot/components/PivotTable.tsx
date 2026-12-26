@@ -7,6 +7,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Value,
   cn,
 } from '@stratif-io/design-system'
 import { Pagination } from '@/components/shared/Pagination'
@@ -27,9 +28,12 @@ export function PivotTable({ heads, total, lines, sort, onSort }: PivotTableProp
   const first = (page - 1) * PAGE
   const names = heads.filter(({ measure }) => !measure)
   const groups = groupsOf(heads)
-  const all = { names: names.map((_, i) => (i === 0 ? 'All' : '')), numbers: total }
+  const all = { names: names.map((_, i) => (i === 0 ? 'All' : '')), icons: [], numbers: total }
 
-  const line = ({ names, numbers }: Pick<Line, 'names' | 'numbers'>, before?: Line) => [
+  const line = (
+    { names, icons, numbers }: Pick<Line, 'names' | 'icons' | 'numbers'>,
+    before?: Line
+  ) => [
     ...names.map((name, i) => (
       <TableCell
         key={heads[i].key}
@@ -40,7 +44,7 @@ export function PivotTable({ heads, total, lines, sort, onSort }: PivotTableProp
           i < names.length - 1 && before?.names[i] === name && 'text-faint'
         )}
       >
-        {name}
+        <Value icon={icons[i]}>{name}</Value>
       </TableCell>
     )),
     ...numbers.map((number, i) => {
@@ -68,13 +72,13 @@ export function PivotTable({ heads, total, lines, sort, onSort }: PivotTableProp
                     isFirst={i === 0}
                   />
                 ))}
-                {groups.map(({ key, name, size }) => (
+                {groups.map(({ key, name, icon, size }) => (
                   <TableHead
                     key={key}
                     colSpan={size}
                     className="h-7 whitespace-nowrap text-right font-medium text-foreground"
                   >
-                    {name}
+                    <Value icon={icon}>{name}</Value>
                   </TableHead>
                 ))}
               </TableRow>
@@ -114,7 +118,9 @@ export function PivotTable({ heads, total, lines, sort, onSort }: PivotTableProp
 function groupsOf(heads: Head[]) {
   const size = new Set(heads.map(({ measure }) => measure).filter(Boolean)).size
   const firsts = heads.filter(({ group }, i) => group && (i === 0 || heads[i - 1].group !== group))
-  return firsts.length ? firsts.map(({ key, group }) => ({ key, name: group, size })) : null
+  return firsts.length
+    ? firsts.map(({ key, group, icon }) => ({ key, name: group!, icon, size }))
+    : null
 }
 
 interface ColumnHeadProps extends Pick<PivotTableProps, 'sort' | 'onSort'> {
@@ -124,7 +130,7 @@ interface ColumnHeadProps extends Pick<PivotTableProps, 'sort' | 'onSort'> {
 }
 
 function ColumnHead({
-  head: { key, name, measure },
+  head: { key, name, icon, group, measure },
   sort,
   onSort,
   rowSpan,
@@ -142,7 +148,7 @@ function ColumnHead({
       rowSpan={rowSpan}
       className={cn(isFirst && 'sticky left-0 z-10 bg-background', rowSpan && 'pb-1 align-bottom')}
     >
-      {name}
+      <Value icon={group ? undefined : icon}>{name}</Value>
     </SortHead>
   )
 }

@@ -43,13 +43,10 @@ const ask = async (asked: Asked, measure: Measure, columns: string[]) => {
   return { data, sql }
 }
 
-/** The measure over the whole period, and for each value when adding the parts up would be wrong. */
-async function askTotals(asked: Asked, measure: Measure, split: Property | null) {
-  const [total, totals] = await Promise.all([
-    ask(asked, measure, []),
-    split && measure.adds !== 'always' ? ask(asked, measure, [split.name]) : null,
-  ])
-  return { total: Number(total.data[0]?.[measure.column] ?? 0), totals: totals?.data ?? [] }
+/** The measure over the whole period. */
+async function askTotal(asked: Asked, measure: Measure) {
+  const { data } = await ask(asked, measure, [])
+  return Number(data[0]?.[measure.column] ?? 0)
 }
 
 /** The answer to the question of the page, with the period before. */
@@ -60,29 +57,33 @@ export function useTrend(measure: Measure, split: Property | null) {
     [measure.value, split?.name, unit],
     async (asked) => {
       const column = COLUMN[unit]
-      const [totals, parts, whole] = await Promise.all([
-        askTotals(asked, measure, split),
+      const isApart = split && measure.adds !== 'always'
+      const [total, parts, whole, totals] = await Promise.all([
+        askTotal(asked, measure),
         ask(asked, measure, split ? [column, split.name] : [column]),
-        split && measure.adds !== 'always' ? ask(asked, measure, [column]) : undefined,
+        isApart ? ask(asked, measure, [column]) : undefined,
+        isApart ? ask(asked, measure, [split.name]) : undefined,
       ])
-      // The question goes with its answer: the page may already be asking the next one.
-      const question = { measure, split, unit, period }
       return {
-        ...question,
-        ...totals,
+        // The question goes with its answer: the page may already be asking the next one.
+        measure,
+        split,
+        unit,
+        period,
+        total,
         parts: parts.data,
         whole: whole?.data,
+        totals: totals?.data,
         sql: mainSql(parts.sql),
       }
     },
-    (asked) => askTotals(asked, measure, split)
+    (asked) => askTotal(asked, measure)
   )
   const shown = now.data
   usePaint(split) // the colours of the next answer, while this one is on screen
-  const { order, paint } = usePaint(shown ? shown.split : split)
-  const trend = useMemo(
-    () => shown && trendOf({ ...shown, order, before, now: clock() }),
-    [shown, order, before]
-  )
+  const paint = usePaint(shown ? shown.split : split)
+  const trend = useMemo(() => shown && trendOf({ ...shown, before, now: clock() }), [shown, before])
   return { query: now, shown, trend, paint }
 }
+
+export type Shown = NonNullable<ReturnType<typeof useTrend>['shown']>

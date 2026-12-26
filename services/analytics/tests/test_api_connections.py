@@ -134,6 +134,22 @@ class TestSchemaConfigNewFields:
         assert body["max_concurrent_queries"] == 8
 
 
+class TestEventsQuery:
+    def test_a_query_is_kept_without_its_last_semicolon(self, schema_client):
+        body = {"events_query": "\n SELECT 1 AS a; \n", "answers": {"site": "abc"}}
+        schema_client.put("/api/connections/conn-1/schema", json=body)
+        saved = schema_client.get("/api/connections/conn-1/schema").json()
+        assert (saved["events_query"], saved["answers"]) == (
+            "SELECT 1 AS a",
+            {"site": "abc"},
+        )
+
+    def test_a_connection_reads_a_table_by_default(self, schema_client):
+        schema_client.put("/api/connections/conn-1/schema", json={})
+        saved = schema_client.get("/api/connections/conn-1/schema").json()
+        assert (saved["events_query"], saved["answers"]) == ("", {})
+
+
 class TestSchemaConfigUserIdentityFields:
     def test_put_and_get_roundtrip_user_identity_fields(self, schema_client):
         """PUT stores optional user identity fields; GET returns them."""

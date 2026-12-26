@@ -183,6 +183,10 @@ export interface SchemaConfig {
   timestamp_field: string
   event_name_field: string
   events_table: string
+  /** Gives the events instead of a table, when they are in several ones. */
+  events_query?: string
+  /** What was answered when the events were looked for. */
+  answers?: Answers
   custom_properties: CustomProperty[]
   session_timeout_minutes: number
   resurrection_window_days?: number
@@ -238,6 +242,10 @@ export interface SchemaConfigBody {
   timestamp_field: string
   event_name_field: string
   events_table: string
+  /** Gives the events instead of a table, when they are in several ones. */
+  events_query?: string
+  /** What was answered when the events were looked for. */
+  answers?: Answers
   custom_properties: CustomProperty[]
   session_timeout_minutes: number
   resurrection_window_days?: number
@@ -253,6 +261,80 @@ export interface SchemaConfigBody {
 
 export interface FilterConfigBody {
   filter_fields: FilterField[]
+}
+
+/** By the id of a question. */
+export type Answers = Record<string, string[]>
+
+export interface DiscoveryQuestion {
+  id: string
+  text: string
+  options: { value: string; label: string; detail: string }[]
+  several: boolean
+  /** Whether nothing at all is an answer. */
+  optional: boolean
+  answer: string[]
+}
+
+/** The events of a database: how to read them, and what is in them. */
+export interface Discovery {
+  /** Nothing for a database that we do not know. */
+  tool: string | null
+  questions: DiscoveryQuestion[]
+  settings: SchemaConfigBody
+  filters: FilterField[]
+  preview: {
+    events: number
+    people: number
+    first: string | null
+    last: string | null
+    /** The most common ones. */
+    actions: { name: string; events: number; people: number }[]
+    /** How many there are in all. */
+    kinds: number
+  }
+  notes: string[]
+}
+
+/** A word of a question that can change. */
+export type AnalysisWord =
+  /** `any` is what the question says when it can be anything. */
+  | { kind: 'event'; any: string | null; step: 'first' | 'last' }
+  | { kind: 'property'; categories: string[] }
+  | { kind: 'unit' }
+
+/** A question that the server has an answer for. */
+/** What a page is about: a part of the menu, and of the Overview. */
+export type Section = 'Audience' | 'Behavior' | 'Conversion' | 'Retention'
+
+export interface Analysis {
+  id: string
+  section: Section
+  name: string
+  /** The lines of a drawing of 24 by 24. */
+  icon: string
+  /** The words that can change are between braces. */
+  question: string
+  words: Record<string, AnalysisWord>
+  figure: 'columns' | 'layers' | 'ranks'
+  /** What the figure counts. */
+  counts: string
+}
+
+export interface AnalysisColumn {
+  name: string
+  kind: 'text' | 'day' | 'number' | 'percent'
+}
+
+export type AnalysisValue = string | number | null
+
+export interface AnalysisAnswer {
+  sql: string
+  rows: AnalysisValue[][]
+  /** Without them, nothing happened. */
+  title?: string
+  detail?: string
+  columns?: AnalysisColumn[]
 }
 
 export interface MissionControlMetrics {

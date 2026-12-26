@@ -22,7 +22,9 @@ When you come from the menu, the page suggests a first query: every event of the
 **Run**, or **Cmd + Enter** (**Ctrl + Enter** on Windows and Linux), shows the result under the query. To keep an answer light, stratif.io asks for 1,000 rows at most when your query sets no limit. Untick the box to get them all.
 
 :::note
-The query runs with the rights of the account that you gave to the connection. If that account can change tables, so can a query: a read-only account is safer.
+On DuckDB, SQLite and PostgreSQL, stratif.io opens your database to read it only: a query that would change a table gives an error. This is there for mistakes. What protects your data from everything else is the account that you give to the connection, and it is the only protection on ClickHouse, Snowflake and Databricks: give one that can only read.
+
+On DuckDB, a query can also reach the files of the computer that runs stratif.io, to read a Parquet file or to write a CSV one. Keep it in mind before you [open it to others](/analytics/installation/#open-it-to-others).
 :::
 
 ## Find a query again

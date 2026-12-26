@@ -43,7 +43,7 @@ stratif.io is open-source product analytics that runs on your own data warehouse
 
 ## How it works
 
-stratif.io is a small server that you run yourself. You tell it which table holds your events and which column is which. Every chart, funnel and cohort is then a query on that table: there is no pipeline to maintain, and your events are not copied anywhere.
+stratif.io is a small server that you run yourself. It looks for your events in the tables that you already have, and asks you what it cannot know. Every chart, funnel and cohort is then a query on these tables: there is no pipeline to maintain, and your events are not copied anywhere.
 
 Each answer comes with its **SQL**, to check how a number is made, or to change the query and run it yourself.
 
@@ -62,7 +62,7 @@ DuckDB · SQLite · PostgreSQL · ClickHouse · Snowflake · Databricks
   <LinkCard
     title="Connecting a warehouse"
     href="/analytics/connecting-a-warehouse/"
-    description="Say where your events are, and which column is which."
+    description="It finds your events by itself, and you say what it cannot know."
   />
   <LinkCard
     title="Sample data"
@@ -100,7 +100,7 @@ DuckDB · SQLite · PostgreSQL · ClickHouse · Snowflake · Databricks
     description="How many people go from one step to the next, and where do they stop?"
   />
   <LinkCard
-    title="Retention"
+    title="Cohorts"
     href="/analytics/retention/"
     description="Do people come back after they arrive?"
   />
@@ -108,6 +108,11 @@ DuckDB · SQLite · PostgreSQL · ClickHouse · Snowflake · Databricks
     title="Paths"
     href="/analytics/paths/"
     description="Which ways do people take from one event to another?"
+  />
+  <LinkCard
+    title="More questions"
+    href="/analytics/more-questions/"
+    description="Where do people come from, how often do they come, and who leaves?"
   />
   <LinkCard
     title="People"

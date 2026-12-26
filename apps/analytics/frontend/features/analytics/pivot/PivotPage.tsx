@@ -7,6 +7,7 @@ import { QuestionPage } from '@/features/question/components/QuestionPage'
 import { useAsk } from '@/features/question/hooks/useAsk'
 import { useScope } from '@/features/question/hooks/useScope'
 import { useSqlWords } from '@/features/question/hooks/useSqlWords'
+import { optionOf } from '@/features/question/options'
 import { COLUMN } from '@/lib/buckets'
 import type { Property } from '@/lib/conditions'
 import { listed } from '@/lib/words'
@@ -21,10 +22,9 @@ const SORT = 'sort'
 const USUAL = [EVENTS.value, PEOPLE.value].join()
 
 const optionsOf = (properties: Property[]): WordOption[] =>
-  properties.map(({ name, label, category }) => ({
-    value: name,
-    label,
-    group: category === 'time' ? 'Time' : 'Properties',
+  properties.map((property) => ({
+    ...optionOf(property),
+    group: property.category === 'time' ? 'Time' : 'Properties',
   }))
 const labelsOf = (properties: Property[]) => listed(properties.map(({ label }) => label))
 

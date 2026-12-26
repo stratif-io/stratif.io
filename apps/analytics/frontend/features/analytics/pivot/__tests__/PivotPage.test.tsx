@@ -75,6 +75,13 @@ describe('Pivot', () => {
     expect(await word(/^Rows: week and plan/)).toBeVisible()
   })
 
+  it('shows what each property looks like', async () => {
+    const { user } = page()
+    await user.click(await word(/^Rows/))
+    const country = await screen.findByRole('option', { name: 'country' })
+    expect(country.querySelector('.lucide-flag')).toBeInTheDocument()
+  })
+
   it('can do without rows', async () => {
     const { user, words } = page()
     await user.click(await word(/^Rows/))

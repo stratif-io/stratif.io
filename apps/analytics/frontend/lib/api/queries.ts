@@ -1,5 +1,7 @@
 import { randomId } from '@stratif-io/design-system'
 import {
+  Analysis,
+  AnalysisAnswer,
   RawEventsResponse,
   UserEventsResponse,
   UserListResponse,
@@ -16,6 +18,8 @@ import {
   FilterConfig,
   FilterConfigBody,
   SchemaDetectResponse,
+  Answers,
+  Discovery,
   TablesResponse,
   MissionControlMetricResponse,
   MissionControlTrendResponse,
@@ -228,6 +232,42 @@ export const fetchPathAnalysis = (
   return fetchApi<PathAnalysisResponse>(`/api/path-analysis?${searchParams}`, undefined, opts)
 }
 
+/** The questions that the server has an answer for. */
+export const fetchAnalyses = () => fetchApi<Analysis[]>('/api/analyses')
+
+export const fetchAnalysis = (
+  id: string,
+  {
+    words,
+    filters,
+    ...about
+  }: {
+    /** What each word of the question is. An empty one can be anything. */
+    words: Record<string, string>
+    unit?: string
+    start_date?: string
+    end_date?: string
+    filters?: Record<string, string | null>
+    connection_id?: string
+  },
+  opts?: TaskOpts
+) => {
+  const asked = { ...words, ...about, filters: serializeFilters(filters) ?? '' }
+  const searchParams = new URLSearchParams(Object.entries(asked).filter(([, value]) => value))
+  return fetchApi<AnalysisAnswer>(`/api/analyses/${id}?${searchParams}`, undefined, opts)
+}
+
+/** The steps of a funnel to start with. None when no event leads to another. */
+export const fetchFirstSteps = async (params: { connection_id?: string; start_date?: string }) => {
+  const asked = new URLSearchParams(Object.entries(params).filter(([, value]) => value))
+  const { steps } = await fetchApi<{ steps: string[] }>(
+    `/api/path-funnel/first-steps?${asked}`,
+    undefined,
+    { meta: { cardName: 'Funnel', querySnippet: 'its first steps', auxiliary: true } }
+  )
+  return steps
+}
+
 export const fetchPathFunnel = (
   params: {
     events: string[]
@@ -346,6 +386,18 @@ export const fetchSchemaDetect = (connId: string, eventsTable?: string) => {
   const qs = eventsTable ? `?events_table=${encodeURIComponent(eventsTable)}` : ''
   return fetchApi<SchemaDetectResponse>(`/api/connections/${connId}/schema/detect${qs}`)
 }
+
+/** Looks for the events, or reads the query that somebody wrote. */
+export const fetchDiscovery = (
+  connId: string,
+  body: { answers: Answers } | { query: string },
+  opts?: TaskOpts
+) =>
+  fetchApi<Discovery>(
+    `/api/connections/${connId}/discover`,
+    { method: 'POST', body: JSON.stringify(body) },
+    opts
+  )
 
 export const fetchConnectionTables = (connId: string, opts?: TaskOpts) =>
   fetchApi<TablesResponse>(`/api/connections/${connId}/tables`, undefined, opts)

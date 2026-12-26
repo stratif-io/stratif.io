@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  Fragment,
   type ButtonHTMLAttributes,
   type MouseEvent,
   type ReactNode,
@@ -31,6 +32,8 @@ export interface SidebarItem {
 
 export interface SidebarSection {
   label: string;
+  /** With one, the section folds as long as none of its items is active. */
+  icon?: ReactNode;
   items: SidebarItem[];
 }
 
@@ -61,22 +64,34 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const list = (all: SidebarSection[]) =>
     all.map((section, i) => (
-      <div key={section.label || i} className="grid gap-0.5">
-        {!collapsed && section.label && (
-          <p className="px-2.5 pb-1 text-[12.5px] text-faint">
-            {section.label}
-          </p>
+      <div
+        key={section.label || i}
+        role={section.label ? "group" : undefined}
+        aria-label={section.label || undefined}
+        className="grid gap-0.5"
+      >
+        {section.icon ? (
+          <Fold {...section} collapsed={collapsed} />
+        ) : (
+          <>
+            {!collapsed && section.label && (
+              <p className="px-2.5 pb-1 text-[12.5px] text-faint">
+                {section.label}
+              </p>
+            )}
+            {section.items.map((item) => (
+              <SidebarNavItem
+                key={item.key}
+                item={item}
+                collapsed={collapsed}
+                itemWrapper={itemWrapper}
+              />
+            ))}
+          </>
         )}
-        {section.items.map((item) => (
-          <SidebarNavItem
-            key={item.key}
-            item={item}
-            collapsed={collapsed}
-            itemWrapper={itemWrapper}
-          />
-        ))}
       </div>
     ));
+  const folds = !collapsed && sections.some(({ icon }) => icon);
 
   return (
     <aside
@@ -111,7 +126,9 @@ export function AppSidebar({
       </div>
 
       <TooltipProvider delayDuration={0}>
-        <nav className="grid gap-4">{list(sections)}</nav>
+        <nav className={cn("grid", folds ? "gap-1.5" : "gap-4")}>
+          {list(sections)}
+        </nav>
         <div className="mt-auto grid gap-1 pt-6">
           {list(footerSections)}
           {footer}
@@ -121,7 +138,32 @@ export function AppSidebar({
   );
 }
 
-export interface SidebarButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface WayProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  href?: string;
+}
+
+/** A link when it has an address, that a new tab can open. Else a button. */
+const Way = forwardRef<HTMLButtonElement, WayProps>(
+  ({ href, onClick, ...props }, ref) => {
+    // To the types, a link takes the props of a button.
+    const Line = (href ? "a" : "button") as "button";
+    return (
+      <Line
+        ref={ref}
+        {...(href ? { href } : { type: "button" })}
+        onClick={(event) => {
+          if (href && isForBrowser(event)) return;
+          if (href) event.preventDefault();
+          onClick?.(event);
+        }}
+        {...props}
+      />
+    );
+  },
+);
+Way.displayName = "Way";
+
+export interface SidebarButtonProps extends WayProps {
   icon: ReactNode;
   label: string;
   /** A second line, smaller. */
@@ -130,71 +172,124 @@ export interface SidebarButtonProps extends ButtonHTMLAttributes<HTMLButtonEleme
   active?: boolean;
   /** Only room for the icon. */
   collapsed?: boolean;
-  href?: string;
 }
 
 /** One line of the sidebar. */
 export const SidebarButton = forwardRef<HTMLButtonElement, SidebarButtonProps>(
   (
-    {
-      icon,
-      label,
-      note,
-      badge,
-      active,
-      collapsed,
-      href,
-      className,
-      onClick,
-      ...props
-    },
+    { icon, label, note, badge, active, collapsed, className, ...props },
     ref,
-  ) => {
-    // To the types, a link takes the props of a button.
-    const Line = (href ? "a" : "button") as "button";
-    return (
-      <Line
-        ref={ref}
-        {...(href ? { href } : { type: "button" })}
-        aria-current={active ? "page" : undefined}
-        aria-label={collapsed ? label : undefined}
-        className={cn(
-          "flex min-h-8 w-full items-center gap-[11px] rounded-[7px] px-2.5 py-1 text-left text-sm transition-colors max-desk:min-h-11 max-desk:text-base",
-          collapsed && "justify-center px-0",
-          active
-            ? "bg-selected font-semibold text-foreground"
-            : "font-medium text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground",
-          className,
-        )}
-        onClick={(event) => {
-          if (href && isForBrowser(event)) return;
-          if (href) event.preventDefault();
-          onClick?.(event);
-        }}
-        {...props}
-      >
-        <span
-          aria-hidden="true"
-          className="grid size-4 shrink-0 place-items-center"
-        >
-          {icon}
+  ) => (
+    <Way
+      ref={ref}
+      aria-current={active ? "page" : undefined}
+      aria-label={collapsed ? label : undefined}
+      className={cn(
+        LINE,
+        "w-full text-left",
+        collapsed && "justify-center px-0",
+        active
+          ? "bg-selected font-semibold text-foreground"
+          : cn(QUIET, "aria-expanded:bg-accent aria-expanded:text-foreground"),
+        className,
+      )}
+      {...props}
+    >
+      <Icon>{icon}</Icon>
+      {!collapsed && (
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{label}</span>
+          {note && <Note>{note}</Note>}
         </span>
-        {!collapsed && (
-          <span className="min-w-0 flex-1">
-            <span className="block truncate">{label}</span>
-            {note && (
-              <span className="block truncate text-xs font-normal text-faint">
-                {note}
-              </span>
-            )}
-          </span>
-        )}
-        {!collapsed && badge}
-      </Line>
-    );
-  },
+      )}
+      {!collapsed && badge}
+    </Way>
+  ),
 );
 SidebarButton.displayName = "SidebarButton";
+
+const LINE =
+  "flex min-h-8 items-center gap-[11px] rounded-[7px] px-2.5 py-1 text-sm transition-colors max-desk:min-h-11 max-desk:text-base";
+const QUIET =
+  "font-medium text-muted-foreground hover:bg-accent hover:text-foreground";
+
+const Icon = ({ children }: { children: ReactNode }) => (
+  <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">
+    {children}
+  </span>
+);
+
+/** The margin is for the ring of what has the focus in it, that would be cut. */
+const Note = ({ children }: { children: ReactNode }) => (
+  <span className="-m-1 block truncate p-1 text-xs font-normal text-faint">
+    {children}
+  </span>
+);
+
+/** A section in two lines, that opens with one of its pages. Its name leads to the first one. */
+function Fold({
+  label,
+  icon,
+  items,
+  collapsed,
+}: SidebarSection & { collapsed: boolean }) {
+  const isOpen = items.some(({ active }) => active);
+  const first = { ...items[0], key: label, label, icon };
+
+  if (collapsed)
+    return (isOpen ? items : [first]).map((item) => (
+      <SidebarNavItem key={item.key} item={item} collapsed />
+    ));
+  if (isOpen)
+    return (
+      <>
+        <SidebarButton
+          icon={icon}
+          label={label}
+          href={first.href}
+          onClick={first.onClick}
+          className="text-foreground"
+        />
+        {items.map(({ key, label, active, href, onClick }) => (
+          <SidebarButton
+            key={key}
+            icon={null}
+            {...{ label, active, href, onClick }}
+            className="min-h-[30px]"
+          />
+        ))}
+      </>
+    );
+  return (
+    <div className={cn(LINE, QUIET, "relative")}>
+      <Icon>{icon}</Icon>
+      <span className="min-w-0 flex-1">
+        {/* It covers the two lines, under the names of the pages. */}
+        <Way
+          href={first.href}
+          onClick={first.onClick}
+          className="block w-full truncate text-left after:absolute after:inset-0"
+        >
+          {label}
+        </Way>
+        <Note>
+          {items.map(({ key, label, href, onClick }, i) => (
+            <Fragment key={key}>
+              {i > 0 && ", "}
+              <Way
+                href={href}
+                onClick={onClick}
+                className="relative hover:text-foreground hover:underline"
+              >
+                {label}
+              </Way>
+            </Fragment>
+          ))}
+        </Note>
+      </span>
+    </div>
+  );
+}
 
 function SidebarNavItem({
   item,
