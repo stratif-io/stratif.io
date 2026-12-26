@@ -20,31 +20,37 @@ REFERRER = re.compile("referr?(er|ing)", re.IGNORECASE)  # "initial_referring_do
 
 def sql(asked: Asked) -> str:
     """A person comes from where they were seen first, even if they come back later."""
-    place = asked.property_of("by")
     return f"""
-        WITH seen AS (
+        WITH arrivals AS (
             SELECT
-                timestamp,
-                {place} AS place,
-                ROW_NUMBER() OVER (
-                    PARTITION BY user_id
-                    ORDER BY timestamp, CASE WHEN {place} IS NULL THEN 1 ELSE 0 END, {place}
-                ) AS turn,
+                user_id,
+                MIN(timestamp) AS arrival,
                 MAX(
                     CASE WHEN {asked.did("event")} AND {asked.in_period} THEN 1 ELSE 0 END
-                ) OVER (PARTITION BY user_id) AS did
+                ) AS did
             FROM events
             WHERE {asked.fits}
+            GROUP BY user_id
+        ),
+        seen AS (
+            SELECT user_id, timestamp, {asked.property_of("by")} AS origin
+            FROM events
+            WHERE {asked.fits} AND {asked.in_period}
+        ),
+        new_people AS (
+            SELECT MIN(origin) AS place, MAX(did) AS did_it
+            FROM arrivals
+            JOIN seen ON seen.user_id = arrivals.user_id AND timestamp = arrival
+            GROUP BY arrivals.user_id
         )
         SELECT
             place,
             COUNT(*) AS people,
-            SUM(did) AS reached,
+            SUM(did_it) AS reached,
             COUNT(*) OVER () AS places,
             SUM(COUNT(*)) OVER () AS all_people,
-            SUM(SUM(did)) OVER () AS all_reached
-        FROM seen
-        WHERE turn = 1 AND {asked.in_period}
+            SUM(SUM(did_it)) OVER () AS all_reached
+        FROM new_people
         GROUP BY place
         ORDER BY people DESC, CASE WHEN place IS NULL THEN 1 ELSE 0 END, place
         LIMIT {MOST}
