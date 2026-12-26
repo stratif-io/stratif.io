@@ -3,16 +3,14 @@
 import json
 from collections.abc import Mapping
 from dataclasses import asdict
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from services.analytics.analyses import ANALYSES
 from services.analytics.analyses.analysis import Analysis
 from services.analytics.analyses.asked import Asked
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import get_analytics_db
-from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.services.validators import interpolate_sql
 
 router = APIRouter(
@@ -52,7 +50,7 @@ def get_analyses() -> list[dict]:
 def get_analysis(
     id: str,
     request: Request,
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     start_date: str | None = Query(None, description="First day (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="Last day (YYYY-MM-DD)"),
     filters: str | None = Query(None, description="JSON dict of conditions"),

@@ -5,8 +5,8 @@ import {
   finding,
   idOf,
   lookOf,
+  noteOf,
   opposite,
-  overlap,
   readThread,
   restName,
   rowName,
@@ -238,6 +238,23 @@ describe('what a line has found', () => {
     )
   })
 
+  it('does not say again what a line above has said', () => {
+    const events = (...rows: ThreadRow[]): ThreadLook => ({
+      kind: 'events',
+      values: rows.length,
+      first: true,
+      rows,
+    })
+    const thread = [demo, may]
+    expect(finding(events(row(trends, 50), row({ did: 'signup' }, 20)), line({}), about)).toBe(
+      '50% saw demo.example.com/trends, more than any other event'
+    )
+    expect(
+      finding(events(row(trends, 50), row({ did: 'signup' }, 20)), line({}), about, thread)
+    ).toBe('50% also saw demo.example.com/trends, more than any other event')
+    expect(finding(events(), line({}), about, thread)).toBe('Nobody did anything else')
+  })
+
   it('says how many come back', () => {
     const look = (...rows: ThreadRow[]): ThreadLook => ({
       kind: 'returned',
@@ -329,12 +346,21 @@ describe('the rows of a look', () => {
   })
 
   it('can have the same person several times', () => {
-    expect(overlap(look('property', 60, 50), 100)).toBe('Some of them are in several rows.')
-    expect(overlap(look('property', 60, 40), 100)).toBeUndefined()
+    expect(noteOf(look('property', 60, 50), 100)).toBe('Some of them are in several rows.')
+    expect(noteOf(look('property', 60, 40), 100)).toBeUndefined()
   })
 
   it('need no such words when everybody does several things', () => {
-    expect(overlap(look('events', 60, 50), 100)).toBeUndefined()
+    expect(noteOf(look('events', 60, 50), 100)).toBeUndefined()
+  })
+
+  it('are only the most common ones when there are too many', () => {
+    expect(noteOf({ ...look('events', 60, 50), values: 1204 }, 100)).toBe(
+      'Only the top 2 are here, out of 1,204.'
+    )
+    expect(noteOf({ ...look('property', 60, 50), values: 3 }, 100)).toBe(
+      'Only the top 2 are here, out of 3. Some of them are in several rows.'
+    )
   })
 })
 

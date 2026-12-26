@@ -4,19 +4,19 @@ A row of a look is worth saying when it is much more often true of these people 
 the others, unless the choice that separates them has already said it.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from math import asin, sqrt
 
 from services.analytics.analyses.chance import strength
-from services.analytics.threads.stitches import Did, Is, Stitch
+from services.analytics.threads.stitches import Came, Did, Is, Returned, Stitch
 
 # They are this many at least, this much more often than the others, and this far from
 # chance: many values are compared, and some always look odd.
 ENOUGH, FAR, SURE = 5, 0.08, 2.6
 # Of the people, when it is worth seeing that they did nothing else.
 MANY = 0.3
-# Values per person: over this, a property says what people did, not who they are.
+# Rows per person: over this, they say how much people do, not who they are.
 SEVERAL = 1.5
 # Without a value, all that is known is that nobody has said it. But people who come
 # from nowhere typed the address, or followed a link that hides itself.
@@ -39,32 +39,58 @@ def best_of(
     people: int,
     others: int,
     split: Stitch | None,
-    kind: str | None = None,
-    of: str | None = None,
+    kind: str = "property",
+    category: str | None = None,
 ) -> tuple[float, Counted | None]:
     """The row to look at first, when there is one, and by how much it leads.
 
-    ``split`` is the choice that separates these people from the others. ``kind`` is the
-    category of the property that the rows are about, and ``of`` the one of the choice.
+    ``split`` is the choice that separates these people from the others, ``kind`` is the
+    one of the look, and ``category`` the one of the property that it is about.
     """
-    leads = [(_lead(row, people, others, split, kind), row) for row in rows]
+    leads = [(_lead(row, people, others, split, category), row) for row in rows]
     lead, best = max(leads, key=lambda one: one[0], default=(0.0, None))
     if not lead or not best or best.ends:
         return (lead, best) if lead else (0.0, None)
     compared = [row for row in rows if row.others is not None]
     if not any(row.others for row in compared if row.value is not None):
         return 0.0, None  # the others have no value to compare with
-    if isinstance(split, Did) and not split.no:
+    if isinstance(split, Did | Returned) and not split.no and kind != "events":
+        # These people do more, so they have more of everything.
         several = sum(row.people + (row.others or 0) for row in compared)
-        if kind and several > SEVERAL * (people + others):
+        if several > SEVERAL * (people + others):
             return 0.0, None
-    if isinstance(split, Is) and kind == of and kind not in (None, "other"):
-        return 0.0, None  # a country and its time zone, a system and its browser
     return lead, best
 
 
+def can_compare(
+    chosen: Sequence[Stitch],
+    kinds: Mapping[str, str | None],
+    kind: str,
+    of: str | None = None,
+) -> bool:
+    """Whether a look can tell these people from the others.
+
+    Not when the choice itself makes the difference. A month has its own days, and less
+    of them to come back. Without Linux, each other system has a larger share.
+    ``chosen`` is what separates these people from the others, ``kinds`` the category of
+    each property, and ``of`` the property of the look.
+    """
+    if of is None:
+        is_about_days = kind in ("time", "returned")
+        return not (is_about_days and any(isinstance(one, Came) for one in chosen))
+    said = [one.property for one in chosen if isinstance(one, Is)]
+    return of not in said and not any(
+        _go_together(kinds.get(name), kinds.get(of)) for name in said
+    )
+
+
+def _go_together(kind: str | None, of: str | None) -> bool:
+    """A country and its time zone, a system and its browser."""
+    return kind == of and kind not in (None, "other")
+
+
 def _lead(
-    row: Counted, people: int, others: int, split: Stitch | None, kind: str | None
+    row: Counted, people: int, others: int, split: Stitch | None, category: str | None
 ) -> float:
     share = row.people / people if people else 0
     if row.people < ENOUGH:
@@ -73,7 +99,7 @@ def _lead(
         return share if share >= MANY else 0
     if not others or row.others is None:
         return 0
-    if row.value is None and kind != NOWHERE:
+    if row.value is None and category != NOWHERE:
         return 0
     if share == 1 and isinstance(split, Did) and not split.no:
         return 0  # the event itself has this value

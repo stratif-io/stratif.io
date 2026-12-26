@@ -1,12 +1,13 @@
 """Paths API endpoints."""
 
 import json
-from typing import Annotated, Any
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import generate_path_analysis_query, get_analytics_db
+from services.analytics.services import generate_path_analysis_query
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.first_steps import first_steps
 from services.analytics.services.validators import interpolate_sql, parse_date
@@ -64,7 +65,7 @@ def _property_clause(
 
 @router.get("/path-analysis")
 def get_path_analysis(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     start_event: str | None = Query(None, description="Event paths must start with"),
     end_event: str | None = Query(None, description="Event paths must end with"),
     min_path_length: int = Query(
@@ -172,7 +173,7 @@ def get_path_analysis(
 
 @router.get("/path-funnel/first-steps")
 def get_first_steps(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
 ) -> dict[str, list[str]]:
     """The steps of a funnel to start with. None when no event leads to another."""
@@ -181,7 +182,7 @@ def get_first_steps(
 
 @router.get("/path-funnel")
 def get_path_funnel(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     events: str = Query(
         ..., description="Comma-separated list of events in the funnel"
     ),

@@ -6,11 +6,12 @@ from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from inspect import cleandoc
 from statistics import mean
-from typing import Annotated, NamedTuple
+from typing import NamedTuple
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 
-from services.analytics.services import get_analytics_db, query_cache
+from services.analytics.api.events_db import EventsDb
+from services.analytics.services import query_cache
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import date_diff_days, date_trunc
 from services.analytics.services.validators import (
@@ -461,7 +462,7 @@ A_UNIT_LATER = {"day": 1, "week": 7, "month": 31, "quarter": 92, "year": 366}
 
 @router.get("/mission-control/metric")
 def get_mission_control_metric(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     metric: str = Query(..., description="Metric name"),
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
@@ -857,7 +858,7 @@ def _trend_query(
 
 @router.get("/mission-control/trend")
 def get_mission_control_trend(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     metric: str = Query(..., description="Metric name"),
     granularity: str = Query("day", description="Aggregation granularity"),
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),

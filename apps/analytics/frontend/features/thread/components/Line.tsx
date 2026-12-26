@@ -8,8 +8,8 @@ import {
   lookId,
   lookName,
   lookOf,
+  noteOf,
   opposite,
-  overlap,
   propertyOf,
   restName,
   rowName,
@@ -118,7 +118,7 @@ export function Line({ length }: { length: number }) {
           />
         ) : undefined
       }
-      note={shown && overlap(shown, people ?? 0)}
+      note={shown && noteOf(shown, people ?? 0)}
       kept={kept}
       onKeep={keep}
       onResume={() => follow(stitches, next && lookOf(next))}

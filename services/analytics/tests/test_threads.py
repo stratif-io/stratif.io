@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from services.analytics.threads.findings import Counted, best_of
+from services.analytics.threads.findings import Counted, best_of, can_compare
 from services.analytics.threads.properties import main_properties
 from services.analytics.threads.stitches import Came, Did, Is, Returned, Stopped
 
@@ -47,22 +47,21 @@ def test_without_anybody_else_nothing_stands_out():
 def test_a_step_says_already_what_all_its_people_have():
     """Every event "demo" is on the demo's own address."""
     rows = {"demo.example.com": (100, 6), "example.com": (60, 190)}
-    assert said(DEMO, rows, kind="other") is None
+    assert said(DEMO, rows, category="other") is None
 
 
-def test_a_step_says_already_which_other_steps_are_near():
-    """People see many pages: these are what they did, not who they are."""
-    pages = {"/demo": (90, 2), "/trends": (80, 0), "/funnel": (70, 0), "/": (90, 180)}
-    assert said(DEMO, pages, kind="other") is None
-    assert said(NOVEMBER, pages, kind="other") == "/demo"
+@pytest.mark.parametrize("busy", [DEMO, Returned(returned=True)])
+def test_people_who_do_more_have_more_of_everything(busy):
+    """They see more pages, and come in more weeks. It says nothing of who they are."""
+    rows = {"/demo": (90, 2), "/trends": (80, 0), "/funnel": (70, 0), "/": (90, 180)}
+    assert said(busy, rows, category="other") is None
+    assert said(busy, rows, kind="time") is None
+    assert said(NOVEMBER, rows, category="other") == "/demo"
 
 
-def test_a_country_says_already_its_time_zone():
-    zones = {"Europe/Paris": (99, 3)}
-    assert said(FRANCE, zones, kind="geography", of="geography") is None
-    assert said(FRANCE, zones, kind="device", of="geography") == "Europe/Paris"
-    # Nobody has said what these two are about: they can be about anything.
-    assert said(FRANCE, zones, kind="other", of="other") == "Europe/Paris"
+def test_what_people_who_come_back_do_is_worth_saying():
+    rows = {"invite": (80, 20), "search": (90, 100), "home": (100, 200)}
+    assert said(Returned(returned=True), rows, kind="events") == "invite"
 
 
 def test_what_only_these_people_can_have_is_not_a_difference():
@@ -78,8 +77,8 @@ def test_a_rare_thing_says_more_than_a_common_one():
 
 def test_unknown_is_only_said_of_where_people_come_from():
     rows = {None: (90, 100), "github.com": (10, 100)}
-    assert said(NOVEMBER, rows, kind="geography") is None
-    assert said(NOVEMBER, rows, kind="marketing") == "unknown"
+    assert said(NOVEMBER, rows, category="geography") is None
+    assert said(NOVEMBER, rows, category="marketing") == "unknown"
 
 
 def test_the_end_of_a_path_is_said_when_many_people_stop():
@@ -91,7 +90,7 @@ def test_the_end_of_a_path_is_said_when_many_people_stop():
 
 @pytest.mark.parametrize("split", [Stopped(stopped=True), Returned(returned=True)])
 def test_the_other_choices_can_be_compared_too(split):
-    assert said(split, {"US": (56, 40), "FR": (10, 20)}, kind="geography") == "US"
+    assert said(split, {"US": (56, 40), "FR": (10, 20)}, category="geography") == "US"
 
 
 KINDS = {
@@ -102,6 +101,31 @@ KINDS = {
     "source": "marketing",
     "email": "user",
 }
+
+
+LINUX = Is(**{"is": "os", "value": "Linux"})
+FREE = Is(**{"is": "plan", "value": "free"})
+
+
+@pytest.mark.parametrize(
+    ("choice", "look", "is_worth_it"),
+    [
+        (LINUX, {"kind": "property", "of": "country"}, True),
+        # Without Linux, each other system has a larger share, and Firefox a smaller one.
+        (LINUX, {"kind": "property", "of": "os"}, False),
+        (LINUX, {"kind": "property", "of": "browser"}, False),
+        # Nobody has said what these two are about: they can be about anything.
+        (FREE, {"kind": "property", "of": "page"}, True),
+        (LINUX, {"kind": "events"}, True),
+        # A month has its own days, and less of them to come back.
+        (NOVEMBER, {"kind": "time"}, False),
+        (NOVEMBER, {"kind": "returned"}, False),
+        (NOVEMBER, {"kind": "events"}, True),
+    ],
+)
+def test_a_choice_makes_differences_that_say_nothing(choice, look, is_worth_it):
+    kinds = {**KINDS, "browser": "device"}
+    assert can_compare([choice], kinds, **look) is is_worth_it
 
 
 @pytest.mark.parametrize(

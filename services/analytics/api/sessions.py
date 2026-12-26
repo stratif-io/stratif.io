@@ -1,13 +1,11 @@
 """Sessions API endpoints."""
 
 import json
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import get_analytics_db
-from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.validators import interpolate_sql
 from services.analytics.services.views import session_ctes
 
@@ -18,7 +16,7 @@ router = APIRouter(
 
 @router.get("/raw/sessions")
 def get_raw_sessions(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     limit: int = Query(20, description="Number of rows to return", ge=1, le=200),
     offset: int = Query(0, description="Offset for pagination", ge=0),
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
@@ -76,7 +74,7 @@ def get_raw_sessions(
 
 @router.get("/sessions/summary")
 def get_sessions_summary(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
     filters: str | None = Query(

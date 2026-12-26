@@ -2,12 +2,12 @@
 
 import json
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import get_analytics_db
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import date_trunc, extract_hour
 from services.analytics.services.validators import interpolate_sql
@@ -62,7 +62,7 @@ def _get_dim_expr(field: str, db: AnalyticsDatabase) -> str:
 
 @router.get("/pivot/options")
 def get_pivot_options(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
 ) -> dict:
     """Get available dimensions, measures, and filter options for pivot table."""
     events = db.execute("SELECT DISTINCT event_name FROM events ORDER BY event_name")
@@ -126,7 +126,7 @@ def get_pivot_options(
 
 @router.get("/pivot")
 def get_pivot(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     row_dimensions: str = Query(
         "", description="Comma-separated list of row dimensions (optional)"
     ),

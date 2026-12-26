@@ -1,12 +1,9 @@
 """Conversion API endpoints."""
 
-from typing import Annotated
-
 from fastapi import APIRouter, Depends, Query
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import get_analytics_db
-from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.validators import interpolate_sql
 
 router = APIRouter(
@@ -16,7 +13,7 @@ router = APIRouter(
 
 @router.get("/conversion")
 def get_conversion(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     entry_event: str = Query("Home", description="Entry event name"),
     goal_event: str = Query("Purchase", description="Goal/conversion event name"),
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),

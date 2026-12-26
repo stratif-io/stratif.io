@@ -158,7 +158,7 @@ export function finding(
     (kind === 'returned'
       ? rows.find(({ stitch }) => !stitch.not)
       : [...rows].sort((a, b) => b.people - a.people)[0])
-  if (!first) return 'Nobody has said it'
+  if (!first) return kind === 'events' ? 'Nobody did anything else' : 'Nobody has said it'
 
   const { stitch, others } = first
   if (next && idOf(next) !== idOf(stitch)) return ''
@@ -166,7 +166,8 @@ export function finding(
   const isAll = first.people === line.people
   const one = first.people === 1
   const who = !isAll ? part(first.people, line.people) : one ? 'This person' : 'All of them'
-  const did = verb(stitch, about, { after: hasPath(thread), one })
+  const also = kind === 'events' && thread.some(isStep) ? 'also ' : ''
+  const did = also + verb(stitch, about, { after: hasPath(thread), one })
   if (loud && others !== null && line.others)
     return `${who} ${did}, against ${against(others / line.others)} ${elsewhere(line, thread, about)}`
   // The row itself says as much.
@@ -193,10 +194,14 @@ function placed(property: Property, value: string | null): string {
   return ['in', 'on', 'from'].includes(before) ? `${before} ` : ''
 }
 
-/** Some people of a property are in several rows: their numbers add up to more than there are. */
-export function overlap({ kind, rows }: ThreadLook, people: number): string | undefined {
+/** What has to be known to read the rows of a look. */
+export function noteOf({ kind, rows, values }: ThreadLook, people: number): string | undefined {
   const all = rows.reduce((sum, row) => sum + row.people, 0)
-  return kind === 'property' && all > people ? 'Some of them are in several rows.' : undefined
+  const said = [
+    values > rows.length && `Only the top ${rows.length} are here, out of ${count(values)}.`,
+    kind === 'property' && all > people && 'Some of them are in several rows.',
+  ]
+  return said.filter(Boolean).join(' ') || undefined
 }
 
 /** The people of a row, in its list. */

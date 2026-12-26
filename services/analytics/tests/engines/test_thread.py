@@ -141,7 +141,41 @@ def test_a_month_is_compared_with_the_others(pull):
 def test_without_some_people_the_rest_is_compared_with_the_same_others(pull):
     line = pull(NOVEMBER, NOT_ICELAND)
     assert (line["people"], line["others"]) == (3, 4)
-    assert look(line, "property", "country") == [(is_(US), 2, 1), (is_(FR), 1, 2)]
+    assert look(line, "events") == [
+        ({"did": "demo"}, 2, 2),
+        ({"did": "home"}, 2, 4),
+        ({"did": "trends"}, 1, 1),
+    ]
+
+
+def test_a_share_that_grows_because_some_people_left_is_not_compared(pull):
+    line = pull(NOVEMBER, NOT_ICELAND)
+    assert look(line, "property", "country") == [(is_(US), 2, None), (is_(FR), 1, None)]
+    line = pull(is_(FR), {**NOVEMBER, "not": True})
+    october = {"from": "2026-10-01", "to": "2026-10-31"}
+    assert look(line, "time") == [(october, 1, None)]
+
+
+def test_a_month_has_other_days_and_less_of_them_than_the_rest_of_the_time(pull):
+    line = pull(NOVEMBER, NOT_ICELAND)
+    assert {others for *_, others in look(line, "time")} == {None}
+    not_returned = {"returned": True, "not": True}
+    assert look(line, "returned") == [
+        (not_returned, 2, None),
+        ({"returned": True}, 1, None),
+    ]
+
+
+def test_in_a_month_the_events_of_the_thread_are_not_said_again(pull):
+    line = pull({"did": "home"}, NOVEMBER)
+    assert line["people"] == 15
+    # The robots and Fay did nothing else: they have no row.
+    assert look(line, "events") == [
+        ({"did": "demo"}, 2, 2),
+        ({"did": "trends"}, 1, 1),
+    ]
+    [events] = [look for look in line["looks"] if look["kind"] == "events"]
+    assert events["values"] == 2
 
 
 def test_from_a_month_on_only_this_month_counts(pull):
@@ -236,6 +270,7 @@ def test_nothing_is_said_that_the_thread_already_says(pull):
         [NOVEMBER, NOT_ICELAND],
         [{"did": "demo"}],
         [{"did": "demo"}, NOT_TRENDS],
+        [{"did": "home"}, NOVEMBER],
         [is_(FR), {"did": "demo"}],
         [{"returned": True}],
     ],
@@ -271,7 +306,7 @@ def test_it_gives_the_same_answer_as_on_duckdb(thread, pull, reference):
 
 # ── The same people, on the other pages ──────────────────────────────────────
 
-LOST = json.dumps({"thread": [{"did": "demo"}, NOT_TRENDS]})  # Cat and Eve
+LOST = json.dumps([{"thread": [{"did": "demo"}, NOT_TRENDS]}])  # Cat and Eve
 PAGES = {
     "users": ({}, lambda page: page["total"]),
     "raw/events": ({}, lambda page: len({row["user_id"] for row in page["data"]})),
@@ -301,7 +336,7 @@ def test_every_page_can_be_about_the_people_of_a_thread(page, ask):
 
 
 def test_these_people_are_those_of_the_days_and_the_conditions_of_the_thread(ask):
-    def names(people: dict, **asked: str) -> list[str]:
+    def names(*people: dict, **asked: str) -> list[str]:
         page = ask("users", people=json.dumps(people), **asked)
         return sorted(row["user_id"] for row in page["data"])
 
@@ -311,6 +346,14 @@ def test_these_people_are_those_of_the_days_and_the_conditions_of_the_thread(ask
     # The page has its own days: Bob came in October, and again in November.
     november = {"start_date": "2026-11-01", "end_date": "2026-11-30"}
     assert names(october, **november) == ["bob"]
+
+
+def test_these_people_can_be_at_the_end_of_two_threads(ask):
+    october = {"from": "2026-10-01", "to": "2026-10-31"}
+    demo = {"thread": [{"did": "demo"}]}
+    page = ask("users", people=json.dumps([october, demo]))
+    # Each one has its own days: Bob came in October, and only saw the demo later.
+    assert sorted(row["user_id"] for row in page["data"]) == ["ann", "bob", "cat"]
 
 
 def test_the_sql_page_reads_the_events_of_these_people(api, connection):
@@ -328,8 +371,8 @@ def test_the_sql_page_reads_the_events_of_these_people(api, connection):
         {"thread": "not a list"},
         {"thread": '[{"did": "demo", "and": "more"}]'},
         {"thread": '[{"is": "no such property", "value": "x"}]'},
-        {"people": '{"from": "yesterday"}'},
-        {"people": "[]"},
+        {"people": '[{"from": "yesterday"}]'},
+        {"people": '{"thread": []}'},
     ],
 )
 def test_what_is_not_a_thread_is_refused(asked, api, connection):
@@ -370,6 +413,6 @@ def test_the_names_of_the_table_and_of_its_columns_do_not_matter(api, filled, en
     thread = {"thread": json.dumps(buyers), "look": "kept"}
     line = api.get("/api/thread", params={**asked, **thread})
     assert line.json()["people"] == 1
-    only = {"people": json.dumps({"thread": buyers})}
+    only = {"people": json.dumps([{"thread": buyers}])}
     page = api.get("/api/users", params={**asked, **only})
     assert [row["user_id"] for row in page.json()["data"]] == ["bob"]

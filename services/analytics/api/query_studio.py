@@ -1,16 +1,12 @@
 """Query Studio API — executes arbitrary SQL against the active connection."""
 
 import time
-from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services.connection_executor import (
-    AnalyticsDatabase,
-    get_analytics_db,
-)
 
 router = APIRouter(
     prefix="/api",
@@ -33,7 +29,7 @@ class QueryStudioResponse(BaseModel):
 @router.post("/query-studio/execute")
 def execute_query(
     request: QueryStudioRequest,
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
 ) -> QueryStudioResponse:
     """Execute arbitrary SQL against the active connection and return columns + rows."""
     start = time.monotonic()

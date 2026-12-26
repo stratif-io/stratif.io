@@ -11,8 +11,14 @@ from services.analytics.analyses.asked import Asked
 from services.analytics.analyses.units import best_unit, day_of, last_day
 from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.services.validators import interpolate_sql, parse_date
-from services.analytics.threads.findings import Counted, best_of
-from services.analytics.threads.lines import Line, lines, separates, went_on
+from services.analytics.threads.findings import Counted, best_of, can_compare
+from services.analytics.threads.lines import (
+    Line,
+    is_another,
+    lines,
+    separates,
+    went_on,
+)
 from services.analytics.threads.properties import main_properties
 from services.analytics.threads.stitches import (
     Came,
@@ -101,10 +107,12 @@ def follow(
     has_returned = any(isinstance(one, Returned | Once) for one in stitches)
     if alone or period.days == 1 or has_returned:
         looks.pop()
-    split = separates(stitches)
+    at = separates(stitches)
+    chosen = [] if at is None else stitches[at:]
+    split = chosen[0] if chosen else None
     kinds = {one["name"]: one.get("category") for one in db.get_custom_properties()}
     shown = [
-        _shown(look, rows, people, others, split, kinds)
+        _shown(look, rows, people, others, chosen, kinds)
         for look, rows in zip(looks, found, strict=False)
         if not look.property or any(value is not None for value, *_ in rows)
     ]
@@ -137,9 +145,11 @@ def _looks(
                 alone=True,
             )
         else:
+            # After a month, the events of the lines above can be done again.
+            did = [one.did for one in stitches if isinstance(one, Did) and not one.no]
             yield Look(
                 "events",
-                "event_name",
+                f"CASE WHEN {is_another(asked, did)} THEN event_name END",
                 lambda event: {"did": event} if event else None,
             )
     known = {one.property for one in stitches if isinstance(one, Is) and not one.no}
@@ -151,8 +161,6 @@ def _looks(
             "time",
             asked.db.as_text(asked.unit_of_event),
             lambda day: period.part(asked.unit, day_of(day)),
-            # The others of a month came in other months.
-            alone=isinstance(stitches[-1], Came) if stitches else False,
         )
 
 
@@ -168,7 +176,7 @@ def _property(asked: Asked, name: str) -> Look:
 def _returned(line: Line) -> Look:
     return Look(
         "returned",
-        f"CASE WHEN {line.days} > 1 THEN 'yes' ELSE 'no' END",
+        line.returned,
         lambda value: {"returned": True, **({} if value == "yes" else {"not": True})},
     )
 
@@ -229,28 +237,30 @@ def _shown(
     rows: Sequence[tuple],
     people: int,
     others: int,
-    split: Stitch | None,
+    chosen: Sequence[Stitch],
     kinds: Mapping[str, str | None],
 ) -> dict:
     """The rows of a look, the one that stands out, and by how much it does."""
-    compared = others > 0 and not look.alone
+    is_fair = not look.alone and can_compare(chosen, kinds, look.kind, look.property)
+    compared = others > 0 and is_fair
     told = [
         Counted(value, int(count), int(rest) if compared else None, stitch == STOPPED)
         for value, count, rest, _ in rows
         if int(count) and (stitch := look.stitch(value))
     ]
+    # Those who did nothing else are counted as a value, without a row.
+    untold = any(int(count) and not look.stitch(value) for value, count, *_ in rows)
     # Each engine has its own order for the texts.
     if look.kind == "time":
         told.sort(key=lambda row: str(row.value))
     else:
         told.sort(key=lambda row: (row.ends, -row.people, str(row.value)))
-    of = split.property if isinstance(split, Is) else ""
-    kind = kinds.get(look.property or "")
-    lead, best = best_of(told, people, others, split, kind, kinds.get(of))
+    split, category = chosen[0] if chosen else None, kinds.get(look.property or "")
+    lead, best = best_of(told, people, others, split, look.kind, category)
     return {
         "kind": look.kind,
         **({"property": look.property} if look.property else {}),
-        "values": int(rows[0][3]) if rows else 0,
+        "values": int(rows[0][3]) - untold if rows else 0,
         "rows": [
             {
                 "stitch": look.stitch(row.value),

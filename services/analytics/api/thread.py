@@ -1,13 +1,11 @@
 """Threads: from some people to a part of them, one click after the other."""
 
 import json
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import get_analytics_db
-from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.threads import follow, read_stitches
 
 router = APIRouter(
@@ -17,7 +15,7 @@ router = APIRouter(
 
 @router.get("/thread")
 def get_thread(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     thread: str | None = Query(
         None,
         description="JSON list of stitches, each one keeps a part of the people: "

@@ -2,13 +2,11 @@
 
 import json
 from datetime import date, timedelta
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import get_analytics_db
-from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import (
     date_diff_days,
     date_diff_months,
@@ -42,7 +40,7 @@ def _start_of_unit(cohort: date, unit: int, granularity: str) -> date:
 
 @router.get("/retention")
 def get_retention(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
     granularity: str | None = Query(

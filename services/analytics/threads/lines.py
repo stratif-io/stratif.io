@@ -51,9 +51,9 @@ class Line:
         return f"line_since_{self.number}"
 
     @property
-    def days(self) -> str:
-        """On how many days the person came."""
-        return f"line_days_{self.number}"
+    def returned(self) -> str:
+        """'yes' when the person came back on another day, or 'no'."""
+        return f"line_returned_{self.number}"
 
     @property
     def with_events(self) -> str:
@@ -79,25 +79,29 @@ def lines(
             SELECT
                 user_id AS line_person,
                 MIN(timestamp) AS {line.since},
-                COUNT(DISTINCT DATE(timestamp)) AS {line.days}
+                {_yes_or_no(_returned())} AS {line.returned}
             FROM {events}
             WHERE {within} AND user_id IS NOT NULL
             GROUP BY user_id
         """)
-    split = separates(stitches) if compare else None
-    for stitch in stitches:
-        line = _sew(asked, line, stitch, split=stitch is split)
+    at = separates(stitches) if compare else None
+    for number, stitch in enumerate(stitches):
+        line = _sew(asked, line, stitch, split=number == at)
     return line
 
 
-def separates(stitches: Sequence[Stitch]) -> Stitch | None:
-    """The stitch that separates the people of a thread from those to compare with.
+def separates(stitches: Sequence[Stitch]) -> int | None:
+    """Which stitch separates the people of a thread from those to compare with.
 
     The last one. But without some people, what is left is still to compare with those
     that the stitch before did not keep.
     """
-    kept = [one for one in stitches if not (one.no and isinstance(one, Is | Came))]
-    return kept[-1] if kept else None
+    at = [
+        number
+        for number, one in enumerate(stitches)
+        if not (one.no and isinstance(one, Is | Came))
+    ]
+    return at[-1] if at else None
 
 
 def _sew(asked: Asked, above: Line, stitch: Stitch, *, split: bool) -> Line:
@@ -121,7 +125,7 @@ def _sew(asked: Asked, above: Line, stitch: Stitch, *, split: bool) -> Line:
             SELECT
                 line_person,
                 {since} AS {line.since},
-                COUNT(DISTINCT DATE(timestamp)) AS {line.days}{kept}
+                {_yes_or_no(_returned())} AS {line.returned}{kept}
             FROM {above.with_events}
             WHERE {above.within}
             GROUP BY line_person, {above.since}{", line_kept" if above.split else ""}
@@ -140,7 +144,7 @@ def _in_these_days(
             SELECT
                 line_person,
                 MIN(timestamp) AS {line.since},
-                COUNT(DISTINCT DATE(timestamp)) AS {line.days}
+                {_yes_or_no(_returned())} AS {line.returned}
             FROM {above.with_events}
             WHERE {line.within}
             GROUP BY line_person
@@ -151,7 +155,7 @@ def _in_these_days(
             SELECT
                 line_person,
                 MIN(line_moment) AS {line.since},
-                COUNT(DISTINCT DATE(line_moment)) AS {line.days},
+                {_yes_or_no(_returned("line_moment"))} AS {line.returned},
                 line_kept
             FROM (
                 SELECT line_person, timestamp AS line_moment, {side} AS line_kept
@@ -176,18 +180,30 @@ def _keeps(asked: Asked, above: Line, stitch: Stitch) -> str:
         case Came(start=start, end=end):
             return f"{_times(asked.between(start, end))} > 0"
         case Returned():
-            return "COUNT(DISTINCT DATE(timestamp)) > 1"
+            return _returned()
         case Once():
             return "COUNT(*) = 1"
     raise NotImplementedError(stitch)
 
 
+def _returned(moment: str = "timestamp") -> str:
+    """More than one day. To count them, PostgreSQL would sort every event."""
+    return f"DATE(MIN({moment})) < DATE(MAX({moment}))"
+
+
+def _yes_or_no(condition: str) -> str:
+    return f"CASE WHEN {condition} THEN 'yes' ELSE 'no' END"
+
+
 def went_on(asked: Asked, line: Line) -> str:
     """SQL condition: the event is another one, that comes after those of the thread."""
-    if not line.path:
-        return f"timestamp >= {line.since}"
-    known = ", ".join(asked.value(event) for event in line.path)
-    return f"timestamp >= {line.since} AND event_name NOT IN ({known})"
+    return f"timestamp >= {line.since} AND {is_another(asked, line.path)}"
+
+
+def is_another(asked: Asked, events: Sequence[str]) -> str:
+    """SQL condition: the event is none of these."""
+    known = ", ".join(asked.value(event) for event in events)
+    return f"event_name NOT IN ({known})" if known else "1 = 1"
 
 
 def _next(asked: Asked, line: Line, event: str) -> str:

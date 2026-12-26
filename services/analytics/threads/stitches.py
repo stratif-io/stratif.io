@@ -70,9 +70,9 @@ def read_stitches(text: str | None) -> Stitches:
     return _read(TypeAdapter(Stitches), text or "[]")
 
 
-def read_thread(text: str) -> Thread:
-    """A whole thread written in an address."""
-    return _read(TypeAdapter(Thread), text)
+def read_threads(text: str) -> list[Thread]:
+    """Whole threads written in an address."""
+    return _read(TypeAdapter(list[Thread]), text)
 
 
 def _read[T](kind: TypeAdapter[T], text: str) -> T:

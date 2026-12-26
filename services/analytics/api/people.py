@@ -2,15 +2,13 @@
 
 import json
 from datetime import datetime
-from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, Depends, Query
 from structlog.stdlib import BoundLogger
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import get_analytics_db
-from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.validators import interpolate_sql
 
 log: BoundLogger = structlog.get_logger(__name__)
@@ -22,7 +20,7 @@ router = APIRouter(
 
 @router.get("/users")
 def list_users(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
     limit: int = Query(50, ge=1, le=200),

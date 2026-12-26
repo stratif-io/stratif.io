@@ -65,12 +65,12 @@ class AnalyticsDatabase:
         table = self._backend.table_expr("events")
         return f"{self._events_cte or f'(SELECT * FROM {table})'} AS everybody"
 
-    def only(self, steps: str, people: str, values: list) -> None:
+    def only(self, steps: str, theirs: str, values: list) -> None:
         """From now on, every query only finds the events of some people.
 
-        ``people`` is a query that gives them, from the ``steps`` before it.
+        ``theirs`` is the condition of these events, which reads the ``steps``.
         """
-        self.people = steps, people, values
+        self.people = steps, theirs, values
 
     def _on_events(self, query: str, params: list | None) -> tuple[str, list | None]:
         """The query, with what ``events`` means in it."""
@@ -78,9 +78,9 @@ class AnalyticsDatabase:
             if self._events_cte:
                 query = self._backend.prepend_events_cte(self._events_cte, query)
             return query, params
-        steps, people, values = self.people
-        theirs = f"(SELECT * FROM {self.everybody} WHERE user_id IN ({people}))"
-        query = self._backend.prepend_events_cte(theirs, query)
+        steps, theirs, values = self.people
+        events = f"(SELECT * FROM {self.everybody} WHERE {theirs})"
+        query = self._backend.prepend_events_cte(events, query)
         rest = re.sub(r"^\s*WITH\s", "", query, count=1, flags=re.IGNORECASE)
         joined = f"{steps}, {rest}" if rest != query else f"{steps} {query}"
         return f"WITH {joined}", [*values, *(params or [])]
