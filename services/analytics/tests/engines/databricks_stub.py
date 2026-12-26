@@ -91,11 +91,15 @@ class Workspace:
         schema: str | None = None,
         session_configuration: dict[str, str] | None = None,
     ) -> _Connection:
+        """Without a catalog or a schema, those that the workspace starts with."""
         if (server_hostname, http_path, access_token) != (HOST, HTTP_PATH, TOKEN):
             raise RequestError("Error during request to server: Invalid access token.")
         zone = (session_configuration or {}).get("TIMEZONE", TIMEZONE)
         connection = _Connection(self._db.cursor(), zone)
-        connection.go_to(catalog or "workspace", schema or "default")
+        connection.go_to(
+            "workspace" if catalog is None else catalog,
+            "default" if schema is None else schema,
+        )
         return connection
 
 

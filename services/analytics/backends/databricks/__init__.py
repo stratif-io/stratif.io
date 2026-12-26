@@ -105,8 +105,8 @@ class DatabricksBackend:
             server_hostname=creds.host,
             http_path=creds.http_path,
             access_token=creds.token or _token_for(creds),
-            catalog=creds.catalog,
-            schema=creds.schema_name,
+            catalog=creds.catalog or None,
+            schema=creds.schema_name or None,
             # A workspace can have another one, and the days would start elsewhere.
             session_configuration={"TIMEZONE": "UTC"},
         )

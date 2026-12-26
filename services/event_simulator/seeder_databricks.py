@@ -223,8 +223,8 @@ class DatabricksSeeder(BaseSeeder):
             "http_path": creds["http_path"],
             "access_token": token,
             # Where the app looks for the table, and the days that it counts.
-            "catalog": creds.get("catalog"),
-            "schema": creds.get("schema"),
+            "catalog": creds.get("catalog") or None,
+            "schema": creds.get("schema") or None,
             "session_configuration": {"TIMEZONE": "UTC"},
         }
         if staging_volume:

@@ -132,6 +132,7 @@ def test_the_address_of_snowflake_is_an_account_too(snowflake_account):
         "myorg-account123",
         "https://myorg-account123.snowflakecomputing.com/",
         " myorg-account123.snowflakecomputing.com",
+        "https://app.snowflake.com/myorg/account123/#/homepage",
     ):
         credentials = {**snowflake_account.credentials, "account": account}
         understood = backend.parse_credentials(credentials).model_dump()
@@ -216,6 +217,14 @@ def test_the_address_of_databricks_is_its_host_too(workspace):
         sign_in(
             "databricks", {**workspace, "host": host, "token": databricks_stub.TOKEN}
         )
+
+
+@on_databricks
+def test_a_catalog_left_empty_is_the_usual_one(workspace):
+    """As in connections.yaml.example."""
+    known = {**workspace, "token": databricks_stub.TOKEN}
+    sign_in("databricks", {**known, "catalog": "", "schema": "default"})
+    sign_in("databricks", {**known, "catalog": "workspace", "schema": ""})
 
 
 @on_databricks

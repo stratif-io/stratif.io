@@ -1,3 +1,4 @@
+import re
 from typing import Self
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
@@ -27,6 +28,9 @@ class SnowflakeCredentials(Credentials):
     @field_validator("account")
     @classmethod
     def _account_of(cls, address: str) -> str:
+        """It is in the address of the account, and in the one of its web pages."""
+        if pages := re.search(r"//app\.snowflake\.com/(\w+)/(\w+)", address):
+            return "-".join(pages.groups())
         return host_of(address).removesuffix(".snowflakecomputing.com")
 
     @model_validator(mode="after")
