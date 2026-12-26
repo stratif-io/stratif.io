@@ -40,6 +40,34 @@ export function colourAt(rank: number): string {
   return `hsl(var(--value-${name}))`;
 }
 
+/**
+ * The logos by colour. It is near the real one, but can be read on a light and
+ * on a dark page, and stays far from teal, which is everything. Red is the one
+ * thing to look at: the logos that are red have the grey of the others.
+ */
+const LOGOS_IN: Record<string, string> = {
+  "brand-ink": "apple github instagram medium notion openai tiktok x",
+  "brand-blue": "bluesky chrome facebook google linkedin mastodon windows",
+  "brand-sky": "bing perplexity safari telegram",
+  "brand-orange":
+    "brave claude duckduckgo firefox gitlab producthunt reddit stackoverflow ubuntu ycombinator",
+  "brand-green": "android whatsapp",
+  "value-1": "edge",
+  "value-2": "linux slack",
+  "value-3": "discord teams",
+  "value-other": "gmail opera pinterest vivaldi youtube",
+};
+const COLOURS = new Map<string, string>(
+  Object.entries(LOGOS_IN).flatMap(([name, logos]) =>
+    logos
+      .split(" ")
+      .map((logo) => [`logos/${logo}`, `hsl(var(--${name}))`] as const),
+  ),
+);
+
+/** The colour of a value that has a logo. A flag gives none: most are blue or red. */
+export const colourOf = (icon = ""): string | undefined => COLOURS.get(icon);
+
 /** The colour of a share between 0 and 1: the higher, the further from the ground. */
 export function heat(share: number): Paint {
   const at = Math.min(1, Math.max(0, share)) * STEPS;

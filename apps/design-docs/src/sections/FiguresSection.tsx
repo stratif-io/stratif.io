@@ -25,6 +25,7 @@ import {
   type Tone,
 } from "@stratif-io/design-system";
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
+import { Painted } from "../components/Painted";
 import {
   COHORTS,
   DATES,
@@ -143,15 +144,9 @@ export function FiguresSection() {
       <ComponentRow label="colourAt(rank), for the values of a property. Texts keep their ink">
         <ul className="flex flex-wrap gap-x-8 gap-y-3 text-sm font-medium">
           {VALUES.map((name, i) => (
-            <li
-              key={name}
-              className="border-l-[3px] bg-(--fill)/25 px-3 py-2 dark:bg-(--fill)/35"
-              style={
-                { "--fill": colourAt(i), borderColor: colourAt(i) } as object
-              }
-            >
+            <Painted key={name} colour={colourAt(i)}>
               {name}
-            </li>
+            </Painted>
           ))}
         </ul>
       </ComponentRow>

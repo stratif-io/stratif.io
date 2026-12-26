@@ -48,6 +48,16 @@ describe('what we know of a warehouse', () => {
     expect(await said('--value-1')).toBeInTheDocument()
   })
 
+  it('gives a browser the colour of its logo, whatever its rank', async () => {
+    const browser = { name: 'browser', label: 'browser', category: 'device' }
+    openPage(<Probe of={() => usePaint(browser)('Firefox')} />, AUTUMN, {
+      '/api/pivot?browser': {
+        data: [{ browser: 'firefox', count_events: 100, unique_users: 50 }],
+      },
+    })
+    expect(await said('--brand-orange')).toBeInTheDocument()
+  })
+
   it('knows its properties, and the names chosen for its filters', async () => {
     openPage(<Probe of={useProperties} />, AUTUMN)
     expect(JSON.parse((await said('"filter":1')).textContent!)).toEqual([

@@ -7,4 +7,4 @@ What a value looks like, beside its name. Each drawing is a file of its own: the
 
 The license of the flags goes with every copy of them: it is in `apps/analytics/public/licenses.txt`, that the app serves.
 
-To add a logo, put its file here, square and readable at 16 pixels, and add its line to `apps/analytics/frontend/lib/icons.ts`. A black one also has to be named in `components/ui/value.tsx`, or a dark page would hide it.
+To add a logo, put its file here, square and readable at 16 pixels, add its line to `apps/analytics/frontend/lib/icons.ts`, and its name to a colour of `lib/tones.ts`. A black one also has to be named in `components/ui/value.tsx`, or a dark page would hide it.

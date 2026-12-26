@@ -3,9 +3,11 @@ import {
   LOGOS,
   Value,
   ValueIcon,
+  colourOf,
   type IconName,
 } from "@stratif-io/design-system";
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
+import { Painted } from "../components/Painted";
 
 const COUNTRIES = new Intl.DisplayNames("en", { type: "region" });
 const SHOWN = [
@@ -72,7 +74,7 @@ export function ValuesSection() {
     <ComponentSection
       id="values"
       title="Values"
-      note="What people know by its look has it beside its name: never alone, and never instead of a colour of the figure."
+      note="What people know by its look has it beside its name, and never alone. A logo gives its colour to its row in a figure. A flag does not: most are blue or red."
     >
       <ComponentRow label="Value, with a flag">
         <All
@@ -83,8 +85,14 @@ export function ValuesSection() {
         />
       </ComponentRow>
 
-      <ComponentRow label="Value, with a logo. The black ones turn white on a dark page">
-        <All icons={LOGOS.map((name) => ({ icon: `logos/${name}`, name }))} />
+      <ComponentRow label="Value, with a logo, on colourOf(logo). The red ones are grey: red is for the one thing to look at">
+        <ul className="flex flex-wrap gap-3 text-sm font-medium">
+          {LOGOS.map((name) => (
+            <Painted key={name} colour={colourOf(`logos/${name}`)}>
+              <Value icon={`logos/${name}`}>{name}</Value>
+            </Painted>
+          ))}
+        </ul>
       </ComponentRow>
 
       {Object.entries(LINES).map(([label, names]) => (

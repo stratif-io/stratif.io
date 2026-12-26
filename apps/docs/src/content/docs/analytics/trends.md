@@ -28,7 +28,7 @@ Only the properties that you [mapped as numbers](/analytics/connecting-a-warehou
 
 Choose any other property, the hour of the day or the day of the week, or **all together** for the curve alone.
 
-The three most common values have a colour, the same on every page. The others are grey, and the last row puts the rarest together.
+What has a logo, such as a browser, a system or a site, has the colour of its logo. Among the other values, the three most common have a colour of their own, and the rest is grey. A value has the same colour on every page. The last row puts the rarest together.
 
 When rings would be too close to each other, as with the days of three months, each row becomes a ribbon: the thicker it is, the higher the number.
 

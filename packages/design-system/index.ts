@@ -134,6 +134,7 @@ export { Columns } from "./components/figures/Columns";
 export { Bars } from "./components/figures/Bars";
 export {
   colourAt,
+  colourOf,
   heat,
   tone,
   toneAt,
