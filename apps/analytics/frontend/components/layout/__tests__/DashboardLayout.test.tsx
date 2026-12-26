@@ -49,7 +49,7 @@ describe('the menu', () => {
       'BehaviorTrendsPaths',
       'ConversionFunnel',
       'RetentionCohorts, Habits, Lifecycle',
-      'DataEvents, SQL, Setup',
+      'DataEvents, Pivot, SQL, Setup',
     ])
     expect(link('Trends')).toHaveAttribute('aria-current', 'page')
   })

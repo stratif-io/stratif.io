@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AppSidebar, cn, type SidebarItem, type SidebarSection } from '@stratif-io/design-system'
 import {
   Activity,
+  Grid3x3,
   LayoutDashboard,
   MousePointerClick,
   Repeat2,
@@ -82,6 +83,7 @@ const SECTIONS: {
     Icon: Table2,
     pages: [
       ['/events', Activity],
+      ['/pivot', Grid3x3],
       ['/query-studio', Terminal],
       [SETUP, SlidersHorizontal],
     ],
