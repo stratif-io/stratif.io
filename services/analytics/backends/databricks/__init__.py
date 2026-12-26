@@ -28,6 +28,9 @@ from services.analytics.backends._utils import (
 from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.databricks.credentials import DatabricksCredentials
 
+# Its driver sends one request at a time on a connection, and a page asks about ten.
+CONNECTIONS = 4
+
 
 def _parse_struct_fields(sql_type: str, path: str) -> list[dict]:
     """The fields of ``struct<device:string,page:struct<url:string>>``, as properties."""
@@ -74,6 +77,9 @@ def _token_for(creds: DatabricksCredentials) -> str:
 
 
 class DatabricksBackend:
+    def __init__(self) -> None:
+        self._turn = itertools.cycle(range(CONNECTIONS))
+
     @property
     def dialect_name(self) -> str:
         return "databricks"
@@ -112,7 +118,7 @@ class DatabricksBackend:
         )
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:
-        return (connection_id, "databricks")
+        return (connection_id, "databricks", next(self._turn))
 
     def is_connection_error(self, exc: Exception) -> bool:
         from databricks.sql.exc import Error, ServerOperationError

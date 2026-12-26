@@ -62,9 +62,12 @@ class TestDatabricksCredentials:
         )
         assert isinstance(creds, DatabricksCredentials)
 
-    def test_pool_key(self, backend):
+    def test_requests_share_four_connections_in_turn(self, backend):
         creds = DatabricksCredentials(host="h", http_path="/p", token="t")
-        assert backend.pool_key("c42", creds) == ("c42", "databricks")
+        keys = [backend.pool_key("c1", creds) for _ in range(8)]
+        assert keys[:4] == keys[4:]
+        assert len(set(keys)) == 4
+        assert {key[0] for key in keys} == {"c1"}
 
 
 class TestDatabricksExecution:
