@@ -18,6 +18,8 @@ description: Of the people who arrived in the same week, how many came back in t
 
 Under **How to read it**, one of the rows is written out in full.
 
+Click a cell to follow these people with the [thread](/analytics/thread/): what they did that week, where they are, who did not come back. The number of a row has everybody who arrived that week.
+
 People arrive with their first event of all time, even when the period starts later. With a condition, it is their first event that meets it.
 
 ## What changed

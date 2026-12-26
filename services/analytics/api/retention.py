@@ -56,8 +56,9 @@ def get_retention(
     keeps the cohorts that start in it. A time also cuts them by the moment people
     arrived.
 
-    ``retention_series`` has one percentage per unit, 0 being the unit of arrival,
-    and ``null`` for a unit that is not over: today, or where the data stops.
+    ``people_series`` and ``retention_series`` have one number and one percentage per
+    unit, 0 being the unit of arrival, and ``null`` for a unit that is not over: today,
+    or where the data stops.
     """
     start_date = parse_date(start_date)
     end_date = parse_date(end_date)
@@ -160,19 +161,25 @@ def get_retention(
         _, came_back = cohorts.setdefault(_as_date(first_day), (int(size), {}))
         came_back[int(unit)] = int(people)
 
-    data = [
-        {
-            "cohort_date": str(cohort),
-            "cohort_size": size,
-            "retention_series": [
-                round(100 * came_back.get(unit, 0) / size, 1)
-                if _start_of_unit(cohort, unit + 1, gran) <= covered
-                else None
-                for unit in range(MAX_UNITS[gran] + 1)
-            ],
-        }
-        for cohort, (size, came_back) in cohorts.items()
-    ]
+    data = []
+    for cohort, (size, came_back) in cohorts.items():
+        series = [
+            came_back.get(unit, 0)
+            if _start_of_unit(cohort, unit + 1, gran) <= covered
+            else None
+            for unit in range(MAX_UNITS[gran] + 1)
+        ]
+        data.append(
+            {
+                "cohort_date": str(cohort),
+                "cohort_size": size,
+                "people_series": series,
+                "retention_series": [
+                    None if came is None else round(100 * came / size, 1)
+                    for came in series
+                ],
+            }
+        )
 
     return {
         "sql": interpolate_sql(query, params),

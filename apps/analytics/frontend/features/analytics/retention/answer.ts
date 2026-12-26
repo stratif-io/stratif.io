@@ -1,8 +1,9 @@
 import { count, percent, type CurvesProps } from '@stratif-io/design-system'
-import { bucketNames, bucketOf } from '@/lib/buckets'
+import { bucketAfter, bucketNames, bucketOf } from '@/lib/buckets'
 import { mean, sum } from '@/lib/numbers'
+import { daysIn } from '@/lib/people'
 import { people } from '@/lib/words'
-import type { RetentionCohort } from '@/types'
+import type { RetentionCohort, Stitch } from '@/types'
 import { isLong, type Unit } from './units'
 
 /** People who arrived together, and how many of them came back in unit 1, 2, 3… */
@@ -24,9 +25,7 @@ export function retentionOf(cohorts: RetentionCohort[], unit: Unit) {
   const arrivals = [...cohorts].reverse().map((row): Arrival => ({
     start: bucketOf(row.cohort_date, unit),
     size: row.cohort_size,
-    back: row.retention_series
-      .slice(1, FAR + 1)
-      .map((rate) => (rate === null ? null : Math.round((rate / 100) * row.cohort_size))),
+    back: row.people_series.slice(1, FAR + 1),
   }))
   const { labels, ticks } = bucketNames(
     arrivals.map(({ start }) => start),
@@ -36,6 +35,8 @@ export function retentionOf(cohorts: RetentionCohort[], unit: Unit) {
   const turn = turnOf(arrivals)
   const since = turn.at < 0 ? '' : unit === 'week' ? ticks[turn.at] : labels[turn.at]
   return {
+    /** The first day of each row. */
+    starts: arrivals.map(({ start }) => start),
     rows: arrivals.map(({ size, back }, k) => ({
       label: ticks[k],
       size,
@@ -49,6 +50,17 @@ export function retentionOf(cohorts: RetentionCohort[], unit: Unit) {
     isNobody: isNobody(arrivals),
     ...(turn.at < 0 ? say(arrivals, unit) : sayTurn(arrivals, turn, since, unit)),
   }
+}
+
+/** Those who arrived in a unit, or those of them who came back so many units later. */
+export function behind(start: string, later: number, unit: Unit) {
+  const isDay = unit === 'day'
+  const arrived = { analysis: 'lifecycle', count: 'New', row: start, ...(!isDay && { unit }) }
+  let then = start
+  for (let i = 0; i < later; i++) then = bucketAfter(then, unit)
+  const days = daysIn(then, unit, null)
+  const thread: Stitch[] = later ? [arrived, days] : [arrived]
+  return { thread, first: start, last: days.to }
 }
 
 /** Whether some of them had the time to come back, and no one ever did. */

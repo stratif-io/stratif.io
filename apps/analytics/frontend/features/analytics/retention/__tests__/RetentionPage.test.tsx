@@ -17,7 +17,7 @@ const COHORTS = {
       '2026-11-16',
     ][k],
     cohort_size: 100,
-    retention_series: [100, rate, rate],
+    people_series: [100, rate, rate],
   })).reverse(),
 }
 const page = (address = AUTUMN, answers: Record<string, Answer> = {}) =>
@@ -72,7 +72,7 @@ describe('Retention', () => {
   })
 
   it('leads to each week when nobody is seen a month later', async () => {
-    const lost = COHORTS.data.map((row) => ({ ...row, retention_series: [100, 0, 0] }))
+    const lost = COHORTS.data.map((row) => ({ ...row, people_series: [100, 0, 0] }))
     const { user, words } = page('/retention?period=all&per=month', {
       '/api/retention': (asked) =>
         asked.get('granularity') === 'month' ? { ...COHORTS, data: lost } : COHORTS,
@@ -83,6 +83,46 @@ describe('Retention', () => {
       await screen.findByRole('heading', { name: 'People who arrived since Nov 2 come back more' })
     ).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Ask for each week' })).toBeNull()
+  })
+
+  describe('the people of a cohort', () => {
+    const open = async (name: string, address = AUTUMN) => {
+      const { user, path, words } = page(address)
+      await user.click(await word(name))
+      const { thread, ...others } = words()
+      return { path: path(), thread: JSON.parse(thread), others }
+    }
+    const arrived = { analysis: 'lifecycle', count: 'New', row: '2026-11-02', unit: 'week' }
+
+    it('are those who came for the first time in its week', async () => {
+      expect(await open('Nov 2: 100 people')).toEqual({
+        path: '/thread',
+        thread: [arrived],
+        others: expect.objectContaining({ from: '2026-09-14', to: '2026-12-13' }),
+      })
+    })
+
+    it('came back in another week', async () => {
+      const { thread } = await open('Nov 2, week 2: 60 of 100')
+      expect(thread).toEqual([arrived, { from: '2026-11-16', to: '2026-11-22' }])
+    })
+
+    it('can come back after the days of the page', async () => {
+      const short = '/retention?from=2026-09-30&to=2026-11-04&per=week'
+      const { others } = await open('Nov 2, week 2: 60 of 100', short)
+      expect(others).toMatchObject({ from: '2026-09-30', to: '2026-11-22' })
+    })
+
+    it('did the event of the page, when it has only one', async () => {
+      const one = `${AUTUMN}&f_event_name=Signed+up`
+      const { thread, others } = await open('Nov 2, week 1: 60 of 100', one)
+      expect(thread).toEqual([
+        { ...arrived, filters: { event_name: 'Signed up' } },
+        { from: '2026-11-09', to: '2026-11-15' },
+        { did: 'Signed up' },
+      ])
+      expect(others).not.toHaveProperty('f_event_name')
+    })
   })
 
   it('shows its SQL', async () => {

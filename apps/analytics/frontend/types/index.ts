@@ -48,8 +48,8 @@ export interface UserListResponse {
 export interface RetentionCohort {
   cohort_date: string
   cohort_size: number
-  /** Percentages, 0 being the unit of arrival. `null` for a unit that is not over. */
-  retention_series: (number | null)[]
+  /** How many of them came, 0 being the unit of arrival. `null` for a unit that is not over. */
+  people_series: (number | null)[]
 }
 
 export interface RetentionResponse {

@@ -18,7 +18,11 @@ const AUTUMN = [
 const cohort = (date: string, size: number, back: readonly (number | null)[], units = 12) => ({
   cohort_date: date,
   cohort_size: size,
-  retention_series: [100, ...back, ...Array<null>(units - back.length).fill(null)],
+  people_series: [
+    size,
+    ...back.map((share) => share && Math.round((share * size) / 100)),
+    ...Array<null>(units - back.length).fill(null),
+  ],
 })
 const autumn = AUTUMN.map(([date, size, back]) => cohort(date, size, back))
 /** The same people every week. */

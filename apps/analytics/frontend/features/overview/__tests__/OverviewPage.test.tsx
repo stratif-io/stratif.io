@@ -77,7 +77,7 @@ const SERVER: Record<string, Answer> = {
     data: ['2026-11-16', '2026-11-09', '2026-11-02'].map((cohort_date) => ({
       cohort_date,
       cohort_size: 100,
-      retention_series: [100, 60, 45],
+      people_series: [100, 60, 45],
     })),
   },
 }
@@ -238,7 +238,7 @@ describe('Overview', () => {
     const lost = ['2026-12-01', '2026-11-01', '2026-10-01'].map((cohort_date) => ({
       cohort_date,
       cohort_size: 100,
-      retention_series: [100, 0],
+      people_series: [100, 0],
     }))
     const { user, words } = page('/dashboard?period=all&per=month', {
       '/api/retention': (asked) =>

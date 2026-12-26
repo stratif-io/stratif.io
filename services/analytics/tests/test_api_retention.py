@@ -142,11 +142,13 @@ class TestUnitsThatAreNotOver:
             {
                 "cohort_date": str(today),
                 "cohort_size": 1,
+                "people_series": [None] * 91,
                 "retention_series": [None] * 91,
             },
             {
                 "cohort_date": str(yesterday),
                 "cohort_size": 1,
+                "people_series": [1] + [None] * 90,
                 "retention_series": [100.0] + [None] * 90,
             },
         ]

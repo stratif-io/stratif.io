@@ -4,10 +4,13 @@ import { Ending } from '@/features/question/components/Ending'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
 import { UnitWord } from '@/features/question/components/UnitWord'
 import { useAsk } from '@/features/question/hooks/useAsk'
+import { useFollow } from '@/features/question/hooks/useFollow'
 import { useScope } from '@/features/question/hooks/useScope'
 import { literal, useSqlWords } from '@/features/question/hooks/useSqlWords'
-import { bestUnit } from '@/lib/period'
+import { daysWith } from '@/lib/people'
+import { bestUnit, clock } from '@/lib/period'
 import { PEOPLE } from '../trends/measures'
+import { behind } from './answer'
 import { useRetention } from './hooks/useRetention'
 import { cohortUnit, cohortUnits, isLong, type Unit } from './units'
 
@@ -15,12 +18,13 @@ import { cohortUnit, cohortUnits, isLong, type Unit } from './units'
 const AROUND: Record<Unit, number> = { day: 7, week: 28, month: 91, quarter: 182, year: 365 }
 
 export function RetentionPage() {
-  const { unit: last, period } = useScope()
+  const { unit: last, period, range } = useScope()
   const days = period?.days ?? null
   const units = cohortUnits(days)
   const unit = cohortUnit(last, days)
   const { query, shown, retention } = useRetention(unit)
   const ask = useAsk()
+  const { sewIn } = useFollow()
 
   const seeTheChange = (since: string, by: Unit) => {
     const day = new Date(`${since}T00:00`)
@@ -66,7 +70,15 @@ export function RetentionPage() {
     >
       {shown && retention && (
         <div className="grid grid-cols-[minmax(0,1fr)_330px] gap-[46px] max-[1180px]:grid-cols-1 max-[1180px]:gap-7">
-          <Cohorts rows={retention.rows} unit={shown.unit} turn={retention.turn} />
+          <Cohorts
+            rows={retention.rows}
+            unit={shown.unit}
+            turn={retention.turn}
+            onSelect={(row, later) => {
+              const { thread, first, last } = behind(retention.starts[row], later, shown.unit)
+              sewIn(daysWith(range, first, last, clock()), ...thread)
+            }}
+          />
           <div className="max-w-[520px] text-[15px] text-muted-foreground *:[h2]:text-[15px] *:[h2]:font-semibold *:[h2]:text-foreground">
             <h2>
               {retention.turn < 0
