@@ -140,6 +140,12 @@ export { Columns } from "./components/figures/Columns";
 export { Bars } from "./components/figures/Bars";
 export { Hill, type HillPoint } from "./components/figures/Hill";
 export {
+  Crowd,
+  type CrowdChoice,
+  type CrowdStage,
+} from "./components/figures/Crowd";
+export { type CrowdPerson } from "./lib/crowd";
+export {
   colourAt,
   colourOf,
   heat,

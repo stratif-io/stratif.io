@@ -3,6 +3,8 @@ import type { ComponentProps } from "react";
 import type {
   Bars,
   Cohort,
+  Crowd,
+  CrowdPerson,
   FlowStep,
   HillPoint,
   ThreadPart,
@@ -121,6 +123,50 @@ export const COHORTS: Cohort[] = [
   { label: "Nov 2", size: 415, shares: [0.44, 0.39, null, null] },
   { label: "Nov 9", size: 421, shares: [0.46, null, null, null] },
 ];
+
+const LENGTH = 90; // days
+/** Always the same number for the same seed, between 0 and 1. */
+const luck = (seed: number) => {
+  const far = Math.sin(seed * 78.233) * 43758.5453;
+  return far - Math.floor(far);
+};
+/** Most of them come once, some come back for a while, and a few almost every day. */
+const VISITORS = Array.from({ length: 320 }, (_, i): CrowdPerson => {
+  const first = Math.floor(LENGTH * luck(i + 1));
+  const kind = luck(i + 0.3);
+  const every = kind < 0.5 ? LENGTH : kind < 0.85 ? 9 : kind < 0.96 ? 3 : 1.3;
+  const until = first + (LENGTH - first) * luck(i + 0.6) ** 0.4;
+  const days = [first];
+  for (let day = first; day < until; day += every * (0.5 + luck(day + i)))
+    days.push(Math.floor(day));
+  return { id: `visitor ${i + 1}`, days: [...new Set(days)] };
+});
+
+export const CROWD: Pick<
+  ComponentProps<typeof Crowd>,
+  "people" | "stages" | "days"
+> = {
+  people: VISITORS,
+  days: Array.from({ length: LENGTH }, (_, i) => {
+    const day = new Date(2026, 8, 24 + i);
+    return day.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }),
+  stages: [
+    { days: 1, name: "1 day", short: "1 day" },
+    { days: 2, name: "2 to 6 days", short: "2 to 6" },
+    { days: 7, name: "7 to 29 days", short: "7 to 29" },
+    { days: 30, name: "30 days or more", short: "30+" },
+  ].map((stage, i, all) => {
+    const mine = VISITORS.filter(
+      ({ days }) =>
+        days.length >= stage.days &&
+        days.length < (all[i + 1]?.days ?? Infinity),
+    ).map(({ days }) => LENGTH - 1 - days[days.length - 1]);
+    const here = mine.filter((away) => !away).length;
+    const gone = mine.filter((away) => away >= 30).length;
+    return { ...stage, total: { here, away: mine.length - here - gone, gone } };
+  }),
+};
 
 export const WAYS = [
   { steps: ["Signed up", "Created project", "Invited teammate"], people: 1204 },

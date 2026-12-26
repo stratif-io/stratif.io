@@ -5,6 +5,7 @@ import {
   Columns,
   Compare,
   Curves,
+  Crowd,
   Flow,
   Hill,
   Layers,
@@ -32,6 +33,7 @@ import { Painted } from "../components/Painted";
 import {
   BY_PLAN,
   COHORTS,
+  CROWD,
   DATES,
   DAYS,
   EVENTS,
@@ -101,6 +103,25 @@ function YearStripDemo() {
       onChange={(first, last) => setWindow([first, last])}
       className="h-24 w-full max-w-lg"
     />
+  );
+}
+
+function CrowdDemo() {
+  const [taken, setTaken] = useState("Click a number, or a dot");
+  return (
+    <div className="w-full max-w-4xl">
+      <Crowd
+        {...CROWD}
+        window={30}
+        onSelect={({ stage, isGone, day }) =>
+          setTaken(
+            `${CROWD.stages[stage].name}${isGone ? ", gone" : ""}, on ${CROWD.days[day]}`,
+          )
+        }
+        onOpen={setTaken}
+      />
+      <p className="mt-3 text-sm text-muted-foreground">{taken}</p>
+    </div>
   );
 }
 
@@ -325,6 +346,9 @@ export function FiguresSection() {
         <ThreadDemo />
       </ComponentRow>
 
+      <ComponentRow label="Crowd, for each person: how often they came, and since when they are away. The days can be played">
+        <CrowdDemo />
+      </ComponentRow>
       <ComponentRow label="Hill, for how many in each period. A click takes one">
         <Hill
           points={MONTHS}
