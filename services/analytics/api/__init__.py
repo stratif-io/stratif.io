@@ -12,6 +12,7 @@ from .query_studio import router as query_studio_router
 from .retention import router as retention_router
 from .sessions import router as sessions_router
 from .simulator import router as simulator_router
+from .story import router as story_router
 from .thread import router as thread_router
 
 __all__ = [
@@ -27,5 +28,6 @@ __all__ = [
     "query_studio_router",
     "people_router",
     "simulator_router",
+    "story_router",
     "thread_router",
 ]
