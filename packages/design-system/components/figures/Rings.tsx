@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { count, percent } from "../../lib/format";
 import {
   bandPath,
@@ -13,6 +13,7 @@ import {
   type Point,
 } from "../../lib/geometry";
 import { ringsIn, roundUnder, seatsFor } from "../../lib/rings";
+import { FOLLOW, FOLLOW_KEY } from "../../lib/sew";
 import { colourAt } from "../../lib/tones";
 import { useBox } from "../../lib/use-box";
 import { useLeaving } from "../../lib/use-leaving";
@@ -32,11 +33,13 @@ export interface RingRow {
   /** A CSS colour, from lib/tones. */
   fill: string;
   icon?: IconName;
+  /** What it is, for `onSelect`. Without it, nobody can take the row. */
+  id?: string;
 }
 
 export interface RingsProps {
   /** Everything together: the curve, above the rings. */
-  whole: Omit<RingRow, "fill">;
+  whole: Omit<RingRow, "fill" | "id">;
   /**
    * The biggest first. Those that have no place are drawn together. Without
    * any, the curve has all the room.
@@ -58,6 +61,8 @@ export interface RingsProps {
   /** The one thing to look at: the ring of a row, or a point of the curve. */
   mark?: { at: number; text: string; name?: string };
   open?: Open;
+  /** Takes the people of a period, those of a row, or both where they cross. */
+  onSelect?: (choice: { at?: number; id?: string }) => void;
   className?: string;
 }
 
@@ -112,10 +117,14 @@ export function Rings({
   apart = false,
   mark,
   open,
+  onSelect,
   className,
 }: RingsProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
-  const { read, setRead, keys } = useReading(labels.length);
+  const { read, setRead, keys } = useReading(labels.length, {
+    onTake: (at) => take(at, -1),
+  });
+  const [aimed, setAimed] = useState(-1); // the row under the pointer, or the curve
   const last = labels.length - 1;
   const small = width < NARROW;
   const isAlone = !rows.length;
@@ -229,7 +238,31 @@ export function Rings({
     return small && !isFree ? { at: mark.at } : mark;
   };
 
-  const numberOf = ({ values, total }: Omit<RingRow, "fill">) =>
+  /** What a click takes: nobody is where there is no ring, nor in a row that has no id. */
+  const choiceAt = (at: number | null, row: number) => {
+    if (!onSelect || at === null) return undefined;
+    const line = lines[row];
+    if (!line) return whole.values[at] ? { at } : undefined;
+    const { id, values } = line;
+    return values[at] && id !== undefined ? { at, id } : undefined;
+  };
+  function take(at: number | null, row: number) {
+    const choice = choiceAt(at, row);
+    if (choice) onSelect?.(choice);
+  }
+  /** What is under the pointer: a period, and a row or the curve. */
+  const placeOf = ({ currentTarget, ...pointer }: MouseEvent) => {
+    const box = currentTarget.getBoundingClientRect();
+    const [x, y] = [pointer.clientX - box.left, pointer.clientY - box.top];
+    const isIn = x >= left - 6 && x <= right + 6;
+    const row = ends.findIndex(
+      (end, i) => y >= end - heights[i] - label && y < end,
+    );
+    return [isIn ? indexAt(frame, x) : null, row] as const;
+  };
+  const choice = choiceAt(read, aimed);
+
+  const numberOf = ({ values, total }: Pick<RingRow, "values" | "total">) =>
     read === null ? total : values[read];
   const share = (row: RingRow) =>
     `${percent(numberOf(row) / (numberOf(whole) || 1))} of the ${unit}`;
@@ -237,12 +270,17 @@ export function Rings({
 
   const parts = lines.map((line, i) => {
     const [middle, opacity, ...radii] = chains[i];
-    const { name, fill, icon } = line;
+    const { name, fill, icon, id } = line;
     return {
       name,
       fill,
       icon,
-      chain: { radii, middle, opacity, frame, read, open, isRibbon },
+      chain: {
+        ...{ radii, middle, opacity, frame, read, open, isRibbon },
+        isAimed: choice && i === aimed,
+      },
+      onSelect:
+        onSelect && id !== undefined ? () => onSelect({ id }) : undefined,
       hot: hotOf(line),
       words: {
         share: small ? undefined : share(line),
@@ -291,7 +329,7 @@ export function Rings({
       <div
         ref={ref}
         role="group"
-        aria-label={`${whole.name} over time. Left and right arrows read each period`}
+        aria-label={`${whole.name} over time. Left and right arrows read each period${onSelect ? FOLLOW_KEY : ""}`}
         {...keys}
         className="relative flex-1"
         style={{ minHeight: small ? bottom + FOOT : lowest }}
@@ -302,14 +340,20 @@ export function Rings({
               width={width}
               height={bottom + FOOT}
               aria-hidden="true"
-              className="absolute inset-0 block touch-pan-y overflow-visible"
+              className={cn(
+                "absolute inset-0 block touch-pan-y overflow-visible",
+                choice && "cursor-needle",
+              )}
               onPointerMove={(event) => {
-                const box = event.currentTarget.getBoundingClientRect();
-                const at = event.clientX - box.left;
-                const isIn = at >= left - 6 && at <= right + 6;
-                setRead(isIn ? indexAt(frame, at) : null);
+                const [at, row] = placeOf(event);
+                setRead(at);
+                setAimed(row);
               }}
-              onPointerLeave={() => setRead(null)}
+              onPointerLeave={() => {
+                setRead(null);
+                setAimed(-1);
+              }}
+              onClick={(event) => take(...placeOf(event))}
             >
               {read !== null && (
                 <rect
@@ -362,7 +406,13 @@ export function Rings({
               className="absolute top-0 whitespace-nowrap text-[13px] text-faint"
               style={
                 isAlone && read !== null
-                  ? { left: within(points[read][0] + 12, left, width - 190) }
+                  ? {
+                      left: within(
+                        points[read][0] + 12,
+                        left,
+                        width - (choice && !small ? 390 : 190),
+                      ),
+                    }
                   : { right: 0, opacity: split }
               }
             >
@@ -374,18 +424,31 @@ export function Rings({
                   }
                 >{`: ${says(whole.values[read])}`}</span>
               )}
+              {choice && !small && (
+                <span
+                  aria-hidden="true"
+                  className="before:mx-1.5 before:content-['·']"
+                >
+                  {`${lines[aimed] ? `${lines[aimed].name}: ` : ""}${FOLLOW}`}
+                </span>
+              )}
             </p>
             <ul className="pointer-events-none">
               {around && (
-                <Name {...around.whole} isGone={around.isGone}>
+                <Name
+                  {...around.whole}
+                  isGone={around.isGone}
+                  onSelect={onSelect && (() => onSelect({}))}
+                >
                   <i className="h-[2.5px] w-[11px] rounded-full bg-data" />
                 </Name>
               )}
-              {all.map(({ name, fill, icon, chain, words, isGone }) => (
+              {all.map(({ name, fill, icon, chain, words, isGone, ...row }) => (
                 <Name
                   key={name}
                   {...words}
                   {...{ name, isGone }}
+                  onSelect={row.onSelect}
                   opacity={words.opacity * seen(chain.middle)}
                 >
                   {icon ? (
@@ -436,6 +499,7 @@ function Chain({
   read,
   open,
   isRibbon,
+  isAimed,
   hot,
   isGone,
 }: {
@@ -448,12 +512,20 @@ function Chain({
   read: number | null;
   open?: Open;
   isRibbon: boolean;
+  /** The pointer is on the ring that is read. */
+  isAimed?: boolean;
   /** The number of this ring is written, unless there is something else there. */
   hot?: { at: number; text?: string };
   /** It was in the last answer. */
   isGone?: boolean;
 }) {
   const isWhole = (i: number) => !isCut(i, radii.length - 1, open);
+  /** The ring under the pointer first, then those of its period. */
+  const fullness = (i: number) => {
+    if (read === i && isAimed) return 0.85;
+    if (!isWhole(i)) return 0;
+    return read === i ? 0.45 : 0.17;
+  };
   const side = (way: 1 | -1) =>
     radii
       .map((r, i): Point => [xOf(frame, i), middle + way * r])
@@ -498,7 +570,7 @@ function Chain({
             style={{ fill: colour, stroke: colour }}
             strokeWidth={isLit ? 2.25 : 1.5}
             strokeDasharray={isWhole(i) || r < DASHED ? undefined : 3}
-            fillOpacity={isWhole(i) ? (read === i ? 0.55 : 0.17) : 0}
+            fillOpacity={fullness(i)}
           />
         );
       })}
@@ -525,6 +597,7 @@ function Name({
   wide,
   opacity,
   isGone,
+  onSelect,
   children,
 }: {
   name: string;
@@ -536,6 +609,8 @@ function Name({
   opacity: number;
   /** It was in the last answer. */
   isGone?: boolean;
+  /** Takes the people of the whole row. */
+  onSelect?: () => void;
   /** What it looks like, or the colour that it has in the figure. */
   children: ReactNode;
 }) {
@@ -561,7 +636,17 @@ function Name({
             title={name}
             className="pointer-events-auto block truncate text-[14px] font-semibold"
           >
-            {name}
+            {onSelect && !isGone ? (
+              <button
+                type="button"
+                onClick={onSelect}
+                className="cursor-needle decoration-[1.5px] underline-offset-4 hover:underline"
+              >
+                {name}
+              </button>
+            ) : (
+              name
+            )}
           </b>
           {share && (
             <span className="block text-[12.5px] text-faint">{share}</span>

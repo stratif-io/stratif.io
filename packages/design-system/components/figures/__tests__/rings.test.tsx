@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
 import { wait, withMotion } from "../../../test/motion";
 import { colourAt } from "../../../lib/tones";
@@ -248,6 +248,64 @@ describe("Rings", () => {
         "10 events in one week. The bigger the ring, the higher the number.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Rings, whose people can be followed", () => {
+  withBox(1000, 600);
+  const HINT = "click to follow the people behind";
+  const MAC = { ...ring("Mac", [30, 30, 20, 20]), id: "mac" };
+  const LINUX = { ...ring("Linux", [0, 25, 25, 25], "violet"), id: "linux" };
+  const taken = (rows: ReturnType<typeof ring>[] = [MAC, LINUX]) => {
+    const onSelect = vi.fn();
+    figure({ rows, onSelect });
+    return onSelect.mock.calls;
+  };
+  /** The middle of the ring of a period, or of the curve above it. */
+  const over = (fill: string, at = 0) => {
+    const one = rings(fill)[at];
+    return { clientX: numberIn(one, "cx"), clientY: numberIn(one, "cy") };
+  };
+
+  it("take a period on the curve, and say so", () => {
+    const calls = taken();
+    const place = { ...over("gold", 1), clientY: 60 };
+    fireEvent.pointerMove(drawing(), place);
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    fireEvent.click(drawing(), place);
+    expect(calls).toEqual([[{ at: 1 }]]);
+  });
+
+  it("take a value in a period, on its ring", () => {
+    const calls = taken();
+    fireEvent.pointerMove(drawing(), over("violet"));
+    expect(screen.getByText(`Linux: ${HINT}`)).toBeInTheDocument();
+    fireEvent.click(drawing(), over("violet"));
+    expect(calls).toEqual([[{ at: 1, id: "linux" }]]);
+  });
+
+  it("take a value in all of them, by its name", async () => {
+    const calls = taken();
+    await userEvent.click(screen.getByRole("button", { name: "Mac" }));
+    await userEvent.click(screen.getByRole("button", { name: "All events" }));
+    expect(calls).toEqual([[{ id: "mac" }], [{}]]);
+  });
+
+  it("have nobody to take where there is no ring, nor for a row without a name of its own", () => {
+    const calls = taken([ring("no country", [30, 30, 20, 20]), LINUX]);
+    const nowhere = { ...over("violet"), clientX: over("gold").clientX };
+    fireEvent.click(drawing(), nowhere);
+    fireEvent.click(drawing(), over("gold"));
+    fireEvent.pointerMove(drawing(), over("gold"));
+    expect(calls).toEqual([]);
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "no country" })).toBeNull();
+  });
+
+  it("take the period that is read with the keyboard", async () => {
+    const calls = taken();
+    await press("{ArrowRight}{ArrowRight}{Enter}");
+    expect(calls).toEqual([[{ at: 1 }]]);
   });
 });
 

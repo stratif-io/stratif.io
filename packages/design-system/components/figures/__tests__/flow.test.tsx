@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
 import { Flow, MiniFlow } from "../Flow";
 
@@ -31,6 +32,31 @@ describe("Flow", () => {
       expect(container.querySelector("svg")).toHaveTextContent(
         /300stopped here.*500.*stopped here/,
       );
+    });
+  });
+
+  describe.each([
+    ["with room", 900],
+    ["on a phone", 360],
+  ])("whose people can be followed, %s", (_, width) => {
+    withBox(width, 500);
+    const take = async (name: string) => {
+      const onSelect = vi.fn();
+      render(<Flow steps={STEPS} worst={2} onSelect={onSelect} />);
+      await userEvent.click(screen.getByRole("button", { name }));
+      return onSelect.mock.calls;
+    };
+
+    it("takes those who got to a step", async () => {
+      expect(await take("Follow the 700 people of this step")).toEqual([
+        [1, false],
+      ]);
+    });
+
+    it("takes those who stopped before it", async () => {
+      expect(await take("Follow the 500 people who stopped here")).toEqual([
+        [2, true],
+      ]);
     });
   });
 

@@ -67,6 +67,7 @@ const ringsOf = (plans: typeof PLANS) => {
   return {
     whole: { name: "All events", values: all, total: sum(all) },
     rows: plans.map(({ name, values }, i) => ({
+      id: name,
       name,
       values,
       total: sum(values),
@@ -124,6 +125,7 @@ function RingsDemo() {
         labels={WEEKS_IN_FULL}
         ticks={WEEKS}
         per="week"
+        onSelect={() => {}}
         className="h-[480px]"
       />
     </div>
@@ -234,7 +236,7 @@ export function FiguresSection() {
         </div>
       </ComponentRow>
 
-      <ComponentRow label="Rings, with nothing to separate: the curve has all the room. The figure moves from one question to the next">
+      <ComponentRow label="Rings, with nothing to separate: the curve has all the room. The figure moves from one question to the next. A needle shows where a click takes the people behind">
         <RingsDemo />
       </ComponentRow>
 
@@ -270,7 +272,7 @@ export function FiguresSection() {
         />
       </ComponentRow>
 
-      <ComponentRow label="Compare">
+      <ComponentRow label="Compare. A click takes the people of a period">
         <div className="h-[260px] w-full">
           <Compare
             name="People per week"
@@ -280,6 +282,7 @@ export function FiguresSection() {
             ticks={WEEKS}
             format={count}
             names={["These 6 weeks", "The 6 before"]}
+            onSelect={() => {}}
           />
         </div>
       </ComponentRow>
@@ -312,9 +315,9 @@ export function FiguresSection() {
         </div>
       </ComponentRow>
 
-      <ComponentRow label="Flow">
+      <ComponentRow label="Flow. A click takes the people of a step, or those who stopped before it">
         <div className="w-full desk:h-[450px]">
-          <Flow steps={STEPS} worst={2} />
+          <Flow steps={STEPS} worst={2} onSelect={() => {}} />
         </div>
       </ComponentRow>
 
@@ -392,6 +395,7 @@ export function FiguresSection() {
               name,
               value: values[5],
             }))}
+            onSelect={() => {}}
           />
         </div>
       </ComponentRow>

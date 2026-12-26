@@ -13,12 +13,14 @@ const door = (answer: string | null) => {
   return { onOpen, link: screen.getByRole("link") };
 };
 
-it("is a link that says what it is about, answers and shows", () => {
+it("is a link that says what it is about and answers, over its figure", () => {
   const { link } = door("2,521 people stop before “Invited teammate”");
   expect(link).toHaveAttribute("href", "/funnel");
   expect(link).toHaveTextContent(
-    "Conversion2,521 people stop before “Invited teammate”A small figure",
+    /^Conversion2,521 people stop before “Invited teammate”$/,
   );
+  // The figure can have links of its own.
+  expect(link).not.toContainElement(screen.getByText("A small figure"));
 });
 
 it("opens in this page, unless somebody wants a new tab", async () => {
@@ -31,5 +33,5 @@ it("opens in this page, unless somebody wants a new tab", async () => {
 it("waits for its answer without a figure", () => {
   const { link } = door(null);
   expect(link).toHaveTextContent("ConversionAsking your warehouse");
-  expect(link).not.toHaveTextContent("A small figure");
+  expect(screen.queryByText("A small figure")).not.toBeInTheDocument();
 });

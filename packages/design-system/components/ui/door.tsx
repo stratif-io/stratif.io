@@ -29,29 +29,27 @@ export function Door({
   old,
 }: DoorProps) {
   return (
-    <a
-      href={href}
-      onClick={(event) => {
-        if (isForBrowser(event)) return;
-        event.preventDefault();
-        onOpen();
-      }}
-      // In a grid, the answers and the figures of the doors of a row start at the same height.
-      className="group/door row-span-3 grid min-w-0 grid-rows-subgrid content-start gap-y-0"
-    >
-      <h2 className="text-[13.5px] font-[520] text-muted-foreground">
-        {about}
-      </h2>
-      {answer === null ? (
-        <>
+    // In a grid, the answers and the figures of the doors of a row start at the same height.
+    <div className="group/door relative row-span-3 grid min-w-0 grid-rows-subgrid content-start gap-y-0">
+      <a
+        href={href}
+        onClick={(event) => {
+          if (isForBrowser(event)) return;
+          event.preventDefault();
+          onOpen();
+        }}
+        // The whole door opens, but for what has a click of its own in the figure.
+        className="row-span-2 grid grid-rows-subgrid after:absolute after:inset-0"
+      >
+        <h2 className="text-[13.5px] font-[520] text-muted-foreground">
+          {about}
+        </h2>
+        {answer === null ? (
           <div>
             <span className="sr-only">Asking your warehouse</span>
             <Skeleton className="mb-3.5 mt-1.5 h-[17px] w-3/4" />
           </div>
-          <Skeleton className="h-[155px]" />
-        </>
-      ) : (
-        <>
+        ) : (
           <p
             className={cn(
               "mb-3.5 mt-0.5 text-balance text-[17px] font-[640] leading-tight decoration-[1.5px] underline-offset-4 [font-stretch:92%] group-hover/door:underline",
@@ -61,9 +59,13 @@ export function Door({
           >
             {answer}
           </p>
-          <div className={cn("min-w-0", FADE, old && OLD)}>{children}</div>
-        </>
+        )}
+      </a>
+      {answer === null ? (
+        <Skeleton className="h-[155px]" />
+      ) : (
+        <div className={cn("min-w-0", FADE, old && OLD)}>{children}</div>
       )}
-    </a>
+    </div>
   );
 }

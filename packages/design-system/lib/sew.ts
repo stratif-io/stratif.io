@@ -13,6 +13,11 @@ export const SEWN = { "data-sewn": "" };
 /** The needle goes to the row that the pointer is on. */
 export const AIM = { "data-aim": "" };
 
+/** What the other figures say where a click takes the people behind a number to a thread. */
+export const FOLLOW = "click to follow the people behind";
+/** The same for the keyboard, in the name of the figure. */
+export const FOLLOW_KEY = ", Enter follows the people behind it";
+
 const PULL = 900; // milliseconds, for the thread to come to the new line
 const SVG = "http://www.w3.org/2000/svg";
 

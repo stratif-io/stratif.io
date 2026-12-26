@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
 import { withMotion } from "../../../test/motion";
 import { count } from "../../../lib/format";
@@ -38,6 +38,36 @@ describe("Compare", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "1,200 week of Dec 7800 the period before",
     );
+  });
+
+  describe("whose people can be followed", () => {
+    const drawing = () => document.querySelector("svg")!;
+
+    it("takes the period under the pointer, and says so", () => {
+      const onSelect = vi.fn();
+      figure({ onSelect });
+      fireEvent.pointerMove(drawing(), { clientX: 700 });
+      expect(screen.getByRole("status")).toHaveTextContent(
+        /click to follow the people behind$/,
+      );
+      fireEvent.click(drawing(), { clientX: 700 });
+      expect(onSelect.mock.calls).toEqual([[1]]);
+    });
+
+    it("takes the period that is read with the keyboard", async () => {
+      const onSelect = vi.fn();
+      figure({ onSelect });
+      await userEvent.tab();
+      await userEvent.keyboard("{Enter}{ArrowRight}{Enter}");
+      expect(onSelect.mock.calls).toEqual([[0]]);
+    });
+
+    it("has nobody to follow where nothing happened", () => {
+      const onSelect = vi.fn();
+      figure({ onSelect, now: [1200, 0] });
+      fireEvent.click(drawing(), { clientX: 700 });
+      expect(onSelect).not.toHaveBeenCalled();
+    });
   });
 
   it("does not invent a period before", async () => {

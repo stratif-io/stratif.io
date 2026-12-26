@@ -115,7 +115,7 @@ export function Layers({
 }: LayersProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
   const last = labels.length - 1;
-  const { read, setRead, keys } = useReading(labels.length, last);
+  const { read, setRead, keys } = useReading(labels.length, { shown: last });
   const [lit, setLit] = useState<number | null>(null);
 
   const small = width < NARROW;

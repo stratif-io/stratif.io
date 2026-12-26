@@ -1,4 +1,5 @@
 import { count, percent } from "../../lib/format";
+import { FOLLOW } from "../../lib/sew";
 import { useBox } from "../../lib/use-box";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
@@ -15,6 +16,8 @@ export interface FlowProps {
   steps: FlowStep[];
   /** The step before which most people stop, or -1. */
   worst: number;
+  /** Takes the people who did a step, or those who stopped before it. */
+  onSelect?: (step: number, isLost: boolean) => void;
   className?: string;
 }
 
@@ -27,14 +30,38 @@ const kept = (steps: FlowStep[], k: number) =>
 const ofTheStepBefore = (steps: FlowStep[], k: number) =>
   k ? `${percent(kept(steps, k))} of the step before` : "people start here";
 
+/** How many people did a step. */
+function Reached({
+  steps,
+  k,
+  onSelect,
+}: Pick<FlowProps, "steps" | "onSelect"> & { k: number }) {
+  const number = count(steps[k].users);
+  if (!onSelect || !steps[k].users) return <>{number}</>;
+  return (
+    <button
+      type="button"
+      title={FOLLOW}
+      aria-label={`Follow the ${number} people of this step`}
+      onClick={() => onSelect(k, false)}
+      className="cursor-needle decoration-2 underline-offset-4 hover:underline"
+    >
+      {number}
+    </button>
+  );
+}
+
+const lostName = (lost: number) =>
+  `Follow the ${count(lost)} people who stopped here`;
+
 /** A layer of people that gets thinner at each step. */
-export function Flow({ steps, worst, className }: FlowProps) {
+export function Flow({ steps, worst, onSelect, className }: FlowProps) {
   const { ref, width } = useBox<HTMLDivElement>();
   return (
     <div ref={ref} className={cn("flex h-full min-w-0 flex-col", className)}>
       {width > 0 &&
         (width < NARROW ? (
-          <StepList steps={steps} worst={worst} />
+          <StepList {...{ steps, worst, onSelect }} />
         ) : (
           <>
             <ol
@@ -46,7 +73,9 @@ export function Flow({ steps, worst, className }: FlowProps) {
                   <span className="block text-[15px] font-semibold">
                     {step.name}
                   </span>
-                  <b className="type-number block">{count(step.users)}</b>
+                  <b className="type-number block">
+                    <Reached {...{ steps, k, onSelect }} />
+                  </b>
                   <small
                     className={cn(
                       "text-[13px]",
@@ -60,7 +89,7 @@ export function Flow({ steps, worst, className }: FlowProps) {
                 </li>
               ))}
             </ol>
-            <FlowShape steps={steps} worst={worst} words />
+            <FlowShape {...{ steps, worst, onSelect }} words />
           </>
         ))}
     </div>
@@ -89,7 +118,9 @@ export function MiniFlow({ steps, worst, className }: FlowProps) {
   );
 }
 
-function StepList({ steps, worst }: Pick<FlowProps, "steps" | "worst">) {
+type Drawn = Pick<FlowProps, "steps" | "worst" | "onSelect">;
+
+function StepList({ steps, worst, onSelect }: Drawn) {
   const most = Math.max(1, steps[0]?.users ?? 1);
   return (
     <ol className="grid gap-[22px]">
@@ -97,7 +128,9 @@ function StepList({ steps, worst }: Pick<FlowProps, "steps" | "worst">) {
         <li key={k}>
           <p className="flex items-baseline justify-between gap-4 text-base font-semibold">
             <span>{step.name}</span>
-            <b className="type-number !text-2xl">{count(step.users)}</b>
+            <b className="type-number !text-2xl">
+              <Reached {...{ steps, k, onSelect }} />
+            </b>
           </p>
           <div className="flex h-[58px]">
             <i
@@ -105,17 +138,12 @@ function StepList({ steps, worst }: Pick<FlowProps, "steps" | "worst">) {
               style={{ width: `${(100 * step.users) / most}%` }}
             />
             {k > 0 && step.lost > 0 && (
-              <em
-                className={cn(
-                  "overflow-hidden whitespace-nowrap px-2.5 py-2 text-sm font-semibold not-italic",
-                  k === worst
-                    ? "bg-hot text-on-hot"
-                    : "bg-muted text-muted-foreground",
-                )}
-                style={{ width: `${(100 * step.lost) / most}%` }}
-              >
-                {step.lost / most > 0.3 && `${count(step.lost)} stopped`}
-              </em>
+              <Stopped
+                lost={step.lost}
+                share={step.lost / most}
+                worst={k === worst}
+                onSelect={onSelect && (() => onSelect(k, true))}
+              />
             )}
           </div>
           {k > 0 && (
@@ -136,11 +164,45 @@ function StepList({ steps, worst }: Pick<FlowProps, "steps" | "worst">) {
   );
 }
 
+/** How many people stopped before a step, in a list. */
+function Stopped({
+  lost,
+  share,
+  worst,
+  onSelect,
+}: {
+  lost: number;
+  share: number;
+  worst: boolean;
+  onSelect?: () => void;
+}) {
+  const words = share > 0.3 && `${count(lost)} stopped`;
+  const look = {
+    className: cn(
+      "flex overflow-hidden whitespace-nowrap px-2.5 py-2 text-sm font-semibold not-italic",
+      worst ? "bg-hot text-on-hot" : "bg-muted text-muted-foreground",
+    ),
+    style: { width: `${100 * share}%` },
+  };
+  if (!onSelect) return <em {...look}>{words}</em>;
+  return (
+    <button
+      type="button"
+      aria-label={lostName(lost)}
+      onClick={onSelect}
+      {...look}
+    >
+      {words}
+    </button>
+  );
+}
+
 function FlowShape({
   steps,
   worst,
+  onSelect,
   words = false,
-}: Pick<FlowProps, "steps" | "worst"> & { words?: boolean }) {
+}: Drawn & { words?: boolean }) {
   const { ref, width, height } = useBox<HTMLDivElement>();
   const most = Math.max(1, steps[0]?.users ?? 1);
   const [shares] = useTween([steps.map((step) => step.users / most)]);
@@ -160,17 +222,24 @@ function FlowShape({
     .map((_, k) => (k < last ? `H${bend(k)}${down(k)}` : `H${width}`))
     .join("");
 
+  const isReady = width > 0 && height > 0 && y.length === steps.length;
+  /** Where people leave before step k: from the bend to the next one. */
+  const sidesOf = (k: number) => ({
+    left: k * column,
+    width: (k < last ? bend(k) : width) - k * column,
+  });
+
   return (
     <div
       ref={ref}
-      aria-hidden="true"
       // On a small screen, the page leaves its height to the figure.
       className={cn("relative flex-1", words ? "min-h-[360px]" : "min-h-0")}
     >
-      {width > 0 && height > 0 && y.length === steps.length && (
+      {isReady && (
         <svg
           width={width}
           height={height}
+          aria-hidden="true"
           className="absolute inset-0 block overflow-visible"
         >
           {steps.map((step, k) =>
@@ -194,7 +263,7 @@ function FlowShape({
                   lost={step.lost}
                   x={k * column + 14}
                   y={y[k - 1]}
-                  width={(k < last ? bend(k) : width) - k * column - 14}
+                  width={sidesOf(k).width - 14}
                   room={y[k] - y[k - 1]}
                   worst={k === worst}
                 />
@@ -202,6 +271,26 @@ function FlowShape({
             )}
         </svg>
       )}
+      {isReady &&
+        onSelect &&
+        steps.map((step, k) =>
+          k && step.lost ? (
+            <button
+              key={k}
+              type="button"
+              title={FOLLOW}
+              aria-label={lostName(step.lost)}
+              onClick={() => onSelect(k, true)}
+              style={{
+                ...sidesOf(k),
+                top: y[k - 1],
+                // A thin layer is still wide enough for a finger.
+                height: Math.max(24, y[k] - y[k - 1]),
+              }}
+              className="absolute cursor-needle transition-colors hover:bg-foreground/10"
+            />
+          ) : null,
+        )}
     </div>
   );
 }
