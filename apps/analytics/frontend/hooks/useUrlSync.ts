@@ -14,6 +14,7 @@ const QUESTIONS = [
   '/paths',
   '/people',
   '/events',
+  '/query-studio',
   '/pivot',
 ]
 
