@@ -14,7 +14,7 @@ const IN_LINE = 25 // events with some room between them
 export function Visits({ visits }: { visits: Visit[] }) {
   const [open, setOpen] = useState(() => placeOfVisit(visits))
   const [isWhole, setWhole] = useState(false)
-  const { paint } = usePaint(EVENT)
+  const paint = usePaint(EVENT)
   const now = clock()
   const hasYears = visits.some(([{ at }]) => !isThisYear(at, now))
   // On a phone, what we know of them comes after: it must not be too far.
@@ -44,7 +44,7 @@ export function Visits({ visits }: { visits: Visit[] }) {
                         'h-3 max-w-3 flex-1',
                         visit.length <= IN_LINE && 'rounded-[2px]'
                       )}
-                      style={{ background: paint(name).fill }}
+                      style={{ background: paint(name) }}
                     />
                   ))}
                 </span>
@@ -66,7 +66,7 @@ export function Visits({ visits }: { visits: Visit[] }) {
 /** What they did in a visit. Each event says all it knows. */
 function Moments({ visit }: { visit: Visit }) {
   const [open, setOpen] = useState(-1)
-  const { paint } = usePaint(EVENT)
+  const paint = usePaint(EVENT)
   const known = useProperties()
   return (
     <ol className="pb-3.5 pl-(--day) pt-2">
@@ -87,7 +87,7 @@ function Moments({ visit }: { visit: Visit }) {
             <i
               aria-hidden="true"
               className="mr-2 size-[9px] shrink-0 rounded-[2px]"
-              style={{ background: paint(name).fill }}
+              style={{ background: paint(name) }}
             />
             {name}
           </button>

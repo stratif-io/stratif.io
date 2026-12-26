@@ -7,9 +7,9 @@ Trends answers "Is this going up or down?".
 
 > How many **events** per **week**, **by event**, between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 
-![Trends: events per week, one layer for each event](/screenshots/trends.webp)
+![Trends: events per week, a curve for all of them, then a row of rings for each event](/screenshots/trends.webp)
 
-The answer gives the total and how it changed since the period before. Then it names what comes first and, by week or longer, the biggest jump, which is marked on the chart.
+The answer says what comes first, then the total and how it changed since the period before. When something is unusual, it says that too, and the chart marks it in red: a value that goes far over its usual share for a while or, by week or longer, the biggest jump.
 
 ## What you can count
 
@@ -24,11 +24,17 @@ Only the properties that you [mapped as numbers](/analytics/connecting-a-warehou
 
 ## Split it
 
-**by event** separates the total into layers, one for each event. Choose any other property, the hour of the day or the day of the week, or **all together** for a single line.
+**by event** draws everything together as a curve, then a row for each event, on the same dates. The bigger the ring, the higher the number. Point at a week, or press the arrow keys, to read its numbers.
 
-The most common values have their own layer, and the rest are put together at the top.
+Choose any other property, the hour of the day or the day of the week, or **all together** for the curve alone.
 
-Layers add up to the total, so they are only used when that is true. A person can use two devices in the same week, and an average is never a sum: stratif.io then draws a small chart for each value, with its own scale.
+The three most common values have a colour, the same on every page. The others are grey, and the last row puts the rarest together.
+
+When rings would be too close to each other, as with the days of three months, each row becomes a ribbon: the thicker it is, the higher the number.
+
+A person can use two devices in the same week. They are then in both rows, and only once in the curve. Such rows cannot be added up, so the rarest values are left out, and the chart says how many.
+
+An average has no size, and neither has a number under zero. stratif.io then draws a small chart for each value, with its own scale.
 
 ## Take it further
 

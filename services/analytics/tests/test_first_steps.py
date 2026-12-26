@@ -1,0 +1,42 @@
+"""Which events make a way, from how many people do one before the other."""
+
+from services.analytics.services.first_steps import way_through
+
+
+def seen(events: dict[str, tuple[int, int]], before: dict[tuple[str, str], int]):
+    """The rows of the query: each event with itself, then the pairs."""
+    alone = [(name, name, people, times) for name, (people, times) in events.items()]
+    return alone + [(*pair, people, people) for pair, people in before.items()]
+
+
+def test_a_way_starts_with_what_most_people_do_once():
+    """What they do every day marks no progress."""
+    events = {"open": (980, 17_000), "sign up": (1300, 1300), "pay": (210, 210)}
+    before = {("sign up", "open"): 980, ("open", "pay"): 200, ("sign up", "pay"): 210}
+    assert way_through(seen(events, before)) == ["sign up", "open", "pay"]
+
+
+def test_what_most_people_do_first_comes_first():
+    """Fewer people are enrolled than hand in their work, but it comes before."""
+    events = {"hand in": (869, 900), "enrol": (559, 559)}
+    before = {("enrol", "hand in"): 425, ("hand in", "enrol"): 12}
+    assert way_through(seen(events, before)) == ["enrol", "hand in"]
+
+
+def test_what_almost_nobody_does_is_no_step():
+    """Twelve visitors read the terms, all of them before anything else."""
+    events = {"terms": (12, 12), "home": (766, 1000), "sign up": (92, 95)}
+    before = {("terms", "home"): 12, ("home", "sign up"): 91}
+    assert way_through(seen(events, before)) == ["home", "sign up"]
+
+
+def test_two_events_that_nobody_does_one_after_the_other_make_no_way():
+    events = {"open": (500, 5000), "close": (400, 400)}
+    assert way_through(seen(events, {})) == []
+
+
+def test_four_steps_are_enough():
+    names = ["a", "b", "c", "d", "e"]
+    events = {name: (100 - i, 100 - i) for i, name in enumerate(names)}
+    before = {(a, b): 50 for i, a in enumerate(names) for b in names[i + 1 :]}
+    assert way_through(seen(events, before)) == ["a", "b", "c", "d"]

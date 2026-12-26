@@ -1,4 +1,4 @@
-import { Compare, type Paint } from '@stratif-io/design-system'
+import { Compare } from '@stratif-io/design-system'
 import type { Trend } from '../answer'
 import type { Measure } from '../measures'
 
@@ -7,12 +7,12 @@ const MOST = 12
 interface SmallChartsProps {
   trend: Trend
   measure: Measure
-  paint: (name: string) => Paint
+  paint: (name: string) => string
 }
 
-/** One chart per value, for the numbers that nobody can add up. */
+/** One curve per value, for the numbers that have no size: an average, a loss. */
 export function SmallCharts({ trend, measure, paint }: SmallChartsProps) {
-  const { series, labels, ticks } = trend
+  const { series, labels, ticks, open } = trend
   return (
     <div className="grid auto-rows-fr grid-cols-4 gap-x-9 gap-y-7 max-[1180px]:grid-cols-2 max-desk:grid-cols-1">
       {series.slice(0, MOST).map(({ name, values, total }) => (
@@ -27,8 +27,9 @@ export function SmallCharts({ trend, measure, paint }: SmallChartsProps) {
             now={values}
             labels={labels}
             ticks={ticks}
+            open={open}
             format={measure.format}
-            colour={paint(name).fill}
+            colour={paint(name)}
             className="min-h-[120px] flex-1 max-desk:h-[150px] max-desk:flex-none"
           />
         </section>

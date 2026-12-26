@@ -1,0 +1,101 @@
+"""What goes with an event that matters: what people do before it, more than the others."""
+
+from services.analytics.analyses.analysis import Analysis, Answer, Column
+from services.analytics.analyses.asked import Asked
+from services.analytics.analyses.chance import CHANCE, strength
+from services.analytics.analyses.words import Event, people, percent
+
+MOST = 20
+ENOUGH = 10, 0.2  # people, or a share of them all where there are few
+WARNING = "One goes with the other: it may not be the reason."
+COLUMNS = [
+    Column("Event", "text"),
+    Column("Without it", "percent"),
+    Column("With it", "percent"),
+    Column("People"),
+]
+
+
+def sql(asked: Asked) -> str:
+    """What people do after the goal says nothing about it, and is left out."""
+    return f"""
+        WITH marked AS (
+            SELECT
+                user_id, timestamp, event_name,
+                MIN(CASE WHEN {asked.did("event")} THEN timestamp END)
+                    OVER (PARTITION BY user_id) AS goal_at
+            FROM events
+            WHERE {asked.in_period} AND {asked.fits}
+        )
+        SELECT
+            event_name,
+            COUNT(DISTINCT user_id) AS did,
+            COUNT(DISTINCT CASE WHEN goal_at IS NOT NULL THEN user_id END) AS reached,
+            (SELECT COUNT(DISTINCT user_id) FROM marked) AS everybody,
+            (
+                SELECT COUNT(DISTINCT CASE WHEN goal_at IS NOT NULL THEN user_id END)
+                FROM marked
+            ) AS all_reached
+        FROM marked
+        WHERE NOT ({asked.did("event")}) AND (goal_at IS NULL OR timestamp <= goal_at)
+        GROUP BY event_name
+        ORDER BY did DESC, event_name
+    """
+
+
+def answer(asked: Asked, rows: list[tuple]) -> Answer:
+    goal = asked.words["event"]
+    signals = []
+    everybody, all_reached = map(int, rows[0][3:])
+    enough = min(ENOUGH[0], ENOUGH[1] * everybody)
+    if 0 < all_reached < enough:
+        return Answer(
+            title=f"Only {people(all_reached)} did “{goal}”",
+            detail="This is too few to say what goes with it.",
+            columns=COLUMNS,
+            rows=[],
+        )
+    for event, *numbers in rows:
+        did, reached, *_ = map(int, numbers)
+        others, others_reached = everybody - did, all_reached - reached
+        weight = strength(did, reached, everybody, all_reached)
+        # What one person does is chance too.
+        if weight > CHANCE and did >= enough:
+            row = [event, others_reached / others, reached / did, did]
+            signals.append((weight, row))
+    signals.sort(key=lambda signal: -signal[0])
+    best = [row for _, row in signals[:MOST]]
+    return Answer(
+        title=_title(goal, best),
+        detail=_detail(goal, best),
+        columns=COLUMNS,
+        rows=best,
+    )
+
+
+def _title(goal: str | None, signals: list[list]) -> str:
+    if not signals:
+        return f"Nothing tells those who do “{goal}” from the others"
+    event, _, share, _ = signals[0]
+    return f"{percent(share, 1)} of those who do “{event}” then do “{goal}”"
+
+
+def _detail(goal: str | None, signals: list[list]) -> str:
+    if not signals:
+        return f"No other event comes before “{goal}” more often than without it."
+    event, others, *_ = signals[0]
+    if not others:
+        return f"Nobody does it without “{event}”. {WARNING}"
+    return f"Only {percent(others, 1)} of the others do it. {WARNING}"
+
+
+ANALYSIS = Analysis(
+    section="Conversion",
+    name="Signals",
+    question="What do people do before {event}, more than the others,",
+    words={"event": Event()},
+    sql=sql,
+    answer=answer,
+    figure="ranks",
+    icon="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16",
+)

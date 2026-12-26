@@ -1,5 +1,6 @@
 import { count, percent, type CurvesProps } from '@stratif-io/design-system'
 import { bucketNames, bucketOf } from '@/lib/buckets'
+import { mean, sum } from '@/lib/numbers'
 import { people } from '@/lib/words'
 import type { RetentionCohort } from '@/types'
 import type { Unit } from './units'
@@ -15,6 +16,8 @@ const FAR = 30 // the server follows days further than anybody reads
 const SIDE = 3 // rows on each side of a change
 const EARLY = [1, 2, 3, 4] // the units where a change shows
 const BIG = 0.05
+// Standard errors. High: among many places to cut, chance alone makes one look good.
+const SURE = 3
 
 /** Who comes back, and since when it is not like before. */
 export function retentionOf(cohorts: RetentionCohort[], unit: Unit) {
@@ -50,30 +53,39 @@ export function retentionOf(cohorts: RetentionCohort[], unit: Unit) {
 const isOver = (back: number | null | undefined) => back !== null && back !== undefined
 /** The furthest of the first units that these people can speak for. */
 const furthest = (isKnown: (unit: number) => boolean) => Math.max(1, ...EARLY.filter(isKnown))
-const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 
 /** Those who have lived this unit to its end. */
 const known = (rows: Arrival[], unit: number) => rows.filter(({ back }) => isOver(back[unit - 1]))
 
-/** The share of all these people who came back in a unit, when it is over for some of them. */
-function share(rows: Arrival[], unit: number): number | null {
+/** How many people have lived a unit to its end, and the share of them who came back in it. */
+function lived(rows: Arrival[], unit: number) {
   const over = known(rows, unit)
-  if (!over.length) return null
-  return sum(over.map(({ back }) => back[unit - 1]!)) / sum(over.map(({ size }) => size))
+  const all = sum(over.map(({ size }) => size))
+  return { all, share: all ? sum(over.map(({ back }) => back[unit - 1]!)) / all : null }
+}
+
+const share = (rows: Arrival[], unit: number) => lived(rows, unit).share
+
+/** How much more people come back in a unit, and how many standard errors it makes. */
+function gapOf(before: Arrival[], since: Arrival[], unit: number) {
+  const [a, b] = [lived(before, unit), lived(since, unit)]
+  if (a.share === null || b.share === null) return []
+  const gain = b.share - a.share
+  const both = (a.all * a.share + b.all * b.share) / (a.all + b.all)
+  const error = Math.sqrt(both * (1 - both) * (1 / a.all + 1 / b.all))
+  return [{ gain, errors: gain && gain / error }]
 }
 
 /** Where to cut, so that the people on each side are the least alike. */
 function turnOf(rows: Arrival[]) {
   let best = { at: -1, gain: 0, weight: 0 }
   for (let at = SIDE; at <= rows.length - SIDE; at++) {
-    const gains = EARLY.flatMap((unit) => {
-      const [before, since] = [share(rows.slice(0, at), unit), share(rows.slice(at), unit)]
-      return before === null || since === null ? [] : [since - before]
-    })
-    const gain = gains.length ? sum(gains) / gains.length : 0
+    const gaps = EARLY.flatMap((unit) => gapOf(rows.slice(0, at), rows.slice(at), unit))
+    const gain = mean(gaps.map((gap) => gap.gain))
+    const isSure = Math.abs(mean(gaps.map((gap) => gap.errors))) > SURE
     // The same change is surer in the middle, with many rows on each side.
     const weight = Math.abs(gain) * Math.sqrt(at * (rows.length - at))
-    if (Math.abs(gain) > BIG && weight > best.weight) best = { at, gain, weight }
+    if (isSure && Math.abs(gain) > BIG && weight > best.weight) best = { at, gain, weight }
   }
   return best
 }

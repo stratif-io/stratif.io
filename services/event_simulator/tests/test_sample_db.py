@@ -46,10 +46,14 @@ def test_last_week_always_has_data(sample, age_in_days):
 
 
 def test_the_sample_covers_the_days_asked_for(sample):
-    """Presets carry their own dates (six years for the default one)."""
+    """Presets carry their own dates (six years for the default one).
+
+    A day more or less: it is seeded in UTC, and read on the clock of the machine.
+    """
     with duckdb.connect(str(sample), read_only=True) as conn:
         query = "SELECT date_diff('day', min(timestamp), max(timestamp)) FROM events"
-        assert conn.execute(query).fetchone() == (30,)
+        [(days,)] = conn.execute(query).fetchall()
+        assert days == pytest.approx(30, abs=1)
 
 
 def test_nothing_happens_in_the_future(sample):

@@ -65,6 +65,14 @@
   --shadow-lift: var(--lift);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
+  /* What the last answer had, and this one does not: lib/use-leaving.ts */
+  --animate-leave: leave 160ms ease-out forwards;
+  @keyframes leave {
+    to {
+      opacity: 0;
+    }
+  }
+
   /* From this width up, things stand side by side */
   --breakpoint-tablet: 640px;
   /* From this width up, the menu stays beside the page */
@@ -132,7 +140,6 @@ body {
   --tone-6: 174 77.8% 35.3%;
   --tone-7: 173.2 57.4% 45.1%;
   --tone-8: 173.1 55.1% 53.7%;
-  --tone-other: 203.1 12.1% 79%;
   --on-tone-1: var(--background);
   --on-tone-2: var(--background);
   --on-tone-3: var(--background);
@@ -141,7 +148,12 @@ body {
   --on-tone-6: var(--foreground);
   --on-tone-7: var(--foreground);
   --on-tone-8: var(--foreground);
-  --on-tone-other: var(--foreground);
+
+  /* The three most common values of a property, and all the others */
+  --value-1: 215.3 59.8% 35.1%;
+  --value-2: 39.6 72.3% 43.9%;
+  --value-3: 263.2 54.3% 58.8%;
+  --value-other: 218.8 8.2% 59.4%;
 
   /* A share, from nothing to the highest */
   --heat-0: 169.3 46.7% 88.2%;
@@ -208,7 +220,6 @@ body {
   --tone-6: 172.2 48.2% 56.1%;
   --tone-7: 171.9 57.1% 67.1%;
   --tone-8: 170.9 75.4% 77.6%;
-  --tone-other: 218.2 7.6% 28.4%;
   --on-tone-1: 0 0% 100%;
   --on-tone-2: 0 0% 100%;
   --on-tone-3: 0 0% 100%;
@@ -217,7 +228,11 @@ body {
   --on-tone-6: 220 13% 4.5%;
   --on-tone-7: 220 13% 4.5%;
   --on-tone-8: 220 13% 4.5%;
-  --on-tone-other: var(--foreground);
+
+  --value-1: 212 76% 47.5%;
+  --value-2: 44.8 98.8% 32.2%;
+  --value-3: 261.9 75.4% 72.9%;
+  --value-other: 220 6.7% 44.1%;
 
   --heat-0: 175.2 35.2% 13.9%;
   --heat-1: var(--tone-1);

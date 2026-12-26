@@ -1,4 +1,4 @@
-import { percent } from '@stratif-io/design-system'
+import { count, percent } from '@stratif-io/design-system'
 import {
   COLUMN,
   bucketNames,
@@ -8,11 +8,13 @@ import {
   cutEnds,
   openEnds,
 } from '@/lib/buckets'
-import { valueName, type Property } from '@/lib/conditions'
+import { allOf, valueName, withArticle, type Property } from '@/lib/conditions'
+import { sum } from '@/lib/numbers'
 import type { Period } from '@/lib/period'
 import { capital, changeOf, versus } from '@/lib/words'
 import type { Granularity } from '@/types'
 import { saidMeasure, type Measure } from './measures'
+import { jumpOf, movedOf, outlierOf } from './news'
 
 type Row = Record<string, unknown>
 
@@ -23,37 +25,29 @@ export interface TrendInput {
   unit: Granularity
   period: Period | null
   now: Date
-  /** The values of the split over the year, the most common first. */
-  order: string[]
   /** One row per unit and value. */
   parts: Row[]
   /** One row per unit, and one per value, when the parts do not add up by themselves. */
   whole?: Row[]
   totals?: Row[]
   total?: number
-  /** The same numbers, one period earlier. */
-  before?: { total: number; totals: Row[] } | null
+  /** The same total, one period earlier. */
+  before?: number | null
 }
 
+/** One value of the split. */
 export interface Line {
   name: string
   values: number[]
   total: number
-  change: number | null
-  /** Several values put together. */
-  isOthers?: boolean
 }
 
-const LAYERS = 8 // as many as there are tones
-const BIG = 0.08 // smaller jumps happen every week
 const CLOSE = 0.01
 const LEVEL = { up: 'higher', down: 'lower', same: 'the same' }
 
-const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
-
 /** What the server says about a measure over time, ready to be drawn and to be said. */
 export function trendOf(input: TrendInput) {
-  const { measure, split, unit, period, now, order, parts, whole, before } = input
+  const { measure, split, unit, period, now, parts } = input
   const number = (row: Row) => Number(row[measure.column] ?? 0)
   const nameOf = (row: Row) => (split ? valueName(split, row[split.name]) : '')
 
@@ -80,24 +74,34 @@ export function trendOf(input: TrendInput) {
     byName.get(name)!.push(row)
   }
   const totalOf = new Map(input.totals?.map((row) => [nameOf(row), number(row)]))
-  const earlier = new Map(before?.totals.map((row) => [nameOf(row), number(row)]))
   const series = [...byName]
     .map(([name, rows]): Line => {
       const values = fill(rows)
-      const total = totalOf.get(name) ?? sum(values)
-      return { name, values, total, change: changeOf(total, earlier.get(name)) }
+      return { name, values, total: totalOf.get(name) ?? sum(values) }
     })
     .filter((line) => line.total)
     .sort((a, b) => b.total - a.total)
 
-  const stacked = names.map((_, i) => sum(series.map(({ values }) => values[i])))
-  const all = whole ? fill(whole) : stacked
+  const added = names.map((_, i) => sum(series.map(({ values }) => values[i])))
+  const all = input.whole ? fill(input.whole) : added
   const total = input.total ?? sum(all)
-  const addsUp = all.every((value, i) => Math.abs(stacked[i] - value) <= CLOSE * value)
-  const apart =
-    Boolean(split) && !(measure.adds === 'always' || (measure.adds === 'maybe' && addsUp))
+  const addsUp = all.every((value, i) => Math.abs(added[i] - value) <= CLOSE * value)
+  const apart = !(measure.adds === 'always' || (measure.adds === 'maybe' && addsUp))
+  // An average has no size, and neither has a number under zero.
+  const hasSizes =
+    !(measure.adds === 'never' && measure.isLevel) &&
+    series.every(({ values }) => values.every((value) => value >= 0))
 
-  const jump = jumpOf(all, open, unit)
+  const whole = [...names.keys()].slice(open.first ? 1 : 0, open.last ? -1 : undefined)
+  const isRough = unit === 'hour' || unit === 'day' // the night, the weekend
+  const isSplit = Boolean(split) && hasSizes && series.length > 0
+  const outlier = isSplit ? outlierOf({ series, all, whole }) : undefined
+  const jump = outlier || isRough ? undefined : jumpOf({ all, whole })
+  const moved = isSplit ? movedOf({ series, all, whole }) : undefined
+
+  const things = `of the ${measure.word}`
+  const said = totalSaid(measure, total, input.before, period)
+  const first = split && series[0]
   return {
     names,
     labels,
@@ -106,12 +110,27 @@ export function trendOf(input: TrendInput) {
     series,
     all,
     total,
+    /** The parts overlap: nobody can add them up. */
     apart,
-    /** What a drawing in layers shows, from the ground up. */
-    figure: layersOf(series, order),
-    mark: jump && { at: jump.at, text: `+${percent(jump.size)} in one ${unit}` },
-    title: titleOf(measure, total, before?.total, period),
-    detail: [lead(input, series, total), jump && rise(labels[jump.at], jump.size, unit)]
+    /** Each number is a size, that can be drawn as one. */
+    hasSizes,
+    /** The one thing to look at: a unit of the whole, or of one value. */
+    mark: outlier
+      ? { at: outlier.at, name: outlier.name, text: measure.format(outlier.value) }
+      : jump && { at: jump.at, text: `+${percent(jump.size)} in one ${unit}` },
+    title: isSplit ? winner(input, series, total, apart) : said,
+    detail: [
+      isSplit
+        ? `${said}.`
+        : first &&
+          `${opening(split, first.name)} is the highest, with ${measure.format(first.total)}.`,
+      outlier &&
+        `${opening(split, outlier.name)} stands out ${when(labels[outlier.at], unit)}: ${saidMeasure(measure, outlier.value)}, against ${measure.format(outlier.usual)} ${unit === 'day' ? 'on' : 'in'} a usual ${unit}.`,
+      jump &&
+        `The biggest jump is ${unit === 'week' ? 'the' : 'in'} ${labels[jump.at]}: +${percent(jump.size)}.`,
+      moved &&
+        `${opening(split, moved.name)} went from ${percent(moved.from)} ${things} in the first ${unit}s to ${percent(moved.to)} in the last ones.`,
+    ]
       .filter(Boolean)
       .join(' '),
   }
@@ -119,10 +138,19 @@ export function trendOf(input: TrendInput) {
 
 export type Trend = ReturnType<typeof trendOf>
 
-function titleOf(
+/** A value at the start of a sentence. The name of an event stays as it is. */
+function opening(split: Property | null, name: string) {
+  const said = withArticle(name)
+  return split?.name !== 'event_name' && /^(the .+|[\p{Ll} ]+)$/u.test(said) ? capital(said) : name
+}
+
+const when = (label: string, unit: Granularity) =>
+  `${unit === 'hour' || unit === 'day' ? 'on' : unit === 'week' ? 'in the' : 'in'} ${label}`
+
+function totalSaid(
   measure: Measure,
   total: number,
-  before: number | undefined,
+  before: number | null | undefined,
   period: Period | null
 ) {
   const change = period && changeOf(total, before)
@@ -132,47 +160,23 @@ function titleOf(
     : `${saidMeasure(measure, total)}${compared}`
 }
 
-/** Which value comes first. */
-function lead({ measure, split }: TrendInput, [first]: Line[], total: number) {
-  if (!split || !first) return ''
+const NECK = 0.1 // of the first one
+const FEW = 0.3
+const MANY = 10
+
+/** Who comes first. */
+function winner({ measure, split }: TrendInput, series: Line[], total: number, apart: boolean) {
+  const [first, second] = series
   const share = percent(first.total / total)
-  if (measure.adds === 'never')
-    return `${capital(first.name)} is the highest, with ${measure.format(first.total)}.`
-  if (split.name !== 'event_name') return `${capital(first.name)} comes first, with ${share}.`
-  return measure.adds === 'maybe'
-    ? `${first.name} was done by ${share} of them.`
-    : `${first.name} makes ${share} of them.`
-}
-
-/** The unit that gained the most on the one before. Both have to be whole. */
-function jumpOf(all: number[], open: { first: boolean; last: boolean }, unit: Granularity) {
-  if (unit === 'hour' || unit === 'day') return undefined // the night, the weekend
-  let best: { at: number; size: number } | undefined
-  const last = all.length - (open.last ? 1 : 0)
-  for (let at = open.first ? 2 : 1; at < last; at++) {
-    const size = changeOf(all[at], all[at - 1]) ?? 0
-    if (size > BIG && size > (best?.size ?? 0)) best = { at, size }
-  }
-  return best
-}
-
-const rise = (label: string, size: number, unit: Granularity) =>
-  `The biggest jump is ${unit === 'week' ? 'the' : 'in'} ${label}: +${percent(size)}.`
-
-function layersOf(series: Line[], order: string[]): Line[] {
-  const main = series.slice(0, series.length > LAYERS ? LAYERS - 1 : LAYERS)
-  const others = series.slice(main.length)
-  const rank = ({ name }: Line) => (order.includes(name) ? order.indexOf(name) : Infinity)
-  main.sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)))
-  if (!others.length) return main
-  return [
-    ...main,
-    {
-      name: `${others.length} others`,
-      values: others[0].values.map((_, i) => sum(others.map(({ values }) => values[i]))),
-      total: sum(others.map(({ total }) => total)),
-      change: null,
-      isOthers: true,
-    },
-  ]
+  const name = opening(split, first.name)
+  const isEvent = split!.name === 'event_name'
+  if (!apart && first.total > total / 2)
+    return `Mostly ${withArticle(first.name)}: ${share} of the ${measure.word}`
+  // Close to each other, and never more than five points apart.
+  if (second && first.total - second.total < NECK * Math.min(first.total, total / 2))
+    return `${name} and ${withArticle(second.name)} are neck and neck: ${share} and ${percent(second.total / total)}`
+  if (series.length > MANY && first.total < FEW * total)
+    return `No clear winner among ${allOf(split!.label).replace('all', `${count(series.length)}${isEvent ? ' different' : ''}`)}: ${withArticle(first.name)} comes first, with ${share}`
+  const how = isEvent && measure.adds === 'maybe' ? 'done by' : 'with'
+  return `${name} comes first, ${how} ${share} of the ${measure.word}`
 }

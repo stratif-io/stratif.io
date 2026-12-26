@@ -9,7 +9,7 @@ export function useRetention(unit: Unit) {
   const query = useAnswer('retention', [unit], async (asked) => {
     const { data, sql } = await fetchRetention(
       { ...asked, granularity: unit },
-      { meta: { cardName: 'Retention', querySnippet: `who came back each ${unit}` } }
+      { meta: { cardName: 'Cohorts', querySnippet: `who came back each ${unit}` } }
     )
     return { data, unit, sql: mainSql(sql) }
   })

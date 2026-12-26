@@ -45,7 +45,7 @@ The script runs on Linux, and on macOS 14 or later. [The installation guide](htt
 Each page is [a question in plain words](https://docs.stratif.io/analytics/asking-a-question/). Click a word to change it, and the answer follows.
 
 <p>
-  <a href="https://docs.stratif.io/analytics/trends/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/trends-dark.webp" /><img src="docs/trends-light.webp" alt="What is growing? 308,677 events, 56% more than in the 13 weeks before, with one layer for each kind of event." width="406" /></picture></a>&emsp;
+  <a href="https://docs.stratif.io/analytics/trends/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/trends-dark.webp" /><img src="docs/trends-light.webp" alt="What is growing? 308,677 events, 56% more than in the 13 weeks before: a curve for all of them, and a row of rings for each plan." width="406" /></picture></a>&emsp;
   <a href="https://docs.stratif.io/analytics/funnel/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/funnel-dark.webp" /><img src="docs/funnel-light.webp" alt="Where do people stop? 2,521 of the 4,032 people who created a project never invited a teammate." width="406" /></picture></a>
 </p>
 
@@ -59,11 +59,15 @@ Each page is [a question in plain words](https://docs.stratif.io/analytics/askin
   <a href="https://docs.stratif.io/analytics/sql/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sql-dark.webp" /><img src="docs/sql-light.webp" alt="Can I trust this number? The query behind the chart, where each word of the question has its place." width="406" /></picture></a>
 </p>
 
-The guide has a page for each: [trends](https://docs.stratif.io/analytics/trends/), [funnels](https://docs.stratif.io/analytics/funnel/), [retention](https://docs.stratif.io/analytics/retention/), [paths](https://docs.stratif.io/analytics/paths/), [people](https://docs.stratif.io/analytics/people/) and [SQL](https://docs.stratif.io/analytics/sql/). There is also an [overview](https://docs.stratif.io/analytics/overview/) of your main numbers, your [raw events](https://docs.stratif.io/analytics/events/), and [pivot tables](https://docs.stratif.io/analytics/pivot/).
+The guide has a page for each: [trends](https://docs.stratif.io/analytics/trends/), [funnels](https://docs.stratif.io/analytics/funnel/), [retention](https://docs.stratif.io/analytics/retention/), [paths](https://docs.stratif.io/analytics/paths/), [people](https://docs.stratif.io/analytics/people/) and [SQL](https://docs.stratif.io/analytics/sql/). [Five more](https://docs.stratif.io/analytics/more-questions/) say where people come from, how long they take, how often they come, who leaves, and what goes with a purchase. There is also an [overview](https://docs.stratif.io/analytics/overview/) of your main numbers, your [raw events](https://docs.stratif.io/analytics/events/), and [pivot tables](https://docs.stratif.io/analytics/pivot/).
 
 ## Connect your database
 
-**DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks.** All it takes is a table with one row for each event: who, what and when.
+**DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks.** stratif.io looks for your events by itself, and shows what it found before it uses it.
+
+- **Umami, Segment or RudderStack**: it knows their tables, and the setup is ready
+- **The database of your own product**: it finds who the people are, and each date that says what they did, such as `orders.paid_at`. You correct what is wrong
+- **One table of events, or a query of yours**: all it takes is who, what and when
 
 | user_id        | event_name    | timestamp           | plan     |
 | -------------- | ------------- | ------------------- | -------- |
@@ -71,9 +75,7 @@ The guide has a page for each: [trends](https://docs.stratif.io/analytics/trends
 | miles_ellison  | Shared report | 2026-12-13 23:51:30 | Business |
 | naoki_okada    | Shared report | 2026-12-13 23:48:21 | Team     |
 
-Your columns keep their names: you say once which one is which. Any other column can become a word of the question.
-
-stratif.io writes nothing to it by itself, but its SQL page runs what you type: give it a user who can only read. The credentials are encrypted, and stay on your machine. [How to connect each database](https://docs.stratif.io/analytics/connecting-a-warehouse/)
+No AI is needed. stratif.io writes nothing to your database by itself, but its SQL page runs what you type: give it a user who can only read. The credentials are encrypted, and stay on your machine. [How to connect each database](https://docs.stratif.io/analytics/connecting-a-warehouse/)
 
 ## Is it for you?
 

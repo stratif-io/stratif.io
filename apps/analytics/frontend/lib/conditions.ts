@@ -97,14 +97,16 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
 
 /** A value as people read it. */
 export function valueName({ name, label }: Property, value: unknown): string {
-  if (value === null || value === undefined || value === '') return `no ${label}`
+  if (value === null || value === undefined || value === '')
+    return /referr?(er|ing)/i.test(name) ? 'direct or unknown' : `no ${label}`
   const text = String(value)
   if (name === 'day_of_week') return DAYS[Number(value)] ?? text
   if (name === 'hour') return `${text}:00`
   return /country/i.test(name) && /^[A-Z]{2}$/.test(text) ? (COUNTRIES.of(text) ?? text) : text
 }
 
-const withArticle = (place: string) =>
+/** "the United States", in a sentence. */
+export const withArticle = (place: string) =>
   /^(United |Netherlands|Philippines)/.test(place) ? `the ${place}` : place
 
 /** The small word in front of a kind of property. */

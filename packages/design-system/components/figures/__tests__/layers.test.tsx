@@ -2,21 +2,23 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { withBox } from "../../../test/box";
+import { withMotion } from "../../../test/motion";
 import { Layers } from "../Layers";
 
-const figure = (more: Partial<React.ComponentProps<typeof Layers>> = {}) =>
-  render(
-    <Layers
-      layers={[
-        { name: "Page viewed", values: [100, 200, 300], fill: "teal" },
-        { name: "Signed up", values: [10, 20, 30], fill: "navy" },
-      ]}
-      labels={["week of Sep 14", "week of Sep 21", "week of Sep 28"]}
-      ticks={["Sep 14", "Sep 21", "Sep 28"]}
-      unit="events"
-      {...more}
-    />,
-  );
+const drawn = (more: Partial<React.ComponentProps<typeof Layers>> = {}) => (
+  <Layers
+    layers={[
+      { name: "Page viewed", values: [100, 200, 300], fill: "teal" },
+      { name: "Signed up", values: [10, 20, 30], fill: "navy" },
+    ]}
+    labels={["week of Sep 14", "week of Sep 21", "week of Sep 28"]}
+    ticks={["Sep 14", "Sep 21", "Sep 28"]}
+    unit="events"
+    {...more}
+  />
+);
+const figure = (more?: Partial<React.ComponentProps<typeof Layers>>) =>
+  render(drawn(more));
 const legend = () =>
   within(screen.getByRole("list"))
     .getAllByRole("listitem")
@@ -47,14 +49,63 @@ describe("Layers", () => {
     ]);
   });
 
-  it("points at the thing to look at", () => {
-    figure({ mark: { at: 1, text: "+100% in one week" } });
-    expect(screen.getByText("+100% in one week")).toBeInTheDocument();
-  });
-
   it("says when the last period is not over", () => {
     figure({ open: { first: false, last: true, isNow: true } });
     expect(screen.getByText("not over yet")).toBeInTheDocument();
+  });
+
+  it("fades it, but never everything", () => {
+    const veils = (ticks: string[]) => {
+      const { container, unmount } = figure({
+        layers: [{ name: "Signed up", values: [10, 20, 30], fill: "navy" }],
+        labels: ticks,
+        ticks,
+        open: { first: false, last: true, isNow: true },
+      });
+      const { length } = container.querySelectorAll("g.fill-background rect");
+      unmount();
+      return length;
+    };
+    expect([
+      veils(["Sep 14", "Sep 21", "Sep 28"]),
+      veils(["Sep 21", "Sep 28"]),
+    ]).toEqual([1, 0]);
+  });
+});
+
+describe("Layers with something under the ground", () => {
+  withBox(1000, 530);
+  const lifecycle = () =>
+    figure({
+      layers: [
+        { name: "Stayed", values: [0, 100, 150], fill: "navy" },
+        { name: "New", values: [300, 200, 150], fill: "teal" },
+        { name: "Gone", values: [0, -100, -50], fill: "red" },
+      ],
+      unit: "people",
+    });
+  const heights = (name: number) =>
+    document.querySelectorAll("path[style]")[name].getAttribute("d")!;
+
+  it("counts only what is above it", () => {
+    lifecycle();
+    expect(
+      screen.getByText("people, week of Sep 28").parentElement,
+    ).toHaveTextContent("300 people, week of Sep 28");
+  });
+
+  it("names it last, without a sign", () => {
+    lifecycle();
+    expect(legend()).toEqual(["New150", "Stayed150", "Gone50"]);
+  });
+
+  it("keeps the same scale on both sides", () => {
+    lifecycle();
+    // 300 people are 352.5 pixels high, and 100 are 117.5 pixels low.
+    expect([heights(1), heights(2)]).toEqual([
+      expect.stringMatching(/^M52 30C/),
+      expect.stringMatching(/^M52 382.5C.* 417 500C/),
+    ]);
   });
 });
 
@@ -67,17 +118,21 @@ describe("Layers on a phone", () => {
       [...document.querySelectorAll("svg text")].map((t) => t.textContent),
     ).toEqual(["200", "300", "Sep 14", "Sep 21", "Sep 28"]);
   });
+});
 
-  it("leaves out those that a flag would cross", () => {
-    const days = Array.from({ length: 25 }, (_, i) => `Dec ${i + 1}`);
-    const values = days.map((_, i) => (i + 1) * 100);
-    figure({
-      layers: [{ name: "Page viewed", values, fill: "teal" }],
-      labels: days,
-      ticks: days,
-      mark: { at: 1, text: "+100% in one day" },
+describe("Layers, when the numbers change", () => {
+  withBox(1000, 500);
+  withMotion();
+
+  it("does not jump out of the figure on its way to much smaller ones", () => {
+    const layer = (values: number[]) => ({
+      layers: [{ name: "Signed up", values, fill: "navy" }],
     });
-    const numbers = ["1,000", "2,000"].map((one) => screen.queryByText(one));
-    expect(numbers).toEqual([null, expect.any(Element)]);
+    const shape = () =>
+      document.querySelector("path[style]")!.getAttribute("d");
+    const { rerender } = figure(layer([1000, 2000, 3000]));
+    const before = shape();
+    rerender(drawn(layer([10, 20, 30])));
+    expect(shape()).toBe(before);
   });
 });

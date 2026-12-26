@@ -23,9 +23,9 @@ function size(change: number) {
   return `${(change > -1 && change < 0 ? Math.min(99, percents) : percents).toLocaleString('en-US')}%`
 }
 
-/** By how much a number has changed, or nothing when there is nothing to compare it with. */
+/** By how much a number has changed. Nothing if it was zero, or under: that has no percentage. */
 export function changeOf(now: number, before: number | null | undefined): number | null {
-  return before ? now / before - 1 : null
+  return before && before > 0 ? now / before - 1 : null
 }
 
 /** "+49%", "−3%", "no change". */

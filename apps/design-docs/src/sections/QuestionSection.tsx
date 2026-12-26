@@ -10,7 +10,7 @@ import {
   Sentence,
   WordMenu,
   WordPopover,
-  tone,
+  colourAt,
   type View,
 } from "@stratif-io/design-system";
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
@@ -21,7 +21,7 @@ const EVENT_WORDS = [
   ...EVENTS.map(({ name }, i) => ({
     value: name,
     label: name,
-    colour: tone(i % 2 ? 6 : 3).fill,
+    colour: colourAt(i),
     note: `${8 - i},000`,
   })),
 ];
@@ -159,7 +159,7 @@ export function QuestionSection() {
       <ComponentRow label="Door">
         <div className="grid w-full gap-8 sm:grid-cols-2">
           <Door
-            question="Where do they stop?"
+            about="Conversion"
             answer="Most people stop before Invited teammate"
             href="#question"
             onOpen={() => {}}
@@ -167,7 +167,7 @@ export function QuestionSection() {
             <MiniFlow steps={STEPS} worst={2} />
           </Door>
           <Door
-            question="Still loading"
+            about="Still loading"
             answer={null}
             href="#question"
             onOpen={() => {}}

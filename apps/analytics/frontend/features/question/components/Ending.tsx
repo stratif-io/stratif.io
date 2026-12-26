@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { WordOptions, WordPopover, count } from '@stratif-io/design-system'
+import { WordOptions, WordPopover } from '@stratif-io/design-system'
 import categories from '@/config/dimension-categories.json'
 import { useAnalytics } from '@/lib/analytics'
 import { fetchPivot } from '@/lib/api'
@@ -14,7 +14,7 @@ import {
   type Property,
 } from '@/lib/conditions'
 import { QUERY_STALE_TIME } from '@/lib/constants'
-import { capital } from '@/lib/words'
+import { capital, counted, people } from '@/lib/words'
 import { useAsk } from '../hooks/useAsk'
 import { useScope } from '../hooks/useScope'
 import { EVENT, useProperties } from '../hooks/useWarehouse'
@@ -119,8 +119,9 @@ function Values({ property, values, close, last }: ValuesProps) {
   const ask = useAsk()
 
   // Each person is one person: what tells them apart is how much they did.
-  const [measure, unit] =
-    property.name === 'user_id' ? ['count_events', 'events'] : ['unique_users', 'people']
+  const isPerson = property.name === 'user_id'
+  const measure = isPerson ? 'count_events' : 'unique_users'
+  const said = (number: number) => (isPerson ? counted(number, 'event') : people(number))
   const question = {
     ...asked,
     row_dimensions: [property.name],
@@ -144,7 +145,7 @@ function Values({ property, values, close, last }: ValuesProps) {
   const there = rows.map((row) => ({
     value: String(row[property.name]),
     label: valueName(property, row[property.name]),
-    note: `${count(Number(row[measure]))} ${unit}`,
+    note: said(Number(row[measure])),
   }))
   const gone = values.filter((value) => !there.some((option) => option.value === value))
 

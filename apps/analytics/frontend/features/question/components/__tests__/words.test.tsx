@@ -122,6 +122,12 @@ describe('Ending', () => {
     expect(words().f_country).toBe('France')
   })
 
+  it('counts one person, and not one people', async () => {
+    const { user } = page(AUTUMN, people('country', [['Malta', 1]]))
+    await user.click(await screen.findByRole('button', { name: /^Country/ }))
+    expect(await screen.findByRole('option', { name: /Malta/ })).toHaveTextContent('1 person')
+  })
+
   it('counts everybody again, whatever the condition was', async () => {
     const { user, asked } = page(`${AUTUMN}&f_country=France`)
     await user.click(await screen.findByRole('button', { name: 'Country: France' }))
