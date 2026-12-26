@@ -123,3 +123,19 @@ def test_an_event_without_a_name_has_the_one_of_its_table(api, filled, engine):
     found = api.post(f"/api/connections/{nameless}/discover", json={}).json()
     actions = {one["name"]: one["events"] for one in found["preview"]["actions"]}
     assert actions == {"opened": 1, "closed": 1, "app event": 1}
+
+
+# The samples of a warehouse often have such people, and no others.
+INVENTED = """
+    CREATE TABLE users (user_id INTEGER, email VARCHAR NULL) {end};
+    CREATE TABLE clicks (user_id INTEGER, clicked_at TIMESTAMP) {end};
+    INSERT INTO users VALUES (1, 'ann@example.com'), (2, 'bob@example.org'), (3, NULL);
+    INSERT INTO clicks VALUES (1, '2026-01-10 10:00:00'), (2, '2026-01-11 10:00:00'),
+        (3, '2026-01-12 10:00:00')
+"""
+
+
+def test_people_who_all_look_like_tests_are_the_data(api, filled, engine):
+    invented = filled(engine, INVENTED.format(end=MEMORY.get(engine, "")))
+    found = api.post(f"/api/connections/{invented}/discover", json={}).json()
+    assert found["preview"]["people"] == 3

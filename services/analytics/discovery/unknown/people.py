@@ -111,7 +111,9 @@ def _groups(base: Base, people: People) -> Iterator[tuple[Option, str, bool]]:
                 yield Option(value=column, label=said, detail=_people(count)), yes, True
         if kind == "string" and names.is_email(name):
             of_test = _says_test(text)
-            if count := base.count(people.table, of_test, "p"):
+            known = base.count(people.table, f"{person[column]} IS NOT NULL", "p")
+            # In a sample, everybody was invented: it would leave nobody.
+            if 0 < (count := base.count(people.table, of_test, "p")) < known:
                 label = f"{said} of a test"
                 yield (
                     Option(value=column, label=label, detail=_people(count)),
