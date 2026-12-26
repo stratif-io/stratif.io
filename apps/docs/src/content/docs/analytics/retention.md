@@ -28,6 +28,8 @@ stratif.io looks for a date after which people come back more, or less, than tho
 
 When nothing stands out, the answer is the share of people who come back the week after they arrive, and the chart follows everybody.
 
+When nobody is ever seen from one month to the next, the reason can be the tool: Umami gives everybody a new identity each month. The answer then leads to each week.
+
 ## How far it goes
 
 People can be followed by day (30 days), week (12), month (6), quarter (4) or year (3). The menu only has the units that suit the period: it takes several weeks to compare weeks.

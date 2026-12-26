@@ -3,7 +3,7 @@ import { bucketNames, bucketOf } from '@/lib/buckets'
 import { mean, sum } from '@/lib/numbers'
 import { people } from '@/lib/words'
 import type { RetentionCohort } from '@/types'
-import type { Unit } from './units'
+import { isLong, type Unit } from './units'
 
 /** People who arrived together, and how many of them came back in unit 1, 2, 3… */
 interface Arrival {
@@ -46,9 +46,14 @@ export function retentionOf(cohorts: RetentionCohort[], unit: Unit) {
     since: arrivals[turn.at]?.start,
     sets: setsOf(arrivals, turn.at, since),
     example: exampleOf(arrivals, labels, unit),
+    isNobody: isNobody(arrivals),
     ...(turn.at < 0 ? say(arrivals, unit) : sayTurn(arrivals, turn, since, unit)),
   }
 }
+
+/** Whether some of them had the time to come back, and no one ever did. */
+const isNobody = (rows: Arrival[]) =>
+  known(rows, 1).length > 0 && !rows.some(({ back }) => back.some(Boolean))
 
 const isOver = (back: number | null | undefined) => back !== null && back !== undefined
 /** The furthest of the first units that these people can speak for. */
@@ -116,6 +121,13 @@ function say(rows: Arrival[], unit: Unit) {
     return {
       title: 'It is too early to tell',
       detail: `The ${unit} after they arrived is not over yet.`,
+    }
+  if (isNobody(rows))
+    return {
+      title: `Nobody comes back the ${unit} after they arrive`,
+      detail: isLong(unit)
+        ? 'Some tools, like Umami, give everybody a new identity each month.'
+        : undefined,
     }
   const last = furthest((units) => known(rows, units).length > 0)
   return {

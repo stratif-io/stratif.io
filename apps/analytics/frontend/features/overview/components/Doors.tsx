@@ -8,7 +8,7 @@ import { analysisPath } from '@/features/analyses/path'
 import { useFunnel } from '@/features/analytics/funnel/hooks/useFunnel'
 import { useSteps, WORD } from '@/features/analytics/funnel/hooks/useSteps'
 import { useRetention } from '@/features/analytics/retention/hooks/useRetention'
-import { cohortUnit } from '@/features/analytics/retention/units'
+import { cohortUnit, cohortUnits, isLong } from '@/features/analytics/retention/units'
 import { PEOPLE } from '@/features/analytics/trends/measures'
 import { useAddressOf, type Question } from '@/features/question/hooks/useAsk'
 import { useFollow } from '@/features/question/hooks/useFollow'
@@ -92,7 +92,10 @@ function Conversion() {
 function Retention() {
   const { period } = useScope()
   const days = period?.days ?? null
-  const unit = cohortUnit(bestUnit(days), days)
+  const best = cohortUnit(bestUnit(days), days)
+  const isNobody = useRetention(best).retention?.isNobody
+  const canAskWeeks = isLong(best) && cohortUnits(days).includes('week')
+  const unit = isNobody && canAskWeeks ? 'week' : best
   const { query, shown, retention } = useRetention(unit)
   const way = useWay({ path: '/retention', unit })
   const answer = query.error ? MISSING : (retention?.title ?? null)

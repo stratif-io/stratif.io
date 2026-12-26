@@ -9,7 +9,7 @@ import { literal, useSqlWords } from '@/features/question/hooks/useSqlWords'
 import { bestUnit } from '@/lib/period'
 import { PEOPLE } from '../trends/measures'
 import { useRetention } from './hooks/useRetention'
-import { cohortUnit, cohortUnits, type Unit } from './units'
+import { cohortUnit, cohortUnits, isLong, type Unit } from './units'
 
 /** How many days to look at before a change, and after it. */
 const AROUND: Record<Unit, number> = { day: 7, week: 28, month: 91, quarter: 182, year: 365 }
@@ -17,6 +17,7 @@ const AROUND: Record<Unit, number> = { day: 7, week: 28, month: 91, quarter: 182
 export function RetentionPage() {
   const { unit: last, period } = useScope()
   const days = period?.days ?? null
+  const units = cohortUnits(days)
   const unit = cohortUnit(last, days)
   const { query, shown, retention } = useRetention(unit)
   const ask = useAsk()
@@ -30,6 +31,16 @@ export function RetentionPage() {
       unit: bestUnit(2 * AROUND[by]),
     })
   }
+  const next = () => {
+    if (!shown || !retention) return undefined
+    if (retention.since)
+      return {
+        label: 'See what else changed then',
+        onSelect: () => seeTheChange(retention.since, shown.unit),
+      }
+    if (retention.isNobody && isLong(shown.unit) && units.includes('week'))
+      return { label: 'Ask for each week', onSelect: () => ask({ unit: 'week' }) }
+  }
   return (
     <QuestionPage
       chart="retention"
@@ -39,12 +50,7 @@ export function RetentionPage() {
         retention && {
           title: retention.title,
           detail: retention.detail,
-          next: retention.since
-            ? {
-                label: 'See what else changed then',
-                onSelect: () => seeTheChange(retention.since, shown.unit),
-              }
-            : undefined,
+          next: next(),
         }
       }
       isEmpty={retention?.rows.length === 0}
@@ -53,8 +59,8 @@ export function RetentionPage() {
       words={useSqlWords({ Unit: [literal(unit)] })}
       sentence={
         <>
-          How many people came back each <UnitWord unit={unit} units={cohortUnits(days)} end="," />{' '}
-          of those who arrived <Ending />
+          How many people came back each <UnitWord unit={unit} units={units} end="," /> of those who
+          arrived <Ending />
         </>
       }
     >

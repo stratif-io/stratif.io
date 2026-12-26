@@ -106,6 +106,25 @@ describe('retentionOf', () => {
     })
   })
 
+  it('says that nobody comes back, and that a tool can be the reason', () => {
+    const months = ['2026-10-01', '2026-11-01', '2026-12-01']
+    const lost = months.map((month, k) => cohort(month, 100, Array(2 - k).fill(0))).reverse()
+    expect(retentionOf(lost, 'month')).toMatchObject({
+      title: 'Nobody comes back the month after they arrive',
+      detail: 'Some tools, like Umami, give everybody a new identity each month.',
+      isNobody: true,
+    })
+    expect(retentionOf(weeks(3, [0, 0]), 'week')).toMatchObject({
+      title: 'Nobody comes back the week after they arrive',
+      detail: undefined,
+      isNobody: true,
+    })
+    expect(retentionOf(weeks(3, [0, 5]), 'week')).toMatchObject({
+      title: '0% of people come back the week after they arrive',
+      isNobody: false,
+    })
+  })
+
   it('explains one row in full', () => {
     expect(retentionOf(autumn, 'week').example).toBe(
       '386 people arrived in the week of Nov 23. Two weeks later, 243 of them came back: 63%. A week that is not over stays empty.'

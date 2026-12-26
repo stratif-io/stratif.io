@@ -234,6 +234,22 @@ describe('Overview', () => {
     ])
   })
 
+  it('asks who came back each week, when nobody is ever seen a month later', async () => {
+    const lost = ['2026-12-01', '2026-11-01', '2026-10-01'].map((cohort_date) => ({
+      cohort_date,
+      cohort_size: 100,
+      retention_series: [100, 0],
+    }))
+    const { user, words } = page('/dashboard?period=all&per=month', {
+      '/api/retention': (asked) =>
+        asked.get('granularity') === 'month'
+          ? { data: lost }
+          : (SERVER['/api/retention'] as object),
+    })
+    await user.click(await door(/^Retention 60% of people come back the week after/))
+    expect(words().per).toBe('week')
+  })
+
   it('shows what the first places look like', async () => {
     page()
     expect(iconsIn((await door(/^Audience 80%/)).parentElement!)).toEqual(['fr'])

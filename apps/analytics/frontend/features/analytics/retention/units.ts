@@ -18,6 +18,9 @@ export const cohortUnits = (days: number | null): Unit[] =>
     days === null ? most === Infinity || least > 7 : least <= days && days <= most
   ).map(([unit]) => unit)
 
+/** A month or more. The tools that change the identity of people do it each month. */
+export const isLong = (unit: Unit) => unit !== 'day' && unit !== 'week'
+
 /** The unit of the other pages if it is one of them, or the best one. */
 export function cohortUnit(wanted: Granularity, days: number | null): Unit {
   const units = cohortUnits(days)

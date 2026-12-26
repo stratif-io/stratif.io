@@ -72,4 +72,4 @@ The sections of the menu each have an answer already, under the story. Click one
 - **Audience**: where new people come from, with the [sources](/analytics/more-questions/#sources)
 - **Behavior**: the events that most people did, which lead to the [trends](/analytics/trends/). Click one of them to follow its people
 - **Conversion**: where people stop in a [funnel](/analytics/funnel/): the last one you looked at, or one made from your own events
-- **Retention**: how many people come back, with the [cohorts](/analytics/retention/) of those who arrived in the period
+- **Retention**: how many people come back, with the [cohorts](/analytics/retention/) of those who arrived in the period. When nobody is ever seen a month later, as with [Umami](/analytics/connecting-a-warehouse/#the-tools-that-it-knows), it counts by week

@@ -71,6 +71,20 @@ describe('Retention', () => {
     ])
   })
 
+  it('leads to each week when nobody is seen a month later', async () => {
+    const lost = COHORTS.data.map((row) => ({ ...row, retention_series: [100, 0, 0] }))
+    const { user, words } = page('/retention?period=all&per=month', {
+      '/api/retention': (asked) =>
+        asked.get('granularity') === 'month' ? { ...COHORTS, data: lost } : COHORTS,
+    })
+    await user.click(await word('Ask for each week'))
+    expect(words().per).toBe('week')
+    expect(
+      await screen.findByRole('heading', { name: 'People who arrived since Nov 2 come back more' })
+    ).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Ask for each week' })).toBeNull()
+  })
+
   it('shows its SQL', async () => {
     const { user } = page()
     await user.click(await screen.findByRole('radio', { name: 'SQL' }))
