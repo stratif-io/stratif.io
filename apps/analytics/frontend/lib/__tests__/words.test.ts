@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { brief, duration, signed, versus } from '../words'
+import { brief, changeOf, duration, signed, versus } from '../words'
+
+describe('changeOf', () => {
+  it.each([
+    [150, 100, 0.5],
+    [50, 100, -0.5],
+    [10, 0, null],
+    [10, undefined, null],
+    [-20, -10, null], // it has not doubled: it fell
+  ])('from %s to %s is %s', (now, before, change) => {
+    expect(changeOf(now, before)).toBe(change)
+  })
+})
 
 describe('signed', () => {
   it.each([
