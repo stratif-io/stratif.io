@@ -360,7 +360,7 @@ def test_the_search_reads_them_too(api, everything):
 NEVER = "0000-00-00 00:00:00"
 
 
-def test_the_search_stays_in_the_database_of_the_connection(api, filled, engine):
+def test_the_tables_are_those_of_the_database_of_the_connection(api, filled, engine):
     """A server often has several applications, and the form names one of them."""
     tables = """
         CREATE TABLE {people} (id INTEGER PRIMARY KEY, created_at DATETIME);
@@ -376,6 +376,8 @@ def test_the_search_stays_in_the_database_of_the_connection(api, filled, engine)
         assert "schema" not in [question["id"] for question in found["questions"]]
         names = {action["name"] for action in found["preview"]["actions"]}
         assert names == {f"{person} created", "order created"}
+        proposed = api.get(f"/api/connections/{id}/tables").json()["tables"]
+        assert {table["full_name"] for table in proposed} == {f"{person}s", "orders"}
 
 
 def test_a_date_full_of_zeros_is_no_event(mapped):

@@ -166,7 +166,4 @@ def test_the_days_of_the_week_count_from_sunday(ask, day, number):
 def test_the_catalogue_leaves_out_what_belongs_to_the_engine(api, connection):
     places = api.get(f"/api/connections/{connection}/browse").json()["items"]
     names = {place["name"].lower() for place in places}
-    assert not names & {
-        *("information_schema", "pg_catalog", "pg_toast", "system"),
-        *("mysql", "performance_schema", "sys"),
-    }
+    assert not names & {"information_schema", "pg_catalog", "pg_toast", "system"}

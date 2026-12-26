@@ -33,8 +33,6 @@ QUERY_SECONDS = 600
 # A connection answers one query at a time, and a page asks about ten of them.
 CONNECTIONS = 4
 
-# Of the server itself, not of the people who use it.
-_SYSTEM = "('mysql', 'sys', 'information_schema', 'performance_schema')"
 _NUMBER = r"^ *[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]{1,2})? *$"
 
 
@@ -97,36 +95,19 @@ class MySQLBackend:
         return bool(self.get_column_types(conn, self.table_expr(table_name)))
 
     def get_tables(self, conn: Any) -> list[str]:
+        """Those of the database that the connection names. A server often has others."""
         return [row[0] for row in self.execute(conn, "SHOW TABLES", None)]
 
     def get_columns_for_browse(self, conn: Any, table: str) -> list[str]:
         return list(self.get_column_types(conn, self.table_expr(table)))
 
     def browse(self, conn: Any, catalog: str | None, schema: str | None) -> list[dict]:
-        if schema is None:
-            rows = self.execute(
-                conn,
-                "SELECT schema_name FROM information_schema.schemata "
-                f"WHERE schema_name NOT IN {_SYSTEM} ORDER BY 1",
-                None,
-            )
-            return [{"name": r[0], "full_name": r[0], "kind": "schema"} for r in rows]
-        rows = self.execute(
-            conn,
-            "SELECT table_name FROM information_schema.tables "
-            "WHERE table_schema = ? ORDER BY 1",
-            [schema],
-        )
         return [
-            {"name": r[0], "full_name": f"{schema}.{r[0]}", "kind": "table"}
-            for r in rows
+            {"name": name, "full_name": name, "kind": "table"}
+            for name in self.get_tables(conn)
         ]
 
     def read_tables(self, conn: Any) -> list[TableInfo]:
-        """Those of the database that the connection names.
-
-        A server often has several applications, and MariaDB opens each table to read it.
-        """
         # Two texts with different collations cannot be compared: two types, then.
         columns = self.execute(
             conn,
