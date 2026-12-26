@@ -174,6 +174,24 @@ describe('the table of an analysis', () => {
 })
 
 describe('an analysis without an answer', () => {
+  const tooFew = { '/api/analyses/sources': { ...SOURCES, title: 'Only 2 did it', rows: [] } }
+
+  it('leads to everything there is when a period has too little to say', async () => {
+    const { user, words } = page('sources', tooFew)
+    await user.click(await word('See everything since Dec 25, 2024'))
+    expect(words()).toMatchObject({ from: '2024-12-25', to: '2026-12-23' })
+  })
+
+  it('has nowhere to go when the period has everything already', async () => {
+    const data = [{ date: '2026-09-14', count_events: 10 }]
+    const { asked } = page('sources', { ...tooFew, '/api/pivot?date': { data } })
+    await waitFor(() =>
+      expect(asked('/api/pivot').map((one) => one.row_dimensions)).toContain('date')
+    )
+    await title('Only 2 did it')
+    expect(screen.queryByRole('button', { name: /See everything/ })).toBeNull()
+  })
+
   it('has no table when there is too little to say', async () => {
     const tooFew = { ...SOURCES, title: 'Only 2 people did it', columns: [], rows: [] }
     page('sources?view=table', { '/api/analyses/sources': tooFew })

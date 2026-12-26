@@ -2,6 +2,7 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { Answer } from '@stratif-io/design-system'
 import { Failed } from '@/features/question/components/Failed'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
+import { useLonger } from '@/features/question/hooks/useLonger'
 import { literal, useSqlWords } from '@/features/question/hooks/useSqlWords'
 import { useEvents } from '@/features/question/hooks/useWarehouse'
 import { capital } from '@/lib/words'
@@ -30,6 +31,7 @@ function Question({ analysis }: { analysis: Analysis }) {
   const { query, shown, sql, isEmpty, ...question } = useAnalysis(analysis, address)
   const { words, unit } = question
   useWordsInAddress(words)
+  const longer = useLonger()
   const sqlWords = useSqlWords({
     Unit: [literal(unit)],
     ...Object.fromEntries(
@@ -40,7 +42,13 @@ function Question({ analysis }: { analysis: Analysis }) {
     <QuestionPage
       chart={analysis.id}
       query={query}
-      answer={shown && { title: said(shown.title, shown), detail: said(shown.detail, shown) }}
+      answer={
+        shown && {
+          title: said(shown.title, shown),
+          detail: said(shown.detail, shown),
+          next: shown.rows.length ? undefined : longer,
+        }
+      }
       isEmpty={isEmpty || events?.length === 0}
       views={['chart', 'table', 'sql']}
       table={shown && <AnalysisTable shown={shown} />}
