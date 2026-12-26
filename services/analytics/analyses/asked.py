@@ -4,7 +4,7 @@ import re
 from collections.abc import Iterable, Iterator, Mapping
 from datetime import date
 
-from services.analytics.analyses.units import LONGEST, next_unit, start_of
+from services.analytics.analyses.units import LONGEST, day_of, next_unit, start_of
 from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.services.validators import parse_date
 
@@ -100,6 +100,16 @@ class Asked:
         while day and last and day <= last:
             yield day
             day = next_unit(self.unit, day)
+
+    def known_days(self) -> tuple[date, date] | None:
+        """The days of the first event and of the last one, whatever the period."""
+        query, values = self.query(f"""
+            SELECT COUNT(*), MIN(timestamp), MAX(timestamp)
+            FROM events
+            WHERE {self.fits}
+        """)
+        [(events, oldest, newest)] = self.db.execute(query, values)
+        return (day_of(oldest), day_of(newest)) if events else None
 
     def _ends(self) -> tuple[date | None, date | None]:
         """The first days of the first and of the last unit of the period."""

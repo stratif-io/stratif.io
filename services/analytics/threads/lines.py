@@ -19,6 +19,7 @@ from services.analytics.threads.stitches import (
     Came,
     Did,
     Is,
+    Often,
     Once,
     Returned,
     Stitch,
@@ -174,27 +175,32 @@ def _keeps(asked: Asked, above: Line, stitch: Stitch) -> str:
         case Stopped():
             return f"{_times(went_on(asked, above))} = 0"
         case Is(property=name, value=None, event=event):
-            count = f"COUNT({_text(asked, name, event)}) = 0"
+            count = f"COUNT({_only(asked, event, asked.text_of(name))}) = 0"
             did = f"{_times(f'event_name = {asked.value(event)}')} > 0"
             return f"{count} AND {did}" if event else count
         case Is(property=name, value=value, event=event):
-            text = _text(asked, name, event)
+            text = _only(asked, event, asked.text_of(name))
             return f"{_times(f'{text} = {asked.value(value)}')} > 0"
-        case Came(start=start, end=end):
-            return f"{_times(asked.between(start, end))} > 0"
+        case Came(start=start, end=end, event=event):
+            came = asked.between(start, end)
+            if event:
+                came = f"{came} AND event_name = {asked.value(event)}"
+            return f"{_times(came)} > 0"
         case Returned():
             return _returned()
+        case Often(days=days, event=event):
+            day = _only(asked, event, "DATE(timestamp)")
+            return f"COUNT(DISTINCT {day}) >= {asked.value(days)}"
         case Once():
             return "COUNT(*) = 1"
     raise NotImplementedError(stitch)
 
 
-def _text(asked: Asked, name: str, event: str | None) -> str:
-    """SQL text: what an event says, or NULL when it is not the one that counts."""
-    text = asked.text_of(name)
+def _only(asked: Asked, event: str | None, said: str) -> str:
+    """SQL: what an event says, or NULL when it is not the one that counts."""
     if not event:
-        return text
-    return f"CASE WHEN event_name = {asked.value(event)} THEN {text} END"
+        return said
+    return f"CASE WHEN event_name = {asked.value(event)} THEN {said} END"
 
 
 def _returned(moment: str = "timestamp") -> str:

@@ -26,6 +26,7 @@ a single engine.
 - `test_thread.py`: the people that each click keeps, one click after the other, and the
   same people on every page.
 - `test_story.py`: what happened in a period, and that its numbers are those of the thread.
+- `test_loyalty.py`: on how many days people came, and since when they are away.
 - `test_properties.py`: events that lack a property, texts that are not numbers.
 - `analyses/`: each question of `analyses/standard/` on a small story, and the same
   answer on every engine.

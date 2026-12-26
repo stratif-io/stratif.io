@@ -92,7 +92,7 @@ def tell(
     """The story of a period, and what people do more or less than before."""
     asked = Asked(db, {}, start_date, end_date, filters)
     period = Period.of(start_date, end_date, [])
-    known = _known(asked)
+    known = asked.known_days()
     if not known:
         return _nothing()
     oldest, newest = known
@@ -235,17 +235,6 @@ def _count(
 def _nothing() -> dict:
     story = {"unit": "day", "days": None, "people": 0, "once": 0}
     return {**story, "moments": [], "change": None}
-
-
-def _known(asked: Asked) -> tuple[date, date] | None:
-    """The days of the first event and of the last one, whatever the period."""
-    query, values = asked.query(f"""
-        SELECT COUNT(*), MIN(timestamp), MAX(timestamp)
-        FROM events
-        WHERE {asked.fits}
-    """)
-    [(events, oldest, newest)] = asked.db.execute(query, values)
-    return (day_of(oldest), day_of(newest)) if events else None
 
 
 def _sql(asked: Asked) -> str:

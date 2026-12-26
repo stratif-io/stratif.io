@@ -6,7 +6,7 @@ import pytest
 
 from services.analytics.threads.findings import Counted, best_of, can_compare
 from services.analytics.threads.properties import main_properties
-from services.analytics.threads.stitches import Came, Did, Is, Returned, Stopped
+from services.analytics.threads.stitches import Came, Did, Is, Often, Returned, Stopped
 
 DEMO = Did(did="demo")
 FRANCE = Is(**{"is": "country", "value": "FR"})
@@ -50,7 +50,7 @@ def test_a_step_says_already_what_all_its_people_have():
     assert said(DEMO, rows, category="other") is None
 
 
-@pytest.mark.parametrize("busy", [DEMO, Returned(returned=True)])
+@pytest.mark.parametrize("busy", [DEMO, Returned(returned=True), Often(days=7)])
 def test_people_who_do_more_have_more_of_everything(busy):
     """They see more pages, and come in more weeks. It says nothing of who they are."""
     rows = {"/demo": (90, 2), "/trends": (80, 0), "/funnel": (70, 0), "/": (90, 180)}

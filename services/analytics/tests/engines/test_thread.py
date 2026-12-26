@@ -223,6 +223,15 @@ def test_some_have_a_single_event(pull):
     assert pull({"once": True, "not": True})["people"] == 4
 
 
+def test_some_come_often(pull):
+    """Bob came on three days, the others on one."""
+    often = [pull({"days": days})["people"] for days in (1, 2, 3, 4)]
+    assert often == [18, 1, 1, 0]
+    assert pull({"days": 3, "not": True})["people"] == 17
+    # In November, he came on two days.
+    assert pull(NOVEMBER, {"days": 3})["people"] == 0
+
+
 def test_time_is_cut_at_the_ends_of_the_period(pull):
     line = pull(start_date="2026-04-06", end_date="2026-11-04")
     october = {"from": "2026-10-01", "to": "2026-10-31"}
@@ -270,6 +279,7 @@ def test_nothing_is_said_that_the_thread_already_says(pull):
     assert names({"did": "demo"}) == ["next", "country", "time", "returned"]
     assert names({"did": "demo"}, {"stopped": True}) == ["country", "time", "returned"]
     assert names({"returned": True}) == ["events", "country", "time"]
+    assert names({"days": 2}) == ["events", "country", "time"]
     assert names({"from": "2026-11-02", "to": "2026-11-02"}) == ["events", "country"]
 
 
@@ -305,7 +315,13 @@ def test_it_counts_the_same_people_as_the_funnel(pull, ask):
 
 
 @pytest.mark.parametrize(
-    "thread", [[], [NOVEMBER, NOT_ICELAND], [{"did": "demo"}, NOT_TRENDS]]
+    "thread",
+    [
+        [],
+        [NOVEMBER, NOT_ICELAND],
+        [{"did": "demo"}, NOT_TRENDS],
+        [{"days": 2, "not": True}],
+    ],
 )
 def test_it_gives_the_same_answer_as_on_duckdb(thread, pull, reference):
     answer, expected = (

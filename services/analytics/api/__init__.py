@@ -4,6 +4,7 @@ from .analyses import router as analyses_router
 from .connections import router as connections_router
 from .conversion import router as conversion_router
 from .events import router as events_router
+from .loyalty import router as loyalty_router
 from .mission_control import router as mission_control_router
 from .paths import router as paths_router
 from .people import router as people_router
@@ -24,6 +25,7 @@ __all__ = [
     "pivot_router",
     "connections_router",
     "sessions_router",
+    "loyalty_router",
     "mission_control_router",
     "query_studio_router",
     "people_router",

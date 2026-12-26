@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from math import asin, sqrt
 
 from services.analytics.analyses.chance import strength
-from services.analytics.threads.stitches import Came, Did, Is, Returned, Stitch
+from services.analytics.threads.stitches import Came, Did, Is, Often, Returned, Stitch
 
 # They are this many at least, this much more often than the others, and this far from
 # chance: many values are compared, and some always look odd.
@@ -56,7 +56,7 @@ def best_of(
     compared = [row for row in rows if row.others is not None]
     if not any(row.others for row in compared if row.value is not None):
         return 0.0, None  # the others have no value to compare with
-    if isinstance(split, Did | Returned) and not split.no and kind != "events":
+    if isinstance(split, Did | Returned | Often) and not split.no and kind != "events":
         # These people do more, so they have more of everything.
         several = sum(row.people + (row.others or 0) for row in compared)
         if several > SEVERAL * (people + others):

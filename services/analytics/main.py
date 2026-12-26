@@ -40,6 +40,7 @@ from services.analytics.api import (  # noqa: E402
     connections_router,
     conversion_router,
     events_router,
+    loyalty_router,
     mission_control_router,
     paths_router,
     people_router,
@@ -122,6 +123,7 @@ app.include_router(people_router)
 app.include_router(simulator_router)
 app.include_router(thread_router)
 app.include_router(story_router)
+app.include_router(loyalty_router)
 
 
 @app.get("/api/reference", include_in_schema=False)

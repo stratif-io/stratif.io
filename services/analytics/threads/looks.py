@@ -24,6 +24,7 @@ from services.analytics.threads.stitches import (
     Came,
     Did,
     Is,
+    Often,
     Once,
     Returned,
     Stitch,
@@ -104,7 +105,7 @@ def follow(
 
     people = sum(int(count) for _, count, *_ in found[-1])
     others = sum(int(count) for *_, count, _ in found[-1]) if line.split else 0
-    has_returned = any(isinstance(one, Returned | Once) for one in stitches)
+    has_returned = any(isinstance(one, Returned | Often | Once) for one in stitches)
     if alone or period.days == 1 or has_returned:
         looks.pop()
     at = separates(stitches)

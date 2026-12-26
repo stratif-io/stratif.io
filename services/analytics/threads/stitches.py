@@ -3,7 +3,14 @@
 from typing import Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
 
 
 class Stitch(BaseModel):
@@ -33,6 +40,16 @@ class Came(Stitch):
 
     start: str = Field(alias="from")
     end: str = Field(alias="to")
+    # Not in these days: they came, but they did not do it.
+    event: str | None = None
+
+    @model_validator(mode="after")
+    def _is_about_the_others(self) -> "Came":
+        if self.event and not self.no:
+            raise ValueError(
+                "An event in some days is two stitches: the days, the event"
+            )
+        return self
 
 
 class Stopped(Stitch):
@@ -47,13 +64,21 @@ class Returned(Stitch):
     returned: Literal[True]
 
 
+class Often(Stitch):
+    """They came on this many days or more."""
+
+    days: int = Field(ge=1)
+    # They did it on this many days or more.
+    event: str | None = None
+
+
 class Once(Stitch):
     """They have a single event."""
 
     once: Literal[True]
 
 
-Stitches = list[Did | Is | Came | Stopped | Returned | Once]
+Stitches = list[Did | Is | Came | Stopped | Returned | Often | Once]
 
 
 class Thread(BaseModel):
