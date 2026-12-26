@@ -90,6 +90,7 @@ export {
   type NumberTabProps,
 } from "./components/ui/number-tabs";
 export { Door, type DoorProps } from "./components/ui/door";
+export { Chapter, Chapters, Habit, type Told } from "./components/ui/story";
 export { CardLoadingBar } from "./components/ui/card-loading-bar";
 export { SaveStatus } from "./components/ui/save-status";
 export { SqlViewer } from "./components/ui/sql-viewer";

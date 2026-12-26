@@ -70,6 +70,48 @@ describe("Compare", () => {
     });
   });
 
+  describe("with a stretch to look at", () => {
+    const stretch = () =>
+      document.querySelector<SVGGElement>("[data-lit]")?.dataset.lit;
+
+    it("lights it, from the middle before to the middle after", () => {
+      const { rerender } = figure({ now: [5, 9, 7], before: undefined });
+      expect(stretch()).toBeUndefined();
+      rerender(drawn({ now: [5, 9, 7], before: undefined, lit: [1, 1] }));
+      expect(stretch()).toBe("1-1");
+      const { x, width } = document.querySelector("clipPath rect")!
+        .attributes as unknown as Record<string, Attr>;
+      // Three points on 838 pixels, after the numbers: the second one is in the middle.
+      expect([Number(x.value), Number(width.value)]).toEqual([261.5, 419]);
+    });
+
+    it("only lights the dashes when it is about them", () => {
+      const cut = {
+        now: [5, 9, 7],
+        before: undefined,
+        open: { first: true, last: true },
+      };
+      const surfaces = () =>
+        document
+          .querySelector("[data-lit] > path")!
+          .getAttribute("d")!
+          .match(/Z/g);
+      const { rerender } = figure({ ...cut, lit: [1, 1] });
+      expect(surfaces()).toHaveLength(1);
+      rerender(drawn({ ...cut, lit: [0, 1] }));
+      expect(surfaces()).toHaveLength(2);
+    });
+
+    it("says which period is read", async () => {
+      const onRead = vi.fn();
+      figure({ onRead });
+      await userEvent.tab();
+      await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+      await userEvent.tab();
+      expect(onRead.mock.calls).toEqual([[0], [1], [null]]);
+    });
+  });
+
   it("does not invent a period before", async () => {
     figure({ before: undefined });
     await userEvent.tab();

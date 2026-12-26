@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import {
   baseOf,
   dodge,
@@ -18,7 +18,7 @@ import { useReading } from "../../lib/use-reading";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
 import { Dates, Levels, Numbers, type Open } from "./Axes";
-import { Curve, Flag } from "./Curve";
+import { Curve, Flag, type Stretch } from "./Curve";
 
 export interface CompareProps {
   /** What the line counts, for people who cannot see it: "People per week". */
@@ -38,6 +38,10 @@ export interface CompareProps {
   bare?: boolean;
   /** Colour of the line, when it stands for a value that has its own. */
   colour?: string;
+  /** The part to look at. */
+  lit?: Stretch | null;
+  /** The period that people read, or none. */
+  onRead?: (at: number | null) => void;
   /** Takes the people of a period. */
   onSelect?: (at: number) => void;
   className?: string;
@@ -54,7 +58,8 @@ function Lines({
   frame,
   open,
   colour,
-}: Pick<CompareProps, "now" | "before" | "open" | "colour"> & {
+  lit,
+}: Pick<CompareProps, "now" | "before" | "open" | "colour" | "lit"> & {
   frame: Frame;
 }) {
   const [current, earlier] = useTween(
@@ -77,6 +82,7 @@ function Lines({
         base={baseOf(frame)}
         open={open}
         colour={colour}
+        lit={lit}
       />
     </>
   );
@@ -95,6 +101,8 @@ export function Compare({
   open,
   bare = false,
   colour,
+  lit,
+  onRead,
   onSelect,
   className,
 }: CompareProps) {
@@ -103,6 +111,12 @@ export function Compare({
     Boolean(onSelect && at !== null && now[at]);
   const take = (at: number) => canTake(at) && onSelect!(at);
   const { read, setRead, keys } = useReading(now.length, { onTake: take });
+  const said = useRef<number | null>(null);
+  useEffect(() => {
+    if (said.current === read) return;
+    said.current = read;
+    onRead?.(read);
+  }, [read, onRead]);
 
   const small = width < 600;
   const numbers = [0, ...now, ...numbersOf(before ?? [])];
@@ -149,7 +163,7 @@ export function Compare({
           onClick={(event) => take(periodAt(event))}
         >
           <Levels frame={frame} scale={scale} />
-          <Lines {...{ now, before, frame, open, colour }} />
+          <Lines {...{ now, before, frame, open, colour, lit }} />
           <Numbers
             frame={frame}
             scale={scale}

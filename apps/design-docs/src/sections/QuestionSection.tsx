@@ -2,7 +2,11 @@ import { useState } from "react";
 import {
   Answer,
   Button,
+  Chapter,
+  Chapters,
+  Compare,
   Door,
+  Habit,
   MiniFlow,
   NumberTab,
   NumberTabs,
@@ -11,10 +15,12 @@ import {
   WordMenu,
   WordPopover,
   colourAt,
+  count,
+  type Told,
   type View,
 } from "@stratif-io/design-system";
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
-import { EVENTS, STEPS } from "../data";
+import { EVENTS, PEOPLE, STEPS, WEEKS, WEEKS_IN_FULL } from "../data";
 
 const EVENT_WORDS = [
   { value: "", label: "events" },
@@ -34,6 +40,30 @@ const NUMBERS = [
   { name: "People", value: "7,520", note: "+49%", hint: "Seen at least once" },
   { name: "Events", value: "308,677", note: "+56%" },
   { name: "Visits", value: "56,817", note: "+54%" },
+];
+
+const follow = (text: string): Told => ({ text, onSelect: () => {} });
+
+/** The first and the last point of the curve, and what is said of them. */
+const STORY: { from: number; to: number; title: string; says: Told[] }[] = [
+  {
+    from: 0,
+    to: 3,
+    title: "Nov 2 to Nov 29, steady",
+    says: ["About 2,363 people a week. ", follow("6,120 people"), " in all."],
+  },
+  {
+    from: 4,
+    to: 4,
+    title: "Week of Nov 30, the rise",
+    says: [follow("2,599 people"), ", 7% more than in the week before."],
+  },
+  {
+    from: 5,
+    to: 5,
+    title: "Week of Dec 7, the record",
+    says: [follow("2,669 people"), ", 3% more than in the week before."],
+  },
 ];
 
 function SentenceDemo() {
@@ -92,6 +122,49 @@ function AnswerDemo() {
   );
 }
 
+function StoryDemo() {
+  const [lit, setLit] = useState<(typeof STORY)[number] | null>(null);
+  return (
+    <div className="grid w-full gap-6">
+      <Compare
+        name="People per week"
+        now={PEOPLE}
+        labels={WEEKS_IN_FULL}
+        ticks={WEEKS}
+        format={count}
+        lit={lit && [lit.from, lit.to]}
+        onRead={(at) =>
+          setLit(
+            STORY.find(
+              ({ from, to }) => at !== null && from <= at && at <= to,
+            ) ?? null,
+          )
+        }
+        className="h-[220px]"
+      />
+      <Chapters label="What happened">
+        {STORY.map((one) => (
+          <Chapter
+            key={one.title}
+            title={one.title}
+            says={one.says}
+            lit={one === lit}
+            onLight={(isOn) => setLit(isOn ? one : null)}
+          />
+        ))}
+      </Chapters>
+      <Habit
+        says={[
+          "35% of the people did a single thing, then left: ",
+          follow("2,632 people"),
+          ".",
+        ]}
+      />
+      <Chapters label="Still loading" />
+    </div>
+  );
+}
+
 function NumberTabsDemo() {
   const [open, setOpen] = useState("People");
   return (
@@ -146,6 +219,10 @@ export function QuestionSection() {
           <AnswerDemo />
           <Answer title={null} />
         </div>
+      </ComponentRow>
+
+      <ComponentRow label="Chapters, Chapter, Habit. What happened, beside its curve: one lights the other">
+        <StoryDemo />
       </ComponentRow>
 
       <ComponentRow label="Segmented">
