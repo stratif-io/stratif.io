@@ -139,7 +139,7 @@ def _hosts(tables: Tables, event: Table, of_site: str) -> dict[str, float]:
     rows = tables.rows(
         f"SELECT {host}, COUNT(*) FROM {event} WHERE {of_site} "
         f"AND {event['event_type']} = {PAGE_VIEW} AND NULLIF({host}, '') IS NOT NULL "
-        "GROUP BY 1 ORDER BY 2 DESC"
+        "GROUP BY 1 ORDER BY 2 DESC, 1"
     )
     pages = sum(count for _, count in rows)
     # A single visit from a copy of the site does not make another site.
@@ -203,7 +203,7 @@ def _name_of_a_page(
     path = event["url_path"]
     page_views = f"FROM {event} WHERE {of_site} AND {event['event_type']} = {PAGE_VIEW}"
     pages = tables.rows(
-        f"SELECT {path}, COUNT(*) {page_views} GROUP BY 1 ORDER BY 2 DESC"
+        f"SELECT {path}, COUNT(*) {page_views} GROUP BY 1 ORDER BY 2 DESC, 1"
     )
     if not pages:
         return path

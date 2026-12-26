@@ -1,4 +1,6 @@
-"""Umami is recognised in PostgreSQL and in ClickHouse, and is ready to use."""
+"""Umami is recognised in the databases that it knows, and is ready to use."""
+
+import re
 
 import pytest
 
@@ -82,6 +84,19 @@ CLICKHOUSE = """
 """
 
 
+# Its PostgreSQL, once a copy is in a warehouse: the identities are texts there.
+COPY = re.sub(r" (PRIMARY KEY|NOT NULL|DEFAULT (now\(\)|1))", "", POSTGRESQL)
+COPY = re.sub(r"\b(uuid|(var)?char\(\d+\))", "VARCHAR", COPY)
+COPY = COPY.replace("timestamptz(6)", "TIMESTAMP")
+
+TABLES = {
+    "postgresql": POSTGRESQL,
+    "clickhouse": CLICKHOUSE,
+    "snowflake": COPY,
+    "databricks": COPY,
+}
+
+
 def _data(event_id: str, link: str, said: dict) -> list[dict]:
     """As Umami writes them: a number is also written as a text."""
     kinds = {str: 1, float: 2, bool: 3}
@@ -99,9 +114,9 @@ def _data(event_id: str, link: str, said: dict) -> list[dict]:
 
 
 def script(engine: str) -> str:
-    in_postgres = engine == "postgresql"
-    steps = [POSTGRESQL if in_postgres else CLICKHOUSE]
-    if in_postgres:
+    has_sessions = engine != "clickhouse"
+    steps = [TABLES[engine]]
+    if has_sessions:
         steps += [
             insert("website", website_id=SHOP, name="The shop"),
             insert("website", website_id=BLOG, name="The blog"),
@@ -131,28 +146,27 @@ def script(engine: str) -> str:
             "hostname": host,
             "url_path": page,
             "event_name": name,
-            **({} if in_postgres else visitor),
+            **({} if has_sessions else visitor),
         }
         # ClickHouse has no NULL here: an empty text says that there is nothing.
-        empty = None if in_postgres else ""
+        empty = None if has_sessions else ""
         steps.append(
             insert(
                 "website_event",
                 **{k: empty if v is None else v for k, v in event.items()},
             )
         )
-        link = "website_event_id" if in_postgres else "event_id"
+        link = "website_event_id" if has_sessions else "event_id"
         for n, data in enumerate(_data(event_id, link, said)):
             own = {"event_data_id": f"00000000-0000-4000-b000-0000000000{n:02}"}
-            steps.append(insert("event_data", **(own if in_postgres else {}), **data))
+            steps.append(insert("event_data", **(own if has_sessions else {}), **data))
     return ";".join(steps)
 
 
 @pytest.fixture(
     scope="module",
     params=[
-        pytest.param(engine, marks=pytest.mark.xdist_group(engine))
-        for engine in ("postgresql", "clickhouse")
+        pytest.param(engine, marks=pytest.mark.xdist_group(engine)) for engine in TABLES
     ],
 )
 def connection(filled, request) -> str:
