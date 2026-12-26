@@ -345,7 +345,8 @@ class ClickHouseBackend:
         return f"dateDiff('second', {start}, {end})"
 
     def interval_minutes_exceeded(self, earlier: str, later: str, minutes: int) -> str:
-        return f"dateDiff('minute', {earlier}, {later}) > {minutes}"
+        # In minutes, dateDiff counts those of the clock, and not those that went by.
+        return f"dateDiff('second', {earlier}, {later}) > {minutes * 60}"
 
     def string_concat(self, *parts: str) -> str:
         return f"concat({', '.join(parts)})"
