@@ -1,8 +1,10 @@
 """What it takes to make an analysis."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
+
+from fastapi import HTTPException
 
 from services.analytics.analyses.asked import Asked
 from services.analytics.analyses.words import Word
@@ -21,6 +23,21 @@ class Answer:
     detail: str
     columns: list[Column]
     rows: Sequence[Sequence]
+    # The last row adds up what has no row of its own: "12 others".
+    has_rest: bool = False
+
+
+@dataclass(frozen=True)
+class People:
+    """The people that a column of the answer counts, and what a thread says of them."""
+
+    # It goes after "40 of them" and after "people who". Its words are between braces:
+    # those of the question, and ``{row}`` for the first cell of the row. The interface
+    # knows how to say them (lib/behind.ts): "did {event}" can be "saw /demo".
+    are: str
+    # The last SELECT, which gives their ``user_id``, for the first cell of a row. When
+    # it cannot be one, a ValueError.
+    sql: Callable[[Asked, str | None], str]
 
 
 @dataclass(frozen=True)
@@ -30,7 +47,10 @@ class Analysis:
     name: str
     # Its words are between braces. The period and the conditions come after it.
     question: str
-    # Writes the query. ``events`` has user_id, timestamp, event_name and properties.
+    # The first steps of the query, between WITH and its last SELECT: what it knows of
+    # each person. ``asked.events`` has user_id, timestamp, event_name and properties.
+    steps: Callable[[Asked], str]
+    # The last SELECT, which counts them.
     sql: Callable[[Asked], str]
     # Reads its rows.
     answer: Callable[[Asked, list[tuple]], Answer]
@@ -41,7 +61,24 @@ class Analysis:
     #            is of the same kind, the first is what to compare it with
     figure: Literal["columns", "layers", "ranks"]
     words: dict[str, Word] = field(default_factory=dict)
+    # Who is behind the numbers of a column, by its name: they open a thread.
+    people: dict[str, People] = field(default_factory=dict)
     # What the figure counts.
     counts: str = "people"
     # The lines of a drawing of 24 by 24, as those of https://lucide.dev.
     icon: str = "M3 3v18h18M8 17v-6M13 17V7M18 17v-3"
+
+    def query(self, asked: Asked) -> str:
+        """The numbers."""
+        return f"WITH {self.steps(asked)} {self.sql(asked)}"
+
+    def read(self, words: Mapping[str, str]) -> dict[str, str | None]:
+        """The words of the question. One that is wrong, or missing, is not kept quiet."""
+        for name in words:
+            if name not in self.words:
+                raise HTTPException(400, f"This question has no word {name!r}")
+        for name, word in self.words.items():
+            can_be_anything = word.kind == "unit" or (word.kind == "event" and word.any)
+            if not words.get(name) and not can_be_anything:
+                raise HTTPException(400, f"This question needs its word {name!r}")
+        return {name: words.get(name) or None for name in self.words}

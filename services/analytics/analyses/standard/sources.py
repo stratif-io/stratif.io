@@ -2,7 +2,7 @@
 
 import re
 
-from services.analytics.analyses.analysis import Analysis, Answer, Column
+from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import EVENT_NAME, Asked
 from services.analytics.analyses.chance import CHANCE, strength
 from services.analytics.analyses.words import (
@@ -18,12 +18,13 @@ ENOUGH = 0.05, 20  # of the new people, and how many at least, to compare a plac
 REFERRER = re.compile("referr?(er|ing)", re.IGNORECASE)  # "initial_referring_domain"
 
 
-def sql(asked: Asked) -> str:
+def steps(asked: Asked) -> str:
     """A person comes from where they were seen first, even if they come back later."""
     place = asked.property_of("by")
     return f"""
-        WITH seen AS (
+        seen AS (
             SELECT
+                user_id,
                 timestamp,
                 {place} AS place,
                 ROW_NUMBER() OVER (
@@ -33,9 +34,14 @@ def sql(asked: Asked) -> str:
                 MAX(
                     CASE WHEN {asked.did("event")} AND {asked.in_period} THEN 1 ELSE 0 END
                 ) OVER (PARTITION BY user_id) AS did
-            FROM events
+            FROM {asked.events}
             WHERE {asked.fits}
         )
+    """
+
+
+def sql(asked: Asked) -> str:
+    return f"""
         SELECT
             place,
             COUNT(*) AS people,
@@ -49,6 +55,17 @@ def sql(asked: Asked) -> str:
         ORDER BY people DESC, CASE WHEN place IS NULL THEN 1 ELSE 0 END, place
         LIMIT {MOST}
     """
+
+
+def new_people(asked: Asked, place: str | None) -> str:
+    is_there = f"place = {asked.value(place)}" if place else "place IS NULL"
+    return f"""
+        SELECT user_id FROM seen WHERE turn = 1 AND {asked.in_period} AND {is_there}
+    """
+
+
+def who_reached(asked: Asked, place: str | None) -> str:
+    return f"{new_people(asked, place)} AND did = 1"
 
 
 def answer(asked: Asked, rows: list[tuple]) -> Answer:
@@ -97,6 +114,7 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
         rows=[
             [place, count, reached, reached / count] for place, count, reached in places
         ],
+        has_rest=others > 0,
     )
 
 
@@ -123,8 +141,13 @@ ANALYSIS = Analysis(
         "by": Property(categories=("marketing", "geography", "device")),
         "event": Event(),
     },
+    steps=steps,
     sql=sql,
     answer=answer,
+    people={
+        "New people": People("first came {row}", new_people),
+        "Then did it": People("first came {row} and then did {event}", who_reached),
+    },
     figure="ranks",
     icon="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0zM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
 )

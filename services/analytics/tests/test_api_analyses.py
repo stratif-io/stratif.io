@@ -16,6 +16,8 @@ from services.analytics.tests.api_over import api_over
 def test_every_word_of_a_question_is_described(id):
     in_braces = re.findall(r"{(\w+)}", ANALYSES[id].question)
     assert sorted(in_braces) == sorted(ANALYSES[id].words)
+    for people in ANALYSES[id].people.values():
+        assert {*re.findall(r"{(\w+)}", people.are)} <= {*ANALYSES[id].words, "row"}
 
 
 def test_the_list_says_what_can_be_asked(client):
@@ -32,6 +34,7 @@ def test_the_list_says_what_can_be_asked(client):
         "any": "anything",
         "step": "last",
     }
+    assert habits["people"] == {"People": "did {event} during {row} different {unit}s"}
 
 
 @pytest.mark.parametrize(

@@ -8,8 +8,17 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from math import asin, sqrt
 
+from services.analytics.analyses import ANALYSES
 from services.analytics.analyses.chance import strength
-from services.analytics.threads.stitches import Came, Did, Is, Often, Returned, Stitch
+from services.analytics.threads.stitches import (
+    Behind,
+    Came,
+    Did,
+    Is,
+    Often,
+    Returned,
+    Stitch,
+)
 
 # They are this many at least, this much more often than the others, and this far from
 # chance: many values are compared, and some always look odd.
@@ -56,8 +65,9 @@ def best_of(
     compared = [row for row in rows if row.others is not None]
     if not any(row.others for row in compared if row.value is not None):
         return 0.0, None  # the others have no value to compare with
-    if isinstance(split, Did | Returned | Often) and not split.no and kind != "events":
-        # These people do more, so they have more of everything.
+    does_more = isinstance(split, Did | Returned | Often | Behind) and not split.no
+    if does_more and kind != "events":
+        # So they have more of everything.
         several = sum(row.people + (row.others or 0) for row in compared)
         if several > SEVERAL * (people + others):
             return 0.0, None
@@ -78,14 +88,24 @@ def can_compare(
     ``kinds`` the category of each property, and ``of`` the property of the look.
     """
     says_when = kind in ("time", "returned") or bool(of and VERSION in of.lower())
-    if says_when and any(isinstance(one, Came) for one in chosen):
+    has_days = any(isinstance(one, Came) or _said(one, "unit") for one in chosen)
+    if says_when and has_days:
         return False
     if of is None:
         return True
     said = [one.property for one in chosen if isinstance(one, Is)]
+    said += [name for one in chosen for name in _said(one, "property")]
     return of not in said and not any(
         _go_together(kinds.get(name), kinds.get(of)) for name in said
     )
+
+
+def _said(choice: Stitch, kind: str) -> list[str]:
+    """The words of this kind in the question of an analysis."""
+    if not isinstance(choice, Behind):
+        return []
+    words = ANALYSES[choice.analysis].words
+    return [choice.words.get(name, "") for name in words if words[name].kind == kind]
 
 
 def _go_together(kind: str | None, of: str | None) -> bool:
@@ -105,8 +125,8 @@ def _lead(
         return 0
     if row.value is None and category != NOWHERE:
         return 0
-    if share == 1 and isinstance(split, Did) and not split.no:
-        return 0  # the event itself has this value
+    if share == 1 and isinstance(split, Did | Behind) and not split.no:
+        return 0  # the choice itself says it: every such event has this value
     usual = row.others / others
     all_who_have = row.people + row.others
     sure = strength(people, row.people, people + others, all_who_have) > SURE

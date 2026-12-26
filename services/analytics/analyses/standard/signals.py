@@ -1,6 +1,6 @@
 """What goes with an event that matters: what people do before it, more than the others."""
 
-from services.analytics.analyses.analysis import Analysis, Answer, Column
+from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import Asked
 from services.analytics.analyses.chance import CHANCE, strength
 from services.analytics.analyses.words import Event, people, percent
@@ -16,17 +16,27 @@ COLUMNS = [
 ]
 
 
-def sql(asked: Asked) -> str:
-    """What people do after the goal says nothing about it, and is left out."""
+def steps(asked: Asked) -> str:
     return f"""
-        WITH marked AS (
+        marked AS (
             SELECT
                 user_id, timestamp, event_name,
                 MIN(CASE WHEN {asked.did("event")} THEN timestamp END)
                     OVER (PARTITION BY user_id) AS goal_at
-            FROM events
+            FROM {asked.events}
             WHERE {asked.in_period} AND {asked.fits}
         )
+    """
+
+
+def before(asked: Asked) -> str:
+    """What people do after the goal says nothing about it, and is left out."""
+    is_goal = asked.did("event")
+    return f"NOT ({is_goal}) AND (goal_at IS NULL OR timestamp <= goal_at)"
+
+
+def sql(asked: Asked) -> str:
+    return f"""
         SELECT
             event_name,
             COUNT(DISTINCT user_id) AS did,
@@ -37,10 +47,15 @@ def sql(asked: Asked) -> str:
                 FROM marked
             ) AS all_reached
         FROM marked
-        WHERE NOT ({asked.did("event")}) AND (goal_at IS NULL OR timestamp <= goal_at)
+        WHERE {before(asked)}
         GROUP BY event_name
         ORDER BY did DESC, event_name
     """
+
+
+def who_did(asked: Asked, event: str | None) -> str:
+    condition = f"{before(asked)} AND event_name = {asked.value(event)}"
+    return f"SELECT user_id FROM marked WHERE {condition}"
 
 
 def answer(asked: Asked, rows: list[tuple]) -> Answer:
@@ -94,8 +109,10 @@ ANALYSIS = Analysis(
     name="Signals",
     question="What do people do before {event}, more than the others,",
     words={"event": Event()},
+    steps=steps,
     sql=sql,
     answer=answer,
+    people={"People": People("did {row} before any {event}", who_did)},
     figure="ranks",
     icon="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16",
 )

@@ -21,8 +21,9 @@ def get_thread(
         description="JSON list of stitches, each one keeps a part of the people: "
         '{"did": "signup"}, {"is": "country", "value": "FR"}, '
         '{"from": "2026-11-01", "to": "2026-11-30"}, {"stopped": true}, '
-        '{"returned": true}, {"days": 7}, {"once": true}. '
-        'With "not": true, it keeps the others',
+        '{"returned": true}, {"days": 7}, {"once": true}, or the people behind a '
+        'number of an analysis: {"analysis": "lifecycle", "count": "New", '
+        '"row": "2026-11-02", "unit": "week"}. With "not": true, it keeps the others',
     ),
     start_date: str | None = Query(None, description="First day (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="Last day (YYYY-MM-DD)"),

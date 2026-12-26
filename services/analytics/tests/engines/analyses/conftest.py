@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable, Iterator
+from datetime import datetime
 
 import pytest
 
@@ -26,15 +27,18 @@ STORY = [
     ("ann", "2026-01-20 10:00:00", "visit", None),
     ("eve", "2026-01-21 12:30:00", "buy", None),
 ]
-EVENTS = [
-    EventRow(
+
+
+def event(who: str, when: str | datetime, what: str, source: str | None) -> EventRow:
+    return EventRow(
         user_id=who,
-        timestamp=when,
+        timestamp=str(when),
         event_name=what,
         properties=json.dumps({"utm_source": source} if source else {}),
     )
-    for who, when, what, source in STORY
-]
+
+
+EVENTS = [event(*one) for one in STORY]
 PERIOD = {"start_date": "2026-01-05", "end_date": "2026-01-25"}
 
 
@@ -58,3 +62,13 @@ def analyse(ask) -> Callable[..., dict]:
         return ask(f"analyses/{name}", **{**PERIOD, **asked})
 
     return analyse
+
+
+@pytest.fixture
+def follow(ask) -> Callable[..., dict]:
+    """The last line of a thread in January: ``follow({"did": "buy"})``."""
+
+    def follow(*stitches: dict, **asked: str) -> dict:
+        return ask("thread", **{**PERIOD, "thread": json.dumps(stitches), **asked})
+
+    return follow

@@ -6,11 +6,23 @@ import pytest
 
 from services.analytics.threads.findings import Counted, best_of, can_compare
 from services.analytics.threads.properties import main_properties
-from services.analytics.threads.stitches import Came, Did, Is, Often, Returned, Stopped
+from services.analytics.threads.stitches import (
+    Behind,
+    Came,
+    Did,
+    Is,
+    Often,
+    Returned,
+    Stopped,
+)
 
 DEMO = Did(did="demo")
 FRANCE = Is(**{"is": "country", "value": "FR"})
 NOVEMBER = Came(**{"from": "2026-11-01", "to": "2026-11-30"})
+FROM_GOOGLE = Behind(
+    analysis="sources", count="New people", row="google", words={"by": "source"}
+)
+THREE_WEEKS = Behind(analysis="habits", count="People", row="3", unit="week")
 
 
 def said(split, rows: dict, people=100, others=200, **about) -> str | None:
@@ -50,7 +62,15 @@ def test_a_step_says_already_what_all_its_people_have():
     assert said(DEMO, rows, category="other") is None
 
 
-@pytest.mark.parametrize("busy", [DEMO, Returned(returned=True), Often(days=7)])
+def test_an_analysis_says_already_what_all_its_people_did():
+    """Who did it during three weeks, or before signing up: they did it."""
+    rows = {"Export": (100, 20), "Invite": (60, 30)}
+    assert said(THREE_WEEKS, rows, kind="events") == "Invite"
+
+
+@pytest.mark.parametrize(
+    "busy", [DEMO, Returned(returned=True), Often(days=7), THREE_WEEKS]
+)
 def test_people_who_do_more_have_more_of_everything(busy):
     """They see more pages, and come in more weeks. It says nothing of who they are."""
     rows = {"/demo": (90, 2), "/trends": (80, 0), "/funnel": (70, 0), "/": (90, 180)}
@@ -125,6 +145,13 @@ FREE = Is(**{"is": "plan", "value": "free"})
         # It has its own version of the application too: this says when, not who.
         (NOVEMBER, {"kind": "property", "of": "app_version"}, False),
         (LINUX, {"kind": "property", "of": "app_version"}, True),
+        # An analysis is about the properties and the days of its question.
+        (FROM_GOOGLE, {"kind": "property", "of": "source"}, False),
+        (FROM_GOOGLE, {"kind": "property", "of": "country"}, True),
+        (FROM_GOOGLE, {"kind": "time"}, True),
+        (THREE_WEEKS, {"kind": "time"}, False),
+        (THREE_WEEKS, {"kind": "returned"}, False),
+        (THREE_WEEKS, {"kind": "events"}, True),
     ],
 )
 def test_a_choice_makes_differences_that_say_nothing(choice, look, is_worth_it):

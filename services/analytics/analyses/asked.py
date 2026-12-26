@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterable, Iterator, Mapping
+from copy import copy
 from datetime import date
 
 from services.analytics.analyses.units import LONGEST, day_of, next_unit, start_of
@@ -29,11 +30,26 @@ class Asked:
         unit: str = "day",
     ):
         self.db = db
+        # What is written after FROM.
+        self.events = "events"
         self.words = words
         self.unit = unit
         self._period = parse_date(start_date), parse_date(end_date)
         self._filters = filters or {}
         self._values: list = []
+
+    def about(
+        self,
+        words: Mapping[str, str | None],
+        unit: str,
+        filters: Mapping[str, str | None],
+        events: str,
+    ) -> "Asked":
+        """Another question, inside the same query: same period, and more conditions."""
+        other = copy(self)  # it keeps the values of both
+        other.words, other.unit, other.events = words, unit, events
+        other._filters = {**self._filters, **filters}
+        return other
 
     def value(self, value: object) -> str:
         """A value of the query. It goes to the warehouse on its own, never as SQL."""

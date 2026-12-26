@@ -78,7 +78,20 @@ class Once(Stitch):
     once: Literal[True]
 
 
-Stitches = list[Did | Is | Came | Stopped | Returned | Often | Once]
+class Behind(Stitch):
+    """They are behind a number of an analysis: a count of one of its rows."""
+
+    analysis: str
+    # The name of the column that counts them, and the first cell of the row.
+    count: str
+    row: str | None
+    # The question: its words, its unit, and the conditions that only it has.
+    words: dict[str, str] = {}
+    unit: Literal["day", "week", "month", "quarter", "year"] = "day"
+    filters: dict[str, str] = {}
+
+
+Stitches = list[Did | Is | Came | Stopped | Returned | Often | Once | Behind]
 
 
 class Thread(BaseModel):

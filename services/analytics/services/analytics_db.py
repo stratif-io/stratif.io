@@ -212,6 +212,13 @@ class AnalyticsDatabase:
         """SQL number written in ``expr``, or NULL when it is not one."""
         return self._backend.to_number(expr)
 
+    def as_timestamp(self, expr: str) -> str:
+        """SQL moment of a day, or of a text that has a date.
+
+        ``NULL`` becomes one too: a union wants the same type in each of its lines.
+        """
+        return self._backend.as_timestamp(expr)
+
     def as_text(self, expr: str) -> str:
         """SQL text of a value of any kind."""
         return self._backend.cast_to_text(expr)

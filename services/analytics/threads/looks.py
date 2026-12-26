@@ -189,7 +189,7 @@ def _sql(line: Line, looks: Sequence[Look]) -> str:
     )
     return f"""
         WITH {", ".join(line.steps)},
-        seen AS (
+        line_seen AS (
             SELECT DISTINCT
                 line_person,
                 {"line_kept" if line.split else "1"} AS kept,
@@ -199,21 +199,21 @@ def _sql(line: Line, looks: Sequence[Look]) -> str:
             CROSS JOIN ({numbers}) AS looks
             WHERE {line.within}
         ),
-        known AS (
+        line_known AS (
             SELECT
                 kept,
                 look,
                 value,
                 COUNT(value) OVER (PARTITION BY line_person, kept, look) AS said
-            FROM seen
+            FROM line_seen
         ),
-        counted AS (
+        line_counted AS (
             SELECT look, value, SUM(kept) AS people, SUM(1 - kept) AS others
-            FROM known
+            FROM line_known
             WHERE value IS NOT NULL OR said = 0
             GROUP BY look, value
         ),
-        ranked AS (
+        line_ranked AS (
             SELECT
                 look,
                 value,
@@ -225,10 +225,10 @@ def _sql(line: Line, looks: Sequence[Look]) -> str:
                     PARTITION BY look
                     ORDER BY people DESC, others DESC, value
                 ) AS place
-            FROM counted
+            FROM line_counted
         )
         SELECT look, value, people, others, number
-        FROM ranked
+        FROM line_ranked
         WHERE place <= {MOST}
     """
 

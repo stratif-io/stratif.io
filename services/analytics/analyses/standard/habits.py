@@ -1,25 +1,37 @@
 """How regularly people come: on how many days, or in how many weeks."""
 
-from services.analytics.analyses.analysis import Analysis, Answer, Column
+from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import Asked
 from services.analytics.analyses.words import Event, Unit, counted, people, percent
 
 MOST = 31  # columns: those who came more often are in the last one
 
 
-def sql(asked: Asked) -> str:
+def steps(asked: Asked) -> str:
     return f"""
-        WITH each_person AS (
+        each_person AS (
             SELECT user_id, COUNT(DISTINCT {asked.unit_of_event}) AS times
-            FROM events
+            FROM {asked.events}
             WHERE {asked.in_period} AND {asked.fits} AND {asked.did("event")}
             GROUP BY user_id
         )
+    """
+
+
+def sql(asked: Asked) -> str:
+    return """
         SELECT times, COUNT(*) AS people
         FROM each_person
         GROUP BY times
         ORDER BY times
     """
+
+
+def regulars(asked: Asked, row: str | None) -> str:
+    """Those of "3", or of "31 or more"."""
+    times, _, more = (row or "").partition(" ")
+    condition = f"times {'>=' if more else '='} {asked.value(int(times))}"
+    return f"SELECT user_id FROM each_person WHERE {condition}"
 
 
 def answer(asked: Asked, rows: list[tuple]) -> Answer:
@@ -60,8 +72,10 @@ ANALYSIS = Analysis(
     name="Habits",
     question="During how many {unit}s did people do {event}",
     words={"unit": Unit(), "event": Event(any="anything")},
+    steps=steps,
     sql=sql,
     answer=answer,
+    people={"People": People("did {event} during {row} different {unit}s", regulars)},
     figure="columns",
     icon="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6"
     "a2 2 0 0 1 2-2zM8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01",
