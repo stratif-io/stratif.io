@@ -17,8 +17,8 @@ export const listed = (words: string[]) =>
 
 const SAME = 0.005 // half a percent: nobody would see it
 
-/** A fall of 100% leaves nothing. */
-function size(change: number) {
+/** "49%". A fall of 100% leaves nothing. */
+export function size(change: number) {
   const percents = Math.round(100 * Math.abs(change))
   return `${(change > -1 && change < 0 ? Math.min(99, percents) : percents).toLocaleString('en-US')}%`
 }

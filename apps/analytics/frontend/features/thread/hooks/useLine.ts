@@ -4,12 +4,17 @@ import { fetchThread } from '@/lib/api'
 import { countAfter, writeThread } from '@/lib/thread'
 import type { Stitch } from '@/types'
 
-/**
- * What the server says of the people at the end of a thread, or only of one of their properties.
- * No thread, no question.
- */
-function usePeople(thread: Stitch[] | null, look?: string) {
-  const { asked } = useScope()
+interface Wanted {
+  /** A property, to look only at it. */
+  look?: string
+  /** A day that the others do not come after. */
+  until?: string
+}
+
+/** What the server says of the people at the end of a thread. No thread, no question. */
+export function usePeople(thread: Stitch[] | null, { look, until }: Wanted = {}) {
+  const scope = useScope()
+  const asked = until ? { ...scope.asked, end_date: until } : scope.asked
   const of = thread && writeThread(thread)
   const query = useAnswer(
     'thread',
@@ -22,7 +27,7 @@ function usePeople(thread: Stitch[] | null, look?: string) {
       // The thread goes with its answer: the page may already be asking the next one.
       return { ...line, of }
     },
-    thread ? undefined : null
+    thread ? asked : null
   )
   return { ...query, line: query.data?.of === of ? query.data : undefined, asked }
 }
@@ -34,7 +39,7 @@ export function useLine(thread: Stitch[], property?: string | null) {
   // The first looks are there at once. Any other property is another question.
   const isAnother =
     property && own.line && !own.line.looks.some((look) => look.property === property)
-  const more = usePeople(isAnother ? thread : null, property ?? undefined)
+  const more = usePeople(isAnother ? thread : null, { look: property ?? undefined })
 
   const stitch = thread.at(-1)
   const people =

@@ -62,6 +62,7 @@ def test_it_tells_what_happened_since_the_first_event(ask):
     assert all("SELECT" in sql for sql in story.pop("sql"))
     assert story == {
         "unit": "month",
+        "days": {"from": "2025-01-12", "to": "2025-08-14"},
         "people": 401,
         "once": 226,
         "moments": [
@@ -104,6 +105,7 @@ def test_it_tells_what_happened_since_the_first_event(ask):
             "from": "2025-05-01",
             "to": "2025-08-31",
             "is_new": False,
+            "by_others": False,
             "people": 160,
             "of": 293,
             "before": {"people": 14, "of": 109},

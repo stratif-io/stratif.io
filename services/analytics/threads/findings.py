@@ -21,6 +21,8 @@ SEVERAL = 1.5
 # Without a value, all that is known is that nobody has said it. But people who come
 # from nowhere typed the address, or followed a link that hides itself.
 NOWHERE = "marketing"
+# In the name of a property that changes with time, whoever the people are.
+VERSION = "version"
 
 
 @dataclass(frozen=True)
@@ -70,14 +72,16 @@ def can_compare(
 ) -> bool:
     """Whether a look can tell these people from the others.
 
-    Not when the choice itself makes the difference. A month has its own days, and less
-    of them to come back. Without Linux, each other system has a larger share.
-    ``chosen`` is what separates these people from the others, ``kinds`` the category of
-    each property, and ``of`` the property of the look.
+    Not when the choice itself makes the difference. A month has its own days, less of
+    them to come back, and its own version of an application. Without Linux, each other
+    system has a larger share. ``chosen`` is what separates these people from the others,
+    ``kinds`` the category of each property, and ``of`` the property of the look.
     """
+    says_when = kind in ("time", "returned") or bool(of and VERSION in of.lower())
+    if says_when and any(isinstance(one, Came) for one in chosen):
+        return False
     if of is None:
-        is_about_days = kind in ("time", "returned")
-        return not (is_about_days and any(isinstance(one, Came) for one in chosen))
+        return True
     said = [one.property for one in chosen if isinstance(one, Is)]
     return of not in said and not any(
         _go_together(kinds.get(name), kinds.get(of)) for name in said

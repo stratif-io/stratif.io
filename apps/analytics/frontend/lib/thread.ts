@@ -115,7 +115,8 @@ function being(
   if (before === 'in' || before === 'on')
     return `${one ? 'was' : 'were'} ${not ? 'not ' : ''}${before} ${words}`
   if (before === 'from') return `${not ? 'did not come' : 'came'} from ${words}`
-  return `${had} ${label} ${words}`
+  // "had “is returning” true": the name of a yes or a no is a sentence of its own.
+  return `${had} ${/^(true|false)$/i.test(value) ? `“${label}”` : label} ${words}`
 }
 
 /** What the stitches before one change in its words. */
@@ -195,10 +196,19 @@ function elsewhere({ split, others }: ThreadLine, thread: Stitch[], about: About
   return `of the ${count(others)} who ${who}`
 }
 
-/** How many of the others, next to a percentage. */
-function against(share: number): string {
-  if (share === 0) return 'none'
-  return share < 0.005 ? 'almost none' : percent(share)
+/** How many of the others, next to a percentage: "against 2% in the other months". */
+export function against(
+  others: number,
+  line: ThreadLine,
+  about: About,
+  {
+    thread = [],
+    where = elsewhere(line, thread, about),
+  }: { thread?: Stitch[]; where?: string } = {}
+) {
+  const share = others / line.others
+  const many = share === 0 ? 'none' : share < 0.005 ? 'almost none' : percent(share)
+  return `against ${many} ${where}`
 }
 
 const FEW = 5 // people: under this, a percentage says less than a number
@@ -244,8 +254,7 @@ export function finding(
   const isPlain = isAll || !isAlone || isUnknown || rows.length === 1 || kind === 'returned'
   const isFair = others !== null && line.others > 0 && (Boolean(loud) || line.people >= FEW)
   if (next && (loud ? !isFair : isPlain)) return ''
-  if (isFair)
-    return `${who} ${did}, against ${against(others / line.others)} ${elsewhere(line, thread, about)}`
+  if (isFair) return `${who} ${did}, ${against(others, line, about, { thread })}`
   return `${who} ${did}${loud || isPlain ? '' : `, more than ${rest(look, stitch, about)}`}`
 }
 

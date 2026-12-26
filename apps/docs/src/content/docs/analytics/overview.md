@@ -1,13 +1,13 @@
 ---
 title: Product analytics overview
-description: How many people came, what they did, and whether it is more than before. Users, events, visits, retention and stickiness, computed on your own warehouse.
+description: How many people came, what happened since the first event, and whether it is more than before. Users, events, visits, retention and stickiness, computed on your own warehouse.
 ---
 
-The first page answers "What happened?". It is the one to open in the morning.
+The first page answers "What happened?". The first time, it tells the history of your application since its first event. Then it is the one to open in the morning.
 
 > What happened each **week** between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 
-![The overview: the answer, five measures, a curve against the period before, and an answer for each section of the menu](/screenshots/overview.webp)
+![The overview: the answer, five measures, a curve, the moments of the period, and an answer for each section of the menu](/screenshots/overview.webp)
 
 ## Compared with the period before
 
@@ -42,9 +42,32 @@ For the numbers that are about everybody, a click on a point follows the people 
 
 On the chart, each point is the number of its own day, week or month. For **People who left** by week, a point counts the people who were here the week before, and not in that week. The same person can be in several points, so they do not add up to the number above.
 
+## What happened, in a few moments
+
+Under the chart, a few sentences tell the story of the period, about the people who came:
+
+| Moment                         | What it is                                                       |
+| ------------------------------ | ---------------------------------------------------------------- |
+| **The start**                  | When the first event was, and how many people came in that month |
+| **The rise**, **the drop**     | A month that is far from the one before, and how long it lasted  |
+| **The climb**, **the decline** | Five months or more that go the same way                         |
+| **The calm**, or **steady**    | Months in a row that look like each other                        |
+| **The record**                 | The month with the most people                                   |
+| **So far**                     | The month that is not over. It is compared with nothing          |
+
+These are months over more than 200 days, weeks from four weeks on, and days for a shorter period. There are never more than five moments, and none when nothing stands out: a number that moves as much as it always does is not a story.
+
+> **August, the record.** 540 people, 35% more than in July. 80 of them were in Iceland: 15%, against 2% in the other months.
+
+The last sentence is there when the people of a month are not like those of the others, or when a single day made that month.
+
+Below, two habits are told when there is something to say: how many people did a single thing and left, and what people do more than before, or less. When a share only falls because many more people came, the sentence says that instead.
+
+Put the pointer on a moment to light its part of the curve, or on the curve to find its moment. Every underlined number leads to its people, in a [thread](/analytics/thread/).
+
 ## One answer for each section
 
-Under the chart, the sections of the menu each have an answer already. Click one to open its page:
+The sections of the menu each have an answer already, under the story. Click one to open its page:
 
 - **Audience**: where new people come from, with the [sources](/analytics/more-questions/#sources)
 - **Behavior**: the events that most people did, which lead to the [trends](/analytics/trends/). Click one of them to follow its people

@@ -270,7 +270,7 @@ def _shown(
             }
             for row in told
         ],
-        "lead": lead,
+        "lead": round(lead, 3),
     }
 
 
@@ -280,7 +280,7 @@ def _open_one(looks: list[dict], stitches: Sequence[Stitch]) -> None:
     After an event, what came next. Otherwise what sets these people apart, and when
     nothing does, what they did.
     """
-    leads = [look.pop("lead") for look in looks]
+    leads = [look["lead"] for look in looks]
     is_step = bool(stitches) and isinstance(stitches[-1], Did)
     first = 0 if is_step or not any(leads) else leads.index(max(leads))
     for number, look in enumerate(looks):

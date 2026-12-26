@@ -45,9 +45,11 @@ class Asked:
         """SQL condition: the event is in the period."""
         return self.between(*self._period)
 
-    def between(self, start: str | None, end: str | None) -> str:
+    def between(
+        self, start: str | None, end: str | None, column: str = "timestamp"
+    ) -> str:
         """SQL condition: the event is in these days, both included."""
-        return self._all(*self.db.between(start, end))
+        return self._all(*self.db.between(start, end, column))
 
     @property
     def fits(self) -> str:

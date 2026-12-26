@@ -25,6 +25,7 @@ import {
   MissionControlTrendResponse,
   QueryStudioResponse,
   Stitch,
+  Story,
   ThreadLine,
 } from '@/types'
 import { fetchWithSemaphore, type TaskOpts } from './semaphore'
@@ -221,6 +222,9 @@ export const fetchThread = (
   const address = addressOf('/api/thread', { ...scope, thread: stitches })
   return fetchApi<ThreadLine>(address, undefined, opts)
 }
+
+export const fetchStory = (scope: Scoped, opts?: TaskOpts) =>
+  fetchApi<Story>(addressOf('/api/story', scope), undefined, opts)
 
 /** The steps of a funnel to start with. None when no event leads to another. */
 export const fetchFirstSteps = async (params: { connection_id?: string; start_date?: string }) => {

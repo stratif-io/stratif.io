@@ -424,6 +424,64 @@ export interface ThreadLook {
   rows: ThreadRow[]
   /** It answers the question that the last choice asks. */
   first: boolean
+  /** How far apart the row that stands out sets these people. Without one, 0. */
+  lead: number
+}
+
+/** Days, both included, as a stitch has them. */
+export interface Days {
+  from: string
+  to: string
+}
+
+export type CountedDays = Days & { people: number }
+
+/** A moment of a story: a day, a week or a month, or a few of them in a row. */
+export type StoryMoment = Days &
+  (
+    | { kind: 'start'; people: number; first_day: string; is_record: boolean; day?: BusyDay }
+    | { kind: 'now'; people: number; is_record: boolean; day?: BusyDay }
+    | {
+        kind: 'rise' | 'fall' | 'record'
+        people: number
+        before?: CountedDays
+        /** The last days before it goes back. `null` when it has not. */
+        until?: Days | null
+        day?: BusyDay
+      }
+    /** `each` week or month, on average. `people` counts once those who came in several. */
+    | { kind: 'quiet' | 'steady'; each: number; people: number; day?: FarDay }
+    | { kind: 'climb' | 'slide'; first: CountedDays; last: CountedDays }
+  )
+
+/** The day that made most of a week or of a month. */
+type BusyDay = CountedDays & { is_record: boolean }
+
+/** A day with far more people than the same day of the other weeks, which has `usual` of them. */
+type FarDay = CountedDays & { usual: number }
+
+/** What happened in a period, and what people do more or less than before. */
+export interface Story {
+  unit: 'day' | 'week' | 'month'
+  /** From its first event to its last one, or to the ends of the period. */
+  days: Days | null
+  people: number
+  /** Those with a single event. */
+  once: number
+  moments: StoryMoment[]
+  change: HabitChange | null
+  sql?: string[]
+}
+
+/** Since these days, more people do this, or less: `people` of the `of` who came. */
+export type HabitChange = Days & {
+  event: string
+  is_new: boolean
+  /** More people came, or fewer, and about as many did it. */
+  by_others: boolean
+  people: number
+  of: number
+  before: { people: number; of: number }
 }
 
 export interface ThreadLine {

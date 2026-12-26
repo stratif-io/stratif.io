@@ -6,7 +6,7 @@ The number of a moment is the one of a thread, where the next click goes on.
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from statistics import fmean
+from statistics import fmean, median
 
 from services.analytics.analyses.asked import Asked
 from services.analytics.analyses.units import day_of, last_day, next_unit, start_of
@@ -17,14 +17,17 @@ from services.analytics.threads.moments import (
     Change,
     Moment,
     Part,
-    changed,
+    changes,
     moments,
 )
 
 MOST = 50  # events, the most common first
 # A day is worth telling with this many people, this share of those of its week or month,
-# and this many times more than any other day of it.
+# and this many times more than any other day of it. Or than the same day of other weeks.
 ENOUGH, SHARE, TIMES = 10, 0.25, 2
+# Changes of habit to look at, the largest first. Those who arrive, or the others, make at
+# least this share of one: it is not only that more people arrive, or fewer.
+TRIED, MADE = 3, 0.5
 
 
 @dataclass
@@ -111,33 +114,23 @@ def tell(
     # Who comes in two months is one person: the numbers of the parts do not add up.
     spread = [one for one in told if "each" in one]
     groups = [Group(one) for one in spread]
-    change = _change(story, parts, counts.events)
-    if change:
-        since = story.days(change.since, len(parts) - 1)
-        before = story.days(0, change.since - 1)
-        groups += [
-            Group(days, event)
-            for days in (since, before)
-            for event in (change.event, None)
-        ]
-    numbers, more = _count(asked, groups)
-    for one, people in zip(spread, numbers, strict=False):
-        one["people"] = people
+    habits = [
+        Habit(change, story, len(parts))
+        for change in _changes(story, parts, counts.events)[:TRIED]
+    ]
+    groups += [group for habit in habits for group in habit.groups]
+    numbers, more = _count(asked, groups, end_date)
+    each = iter(numbers)
+    for one in spread:
+        one["people"] = next(each)
+    changed = [habit.told([next(each) for _ in habit.groups]) for habit in habits]
     return {
         "unit": story.unit,
+        "days": {"from": str(first), "to": str(last)},
         "people": counts.everybody,
         "once": counts.once,
         "moments": told,
-        "change": {
-            "event": change.event,
-            **since,
-            "is_new": change.is_new,
-            "people": numbers[-4],
-            "of": numbers[-3],
-            "before": {"people": numbers[-2], "of": numbers[-1]},
-        }
-        if change
-        else None,
+        "change": next(filter(None, changed), None),
         "sql": [interpolate_sql(query, values), *more],
     }
 
@@ -148,31 +141,90 @@ class Group:
 
     days: Mapping
     event: str | None = None
+    # Only those who had never come before these days.
+    arrive: bool = False
 
 
-def _count(asked: Asked, groups: Sequence[Group]) -> tuple[list[int], list[str]]:
+class Habit:
+    """A change of habit, and the people of each side of it."""
+
+    def __init__(self, change: Change, story: Story, parts: int):
+        self.change = change
+        self.since = story.days(change.since, parts - 1)
+        self.before = story.days(0, change.since - 1)
+        self.groups = [
+            Group(days, event, arrive)
+            for arrive in (False, True)
+            for days in (self.since, self.before)
+            for event in (change.event, None)
+        ]
+
+    def told(self, numbers: list[int]) -> dict | None:
+        """The change with the numbers of its groups, when it is about what people do.
+
+        Many things are done once, on arrival. When a smaller share of the people arrive, a
+        smaller share of them do these things, and nobody has changed. Each part also counts
+        its own people: in all, as many as before can have done it.
+        """
+        everybody, arrive = numbers[:4], numbers[4:]
+        others = [one - new for one, new in zip(everybody, arrive, strict=True)]
+        whole = _difference(*everybody)
+        if not self.change.is_seen_in(whole):
+            return None
+        if max(_difference(*some) / whole for some in (arrive, others)) < MADE:
+            return None
+        did, came, did_before, came_before = everybody
+        return {
+            "event": self.change.event,
+            **self.since,
+            "is_new": self.change.is_new,
+            "by_others": self.change.by_others,
+            "people": did,
+            "of": came,
+            "before": {"people": did_before, "of": came_before},
+        }
+
+
+def _difference(did: int, came: int, did_before: int, came_before: int) -> float:
+    """How much larger the share of those who did it is, or smaller."""
+    if not came or not came_before:
+        return 0
+    return did / came - did_before / came_before
+
+
+def _count(
+    asked: Asked, groups: Sequence[Group], end_date: str | None
+) -> tuple[list[int], list[str]]:
     """How many people there are in each group, and the query that says it."""
     if not groups:
         return [], []
 
-    def fits(group: Group) -> str:
-        condition = asked.between(group.days["from"], group.days["to"])
-        if group.event is None:
-            return condition
-        return f"{condition} AND event_name = {asked.value(group.event)}"
+    def is_in(group: Group) -> str:
+        days = asked.between(group.days["from"], group.days["to"])
+        did = f" AND event_name = {asked.value(group.event)}" if group.event else ""
+        some = f"MAX(CASE WHEN {days}{did} THEN 1 ELSE 0 END)"
+        if not group.arrive:
+            return some
+        arrived = asked.between(group.days["from"], None, "MIN(timestamp)")
+        return f"CASE WHEN {arrived} THEN {some} ELSE 0 END"
 
     names = [f"group_{number}" for number in range(len(groups))]
-    is_in = ",\n                ".join(
-        f"MAX(CASE WHEN {fits(group)} THEN 1 ELSE 0 END) AS {name}"
-        for group, name in zip(groups, names, strict=True)
+    columns = ",\n                ".join(
+        f"{is_in(group)} AS {name}" for group, name in zip(groups, names, strict=True)
+    )
+    # Who arrives is known from what comes before the period too.
+    in_time = (
+        asked.between(None, end_date)
+        if any(group.arrive for group in groups)
+        else asked.in_period
     )
     query, values = asked.query(f"""
         SELECT {", ".join(f"SUM({name})" for name in names)}
         FROM (
             SELECT
-                {is_in}
+                {columns}
             FROM events
-            WHERE {asked.in_period} AND {asked.fits} AND user_id IS NOT NULL
+            WHERE {in_time} AND {asked.fits} AND user_id IS NOT NULL
             GROUP BY user_id
         ) AS each_person
     """)
@@ -181,7 +233,8 @@ def _count(asked: Asked, groups: Sequence[Group]) -> tuple[list[int], list[str]]
 
 
 def _nothing() -> dict:
-    return {"unit": "day", "people": 0, "once": 0, "moments": [], "change": None}
+    story = {"unit": "day", "days": None, "people": 0, "once": 0}
+    return {**story, "moments": [], "change": None}
 
 
 def _known(asked: Asked) -> tuple[date, date] | None:
@@ -284,7 +337,9 @@ def _told(
     match one.kind:
         case "quiet" | "steady":
             people = [part.people for part in parts[one.first : one.last + 1]]
-            return {**told, "each": round(fmean(people))}
+            told["each"] = round(fmean(people))
+            day = _far_day(_within(told, days))
+            return {**told, "day": day} if day else told
         case "climb" | "slide":
             return {**told, "first": part(one.first), "last": part(one.last)}
         case "start":
@@ -302,13 +357,36 @@ def _told(
     return told
 
 
-def _day(told: dict, days: Mapping[date, int]) -> dict | None:
-    """The day that made most of a week or of a month."""
-    those = {
+def _within(told: dict, days: Mapping[date, int]) -> dict[date, int]:
+    """The days of a moment."""
+    return {
         day: people
         for day, people in days.items()
         if told["from"] <= str(day) <= told["to"]
     }
+
+
+def _far_day(days: Mapping[date, int]) -> dict | None:
+    """The busiest day of a steady time, when it is far above the same day of other weeks."""
+    best = max(days, key=days.__getitem__, default=None)
+    if best is None:
+        return None
+    others = [
+        people
+        for day, people in days.items()
+        if day != best and day.weekday() == best.weekday()
+    ]
+    usual = round(median(others or [0]))
+    if not usual or days[best] < max(ENOUGH, TIMES * usual):
+        return None
+    return {"from": str(best), "to": str(best), "people": days[best], "usual": usual}
+
+
+def _day(told: dict, days: Mapping[date, int]) -> dict | None:
+    """The day that made most of a week or of a month."""
+    those = _within(told, days)
+    if [str(day) for day in those] == [told.get("first_day")]:
+        return None  # it is all there is, and the first event has said it
     most, *others = sorted(those.values(), reverse=True) or [0]
     if most < max(ENOUGH, SHARE * told["people"], TIMES * max(others, default=0)):
         return None
@@ -317,14 +395,14 @@ def _day(told: dict, days: Mapping[date, int]) -> dict | None:
     return {"from": str(day), "to": str(day), "people": most, "is_record": is_record}
 
 
-def _change(
+def _changes(
     story: Story, parts: list[Part], events: Mapping[str, Mapping[date, int]]
-) -> Change | None:
+) -> list[Change]:
     """What people do more than before, or less."""
     if story.unit == "day":  # days have their weekends
-        return None
+        return []
     done = {
         event: [people.get(day, 0) for day in story.starts]
         for event, people in events.items()
     }
-    return changed([part.people for part in parts], done)
+    return changes([part.people for part in parts], done)

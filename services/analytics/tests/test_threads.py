@@ -121,6 +121,10 @@ FREE = Is(**{"is": "plan", "value": "free"})
         (NOVEMBER, {"kind": "time"}, False),
         (NOVEMBER, {"kind": "returned"}, False),
         (NOVEMBER, {"kind": "events"}, True),
+        (NOVEMBER, {"kind": "property", "of": "country"}, True),
+        # It has its own version of the application too: this says when, not who.
+        (NOVEMBER, {"kind": "property", "of": "app_version"}, False),
+        (LINUX, {"kind": "property", "of": "app_version"}, True),
     ],
 )
 def test_a_choice_makes_differences_that_say_nothing(choice, look, is_worth_it):

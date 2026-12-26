@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { curveOf, overviewOf, sizeOf } from '../answer'
+import { curveOf, overviewOf, sizeOf, stretchOf } from '../answer'
 import { MEASURES } from '../measures'
 
 const day = (text: string) => new Date(`${text}T00:00`)
@@ -33,10 +33,10 @@ describe('overviewOf', () => {
     )
   })
 
-  it('counts one of each', () => {
+  it('counts one of each, whose time is not known', () => {
     expect(overviewOf({ people: 1, events: 1, visits: 1, seconds: 0 }, null, null)).toEqual({
       title: '1 person',
-      detail: '1 event in 1 visit of 0s on average.',
+      detail: '1 event in 1 visit.',
     })
   })
 
@@ -45,6 +45,32 @@ describe('overviewOf', () => {
       title: '7,520 people, 49% more than in the 13 weeks before',
       detail: undefined,
     })
+  })
+})
+
+describe('the title of everything there is', () => {
+  it('says how long it has been, once its days are known', () => {
+    const told = { from: '2026-06-11', to: '2026-12-27' }
+    expect(overviewOf(NOW, null, null, told).title).toBe(
+      '7,520 people came in six and a half months'
+    )
+    expect(overviewOf(NOW, null, null).title).toBe('7,520 people')
+  })
+})
+
+describe('stretchOf', () => {
+  const months = ['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01']
+
+  it.each([
+    [months, '2026-05-01', '2026-06-30', [1, 2]],
+    [months, '2026-07-01', '2026-07-12', [3, 3]],
+    [months, '2026-04-22', '2026-04-22', [0, 0]],
+    [months, '2026-01-01', '2026-02-28', undefined],
+    [['2026-04-06', '2026-04-13', '2026-04-20'], '2026-04-01', '2026-04-30', [0, 2]],
+    [['2026-04-06T22', '2026-04-06T23', '2026-04-07T00'], '2026-04-06', '2026-04-06', [0, 1]],
+    [[], '2026-04-01', '2026-04-30', undefined],
+  ])('finds the points of %j between %s and %s', (names, from, to, points) => {
+    expect(stretchOf(names, { from, to })).toEqual(points)
   })
 })
 

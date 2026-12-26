@@ -57,6 +57,7 @@ describe('the sentence under each number', () => {
     [{ is: 'device', value: 'laptop' }, 'of them were on a laptop'],
     [{ is: 'device', value: 'mobile' }, 'of them were on mobile'],
     [{ is: 'plan', value: 'Team' }, 'of them had plan Team'],
+    [{ is: 'is_trial', value: 'true' }, 'of them had “is trial” true'],
     [without({ is: 'plan', value: 'Team' }), 'of them did not have plan Team'],
     [may, 'of them came in May'],
     [without(may), 'of them did not come in May'],

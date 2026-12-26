@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lastScope } from '@/features/question/hooks/useScope'
 import { useAppStore } from '@/stores'
 import { iconsIn, openPage, type Answer } from '@/test/app'
+import type { Story } from '@/types'
 import { OverviewPage } from '../OverviewPage'
 
 const AUTUMN = '/dashboard?from=2026-09-14&to=2026-12-13&per=week'
@@ -16,7 +17,37 @@ const FIGURES: Record<string, [now: number, before: number]> = {
   power_users: [4038, 2524],
   churned_users: [2690, 2026],
 }
+const LATE_OCTOBER = { from: '2026-10-19', to: '2026-10-25' }
+const STORY: Story = {
+  unit: 'week',
+  days: { from: '2026-09-14', to: '2026-12-13' },
+  people: 7520,
+  once: 2632,
+  moments: [
+    {
+      kind: 'rise',
+      ...LATE_OCTOBER,
+      until: null,
+      people: 900,
+      before: { from: '2026-10-12', to: '2026-10-18', people: 600 },
+      day: { from: '2026-10-22', to: '2026-10-22', people: 400, is_record: true },
+    },
+    { kind: 'steady', from: '2026-10-26', to: '2026-12-13', each: 950, people: 4100 },
+  ],
+  change: {
+    event: 'Exported a file',
+    from: '2026-11-02',
+    to: '2026-12-13',
+    is_new: true,
+    by_others: false,
+    people: 760,
+    of: 3800,
+    before: { people: 0, of: 4400 },
+  },
+  sql: ['SELECT moments', 'SELECT habits'],
+}
 const SERVER: Record<string, Answer> = {
+  '/api/story': STORY,
   '/api/mission-control/metric': (asked) => {
     const [current, previous] = FIGURES[asked.get('metric')!]
     return { current, previous, sql: ['SELECT COUNT(DISTINCT user_id) FROM events', 'SELECT 2'] }
@@ -229,6 +260,77 @@ describe('Overview', () => {
       act(() => curve.focus())
       await user.keyboard('{ArrowLeft}{Enter}')
       expect(thread(words())).toEqual([{ from: '2026-12-07', to: '2026-12-13' }])
+    })
+  })
+
+  describe('tells the story of the period', () => {
+    const thread = (words: Record<string, string>) => JSON.parse(words.thread ?? '[]')
+    const chapters = async () => {
+      const list = within(await screen.findByRole('list', { name: 'What happened' }))
+      return list.getAllByRole('listitem').map((chapter) => chapter.textContent)
+    }
+
+    it('in chapters, then says what people do', async () => {
+      page()
+      expect(await chapters()).toEqual([
+        'Week of Oct 19, the rise' +
+          '900 people: follow them, 50% more than in the week before. It has not gone back since. ' +
+          '400 of them: follow them came on Oct 22, still the busiest day.',
+        'Oct 26 to Dec 13, steady' + 'About 950 people a week. 4,100 people: follow them in all.',
+      ])
+      expect(screen.getByText(/^35% of the people did a single thing, then left/)).toBeVisible()
+      expect(
+        screen.getByText(/^New since Nov 2: 20% of the people did “Exported a file”/)
+      ).toBeVisible()
+    })
+
+    it('and leads to the people of each number', async () => {
+      const { user, path, words } = page()
+      await user.click(await screen.findByRole('button', { name: '760 people: follow them' }))
+      expect([path(), thread(words())]).toEqual([
+        '/thread',
+        [{ from: '2026-11-02', to: '2026-12-13' }, { did: 'Exported a file' }],
+      ])
+    })
+
+    it('which the curve shows, and the other way round', async () => {
+      const { user } = page()
+      await chapters()
+      const title = screen.getByRole('heading', { name: 'Week of Oct 19, the rise' })
+      expect(title).not.toHaveClass('text-data')
+      await user.hover(title)
+      expect(title).toHaveClass('text-data')
+      await user.unhover(title)
+      expect(title).not.toHaveClass('text-data')
+    })
+
+    it('asks for no story of what did not happen', async () => {
+      page(AUTUMN, { '/api/story': { ...STORY, moments: [], change: null, once: 10 } })
+      expect(await door(/^Audience 80%/)).toBeVisible()
+      expect(screen.queryByRole('list', { name: 'What happened' })).toBeNull()
+      expect(screen.queryByText(/^Asking your warehouse/)).toBeNull()
+    })
+
+    it('keeps the rest of the page when it cannot be told', async () => {
+      page(AUTUMN, { '/api/story': () => Promise.reject(new Error('Too slow')) })
+      expect(await screen.findByRole('alert')).toHaveTextContent('Too slow')
+      expect(await tabs()).toHaveLength(5)
+      expect(await door(/^Audience 80%/)).toBeVisible()
+    })
+
+    it('from the first event to the last one, when it has everything', async () => {
+      page('/dashboard?period=all&per=month', {
+        '/api/story': { ...STORY, days: { from: '2024-12-25', to: '2026-12-20' } },
+      })
+      expect(
+        await screen.findByRole('heading', { name: '7,520 people came in two years' })
+      ).toBeVisible()
+    })
+
+    it('with its queries', async () => {
+      const { user } = page()
+      await user.click(await screen.findByRole('radio', { name: 'SQL' }))
+      expect(await screen.findByText(/habits/)).toBeVisible()
     })
   })
 

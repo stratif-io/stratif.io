@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { NumberTabs } from '@stratif-io/design-system'
 import { Ending } from '@/features/question/components/Ending'
@@ -5,14 +6,18 @@ import { QuestionPage } from '@/features/question/components/QuestionPage'
 import { UnitWord } from '@/features/question/components/UnitWord'
 import { useAsk } from '@/features/question/hooks/useAsk'
 import { useFollow } from '@/features/question/hooks/useFollow'
+import { useScope } from '@/features/question/hooks/useScope'
+import type { StoryMoment } from '@/types'
 import { overviewOf } from './answer'
 import { Doors } from './components/Doors'
 import { MeasureCurve } from './components/MeasureCurve'
 import { Measures } from './components/Measures'
 import { MeasureTab } from './components/MeasureTab'
+import { StoryOf } from './components/StoryOf'
 import { useCurve } from './hooks/useCurve'
 import { useFigure } from './hooks/useFigure'
 import { usePicked } from './hooks/usePicked'
+import { useStory } from './hooks/useStory'
 import { MEASURES, type Measure } from './measures'
 
 const WORD = 'measure'
@@ -41,6 +46,12 @@ export function OverviewPage() {
   const { figure } = useFigure(open)
   const drawn = useCurve(open)
 
+  const { period, filters } = useScope()
+  const story = useStory()
+  const [lit, setLit] = useState<StoryMoment | null>(null)
+  const known = story.isPlaceholderData ? undefined : story.data
+  const isTold = Boolean(period) || !story.isPending
+
   return (
     <QuestionPage
       chart="overview"
@@ -55,14 +66,16 @@ export function OverviewPage() {
               seconds: time.figure?.now,
             },
             people.figure.before,
-            people.figure.days
+            people.figure.days,
+            period ? undefined : known?.days
           ),
+          ...(!isTold && { title: null }),
           next: { label: 'Follow these people', onSelect: follow },
         }
       }
       isEmpty={people.figure?.now === 0}
       views={['chart', 'sql']}
-      sql={[figure?.sql, drawn.shown?.sql].flat().filter(Boolean).join(';\n\n')}
+      sql={[figure?.sql, drawn.shown?.sql, story.data?.sql].flat().filter(Boolean).join(';\n\n')}
       actions={
         <Measures
           {...picked}
@@ -91,10 +104,12 @@ export function OverviewPage() {
       }
     >
       <div className="flex flex-col gap-[30px]">
-        <div role="tabpanel" aria-label={open.name} className="flex min-h-[190px] flex-1 flex-col">
-          <MeasureCurve {...drawn} />
+        <div role="tabpanel" aria-label={open.name} className="flex min-h-[236px] flex-1 flex-col">
+          <MeasureCurve {...drawn} moments={story.data?.moments} lit={lit} onLight={setLit} />
         </div>
-        <Doors />
+        <StoryOf query={story} lit={lit} onLight={setLit} />
+        {/* These answers are about everybody: an event has no source, nor a funnel. */}
+        {!filters.event_name && <Doors />}
       </div>
     </QuestionPage>
   )

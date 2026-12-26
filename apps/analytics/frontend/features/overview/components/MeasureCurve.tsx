@@ -3,14 +3,30 @@ import { Failed } from '@/features/question/components/Failed'
 import { useFollow } from '@/features/question/hooks/useFollow'
 import { daysIn } from '@/lib/people'
 import { unitsFor } from '@/lib/period'
-import type { Granularity } from '@/types'
+import type { Days, Granularity } from '@/types'
+import { stretchOf } from '../answer'
 import type { useCurve } from '../hooks/useCurve'
 import { useSettings } from '../hooks/useSettings'
 
 const SHORTER: Record<'day' | 'week', Granularity[]> = { day: ['hour'], week: ['hour', 'day'] }
 
+interface Props<Moment extends Days> extends ReturnType<typeof useCurve> {
+  moments?: Moment[]
+  /** The one to look at. */
+  lit: Moment | null
+  onLight: (moment: Moment | null) => void
+}
+
 /** How the number of the open tab moved, or why it cannot be drawn. */
-export function MeasureCurve({ query, shown, curve, names }: ReturnType<typeof useCurve>) {
+export function MeasureCurve<Moment extends Days>({
+  query,
+  shown,
+  curve,
+  names,
+  moments = [],
+  lit,
+  onLight,
+}: Props<Moment>) {
   const settings = useSettings()
   const { sew } = useFollow()
   if (query.error) return <Failed query={query} />
@@ -34,6 +50,14 @@ export function MeasureCurve({ query, shown, curve, names }: ReturnType<typeof u
   // A point is not about the period, as the tab is, but about its own unit.
   const each = measure.says(settings, unit)
   const { names: starts, ...lines } = curve
+  // A record can be in the middle of a climb: a point is about the shortest one.
+  const momentAt = (at: number) => {
+    const around = moments.flatMap((moment) => {
+      const [first, last] = stretchOf(starts, moment) ?? [1, 0]
+      return first <= at && at <= last ? [{ moment, size: last - first }] : []
+    })
+    return around.sort((a, b) => a.size - b.size)[0]?.moment
+  }
   return (
     <>
       {each !== measure.says(settings, 'period') && (
@@ -44,6 +68,8 @@ export function MeasureCurve({ query, shown, curve, names }: ReturnType<typeof u
         {...lines}
         format={measure.format}
         names={names}
+        lit={lit && stretchOf(starts, lit)}
+        onRead={(at) => onLight((at !== null && momentAt(at)) || null)}
         onSelect={
           measure.isOfAll && unit !== 'hour'
             ? (at) => sew(daysIn(starts[at], unit, period))
