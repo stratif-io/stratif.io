@@ -464,6 +464,20 @@ describe("Rings, in a window that gets smaller", () => {
   });
 });
 
+describe("Rings, in a narrow window", () => {
+  withBox(800, 600);
+
+  it("leave room for a name such as PurchaseCompleted, beside its icon", () => {
+    figure({ rows: [ring("PurchaseCompleted", [40, 60, 50, 50])] });
+    const row = screen.getByTitle("PurchaseCompleted").closest("li")!;
+    const side = row.firstElementChild as HTMLElement;
+    const [icon, gap, letters] = [18, 8, 139];
+    expect(parseInt(side.style.maxWidth)).toBeGreaterThanOrEqual(
+      icon + gap + letters,
+    );
+  });
+});
+
 describe("Rings on a phone", () => {
   withBox(358, 0);
 

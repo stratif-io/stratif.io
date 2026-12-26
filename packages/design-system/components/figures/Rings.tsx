@@ -131,7 +131,7 @@ export function Rings({
 
   // From left to right: the names, the figure, the numbers. The longest name
   // does not count: the curve stays there when the names change.
-  const names = small ? 0 : within(0.2 * width, 170, 260);
+  const names = small ? 0 : within(0.2 * width, 178, 260);
   const [before, after] = small ? [0, 0] : isAlone ? [46, 4] : [names, 92];
   const [left, right] = [before + 6, width - after - 6];
   const each = (right - left) / labels.length;
