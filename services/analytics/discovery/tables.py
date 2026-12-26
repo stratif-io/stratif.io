@@ -93,6 +93,16 @@ class Tables:
     def table(self, name: str, alias: str) -> Table:
         return Table(self._infos[name], alias, self.backend)
 
+    def after(self, prefix: str) -> "Tables":
+        """Those whose names start with it, by the rest of their names."""
+        mine = Tables(self.backend, self.conn, [])
+        mine._infos = {
+            name.removeprefix(prefix): info
+            for name, info in self._infos.items()
+            if name.startswith(prefix)
+        }
+        return mine
+
     def rows(self, query: str) -> list[tuple]:
         return self.backend.execute(self.conn, query, None)
 

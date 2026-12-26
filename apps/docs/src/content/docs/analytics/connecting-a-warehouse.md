@@ -1,6 +1,6 @@
 ---
 title: Connect stratif.io to your data warehouse
-description: Point stratif.io at DuckDB, SQLite, PostgreSQL, MySQL, MariaDB, ClickHouse, Snowflake or Databricks. It finds the events in your tables by itself, and knows those of Umami, Segment and RudderStack.
+description: Point stratif.io at DuckDB, SQLite, PostgreSQL, MySQL, MariaDB, ClickHouse, Snowflake or Databricks. It finds the events in your tables by itself, and knows those of Umami, Matomo, WooCommerce, Segment and RudderStack.
 ---
 
 stratif.io looks for your events in the database where they already are, and asks you what it cannot know. You do it once, in the app:
@@ -88,10 +88,14 @@ The page then shows what this setup gives: how many events and people, the most 
 
 Their tables are the same everywhere, so the setup is ready to use. You can still change it: which website, what counts, what a page view is called.
 
-| Tool                         | What it finds                                                                                                                                                                                                         |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Umami**                    | The page views and the events of one website, in PostgreSQL or ClickHouse. Made with version 3.5                                                                                                                      |
-| **Segment**, **RudderStack** | The table of each event, the page views and the screens, put together. Made from the documentation of RudderStack: [tell us](https://github.com/stratif-io/stratif.io/issues/new/choose) if your tables are different |
+| Tool                         | What it finds                                                                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Umami**                    | The page views and the events of one website, in PostgreSQL or ClickHouse, or in MySQL until Umami 2. Made with version 3.5                         |
+| **Matomo**                   | The page views, the events, the goals and the orders of one website, in MySQL or MariaDB. Made from the code of Matomo 5                            |
+| **WooCommerce**              | When an order is created, paid, completed or refunded, and when a customer opens an account, in MySQL or MariaDB. Made from the code of WooCommerce |
+| **Segment**, **RudderStack** | The table of each event, the page views and the screens, put together. Made from the documentation of RudderStack                                   |
+
+Matomo, WooCommerce, Segment and RudderStack were not tried on a real installation yet: [tell us](https://github.com/stratif-io/stratif.io/issues/new/choose) if your tables are different.
 
 :::note
 Umami gives everybody a new identity each month, unless your site calls `umami.identify()`. Nobody can be seen coming back a month later: ask about days or weeks.

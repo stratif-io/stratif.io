@@ -65,7 +65,7 @@ The guide has a page for each: [trends](https://docs.stratif.io/analytics/trends
 
 **DuckDB, SQLite, PostgreSQL, MySQL, MariaDB, ClickHouse, Snowflake or Databricks.** stratif.io looks for your events by itself, and shows what it found before it uses it.
 
-- **Umami, Segment or RudderStack**: it knows their tables, and the setup is ready
+- **Umami, Matomo, WooCommerce, Segment or RudderStack**: it knows their tables, and the setup is ready
 - **The database of your own product**: it finds who the people are, and each date that says what they did, such as `orders.paid_at`. You correct what is wrong
 - **One table of events, or a query of yours**: all it takes is who, what and when
 

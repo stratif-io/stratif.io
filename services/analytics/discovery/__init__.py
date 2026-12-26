@@ -30,14 +30,17 @@ def search(
 ) -> Search | None:
     ask = Ask(answers)
     schemas = by_schema(backend, conn)
-    known = {
-        f"{tool.name} {schema}".strip(): (tool, tables)
-        for schema, tables in schemas.items()
-        for tool in TOOLS
-        if tool.fits(tables)
-    }
+    known, options = {}, []
+    for schema, tables in schemas.items():
+        for tool in TOOLS:
+            for prefix, mine in tool.found_in(tables):
+                label = f"{tool.name} {schema}".strip()
+                one = Option(
+                    value=f"{label} {prefix}".strip(), label=label, detail=prefix
+                )
+                known[one.value] = (tool, mine)
+                options.append(one)
     if known:
-        options = [Option(value=name, label=name) for name in known]
         other = Option(value=SOMETHING_ELSE, label="Something else")
         chosen = ask.one("tool", "What is in this database?", [*options, other])
         if chosen in known:
