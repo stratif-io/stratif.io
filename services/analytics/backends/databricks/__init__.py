@@ -155,17 +155,21 @@ class DatabricksBackend:
             return False
 
     def get_tables(self, conn: Any) -> list[str]:
-        cursor = conn.cursor()
+        query = "SELECT current_catalog(), current_database()"
+        [(catalog, schema)] = self.execute(conn, query, None)
+        return self._tables_and_views(conn, catalog, schema)
+
+    def _tables_and_views(self, conn: Any, catalog: str, schema: str) -> list[str]:
+        query = (
+            f"SELECT table_name FROM `{catalog}`.information_schema.tables "
+            "WHERE table_catalog = ? AND table_schema = ? ORDER BY table_name"
+        )
         try:
-            cursor.execute("SELECT current_catalog(), current_database()")
-            row = cursor.fetchone()
-            cat, sch = (row[0], row[1]) if row else ("hive_metastore", "default")
-            cursor.execute(f"SHOW TABLES IN `{cat}`.`{sch}`")
-            rows = cursor.fetchall()
-            return [r[-2] if len(r) > 1 else r[0] for r in rows]
-        finally:
-            with contextlib.suppress(Exception):
-                cursor.close()
+            return [name for (name,) in self.execute(conn, query, [catalog, schema])]
+        except Exception:
+            # ``hive_metastore``, older than Unity Catalog, has no such list.
+            query = f"SHOW TABLES IN `{catalog}`.`{schema}`"
+            return [name for *_, name, _ in self.execute(conn, query, None)]
 
     def get_columns_for_browse(self, conn: Any, table: str) -> list[str]:
         try:
@@ -196,15 +200,13 @@ class DatabricksBackend:
                     for r in rows
                     if r[0] != "information_schema"
                 ]
-            cursor.execute(f"SHOW TABLES IN `{catalog}`.`{schema}`")
-            rows = cursor.fetchall()
             return [
                 {
-                    "name": r[-2],
-                    "full_name": f"{catalog}.{schema}.{r[-2]}",
+                    "name": name,
+                    "full_name": f"{catalog}.{schema}.{name}",
                     "kind": "table",
                 }
-                for r in rows
+                for name in self._tables_and_views(conn, catalog, schema)
             ]
         finally:
             with contextlib.suppress(Exception):
@@ -224,7 +226,7 @@ class DatabricksBackend:
             )
             links = self._declared_links(conn)
         except Exception:
-            # ``hive_metastore``, older than Unity Catalog, has no such lists.
+            # ``hive_metastore`` has no such lists.
             columns, links = self._described(conn, here), []
         return tables_of(columns, links, here)
 

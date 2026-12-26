@@ -47,7 +47,7 @@ MACROS = """
 
 # https://docs.databricks.com/aws/en/sql/language-manual/information-schema/columns
 COLUMNS = """
-    CREATE OR REPLACE TEMP TABLE information_schema_columns (table_catalog TEXT,
+    CREATE OR REPLACE TEMP TABLE described_columns (table_catalog TEXT,
         table_schema TEXT, table_name TEXT, column_name TEXT, ordinal_position INT,
         data_type TEXT, full_data_type TEXT)
 """
@@ -197,7 +197,7 @@ class _Cursor:
             # As the API of Unity Catalog names the types.
             simple = _simple(kind).upper().replace("BIGINT", "LONG")
             self._db.execute(
-                "INSERT INTO information_schema_columns VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO described_columns VALUES (?, ?, ?, ?, ?, ?, ?)",
                 [*where, simple, _type(kind)],
             )
 
@@ -244,11 +244,15 @@ def _show_schemas(
 def _show_tables(
     db: duckdb.DuckDBPyConnection, schema: str
 ) -> tuple[list[str], list[tuple]]:
-    """Views too, as in Unity Catalog."""
+    """Without the views, of which the reference says nothing.
+
+    https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-show-tables
+    """
     catalog, _, name = ".".join(_parts(schema)).rpartition(".")
     sql = (
         "SELECT table_schema, table_name, false FROM information_schema.tables "
-        "WHERE table_catalog = ? AND table_schema = ? ORDER BY 2"
+        "WHERE table_catalog = ? AND table_schema = ? AND table_type = 'BASE TABLE' "
+        "ORDER BY 2"
     )
     here = db.execute("SELECT current_database()").fetchall()[0][0]
     rows = db.execute(sql, [catalog or here, name]).fetchall()
@@ -329,11 +333,19 @@ def _in_duckdb(node: exp.Expr) -> exp.Expr:
             return exp.func("current_database")
         case exp.CurrentDatabase():
             return exp.func("current_schema")
-        case exp.Table(name="columns") if node.db == "information_schema":
-            columns = exp.select("*").from_("information_schema_columns")
-            here = "table_catalog = CURRENT_DATABASE()"
-            return columns.where(here, dialect="duckdb").subquery(node.alias_or_name)
+        case exp.Table(db="information_schema") if node.catalog != "system":
+            return _of_one_catalog(node)
     return node
+
+
+def _of_one_catalog(table: exp.Table) -> exp.Expr:
+    """Each catalog has its own lists, where DuckDB has one for all of them."""
+    name, is_link = table.name, table.name == "referential_constraints"
+    whole = f"system.information_schema.{name}"
+    rows = exp.select("*").from_("described_columns" if name == "columns" else whole)
+    catalog = f"'{table.catalog}'" if table.catalog else "CURRENT_DATABASE()"
+    here = f"{'constraint' if is_link else 'table'}_catalog = {catalog}"
+    return rows.where(here, dialect="duckdb").subquery(table.alias_or_name)
 
 
 def _type(kind: object) -> str:

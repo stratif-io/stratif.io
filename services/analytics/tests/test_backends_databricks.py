@@ -29,6 +29,14 @@ def _make_conn(rows=None):
     return conn, cursor
 
 
+def _answering(answers: dict[str, list[tuple]]) -> MagicMock:
+    """A connection that knows these queries, and refuses the others."""
+    conn, cursor = _make_conn()
+    cursor.execute.side_effect = lambda sql, _=None: setattr(cursor, "asked", sql)
+    cursor.fetchall.side_effect = lambda: answers[cursor.asked]
+    return conn
+
+
 class TestDatabricksIdentity:
     def test_dialect_name(self, backend):
         assert backend.dialect_name == "databricks"
@@ -102,46 +110,31 @@ class TestDatabricksBrowse:
         items = backend.browse(conn, catalog="main", schema=None)
         assert all(i["kind"] == "schema" for i in items)
 
-    def test_browse_catalog_and_schema_returns_tables(self, backend):
-        # SHOW TABLES returns (namespace, tableName, isTemporary) — 3 columns
-        conn, cursor = _make_conn([("default", "events", False)])
-        items = backend.browse(conn, catalog="main", schema="default")
-        assert all(i["kind"] == "table" for i in items)
-        assert items[0]["name"] == "events"
-        assert items[0]["full_name"] == "main.default.events"
-
-    def test_browse_unity_catalog_show_tables_returns_4_cols(self, backend):
-        """Unity Catalog SHOW TABLES IN catalog.schema returns 4 columns:
-        (catalog, database, tableName, isTemporary).
-        The backend must read tableName from r[-2], not r[1].
-        Without the fix: r[1] = 'default' (schema name, WRONG).
-        With the fix: r[-2] = 'events' (table name, CORRECT).
-        """
-        conn, cursor = _make_conn([("main", "default", "events", False)])
-        items = backend.browse(conn, catalog="main", schema="default")
-        assert len(items) == 1
-        assert items[0]["kind"] == "table"
-        assert items[0]["name"] == "events", (
-            f"Expected table name 'events', got {items[0]['name']!r}. "
-            "Unity Catalog SHOW TABLES returns 4 cols; r[1] is schema name not table name."
+    @pytest.mark.parametrize(
+        "listed", [("web", "events", False), ("hive_metastore", "web", "events", False)]
+    )
+    def test_a_catalog_that_does_not_list_its_tables(self, backend, listed):
+        """``hive_metastore``, older than Unity Catalog, has no information_schema."""
+        conn = _answering(
+            {
+                "SELECT current_catalog(), current_database()": [
+                    ("hive_metastore", "web")
+                ],
+                "SHOW TABLES IN `hive_metastore`.`web`": [listed],
+            }
         )
-        assert items[0]["full_name"] == "main.default.events"
-
-    def test_get_tables_unity_catalog_4_cols(self, backend):
-        """get_tables must also handle the 4-column Unity Catalog SHOW TABLES format."""
-        conn, cursor = _make_conn([("main", "default", "events", False)])
-        # Patch current_catalog/current_database query to return something
-        cursor.fetchone.return_value = ("main", "default")
-        tables = backend.get_tables(conn)
-        assert "events" in tables, (
-            f"Expected 'events' in tables, got {tables}. "
-            "Unity Catalog 4-col format: r[1] is schema name, r[-2] is table name."
-        )
+        assert backend.get_tables(conn) == ["events"]
+        assert backend.browse(conn, "hive_metastore", "web") == [
+            {
+                "name": "events",
+                "full_name": "hive_metastore.web.events",
+                "kind": "table",
+            }
+        ]
 
 
 class TestDatabricksTables:
     def test_a_catalog_that_does_not_list_its_columns(self, backend):
-        """``hive_metastore``, older than Unity Catalog, has no information_schema."""
         answers = {
             "SELECT current_database()": [("shop",)],
             "SHOW TABLES IN `shop`": [("shop", "orders", False), ("", "mine", True)],
@@ -153,9 +146,7 @@ class TestDatabricksTables:
                 ("day", "date", None),
             ],
         }
-        conn, cursor = _make_conn()
-        cursor.execute.side_effect = lambda sql, _: setattr(cursor, "asked", sql)
-        cursor.fetchall.side_effect = lambda: answers[cursor.asked]
+        conn = _answering(answers)
         columns = [ColumnInfo("id", "bigint"), ColumnInfo("day", "date")]
         assert backend.read_tables(conn) == [TableInfo("orders", columns)]
 
@@ -166,11 +157,7 @@ class TestDatabricksTables:
             "SHOW TABLES IN `main`.`web`": [("web", "events", False)],
             "DESCRIBE TABLE `main`.`web`.`events`": [("about", kind, None)],
         }
-        conn, cursor = _make_conn()
-        cursor.execute.side_effect = lambda sql, _=None: setattr(cursor, "asked", sql)
-        cursor.fetchall.side_effect = lambda: answers[cursor.asked]
-        cursor.fetchone.side_effect = lambda: answers[cursor.asked][0]
-        found = backend.detect_schema(conn, None)
+        found = backend.detect_schema(_answering(answers), None)
         assert found.events_table == "main.web.events"
         assert found.proposed_custom_properties == [
             {"name": "device.name", "path": "about.device.name", "type": "string"},
