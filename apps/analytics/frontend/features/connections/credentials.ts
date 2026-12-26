@@ -65,6 +65,23 @@ const FIELDS: Partial<Record<DbType, CredentialField[]>> = {
     { name: 'schema', label: 'Schema', columns: 3 },
     { name: 'role', label: 'Role', placeholder: 'ACCOUNTADMIN', isOptional: true },
   ],
+  bigquery: [
+    { name: 'project', label: 'Project', placeholder: 'my-project-123456', columns: 3 },
+    { name: 'dataset', label: 'Dataset', placeholder: 'analytics_123456789', columns: 3 },
+    {
+      name: 'service_account_key',
+      label: 'Service account key (JSON)',
+      placeholder: '{"type": "service_account", …}',
+      isSecret: true,
+      isOptional: true,
+    },
+    {
+      name: 'gb_per_query',
+      label: 'Limit per query (GB)',
+      placeholder: '25',
+      isOptional: true,
+    },
+  ],
   clickhouse: [
     HOST,
     { ...PORT, port: 8443 },

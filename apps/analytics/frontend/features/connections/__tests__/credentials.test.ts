@@ -34,6 +34,15 @@ it('leaves out a role that nobody gave', () => {
   expect(credentialsFrom('snowflake', { role: 'READER' })).toHaveProperty('role', 'READER')
 })
 
+it('needs no key for a server that has its own Google account', () => {
+  const place = { project: 'shop-123', dataset: 'analytics_42' }
+  expect(credentialsFrom('bigquery', place)).toEqual(place)
+  expect(credentialsFrom('bigquery', { ...place, gb_per_query: '50' })).toEqual({
+    ...place,
+    gb_per_query: '50',
+  })
+})
+
 it('talks to ClickHouse over TLS until somebody says otherwise', () => {
   expect(credentialsFrom('clickhouse', {})).toHaveProperty('secure', true)
   expect(credentialsFrom('clickhouse', { secure: 'false' })).toHaveProperty('secure', false)

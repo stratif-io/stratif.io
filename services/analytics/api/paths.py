@@ -51,15 +51,16 @@ def _property_clause(
         except (TypeError, ValueError):
             raise HTTPException(400, f"Not a number: {value!r}") from None
     if ending == "like":
-        return f"{db.get_property_expr(name)} LIKE ?", [value]
+        return f"{db.comparable(db.get_property_expr(name))} LIKE ?", [value]
     expr = db.get_property_expr(name if ending == "in" else key)
+    text = db.comparable(expr)
     if isinstance(value, list):
-        return f"{expr} IN ({', '.join('?' * len(value))})", [str(v) for v in value]
+        return f"{text} IN ({', '.join('?' * len(value))})", [str(v) for v in value]
     if isinstance(value, bool):
-        return f"{expr} = ?", [str(value).lower()]
+        return f"{text} = ?", [str(value).lower()]
     if isinstance(value, (int, float)):
         return f"{db.to_number(expr)} = ?", [value]
-    return f"{expr} = ?", [value]
+    return f"{text} = ?", [value]
 
 
 @router.get("/path-analysis")

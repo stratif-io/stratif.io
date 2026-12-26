@@ -84,7 +84,7 @@ def get_pivot_options(
     numeric_names: set[str] = {
         p["name"] for p in custom_props if p.get("type") == "number"
     }
-    if candidates:
+    if candidates and not db.reads_are_paid:
         cast_cols = ", ".join(
             f"MAX({db.to_number(custom_prop_exprs[p['name']])})" for p in candidates
         )

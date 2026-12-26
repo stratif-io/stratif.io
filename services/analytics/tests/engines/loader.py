@@ -79,10 +79,21 @@ _CREATE = {
             properties STRING
         )
     """,
+    "bigquery": """
+        CREATE TABLE IF NOT EXISTS {table} (
+            user_id    STRING,
+            timestamp  TIMESTAMP,
+            event_name STRING,
+            properties JSON
+        )
+    """,
 }
 
 # How a row is written where properties are not plain text.
-_ROW = {"postgres": "(?, ?, ?, ?::jsonb)"}
+_ROW = {
+    "postgres": "(?, ?, ?, ?::jsonb)",
+    "bigquery": "(?, TIMESTAMP(?), ?, PARSE_JSON(?))",
+}
 _ROWS = {
     "snowflake": "SELECT column1, column2, column3, PARSE_JSON(column4) FROM VALUES"
 }

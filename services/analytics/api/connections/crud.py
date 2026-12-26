@@ -45,6 +45,9 @@ router = APIRouter()
 # A Databricks warehouse that was asleep needs up to a minute to answer.
 TEST_SECONDS = {"databricks": 90}
 
+# A credential with one of these words in its name never goes back to the browser.
+SECRETS = ("password", "token", "secret", "key")
+
 
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
@@ -161,10 +164,15 @@ async def test_connection(
     request: Request, response: Response, warehouse: WarehouseDep
 ):
     seconds = TEST_SECONDS.get(warehouse.db_type, 10)
+    # Where every query is paid for, an engine has another way to know.
+    hello = getattr(warehouse.backend, "say_hello", None)
 
     def say_hello() -> None:
         with warehouse.connect_alone() as conn:
-            warehouse.backend.execute(conn, "SELECT 1", None)
+            if hello:
+                hello(conn)
+            else:
+                warehouse.backend.execute(conn, "SELECT 1", None)
 
     try:
         with anyio.fail_after(seconds):
@@ -416,13 +424,7 @@ async def get_connection_credentials(conn_id: str, session: DBSession):
         creds = decrypt_credentials(conn.credentials_encrypted)
         return {
             "fields": {
-                k: (
-                    None
-                    if "password" in k.lower()
-                    or "token" in k.lower()
-                    or "secret" in k.lower()
-                    else v
-                )
+                k: None if any(word in k.lower() for word in SECRETS) else v
                 for k, v in creds.items()
             }
         }

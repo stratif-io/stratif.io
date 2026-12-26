@@ -57,6 +57,15 @@ it('hides a secret while it is typed, and shows it on demand', async () => {
   expect(token).toHaveAttribute('type', 'password')
 })
 
+it('takes a whole JSON file for a key, with its lines', async () => {
+  render(<Form dbType="bigquery" />)
+  const file = JSON.stringify({ type: 'service_account', private_key: 'a\nb\n' }, null, 2)
+  await userEvent.click(screen.getByLabelText('Service account key (JSON)'))
+  await userEvent.paste(file)
+  expect(typed.service_account_key).not.toContain('\n')
+  expect(JSON.parse(typed.service_account_key)).toEqual(JSON.parse(file))
+})
+
 it('turns TLS off', async () => {
   render(<Form dbType="clickhouse" />)
   const tls = screen.getByRole('checkbox', { name: 'Use TLS (secure)' })

@@ -67,13 +67,14 @@ def test_string_concat_executes(backend_and_conn):
     assert "-" in str(rows[0][0])
 
 
-@pytest.mark.parametrize("text", ["100%", "why?", "it''s 5%?", "a -- b?"])
+@pytest.mark.parametrize("text", ["100%", "why?", "it's 5%?", "a -- b?"])
 def test_a_text_in_a_query_keeps_its_signs(backend_and_conn, text):
     """Drivers read ``%`` and we read ``?``: neither counts between quotes."""
     backend, conn = backend_and_conn
-    query = f"SELECT '{text}', COUNT(*) FROM test_events WHERE event_name = ?"
+    said = backend.text(text)
+    query = f"SELECT {said}, COUNT(*) FROM test_events WHERE event_name = ?"
     rows = backend.execute(conn, query, ["click"])
-    assert [tuple(row) for row in rows] == [(text.replace("''", "'"), 1)]
+    assert [tuple(row) for row in rows] == [(text, 1)]
 
 
 def test_a_comment_in_a_query_keeps_its_signs(backend_and_conn):

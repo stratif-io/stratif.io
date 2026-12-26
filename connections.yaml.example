@@ -1,4 +1,4 @@
-# Databases for `uv run seed` and for the tests of Snowflake and Databricks.
+# Databases for `uv run seed` and for the tests of Snowflake, Databricks and BigQuery.
 # Copy to connections.yaml, which git ignores, and fill in what you use.
 #
 # file_path values may be relative to the repo root or absolute.
@@ -46,6 +46,13 @@ backends:
       # host: localhost
       # port: 9001
       # protocol: http
+
+  bigquery: # for the tests only
+    enabled: false
+    credentials:
+      project: ""
+      dataset: ""
+      service_account_key: ""  # the JSON of the key, between single quotes
 
   databricks:
     enabled: false

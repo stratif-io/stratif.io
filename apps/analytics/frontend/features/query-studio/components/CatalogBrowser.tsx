@@ -13,6 +13,8 @@ const MANY = 8 // from here on, searching is faster than reading
 const about = (querySnippet: string) => ({
   meta: { cardName: 'SQL', querySnippet, auxiliary: true },
 })
+/** BigQuery reads the daily tables together, and wants this name between backticks. */
+const inQuery = (name: string) => (name.endsWith('*') ? `\`${name}\`` : name)
 const line = 'flex min-h-7 w-full items-center rounded-md px-2 text-left transition-colors'
 
 interface CatalogBrowserProps {
@@ -140,7 +142,7 @@ function Table({ table: { name, full_name }, startsOpen, onTable, onColumn }: Ta
         <button
           type="button"
           title={`Write ${full_name}`}
-          onClick={() => onTable(full_name)}
+          onClick={() => onTable(inQuery(full_name))}
           className="-ml-2 min-w-0 flex-1 truncate py-1 pl-2 text-left font-bold"
         >
           {name}

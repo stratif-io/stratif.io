@@ -40,3 +40,7 @@ _register("snowflake", SnowflakeBackend())
 from services.analytics.backends.clickhouse import ClickHouseBackend  # noqa: E402
 
 _register("clickhouse", ClickHouseBackend())
+
+from services.analytics.backends.bigquery import BigQueryBackend  # noqa: E402
+
+_register("bigquery", BigQueryBackend())

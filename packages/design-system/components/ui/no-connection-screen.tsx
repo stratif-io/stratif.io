@@ -14,9 +14,9 @@ export function NoConnectionScreen({
       <h1 className={TYPOGRAPHY.pageTitle}>Where are your events?</h1>
       <p className="mt-3 text-[17px] leading-relaxed text-muted-foreground">
         stratif.io asks its questions to the table where they already are, in
-        DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks. Connect
-        it, say which columns hold the person, the event and the time, and every
-        page has something to show.
+        DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake, BigQuery or
+        Databricks. Connect it, say which columns hold the person, the event and
+        the time, and every page has something to show.
       </p>
       {onAddConnection && (
         <Button onClick={onAddConnection} size="lg" className="mt-6">

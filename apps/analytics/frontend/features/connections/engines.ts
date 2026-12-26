@@ -6,6 +6,7 @@ export const ENGINES: { value: DbType; label: string }[] = [
   { value: 'postgresql', label: 'PostgreSQL' },
   { value: 'databricks', label: 'Databricks' },
   { value: 'snowflake', label: 'Snowflake' },
+  { value: 'bigquery', label: 'BigQuery' },
   { value: 'clickhouse', label: 'ClickHouse' },
   { value: 'sqlite', label: 'SQLite' },
 ]

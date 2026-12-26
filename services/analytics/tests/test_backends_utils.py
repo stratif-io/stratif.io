@@ -1,6 +1,26 @@
 """Tests for backend/_utils.py shared helpers."""
 
-from services.analytics.backends._utils import pick_events_table, sample_property_types
+import pytest
+
+from services.analytics.backends._utils import (
+    pick_events_table,
+    sample_property_types,
+    validate_identifier,
+)
+
+
+@pytest.mark.parametrize(
+    "name", [None, "events", "my-project.sales.events", "events_*"]
+)
+def test_the_name_of_a_table_can_go_in_a_query(name):
+    """``events_*`` is what BigQuery calls a table for each day."""
+    validate_identifier(name)
+
+
+@pytest.mark.parametrize("name", ["", "a b", 'a"b', "a`b", "a;b", "*", "a*b", "a*.b"])
+def test_what_could_leave_its_quotes_cannot(name):
+    with pytest.raises(ValueError, match="Invalid identifier"):
+        validate_identifier(name)
 
 
 def test_pick_events_table_honors_bare_hint():

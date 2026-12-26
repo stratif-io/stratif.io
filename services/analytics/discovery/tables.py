@@ -44,6 +44,12 @@ class Table(Mapping[str, str]):
     def __str__(self) -> str:
         return f"{self._backend.table_expr(self.info.name)} AS {self.alias}"
 
+    @property
+    def of_period(self) -> str:
+        """The same, for a log that nobody changes: ``FROM {table.of_period}``."""
+        rows = self.info.of_period
+        return f"{rows} AS {self.alias}" if rows else str(self)
+
     def __iter__(self) -> Iterator[str]:
         return iter(self._columns)
 
@@ -51,9 +57,9 @@ class Table(Mapping[str, str]):
         return len(self._columns)
 
     def __getitem__(self, column: str) -> str:
-        mark = self._backend.identifier_quote_char
-        name = self._columns[column].name.replace(mark, mark * 2)
-        return f"{self.alias}.{mark}{name}{mark}"
+        mark, found = self._backend.identifier_quote_char, self._columns[column]
+        name = found.name.replace(mark, mark * 2)
+        return found.read_as.format(f"{self.alias}.{mark}{name}{mark}")
 
     def name_of(self, column: str) -> str:
         """The name with its capitals, that can separate words: ``createdAt``."""
@@ -114,28 +120,43 @@ class Tables:
     def sample(self, name: str) -> dict[str, Sample]:
         """What each column of a table holds, read once."""
         if name not in self._samples:
-            table = self.table(name, "t")
-            texts, reads = [], []
-            for number, value in enumerate(table.values()):
-                texts.append(f"{self.backend.cast_to_text(value)} AS c{number}")
-                reads += [
-                    read.format(f"c{number}")
-                    for read in (
-                        "COUNT({})",
-                        "COUNT(DISTINCT {})",
-                        "MIN({})",
-                        "MAX({})",
-                    )
-                ]
-            rows = f"SELECT {', '.join(texts)} FROM {table} LIMIT {FIRST_ROWS}"
-            found = self.rows(f"SELECT {', '.join(reads)} FROM ({rows}) AS some_rows")[
-                0
-            ]
-            self._samples[name] = {
-                column: Sample(*found[4 * number : 4 * number + 4])
-                for number, column in enumerate(table)
-            }
+            self._samples[name] = self._for_free(name) or self._sample(name)
         return self._samples[name]
+
+    def _for_free(self, name: str) -> dict[str, Sample] | None:
+        """On the engines where a query is paid for, and the first rows are not."""
+        read = getattr(self.backend, "first_rows", None)
+        rows = read and read(self.conn, self._infos[name].name, FIRST_ROWS)
+        return rows and {
+            column.lower(): Sample(
+                len(texts),
+                len(set(texts)),
+                min(texts, default=""),
+                max(texts, default=""),
+            )
+            for column, texts in rows.items()
+        }
+
+    def _sample(self, name: str) -> dict[str, Sample]:
+        table = self.table(name, "t")
+        texts, reads = [], []
+        for number, value in enumerate(table.values()):
+            texts.append(f"{self.backend.cast_to_text(value)} AS c{number}")
+            reads += [
+                read.format(f"c{number}")
+                for read in (
+                    "COUNT({})",
+                    "COUNT(DISTINCT {})",
+                    "MIN({})",
+                    "MAX({})",
+                )
+            ]
+        rows = f"SELECT {', '.join(texts)} FROM {table} LIMIT {FIRST_ROWS}"
+        found = self.rows(f"SELECT {', '.join(reads)} FROM ({rows}) AS some_rows")[0]
+        return {
+            column: Sample(*found[4 * number : 4 * number + 4])
+            for number, column in enumerate(table)
+        }
 
     def is_unique(self, name: str, column: str) -> bool:
         """Whether no two rows have the same value, in the whole table."""

@@ -54,7 +54,7 @@ AUTO_FILTER_NAMES = ("country", "city")
 AUTO_FILTER_ICONS = {"country": "globe", "city": "map-pin"}
 
 # Backends excluded from bootstrap regardless of connections.yaml `enabled` flag.
-SKIP_BACKENDS: frozenset[str] = frozenset({"snowflake"})
+SKIP_BACKENDS: frozenset[str] = frozenset({"snowflake", "bigquery"})
 
 DISPLAY_NAMES = {
     "duckdb": "Sample DuckDB",

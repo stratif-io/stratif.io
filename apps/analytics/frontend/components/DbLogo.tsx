@@ -6,6 +6,7 @@ import DuckDBIcon from '@/assets/db-logos/duckdb.svg?react'
 import DatabricksIcon from '@/assets/db-logos/databricks.svg?react'
 import SnowflakeIcon from '@/assets/db-logos/snowflake.svg?react'
 import ClickHouseIcon from '@/assets/db-logos/clickhouse.svg?react'
+import BigQueryIcon from '@/assets/db-logos/bigquery.svg?react'
 import SQLiteIcon from '@/assets/db-logos/sqlite.svg?react'
 
 interface DbLogoProps {
@@ -20,6 +21,7 @@ const DB_ICONS: Record<string, React.ComponentType<React.SVGProps<SVGSVGElement>
   databricks: DatabricksIcon,
   snowflake: SnowflakeIcon,
   clickhouse: ClickHouseIcon,
+  bigquery: BigQueryIcon,
   sqlite: SQLiteIcon,
 }
 

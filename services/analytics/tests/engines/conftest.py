@@ -1,13 +1,13 @@
 """One database per engine, shared by every test in this folder.
 
 DuckDB and SQLite are temporary files, PostgreSQL and ClickHouse containers,
-Snowflake a simulator. README.md says how to use a real account.
+Snowflake and BigQuery imitations. README.md says how to use a real account.
 """
 
 import asyncio
 import os
 from collections.abc import Callable, Generator, Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from functools import partial
 
 import pytest
@@ -17,6 +17,11 @@ from services.analytics.backends import get_backend
 from services.analytics.config import settings
 from services.analytics.main import app
 from services.analytics.product_db.database import init_product_db, reset_engine
+from services.analytics.tests.engines.bigquery_emulator import (
+    emulated,
+    stricter,
+    translated,
+)
 from services.analytics.tests.engines.dataset import EVENTS, TABLE_NAME, EventRow
 from services.analytics.tests.engines.loader import events_loaded
 from services.event_simulator.connections_config import load_connections_yaml
@@ -31,6 +36,7 @@ ENGINES = [
         "clickhouse",
         "snowflake",
         "databricks",
+        "bigquery",
     )
 ]
 
@@ -120,6 +126,18 @@ def databricks_credentials() -> dict:
     return _from_connections_yaml("databricks") or pytest.skip(
         "databricks is not enabled in connections.yaml"
     )
+
+
+@pytest.fixture(scope="session")
+def bigquery_credentials() -> Iterator[dict]:
+    """The account of connections.yaml if there is one, an emulator otherwise."""
+    if account := _from_connections_yaml("bigquery"):
+        yield account
+        return
+
+    _need_docker()
+    with stricter(), emulated("tests") as credentials:
+        yield credentials
 
 
 def _need_docker() -> None:
@@ -246,22 +264,26 @@ def run(api: TestClient, connection: str) -> Callable[[str], list[list]]:
 def filled(api, request, tmp_path_factory) -> Iterator[Callable[[str, str], str]]:
     """A connection to a database of its own: ``filled("sqlite", "CREATE TABLE …")``.
 
-    Snowflake and Databricks give a schema. It is dropped at the end.
+    Snowflake and Databricks give a schema, BigQuery a dataset. It is dropped at the end.
     """
-    connections, undo = [], []
+    connections, after = [], ExitStack()
     module = request.module.__name__.rpartition("test_")[-1]
 
     def empty(engine: str, credentials: dict, name: str) -> dict:
         if "file_path" in credentials:
             return {"file_path": str(tmp_path_factory.mktemp(engine) / name)}
-        place = "SCHEMA" if "schema" in credentials else "DATABASE"
-        run(engine, credentials, f"DROP {place} IF EXISTS {name}")
+        if "endpoint" in credentials:
+            return after.enter_context(emulated(name))
+        place = "SCHEMA" if {"schema", "dataset"} & credentials.keys() else "DATABASE"
+        whole = "CASCADE" if "dataset" in credentials else ""
+        run(engine, credentials, f"DROP {place} IF EXISTS {name} {whole}")
         run(engine, credentials, f"CREATE {place} {name}")
-        undo.append((engine, credentials, f"DROP {place} {name}"))
-        return {**credentials, place.lower(): name}
+        after.callback(run, engine, credentials, f"DROP {place} {name} {whole}")
+        return {**credentials, "dataset" if whole else place.lower(): name}
 
     def run(engine: str, credentials: dict, script: str) -> None:
         backend = get_backend(engine)
+        script = translated(script) if engine == "bigquery" else script
         conn = backend.open(backend.parse_credentials(credentials), read_only=False)
         for step in filter(str.strip, script.split(";")):
             backend.execute(conn, step, None)
@@ -276,11 +298,10 @@ def filled(api, request, tmp_path_factory) -> Iterator[Callable[[str, str], str]
         connections.append(api.post("/api/connections/", json=body).json()["id"])
         return connections[-1]
 
-    yield filled
-    for connection in connections:
-        api.delete(f"/api/connections/{connection}")
-    for step in undo:
-        run(*step)
+    with after:
+        yield filled
+        for connection in connections:
+            api.delete(f"/api/connections/{connection}")
 
 
 # ── Backends alone ───────────────────────────────────────────────────────────
@@ -315,7 +336,9 @@ def _seeded(
     backend = get_backend(engine)
     conn = backend.open(backend.parse_credentials(credentials), read_only=False)
     backend.execute(conn, "DROP TABLE IF EXISTS test_events", None)
-    for sql in THREE_EVENTS.format(timestamp=timestamp, options=options).split(";"):
+    script = THREE_EVENTS.format(timestamp=timestamp, options=options)
+    script = translated(script) if engine == "bigquery" else script
+    for sql in script.split(";"):
         backend.execute(conn, sql, None)
     yield conn
     backend.execute(conn, "DROP TABLE test_events", None)
@@ -348,6 +371,11 @@ def clickhouse_conn(clickhouse_credentials: dict) -> Iterator:
 @pytest.fixture(scope="session")
 def snowflake_conn(snowflake_credentials: dict) -> Iterator:
     yield from _seeded("snowflake", snowflake_credentials, "TIMESTAMP_NTZ")
+
+
+@pytest.fixture(scope="session")
+def bigquery_conn(bigquery_credentials: dict) -> Iterator:
+    yield from _seeded("bigquery", bigquery_credentials)
 
 
 @pytest.fixture(scope="session")

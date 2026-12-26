@@ -120,6 +120,8 @@ def test_bootstraps_only_enabled_backends(tmp_path):
                     "enabled": False,
                     "credentials": {"host": "localhost"},
                 },
+                # Nothing fills it: this account is there for the tests.
+                "bigquery": {"enabled": True, "credentials": {"project": "shop"}},
             }
         },
     )

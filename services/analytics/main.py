@@ -12,6 +12,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from services.analytics.backends.base import TooMuchToRead
 from services.analytics.config import settings
 from services.analytics.core.frontend import serve_frontend
 from services.analytics.core.logging import setup_logging
@@ -75,6 +76,11 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # ty: ignore[invalid-argument-type]
+
+
+@app.exception_handler(TooMuchToRead)
+async def too_much_to_read_handler(_: Request, stopped: TooMuchToRead) -> JSONResponse:
+    return JSONResponse(status_code=400, content={"detail": str(stopped)})
 
 
 @app.exception_handler(Exception)

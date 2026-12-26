@@ -126,6 +126,7 @@ class AnalyticsDatabase:
             expr = exprs.get(field)
             if not expr:
                 continue
+            expr = self.comparable(expr)
             values = [v for v in str(value).split("|") if v]
             if len(values) > 1:
                 placeholders = ", ".join("?" * len(values))
@@ -189,6 +190,15 @@ class AnalyticsDatabase:
         """SQL text of a value of any kind."""
         return self._backend.cast_to_text(expr)
 
+    @property
+    def reads_are_paid(self) -> bool:
+        """Whether a query costs what it reads: no look that a page can do without."""
+        return getattr(self._backend, "reads_are_paid", False)
+
+    def comparable(self, expr: str) -> str:
+        """SQL value of a property, to compare it with a text."""
+        return self.as_text(expr) if has_strict_types(self._backend) else expr
+
     def seconds_between(self, start: str, end: str) -> str:
         """SQL number: the seconds from a moment to a later one."""
         return self._backend.epoch_diff_seconds(start, end)
@@ -227,6 +237,7 @@ class AnalyticsDatabase:
             expr = self._filter_exprs.get(key)
             if not expr:
                 continue
+            expr = self.comparable(expr)
             try:
                 rows = self.execute(
                     f"SELECT {expr} AS v, COUNT(*) AS n FROM events "
@@ -243,6 +254,7 @@ class AnalyticsDatabase:
         expr = self._filter_exprs.get(field) or self._custom_prop_exprs.get(field)
         if not expr:
             return []
+        expr = self.comparable(expr)
         try:
             # Use a sampled subquery so JSON extractions on huge SQLite tables don't stall
             rows = self.execute(
@@ -304,6 +316,11 @@ class AnalyticsDatabase:
 
     def get_power_user_threshold_days(self) -> int:
         return self._power_user_threshold_days
+
+
+def has_strict_types(backend: DatabaseBackend) -> bool:
+    """Whether ``12 = '12'`` is an error, and not only false or true."""
+    return getattr(backend, "types_are_strict", False)
 
 
 def source_of_events(backend: DatabaseBackend, table: str, query: str) -> str:
@@ -393,6 +410,8 @@ async def open_analytics_db(
         or en_f != "event_name"
         or events_table != "events"
         or bool(events_query)
+        # The events have the types that the pages compare.
+        or has_strict_types(backend)
     )
 
     filter_config = conn_obj.filter_config

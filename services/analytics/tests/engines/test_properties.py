@@ -215,11 +215,15 @@ def test_a_property_that_is_a_filter_is_there_once(
 
 
 @pytest.mark.parametrize("kind", ["number", "string"])
-def test_the_properties_that_are_numbers(ask, declare, kind):
-    """What is in the events counts as much as what was declared."""
+def test_the_properties_that_are_numbers(ask, declare, kind, engine):
+    """What is in the events counts as much as what was declared.
+
+    But not on BigQuery: such a look at the events is billed for all of them.
+    """
     declare("price", kind)
     numbers = ask("pivot/options")["numeric_dimensions"]
-    assert [number["value"] for number in numbers] == ["price"]
+    is_known = kind == "number" or engine != "bigquery"
+    assert [number["value"] for number in numbers] == ["price"] * is_known
 
 
 @pytest.mark.parametrize(

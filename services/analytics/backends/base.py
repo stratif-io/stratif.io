@@ -14,12 +14,18 @@ class Credentials(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
 
+class TooMuchToRead(Exception):
+    """A limit stopped a query before it cost anything. The message is for people."""
+
+
 @dataclass
 class ColumnInfo:
     """One column returned by detect_schema()."""
 
     name: str
     type: str  # raw SQL type string, e.g. "VARCHAR", "BIGINT"
+    # What the search writes to read it, where its name alone gives bytes: "HEX({})".
+    read_as: str = "{}"
 
 
 @dataclass
@@ -30,6 +36,9 @@ class TableInfo:
     columns: list[ColumnInfo] = field(default_factory=list)
     # {"customer_id": ("customers", "id")}, on the engines that keep them.
     links: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # For a log that nobody changes: how to read only what can be in the period, on the
+    # engines where the rest costs money.
+    of_period: str = ""
 
 
 @dataclass

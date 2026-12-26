@@ -10,10 +10,11 @@ from typing import Any
 from services.analytics.backends.base import ColumnInfo, TableInfo
 
 # Permissive identifier pattern: letters, digits, underscore, dash, dot.
-# Dot allowed so callers can pass "schema.table" where relevant.
+# Dot allowed so callers can pass "schema.table" where relevant, and a last star
+# for the daily tables of BigQuery: "events_*".
 # Rejects quotes, semicolons, backticks, whitespace — anything that could
 # break out of an f-string-interpolated SQL identifier.
-_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]{0,127}$")
+_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]{0,127}\*?$")
 
 
 def validate_identifier(name: str | None, *, label: str = "identifier") -> None:

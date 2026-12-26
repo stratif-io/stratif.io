@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 
 CORE = ("user_id", "timestamp", "event_name")
 
@@ -28,6 +29,8 @@ class Found:
     filters: list[str] = field(default_factory=list)
     # What is worth knowing before reading the numbers.
     notes: list[str] = field(default_factory=list)
+    # Where the preview starts, if the whole history costs too much for a look.
+    since: datetime | None = None
 
 
 def column_for(name: str, taken: set[str]) -> str:

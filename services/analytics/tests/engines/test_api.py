@@ -15,6 +15,7 @@ WRONG = {
     "clickhouse": {"password": "wrong"},
     "snowflake": {"user": None},  # the simulator accepts any password
     "databricks": {"token": "wrong"},
+    "bigquery": {"dataset": "nowhere"},  # the emulator accepts everybody
 }
 
 

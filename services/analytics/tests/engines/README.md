@@ -12,6 +12,7 @@ a single engine.
 | ClickHouse | a container. Skipped without Docker, required in CI       |
 | Snowflake  | [fakesnow](https://github.com/tekumara/fakesnow), locally |
 | Databricks | a real account only, except the tests of the backend      |
+| BigQuery   | an imitation. Skipped without Docker, required in CI      |
 
 - `test_golden.py`: every page returns the numbers stored in `golden/`.
 - `test_api.py`: credentials, schema detection, every page without dates, and what
@@ -32,6 +33,8 @@ a single engine.
 - `test_unknown_database.py`, `test_misleading_database.py`, `test_tracking_database.py`:
   what the search guesses of a shop, of names that say something else, and of a table
   that names its events.
+- `test_bigquery_tables.py`: a table for each day, records inside a row, and only the
+  days of the question.
 - `test_silence.py`: a warehouse that does not answer slows nobody else down.
 - `test_connection.py`, `test_dialect.py`, `test_queries.py`, `test_schema.py`:
   the backend classes alone. Databricks is imitated by `databricks_stub.py`.
@@ -49,3 +52,25 @@ repository, fill in the engine and set `enabled: true`. The tests create the tab
 Neither imitation proves that the SQL runs on the real thing. Fakesnow and the
 Databricks stub translate it to DuckDB, so run the tests on a real account after
 changing one of these two backends.
+
+## The emulator of BigQuery
+
+No test here talks to Google, and none can sign in: `conftest.py`, at the root, hides the
+Google account of your computer.
+
+[The emulator](https://github.com/goccy/bigquery-emulator) reads our SQL with the grammar
+of Google, and answers with SQLite. A function that does not exist is an error, and so are
+two types that BigQuery does not compare. What it accepts and BigQuery refuses, such as
+two columns of the same name, is added by `bigquery_emulator.py`. When it is the one that
+is wrong, the test is marked, with the page of the documentation that says so.
+
+It knows nothing of the bill: what a query reads, the limit, the plan that is free, the
+tables that are cut by days. It also takes any key. What we send to Google for all this,
+and what we make of the answers, is in `test_backends_bigquery.py`, on a small server that
+says what a test wants it to say. How the days of a question reach the table is in
+`test_bigquery_period.py`.
+
+So run the tests on a real project after a change in this backend: fill in `bigquery` in
+`connections.yaml`, with the key of an account that has the roles **BigQuery Job User** and
+**BigQuery Data Editor** on a project made for this. They create the same tables, and
+datasets that start with `test_`, and drop them at the end.

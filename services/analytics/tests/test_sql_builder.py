@@ -65,6 +65,10 @@ class TestDateTrunc:
         result = date_trunc("month", "ts", "bigquery")
         assert result == "DATE_TRUNC(ts, MONTH)"
 
+    def test_a_week_of_bigquery_starts_on_monday(self):
+        result = date_trunc("week", "ts", "bigquery")
+        assert result == "DATE_TRUNC(ts, WEEK(MONDAY))"
+
     def test_default_dialect_is_duckdb(self):
         assert date_trunc("day", "ts") == date_trunc("day", "ts", "duckdb")
 
@@ -100,7 +104,7 @@ class TestDateDiffDays:
 
     def test_bigquery(self):
         result = date_diff_days("s", "e", "bigquery")
-        assert result == "DATE_DIFF(e, s, DAY)"
+        assert result == "DATE_DIFF(CAST(e AS DATE), CAST(s AS DATE), DAY)"
 
     def test_clickhouse(self):
         result = date_diff_days("s", "e", "clickhouse")
@@ -128,6 +132,11 @@ class TestDateDiffMonths:
     def test_databricks(self):
         result = date_diff_months("s", "e", "databricks")
         assert "MONTHS_BETWEEN" in result
+
+    def test_bigquery_counts_the_months_of_dates(self):
+        """Not of timestamps: it has no such function."""
+        result = date_diff_months("s", "e", "bigquery")
+        assert result == "DATE_DIFF(CAST(e AS DATE), CAST(s AS DATE), MONTH)"
 
 
 # ---------------------------------------------------------------------------
@@ -160,6 +169,9 @@ class TestCastToText:
 
     def test_mysql_uses_char(self):
         assert cast_to_text("x", "mysql") == "CAST(x AS CHAR)"
+
+    def test_bigquery_uses_string(self):
+        assert cast_to_text("x", "bigquery") == "CAST(x AS STRING)"
 
     def test_databricks_uses_string(self):
         assert cast_to_text("x", "databricks") == "CAST(x AS STRING)"
