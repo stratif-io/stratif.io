@@ -83,7 +83,7 @@ def _detail(base: Base, people: People) -> str:
 
 def leave_out(base: Base, people: People, crowd: Crowd, ask: Ask) -> str:
     """SQL condition: the staff, the tests and the shared accounts."""
-    groups = [*_groups(base, people), *_busiest(base, crowd)]
+    groups = [*_groups(base, people), *_busiest(base, people, crowd)]
     if not groups:
         return ""
     chosen = ask.several(
@@ -141,10 +141,15 @@ def _says_test(email: str) -> str:
     return " OR ".join(f"LOWER({email}) LIKE '{pattern}'" for pattern in patterns)
 
 
-def _busiest(base: Base, crowd: Crowd) -> Iterator[tuple[Option, str, bool]]:
+def _busiest(
+    base: Base, people: People, crowd: Crowd
+) -> Iterator[tuple[Option, str, bool]]:
     """Somebody who does a large part of everything, alone."""
     if crowd.people * SHARE < 2:
         return
+    who = f"a.{base.tables.quoted('person')}"
+    if people.table:
+        who = base.write.cast_to_text(base.table(people.table, "p")[people.column])
     for person, count in crowd.busiest.items():
         if count <= SHARE * crowd.actions:
             return
@@ -153,8 +158,7 @@ def _busiest(base: Base, crowd: Crowd) -> Iterator[tuple[Option, str, bool]]:
             label=f"The person {person}",
             detail=f"{count / crowd.actions:.0%} of all the actions",
         )
-        sql = f"a.{base.tables.quoted('person')} = {base.write.text(person)}"
-        yield option, sql, True
+        yield option, f"{who} = {base.write.text(person)}", True
 
 
 def _people(count: int) -> str:

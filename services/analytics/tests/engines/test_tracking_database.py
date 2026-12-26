@@ -1,6 +1,7 @@
 """One table of events, as the tracking of a product writes it, with JSON properties."""
 
 import json
+import re
 
 import pytest
 
@@ -57,3 +58,39 @@ def test_the_keys_of_the_json_are_properties(api, tracking, found):
         ("free", 4),
         ("pro", 12),
     }
+
+
+# Fifty people opened something, and the seventh checked it twenty times.
+DID = [(n, "opened") for n in range(1, 51)] + [(7, "checked")] * 20
+WITH_PEOPLE = f"""
+    CREATE TABLE users (id INTEGER, login VARCHAR, plan VARCHAR) {{end}};
+    CREATE TABLE events ({{who}}, event_name VARCHAR, created_at TIMESTAMP) {{end}};
+    INSERT INTO users VALUES
+        {", ".join(f"({n}, 'u{n}', '{'pro' if n % 5 else 'free'}')" for n in range(1, 51))};
+    INSERT INTO events VALUES
+        {", ".join(f"('{{u}}{n}', '{did}', '2026-01-05 09:00:00')" for n, did in DID)}
+"""
+
+
+@pytest.mark.parametrize(
+    ("who", "same"),
+    [
+        ("user_id INTEGER", "p.id = a.person"),
+        ("login VARCHAR", "p.login = a.person"),
+        ("user_id VARCHAR", None),
+    ],
+)
+def test_people_are_joined_as_the_events_name_them(api, filled, engine, who, same):
+    """Some databases compare each event with everybody when both sides are computed."""
+    end = "ENGINE = Memory" if engine == "clickhouse" else ""
+    login = "u" if "login" in who else ""
+    connection = filled(engine, WITH_PEOPLE.format(who=who, u=login, end=end))
+    found = api.post(f"/api/connections/{connection}/discover", json={}).json()
+    [left_out] = [one for one in found["questions"] if one["id"] == "left_out"]
+    assert left_out["answer"] == ["person=7"]
+    assert found["preview"]["actions"] == [
+        {"name": "opened", "events": 49, "people": 49}
+    ]
+    query = re.sub(r"[\"`]", "", found["settings"]["events_query"]).lower()
+    [joined] = re.findall(r"join \S+ as p on (.*)", query)
+    assert joined == same if same else joined != "p.id = a.person"
