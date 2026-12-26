@@ -193,6 +193,10 @@ class AnalyticsDatabase:
         """SQL number: the seconds from a moment to a later one."""
         return self._backend.epoch_diff_seconds(start, end)
 
+    def minutes_exceeded(self, start: str, end: str, minutes: int) -> str:
+        """SQL condition: more than this number of minutes went by between two moments."""
+        return self._backend.interval_minutes_exceeded(start, end, minutes)
+
     def add_days(self, day: str, days: str) -> str:
         """SQL date that comes this number of days after ``day``."""
         return self._backend.add_days(day, days)

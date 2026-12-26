@@ -12,7 +12,6 @@ from services.analytics.services.sql_builder import (
     date_trunc,
     epoch_diff_seconds,
     extract_hour,
-    interval_minutes_exceeded,
     string_concat,
 )
 
@@ -166,32 +165,6 @@ class TestCastToText:
 
     def test_sqlite(self):
         assert cast_to_text("x", "sqlite") == "CAST(x AS TEXT)"
-
-
-# ---------------------------------------------------------------------------
-# interval_minutes_exceeded
-# ---------------------------------------------------------------------------
-
-
-class TestIntervalMinutesExceeded:
-    def test_sqlite_converts_to_seconds(self):
-        result = interval_minutes_exceeded("a", "b", 30, "sqlite")
-        assert "1800" in result  # 30 * 60
-
-    def test_databricks_uses_unix_timestamp(self):
-        result = interval_minutes_exceeded("a", "b", 30, "databricks")
-        assert "unix_timestamp" in result
-        assert "1800" in result
-
-    def test_duckdb_uses_interval_syntax(self):
-        result = interval_minutes_exceeded("a", "b", 30, "duckdb")
-        assert "INTERVAL" in result
-        assert "30 minutes" in result
-
-    def test_mysql_uses_timestampdiff(self):
-        result = interval_minutes_exceeded("a", "b", 30, "mysql")
-        assert "TIMESTAMPDIFF" in result
-        assert "MINUTE" in result
 
 
 # ---------------------------------------------------------------------------

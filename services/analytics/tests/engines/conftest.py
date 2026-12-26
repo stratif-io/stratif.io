@@ -104,7 +104,10 @@ def snowflake_credentials() -> Iterator[dict]:
 
     import fakesnow
 
-    with fakesnow.patch():
+    from services.analytics.tests.engines import snowflake_rules
+
+    with fakesnow.patch(), pytest.MonkeyPatch.context() as patched:
+        snowflake_rules.enforce(patched)
         yield {
             "account": "fakesnow",
             "user": "test",

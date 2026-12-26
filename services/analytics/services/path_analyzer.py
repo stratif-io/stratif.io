@@ -39,7 +39,7 @@ def generate_path_analysis_query(
     where = "WHERE " + " AND ".join(conditions) if conditions else ""
     if group_by == "session_id":
         timeout = db.get_session_timeout_minutes()
-        sessions = session_events_ctes(timeout, dialect, where).strip() + ",\n"
+        sessions = session_events_ctes(timeout, db, where).strip() + ",\n"
         source, owner = "session_events", "user_id, session_number"
     else:
         sessions, source, owner = "", f"events {where}", "user_id"

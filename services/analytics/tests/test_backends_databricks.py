@@ -3,6 +3,12 @@
 from unittest.mock import MagicMock
 
 import pytest
+from databricks.sql.exc import (
+    DatabaseError,
+    InterfaceError,
+    RequestError,
+    ServerOperationError,
+)
 
 from services.analytics.backends.base import ColumnInfo, DatabaseBackend, TableInfo
 from services.analytics.backends.databricks import DatabricksBackend
@@ -67,6 +73,21 @@ class TestDatabricksExecution:
 
     def test_is_connection_error_false_for_generic(self, backend):
         assert backend.is_connection_error(ValueError("nope")) is False
+
+    def test_a_refused_query_is_not_sent_again(self, backend):
+        refused = ServerOperationError("[UNRESOLVED_COLUMN.WITH_SUGGESTION] nothing")
+        assert backend.is_connection_error(refused) is False
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            DatabaseError("Invalid SessionHandle: SessionHandle [01f0]"),
+            RequestError("Error during request to server"),
+            InterfaceError("Cannot create cursor from closed connection"),
+        ],
+    )
+    def test_a_lost_session_is_opened_again(self, backend, error):
+        assert backend.is_connection_error(error) is True
 
 
 class TestDatabricksBrowse:

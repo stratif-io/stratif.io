@@ -82,12 +82,12 @@ class SnowflakeBackend:
         return (connection_id, "snowflake")
 
     def is_connection_error(self, exc: Exception) -> bool:
-        try:
-            from snowflake.connector.errors import DatabaseError, OperationalError
+        from snowflake.connector.errors import DatabaseError, Error, OperationalError
 
-            return isinstance(exc, (DatabaseError, OperationalError))
-        except ImportError:
-            return False
+        if isinstance(exc, DatabaseError) and not isinstance(exc, OperationalError):
+            # Snowflake has answered: about the session, or about the query.
+            return str(exc.sqlstate).startswith("08") or 390100 <= exc.errno < 390200
+        return isinstance(exc, Error)
 
     def get_table_columns(self, conn: Any, table_expr: str) -> frozenset[str]:
         try:
@@ -310,7 +310,11 @@ class SnowflakeBackend:
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         q = query.strip()
-        cte_def = f"events AS {cte_body}"
+        # In two steps: Snowflake lets a step read itself, so a first step called
+        # events could not read a table called EVENTS.
+        cte_def = (
+            f"renamed_events AS {cte_body}, events AS (SELECT * FROM renamed_events)"
+        )
         m = re.match(r"(with\s+)", q, re.IGNORECASE)
         if m:
             return q[: m.end()] + cte_def + ", " + q[m.end() :]
@@ -332,7 +336,8 @@ class SnowflakeBackend:
         return f"DATEDIFF('second', {start}, {end})"
 
     def interval_minutes_exceeded(self, earlier: str, later: str, minutes: int) -> str:
-        return f"DATEDIFF('minute', {earlier}, {later}) > {minutes}"
+        # DATEDIFF counts the minutes of the clock, and not those that went by.
+        return f"{later} > DATEADD('minute', {minutes}, {earlier})"
 
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)

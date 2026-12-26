@@ -23,11 +23,18 @@ def test_epoch_diff_seconds_returns_string(backend_and_conn):
     assert isinstance(result, str) and "a" in result and "b" in result
 
 
-def test_interval_minutes_exceeded_returns_string(backend_and_conn):
-    backend, _ = backend_and_conn
-    result = backend.interval_minutes_exceeded("a", "b", 30)
-    # Backends may represent the threshold in minutes (30) or seconds (1800)
-    assert isinstance(result, str) and ("30" in result or "1800" in result)
+@pytest.mark.parametrize(
+    ("end", "is_longer"),
+    [("10:30:00", 0), ("10:30:01", 1), ("10:30:59", 1), ("11:00:00", 1)],
+)
+def test_a_silence_is_longer_than_half_an_hour(backend_and_conn, end, is_longer):
+    backend, conn = backend_and_conn
+    earlier, later = (
+        backend.as_timestamp(f"'2024-01-01 {hour}'") for hour in ("10:00:00", end)
+    )
+    longer = backend.interval_minutes_exceeded(earlier, later, 30)
+    query = f"SELECT CASE WHEN {longer} THEN 1 ELSE 0 END"
+    assert backend.execute(conn, query, None)[0][0] == is_longer
 
 
 def test_string_concat_two_parts(backend_and_conn):

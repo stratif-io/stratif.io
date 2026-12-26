@@ -104,12 +104,10 @@ class DatabricksBackend:
         return (connection_id, "databricks")
 
     def is_connection_error(self, exc: Exception) -> bool:
-        try:
-            from databricks.sql.exc import Error as _DatabricksError
+        from databricks.sql.exc import Error, ServerOperationError
 
-            return isinstance(exc, _DatabricksError)
-        except ImportError:
-            return False
+        # That one is what the warehouse says of a query.
+        return isinstance(exc, Error) and not isinstance(exc, ServerOperationError)
 
     def get_table_columns(self, conn: Any, table_expr: str) -> frozenset[str]:
         return frozenset(self.get_column_types(conn, table_expr).keys())
@@ -385,7 +383,7 @@ class DatabricksBackend:
         return f"(unix_timestamp({end}) - unix_timestamp({start}))"
 
     def interval_minutes_exceeded(self, earlier: str, later: str, minutes: int) -> str:
-        return f"TIMESTAMPDIFF(MINUTE, {earlier}, {later}) > {minutes}"
+        return f"{later} > {earlier} + INTERVAL '{minutes}' MINUTE"
 
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)

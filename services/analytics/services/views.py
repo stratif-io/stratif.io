@@ -4,23 +4,20 @@ These functions return CTE chains (everything that follows the WITH keyword,
 without the WITH keyword itself) so that callers can compose them into any
 query without needing write access to the target database.
 
-All functions accept a *dialect* parameter and use helpers from
-``stratifio.services.sql_builder`` to emit the correct SQL for each engine.
-The generated CTEs are valid for DuckDB, SQLite, PostgreSQL, MySQL,
-BigQuery, Snowflake, and Redshift without any post-processing.
+They take the connection, and write the SQL of its engine.
 """
 
+from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.services.sql_builder import (
     cast_to_text,
     epoch_diff_seconds,
-    interval_minutes_exceeded,
     lag_expr,
     string_concat,
 )
 
 
 def session_events_ctes(
-    session_timeout_minutes: int, dialect: str, events_prefilter: str
+    session_timeout_minutes: int, db: AnalyticsDatabase, events_prefilter: str
 ) -> str:
     """CTE chain (without WITH) that defines ``session_events``.
 
@@ -36,12 +33,13 @@ def session_events_ctes(
 
     Args:
         session_timeout_minutes: Inactivity gap that starts a new session.
-        dialect: Target SQL dialect (duckdb | sqlite | postgres | mysql | …)
+        db: The connection, for the SQL of its engine.
         events_prefilter: Full ``WHERE ...`` clause applied to the ``events``
             scan in the first CTE stage. Empty → full-table scan.
     """
-    interval_check = interval_minutes_exceeded(
-        "prev_timestamp", "timestamp", session_timeout_minutes, dialect
+    dialect = db.get_dialect()
+    interval_check = db.minutes_exceeded(
+        "prev_timestamp", "timestamp", session_timeout_minutes
     )
     lag_ts = lag_expr("timestamp", 1, dialect)
     lag_frame = (
@@ -89,14 +87,14 @@ session_events AS (
 
 
 def session_ctes(
-    session_timeout_minutes: int = 30,
-    dialect: str = "duckdb",
+    session_timeout_minutes: int,
+    db: AnalyticsDatabase,
     events_prefilter: str = "",
 ) -> str:
     """CTE chain (without WITH) that defines ``derived_sessions``.
 
     Usage:
-        db.execute(f"WITH {session_ctes(30, db.get_dialect())} SELECT ... FROM derived_sessions")
+        db.execute(f"WITH {session_ctes(30, db)} SELECT ... FROM derived_sessions")
 
     For endpoints that only care about sessions starting within a known time
     window, pass ``events_prefilter`` to push a WHERE clause into the first
@@ -118,14 +116,13 @@ def session_ctes(
 
     Args:
         session_timeout_minutes: Inactivity gap that starts a new session.
-        dialect: Target SQL dialect (duckdb | sqlite | postgres | mysql | …)
+        db: The connection, for the SQL of its engine.
         events_prefilter: Optional full ``WHERE ...`` clause applied to the
             ``events`` scan in the first CTE stage. Empty → full-table scan
             (backward-compat default).
     """
-    events_ctes = session_events_ctes(
-        session_timeout_minutes, dialect, events_prefilter
-    )
+    dialect = db.get_dialect()
+    events_ctes = session_events_ctes(session_timeout_minutes, db, events_prefilter)
     duration_expr = epoch_diff_seconds("MIN(timestamp)", "MAX(timestamp)", dialect)
     session_num_cast = cast_to_text("session_number", dialect)
     session_id_expr = string_concat("user_id", "'-'", session_num_cast, dialect=dialect)

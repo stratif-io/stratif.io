@@ -1,6 +1,12 @@
 """Unit tests for SnowflakeBackend (mock-based)."""
 
 import pytest
+from snowflake.connector.errors import (
+    DatabaseError,
+    InterfaceError,
+    OperationalError,
+    ProgrammingError,
+)
 
 from services.analytics.backends.snowflake.credentials import SnowflakeCredentials
 
@@ -59,6 +65,27 @@ class TestSnowflakeIdentity:
         assert backend.pool_key("conn1", creds) == ("conn1", "snowflake")
 
 
+# What the connector raises: the server has answered, or there is no session any more.
+REFUSED = ProgrammingError("invalid identifier 'X'", errno=904, sqlstate="42000")
+SIGN_IN = DatabaseError("Incorrect password", errno=250001, sqlstate="08001")
+LOST = [
+    ProgrammingError("Authentication token has expired", errno=390114),
+    ProgrammingError("Session no longer exists", errno=390111, sqlstate="08001"),
+    DatabaseError("Connection is closed", errno=250002, sqlstate="08003"),
+    OperationalError("Failed to execute request", errno=250003),
+    InterfaceError("Cursor is closed in execute", errno=252006),
+]
+
+
+@pytest.mark.parametrize("error", [SIGN_IN, *LOST])
+def test_a_lost_session_is_opened_again(backend, error):
+    assert backend.is_connection_error(error) is True
+
+
+def test_a_refused_query_is_not_sent_again(backend):
+    assert backend.is_connection_error(REFUSED) is False
+
+
 class TestSnowflakeDialect:
     def test_date_trunc_day(self, backend):
         assert backend.date_trunc("day", "ts") == "DATE_TRUNC('day', ts)"
@@ -73,10 +100,6 @@ class TestSnowflakeDialect:
     def test_epoch_diff_seconds(self, backend):
         result = backend.epoch_diff_seconds("a", "b")
         assert "DATEDIFF" in result.upper() and "'second'" in result.lower()
-
-    def test_interval_minutes_exceeded(self, backend):
-        result = backend.interval_minutes_exceeded("a", "b", 30)
-        assert "DATEDIFF" in result.upper() and "30" in result
 
     def test_string_concat_two(self, backend):
         result = backend.string_concat("a", "b")

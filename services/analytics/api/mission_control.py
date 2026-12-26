@@ -107,7 +107,6 @@ def _fetch_single_metric(
         "avg_events_per_session",
     ):
         timeout = db.get_session_timeout_minutes()
-        dialect = db.get_dialect()
 
         # A session that is already open at the start does not start in the period.
         since = db.moment(period.start - timedelta(minutes=timeout))
@@ -134,7 +133,7 @@ def _fetch_single_metric(
             agg = "AVG(ds.event_count)"
 
         sql = f"""
-            WITH {session_ctes(timeout, dialect, events_prefilter=events_prefilter_sql)}
+            WITH {session_ctes(timeout, db, events_prefilter=events_prefilter_sql)}
             SELECT {agg} FROM derived_sessions ds {sess_where_sql}
             """
         rows = db.execute(sql, sess_params)
@@ -341,7 +340,6 @@ def _fetch_single_metric_all_time(
         "avg_events_per_session",
     ):
         timeout = db.get_session_timeout_minutes()
-        dialect = db.get_dialect()
         if metric == "total_sessions":
             agg = "COUNT(*)"
         elif metric == "avg_session_duration_sec":
@@ -352,7 +350,7 @@ def _fetch_single_metric_all_time(
             sess_where_sql = f"WHERE ds.user_id IN (SELECT DISTINCT user_id FROM events {ev_where_sql})"
         else:
             sess_where_sql = ""
-        sql = f"WITH {session_ctes(timeout, dialect)} SELECT {agg} FROM derived_sessions ds {sess_where_sql}"
+        sql = f"WITH {session_ctes(timeout, db)} SELECT {agg} FROM derived_sessions ds {sess_where_sql}"
         rows = db.execute(sql, filter_params)
         return (round(rows[0][0] or 0.0, 2) if rows else 0.0), interpolate_sql(
             sql, filter_params
@@ -662,7 +660,7 @@ def _trend_query(
         }[metric]
         unit = date_trunc(granularity, "ds.start_time", dialect)
         timeout = db.get_session_timeout_minutes()
-        sessions = session_ctes(timeout, dialect, events_prefilter=between)
+        sessions = session_ctes(timeout, db, events_prefilter=between)
         # A session that is already open at the start does not start in the period.
         since = db.moment(period.start - timedelta(minutes=timeout))
         params = [since, end, *filter_params, start, end]

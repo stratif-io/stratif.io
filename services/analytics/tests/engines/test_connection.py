@@ -33,6 +33,14 @@ def test_is_connection_error_false_for_valueerror(backend_and_conn):
     assert backend.is_connection_error(ValueError("nope")) is False
 
 
+def test_a_query_that_is_refused_is_not_a_lost_connection(backend_and_conn):
+    """It would run a second time, and hide what the database says."""
+    backend, conn = backend_and_conn
+    with pytest.raises(Exception) as refused:
+        backend.execute(conn, "SELECT nothing FROM test_events", None)
+    assert backend.is_connection_error(refused.value) is False
+
+
 @pytest.mark.parametrize(
     "engine",
     [

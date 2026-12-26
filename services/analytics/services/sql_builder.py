@@ -236,57 +236,6 @@ def epoch_diff_seconds(start_expr: str, end_expr: str, dialect: str = "duckdb") 
 
 
 # ---------------------------------------------------------------------------
-# Session / interval helpers
-# ---------------------------------------------------------------------------
-
-
-def interval_minutes_exceeded(
-    col_earlier: str, col_later: str, minutes: int, dialect: str = "duckdb"
-) -> str:
-    """SQL condition: the gap between *col_earlier* and *col_later* exceeds *minutes*.
-
-    Used in session-boundary detection (is this event the start of a new session?).
-
-    Args:
-        col_earlier: Earlier timestamp column / expression
-        col_later:   Later timestamp column / expression
-        minutes:     Threshold in minutes
-        dialect:     Target SQL dialect
-
-    Dialect rendering:
-        DuckDB / Postgres / Snowflake:
-            col_later - col_earlier > INTERVAL 'N minutes'
-        SQLite:
-            (STRFTIME('%s', col_later) - STRFTIME('%s', col_earlier)) > N*60
-        MySQL:
-            TIMESTAMPDIFF(MINUTE, col_earlier, col_later) > N
-        BigQuery:
-            TIMESTAMP_DIFF(col_later, col_earlier, MINUTE) > N
-        Redshift:
-            DATEDIFF('minute', col_earlier, col_later) > N
-        TSQL:
-            DATEDIFF(minute, col_earlier, col_later) > N
-    """
-    if dialect == "sqlite":
-        secs = minutes * 60
-        return f"(STRFTIME('%s', {col_later}) - STRFTIME('%s', {col_earlier})) > {secs}"
-    if dialect == "mysql":
-        return f"TIMESTAMPDIFF(MINUTE, {col_earlier}, {col_later}) > {minutes}"
-    if dialect == "bigquery":
-        return f"TIMESTAMP_DIFF({col_later}, {col_earlier}, MINUTE) > {minutes}"
-    if dialect == "redshift":
-        return f"DATEDIFF('minute', {col_earlier}, {col_later}) > {minutes}"
-    if dialect == "tsql":
-        return f"DATEDIFF(minute, {col_earlier}, {col_later}) > {minutes}"
-    if dialect == "databricks":
-        return f"(unix_timestamp({col_later}) - unix_timestamp({col_earlier})) > {minutes * 60}"
-    if dialect == "clickhouse":
-        return f"dateDiff('minute', {col_earlier}, {col_later}) > {minutes}"
-    # DuckDB, Postgres, Snowflake
-    return f"{col_later} - {col_earlier} > INTERVAL '{minutes} minutes'"
-
-
-# ---------------------------------------------------------------------------
 # String utilities
 # ---------------------------------------------------------------------------
 
