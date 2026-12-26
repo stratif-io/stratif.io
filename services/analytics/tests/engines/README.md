@@ -24,6 +24,7 @@ a single engine.
   or month alone.
 - `test_paths.py`, `test_visits.py`: what people do next, and when a visit ends.
 - `test_properties.py`: events that lack a property, texts that are not numbers.
+- `test_without_a_person.py`: events of somebody who did not sign in.
 - `analyses/`: each question of `analyses/standard/` on a small story, and the same
   answer on every engine.
 - `test_first_steps.py`: the funnel that is proposed first.
@@ -55,13 +56,15 @@ warehouse accepts the way we write them. What the reference of each one refuses,
 DuckDB accepts, is added by hand when we find it, with the link to its page:
 
 - `snowflake_stub.py`: a step that reads a table of its own name, an interval that is
-  compared, a path in a text. One signs in with a password, a token or a key.
+  compared, a path in a text, a subquery out of a `WHERE`, a name with the wrong
+  capitals. One signs in with a password, a token or a key.
 - `databricks_stub.py`: a function that it does not know, `VARCHAR` without a length,
-  more than 255 parameters. One signs in with a token, or as a service principal. The
-  driver does without pyarrow, as in the image of stratif.io.
+  the text of a `VARIANT` that has names inside, more than 255 parameters. One signs in
+  with a token, or as a service principal. The driver does without pyarrow, as in the
+  image of stratif.io.
 
-In both, a session starts in the time zone of Los Angeles, and in Snowflake with weeks
-from Sunday, to show that the app asks for its own.
+Both refuse a division by zero. In both, a session starts in the time zone of Los
+Angeles, and in Snowflake with weeks from Sunday, to show that the app asks for its own.
 
 They say nothing of what only the real ones have: the rights of an account, a warehouse
 that sleeps, the time and the price of a query.
