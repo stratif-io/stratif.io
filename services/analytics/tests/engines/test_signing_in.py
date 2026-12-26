@@ -5,6 +5,7 @@ every other test.
 """
 
 import logging
+import threading
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -15,8 +16,10 @@ from cryptography.hazmat.primitives.serialization import (
     PrivateFormat,
     PublicFormat,
 )
+from databricks import sql as dbsql
 from pydantic import ValidationError
 
+from services.analytics.api.connections import crud
 from services.analytics.backends import get_backend
 from services.analytics.tests.engines import databricks_stub, snowflake_stub
 
@@ -213,3 +216,22 @@ def test_the_address_of_databricks_is_its_host_too(workspace):
         sign_in(
             "databricks", {**workspace, "host": host, "token": databricks_stub.TOKEN}
         )
+
+
+@on_databricks
+def test_a_warehouse_that_was_asleep_needs_time(api, databricks_imitation, monkeypatch):
+    """Two of the three kinds of warehouse take about four minutes.
+
+    https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-types
+    """
+    awake = threading.Event()
+    monkeypatch.setattr(dbsql, "connect", lambda **_: awake.wait())
+    monkeypatch.setitem(crud.TEST_SECONDS, "databricks", 0.2)
+    body = {"db_type": "databricks", "credentials": databricks_imitation}
+    created = api.post("/api/connections/", json={"name": "asleep", **body})
+    url = f"/api/connections/{created.json()['id']}"
+    tested = api.post(f"{url}/test")
+    awake.set()
+    assert tested.status_code == 408
+    assert "test it again in a few minutes" in tested.json()["detail"]
+    api.delete(url)

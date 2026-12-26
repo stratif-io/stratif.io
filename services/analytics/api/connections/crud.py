@@ -42,8 +42,12 @@ from .warehouse import WarehouseDep
 
 router = APIRouter()
 
-# A Databricks warehouse that was asleep needs up to a minute to answer.
+# A Databricks warehouse that was asleep needs a few seconds to answer, or minutes.
 TEST_SECONDS = {"databricks": 90}
+ASLEEP = {
+    "databricks": ". A warehouse that was asleep may still be starting: "
+    "test it again in a few minutes."
+}
 
 # A credential with one of these words in its name never goes back to the browser.
 SECRETS = ("password", "token", "secret", "key")
@@ -178,7 +182,8 @@ async def test_connection(
     except TimeoutError:
         raise HTTPException(
             status_code=status.HTTP_408_REQUEST_TIMEOUT,
-            detail=f"Connection timed out after {seconds} seconds",
+            detail=f"Connection timed out after {seconds} seconds"
+            + ASLEEP.get(warehouse.db_type, ""),
         ) from None
     except Exception as exc:
         raise HTTPException(

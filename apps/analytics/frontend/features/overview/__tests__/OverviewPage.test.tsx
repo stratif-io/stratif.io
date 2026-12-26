@@ -139,6 +139,15 @@ describe('Overview', () => {
     expect(await tabs()).toHaveLength(5)
   })
 
+  it('says that a warehouse of Databricks can have been asleep', async () => {
+    page(AUTUMN, {
+      '/api/connections': [{ id: 'one', name: 'Lakehouse', db_type: 'databricks' }],
+      '/api/connections/one/schema': { query_timeout_seconds: 0.05 },
+      '/api/mission-control/trend': () => new Promise(() => {}),
+    })
+    expect(await screen.findByText(/asleep, it can need a few minutes to start/)).toBeVisible()
+  })
+
   it('goes from one to the other with the arrows', async () => {
     const { user, words } = page()
     ;(await screen.findByRole('tab', { name: /People/ })).focus()

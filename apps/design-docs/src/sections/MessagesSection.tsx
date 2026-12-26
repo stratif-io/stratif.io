@@ -41,6 +41,15 @@ export function MessagesSection() {
         />
       </ComponentRow>
 
+      <ComponentRow label="QueryError, at the time limit of a warehouse that sleeps">
+        <QueryError
+          error={new DOMException("Query timeout", "TimeoutError")}
+          timeoutSeconds={10}
+          canBeAsleep
+          onRetry={() => {}}
+        />
+      </ComponentRow>
+
       <ComponentRow label="SaveStatus">
         <SaveStatus status="saving" />
         <SaveStatus status="error" onRetry={() => {}} />
