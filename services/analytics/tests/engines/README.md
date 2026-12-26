@@ -73,4 +73,7 @@ repository, fill in the engine and set `enabled: true`. The same tests then run 
 account: they create the table `deterministic_events`, and tables and schemas that start
 with `test_`, and drop them at the end. The account must be allowed to create a schema.
 
+Start with `test_golden.py`: it asks 36 queries, and compares every page with the known
+numbers. All the tests ask about 2,500, one after the other.
+
 Do it after a change in one of these two backends.
