@@ -214,6 +214,18 @@ describe("Rings", () => {
     expect(screen.getByText("not over yet")).toBeInTheDocument();
   });
 
+  it("has no dashes on a ring that is too small for them", () => {
+    figure({
+      rows: [ring("Mac", [1, 9000, 9000, 9000])],
+      open: { first: true, last: false, isNow: false },
+    });
+    const [small] = rings("gold");
+    expect([
+      small.hasAttribute("stroke-dasharray"),
+      numberIn(small, "fill-opacity"),
+    ]).toEqual([false, 0]);
+  });
+
   it("says how much a ring is, with a round number", () => {
     figure({ rows: [ring("Mac", [300, 300, 200, 200])] });
     expect(

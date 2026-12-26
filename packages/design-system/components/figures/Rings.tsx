@@ -68,6 +68,7 @@ const THIN = 37; // a row, at least: a name and its share
 const LETTER = 7.4; // the width of one in a name, on average
 const TIGHT = 12; // closer than that, rings are a blur
 const KEY = 11; // the radius of the ring that says how much a ring is
+const DASHED = 4; // the radius under which dashes are only crumbs
 const HOT = "hsl(var(--hot))";
 
 const within = (value: number, low: number, high: number) =>
@@ -489,7 +490,7 @@ function Chain({
             r={r}
             style={{ fill: colour, stroke: colour }}
             strokeWidth={isLit ? 2.25 : 1.5}
-            strokeDasharray={isWhole(i) ? undefined : Math.min(3, 0.8 * r)}
+            strokeDasharray={isWhole(i) || r < DASHED ? undefined : 3}
             fillOpacity={isWhole(i) ? (read === i ? 0.55 : 0.17) : 0}
           />
         );
