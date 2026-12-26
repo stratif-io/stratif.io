@@ -42,8 +42,9 @@ from .warehouse import WarehouseDep
 
 router = APIRouter()
 
-# A Databricks warehouse that was asleep needs a few seconds to answer, or minutes.
-TEST_SECONDS = {"databricks": 90}
+# The driver of Snowflake is slow to load the first time. A warehouse of Databricks that
+# was asleep needs a few seconds to answer, or minutes.
+TEST_SECONDS = {"snowflake": 30, "databricks": 90}
 ASLEEP = {
     "databricks": ". A warehouse that was asleep may still be starting: "
     "test it again in a few minutes."
