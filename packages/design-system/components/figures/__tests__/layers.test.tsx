@@ -1,6 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
 import { withMotion } from "../../../test/motion";
 import { Layers } from "../Layers";
@@ -70,6 +70,46 @@ describe("Layers", () => {
       veils(["Sep 14", "Sep 21", "Sep 28"]),
       veils(["Sep 21", "Sep 28"]),
     ]).toEqual([1, 0]);
+  });
+});
+
+describe("Layers with people behind", () => {
+  withBox(1000, 500);
+  const people = () => {
+    const take = vi.fn();
+    figure({
+      layers: [
+        { name: "New", values: [100, 0, 300], fill: "teal", onSelect: take },
+        { name: "Gone", values: [0, -20, null], fill: "red", onSelect: take },
+        { name: "All", values: [10, 20, 30], fill: "navy" },
+      ],
+    });
+    return take;
+  };
+  const [FIRST, SECOND] = [52, 417]; // pixels
+  const bands = () => document.querySelectorAll("path[style]");
+
+  it("takes those of a layer in the period under the pointer", () => {
+    const take = people();
+    fireEvent.click(bands()[0], { clientX: FIRST });
+    expect(take).toHaveBeenLastCalledWith(0);
+    fireEvent.click(bands()[1], { clientX: SECOND });
+    expect(take).toHaveBeenLastCalledWith(1);
+  });
+
+  it("takes nobody where there is nobody", () => {
+    const take = people();
+    fireEvent.click(bands()[0], { clientX: SECOND });
+    fireEvent.click(bands()[2], { clientX: FIRST });
+    expect(take).not.toHaveBeenCalled();
+  });
+
+  it("takes those of the last period from its number", async () => {
+    const take = people();
+    const doors = screen.getAllByRole("button");
+    expect(doors.map(({ textContent }) => textContent)).toEqual(["300"]);
+    await userEvent.click(doors[0]);
+    expect(take).toHaveBeenCalledWith(2);
   });
 });
 

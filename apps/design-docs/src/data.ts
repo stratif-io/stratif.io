@@ -8,6 +8,7 @@ import type {
   FlowStep,
   HillPoint,
   ThreadPart,
+  Told,
   WayNode,
 } from "@stratif-io/design-system";
 
@@ -62,24 +63,27 @@ export const DAYS = [840, 610, 455, 330, 260, 190, 345].map((value, i) => ({
   value,
 }));
 
+/** A number that takes the people behind it. */
+export const follow = (text: string): Told => ({ text, onSelect: () => {} });
+
 export const SOURCES: ComponentProps<typeof Bars>["rows"] = [
   {
     name: "google",
     icon: "logos/google",
     values: [1210, 402],
-    numbers: ["1,210", "402", "33%"],
+    numbers: [follow("1,210"), follow("402"), "33%"],
   },
   {
     name: "newsletter",
     icon: "mail",
     values: [640, 310],
-    numbers: ["640", "310", "48%"],
+    numbers: [follow("640"), follow("310"), "48%"],
   },
   {
     name: "direct or unknown",
     icon: "nothing",
     values: [420, 96],
-    numbers: ["420", "96", "23%"],
+    numbers: [follow("420"), follow("96"), "23%"],
   },
 ];
 

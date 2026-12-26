@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { Bars } from "../Bars";
 
 const heads = ["New people", "Then did it", "Share"];
@@ -56,6 +57,29 @@ describe("Bars", () => {
       .getAllByRole("columnheader")
       .map((head) => head.querySelector("i") !== null);
     expect(hasColour).toEqual([false, true, true, false]);
+  });
+
+  it("takes the people behind the numbers that have some", async () => {
+    const [come, reach] = [vi.fn(), vi.fn()];
+    const numbers = [
+      { text: "150", onSelect: come },
+      { text: "30", onSelect: reach },
+      "20%",
+    ];
+    render(
+      <Bars name="referrer" heads={heads} rows={[{ ...rows[1], numbers }]} />,
+    );
+    expect(cells(screen.getAllByRole("row")[1])).toEqual([
+      "github.com",
+      "150",
+      "30",
+      "20%",
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "30" }));
+    expect([come, reach].map((one) => one.mock.calls.length)).toEqual([0, 1]);
+    // The bar is a larger target for the first one.
+    await userEvent.click(screen.getByRole("rowheader"));
+    expect(come).toHaveBeenCalledOnce();
   });
 
   it("shows what a value looks like", () => {

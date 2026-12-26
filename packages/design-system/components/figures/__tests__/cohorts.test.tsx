@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
 import { Cohorts, MiniCohorts } from "../Cohorts";
 import { Curves } from "../Curves";
@@ -28,6 +29,22 @@ describe("Cohorts", () => {
   it("says how many people are behind a share", () => {
     render(<Cohorts rows={ROWS} unit="week" turn={1} />);
     expect(cells()[0][1]).toHaveAttribute("title", "62 of 200");
+  });
+
+  it("takes those who arrived together, or those of them who came back", async () => {
+    const take = vi.fn();
+    const rows = [{ label: "Oct 26", size: 200, shares: [0.31, 0, null] }];
+    render(<Cohorts rows={rows} unit="week" turn={-1} onSelect={take} />);
+    const doors = screen.getAllByRole("button");
+    expect(doors.map((door) => door.getAttribute("aria-label"))).toEqual([
+      "Oct 26: 200 people",
+      "Oct 26, week 1: 62 of 200",
+    ]);
+    for (const door of doors) await userEvent.click(door);
+    expect(take.mock.calls).toEqual([
+      [0, 0],
+      [0, 1],
+    ]);
   });
 
   it("numbers the units", () => {

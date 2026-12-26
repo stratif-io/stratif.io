@@ -261,7 +261,7 @@ export function FiguresSection() {
         <RingsDemo />
       </ComponentRow>
 
-      <ComponentRow label="Layers, with what is gone under the ground">
+      <ComponentRow label="Layers, with what is gone under the ground. A click takes the people of a layer in a week">
         <div className="h-[380px] w-full">
           <Layers
             layers={LIFECYCLE.map(({ name, values }, i) => ({
@@ -269,6 +269,7 @@ export function FiguresSection() {
               values,
               fill:
                 name === "Gone" ? "hsl(var(--hot))" : tone(toneAt(i, 3)).fill,
+              onSelect: () => {},
             }))}
             labels={WEEKS_IN_FULL}
             ticks={WEEKS}
@@ -278,13 +279,16 @@ export function FiguresSection() {
         </div>
       </ComponentRow>
 
-      <ComponentRow label="Columns">
+      <ComponentRow label="Columns. A click takes the people of one">
         <div className="h-[300px] w-full">
-          <Columns rows={DAYS} scale="Days" />
+          <Columns
+            rows={DAYS.map((day) => ({ ...day, onSelect: () => {} }))}
+            scale="Days"
+          />
         </div>
       </ComponentRow>
 
-      <ComponentRow label="Bars">
+      <ComponentRow label="Bars. A number can take the people behind it">
         <Bars
           name="referrer"
           heads={["New people", "Then did it", "Share"]}
@@ -357,9 +361,9 @@ export function FiguresSection() {
         />
       </ComponentRow>
 
-      <ComponentRow label="Cohorts">
+      <ComponentRow label="Cohorts. A click takes those who came back in a week">
         <div className="h-[230px] w-full pl-3.5">
-          <Cohorts rows={COHORTS} unit="week" turn={2} />
+          <Cohorts rows={COHORTS} unit="week" turn={2} onSelect={() => {}} />
         </div>
       </ComponentRow>
 

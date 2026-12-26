@@ -3,6 +3,7 @@ import { FOLLOW } from "../../lib/sew";
 import { useBox } from "../../lib/use-box";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
+import { Follow } from "../ui/follow";
 
 export interface FlowStep {
   name: string;
@@ -37,17 +38,15 @@ function Reached({
   onSelect,
 }: Pick<FlowProps, "steps" | "onSelect"> & { k: number }) {
   const number = count(steps[k].users);
-  if (!onSelect || !steps[k].users) return <>{number}</>;
+  const canTake = onSelect && steps[k].users > 0;
   return (
-    <button
-      type="button"
-      title={FOLLOW}
-      aria-label={`Follow the ${number} people of this step`}
-      onClick={() => onSelect(k, false)}
-      className="cursor-needle decoration-2 underline-offset-4 hover:underline"
+    <Follow
+      label={`Follow the ${number} people of this step`}
+      onSelect={canTake ? () => onSelect(k, false) : undefined}
+      className="decoration-2"
     >
       {number}
-    </button>
+    </Follow>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { count } from "../../lib/format";
 import {
   bandPath,
@@ -12,10 +12,12 @@ import {
   type Frame,
   type Point,
 } from "../../lib/geometry";
+import { FOLLOW } from "../../lib/sew";
 import { useBox } from "../../lib/use-box";
 import { useReading } from "../../lib/use-reading";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
+import { Follow } from "../ui/follow";
 import { Dates, Levels, Numbers, OpenEnds, type Open } from "./Axes";
 
 export interface Layer {
@@ -24,6 +26,8 @@ export interface Layer {
   values: (number | null)[];
   /** A CSS colour, from lib/tones. */
   fill: string;
+  /** Takes the people of this layer in a period. */
+  onSelect?: (at: number) => void;
 }
 
 export interface LayersProps {
@@ -46,6 +50,9 @@ const ROW = 27; // a line of the legend, on a narrow screen
 const FADED = "opacity-[0.28]";
 
 const numbersOf = ({ values }: Layer) => values.map((value) => value ?? 0);
+/** What takes the people of a layer in a period, when there are some. */
+const doorOf = ({ values, onSelect }: Layer, at: number | null) =>
+  onSelect && at !== null && values[at] ? () => onSelect(at) : undefined;
 const isUnder = (values: number[]) => values.some((value) => value < 0);
 
 /** The two sides of each layer. They pile up from the ground, or go down from it. */
@@ -72,11 +79,13 @@ function sidesOf(
 function Bands({
   layers,
   frame,
+  read,
   lit,
   onLight,
 }: {
   layers: Layer[];
   frame: Frame;
+  read: number | null;
   lit: number | null;
   onLight: (index: number) => void;
 }) {
@@ -84,6 +93,11 @@ function Bands({
     layers.map((layer) => sharesOf(numbersOf(layer), frame)),
   );
   const sides = sidesOf(shares, { ...frame, max: 1 });
+  const periodAt = ({ currentTarget, clientX }: MouseEvent<SVGPathElement>) =>
+    indexAt(
+      frame,
+      clientX - currentTarget.ownerSVGElement!.getBoundingClientRect().left,
+    );
   return (
     <g>
       {layers.map((layer, i) => (
@@ -93,11 +107,15 @@ function Bands({
           style={{ fill: layer.fill }}
           strokeWidth={i ? 1.5 : 0}
           onPointerEnter={() => onLight(i)}
+          onClick={(event) => doorOf(layer, periodAt(event))?.()}
           className={cn(
             "stroke-background transition-opacity duration-150",
             lit !== null && lit !== i && FADED,
+            doorOf(layer, read) && "cursor-needle",
           )}
-        />
+        >
+          {doorOf(layer, read) && <title>{FOLLOW}</title>}
+        </path>
       ))}
     </g>
   );
@@ -191,7 +209,13 @@ export function Layers({
             onPointerLeave={leave}
           >
             <Levels frame={frame} scale={scale} />
-            <Bands layers={layers} frame={frame} lit={lit} onLight={setLit} />
+            <Bands
+              layers={layers}
+              frame={frame}
+              read={read}
+              lit={lit}
+              onLight={setLit}
+            />
             <OpenEnds frame={whole} open={open} />
             <Numbers
               frame={frame}
@@ -276,7 +300,9 @@ export function Layers({
                     />
                     <span className="truncate">{layer.name}</span>
                     <b className="ml-auto font-medium text-muted-foreground">
-                      {value === null ? "–" : format(Math.abs(value ?? 0))}
+                      <Follow onSelect={doorOf(layer, at)}>
+                        {value === null ? "–" : format(Math.abs(value ?? 0))}
+                      </Follow>
                     </b>
                   </li>
                 );

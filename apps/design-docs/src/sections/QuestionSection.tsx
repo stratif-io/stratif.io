@@ -20,7 +20,7 @@ import {
   type View,
 } from "@stratif-io/design-system";
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
-import { EVENTS, PEOPLE, STEPS, WEEKS, WEEKS_IN_FULL } from "../data";
+import { EVENTS, PEOPLE, STEPS, WEEKS, WEEKS_IN_FULL, follow } from "../data";
 
 const EVENT_WORDS = [
   { value: "", label: "events" },
@@ -41,8 +41,6 @@ const NUMBERS = [
   { name: "Events", value: "308,677", note: "+56%" },
   { name: "Visits", value: "56,817", note: "+54%" },
 ];
-
-const follow = (text: string): Told => ({ text, onSelect: () => {} });
 
 /** The first and the last point of the curve, and what is said of them. */
 const STORY: { from: number; to: number; title: string; says: Told[] }[] = [

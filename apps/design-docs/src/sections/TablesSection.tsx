@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Follow,
   SortHead,
   SqlViewer,
   Table,
@@ -65,6 +66,15 @@ export function TablesSection() {
     <ComponentSection id="tables" title="Tables and SQL">
       <ComponentRow label="Table, SortHead">
         <TableDemo />
+      </ComponentRow>
+
+      <ComponentRow label="Follow, a number that takes the people behind it">
+        <p>
+          <Follow onSelect={() => {}} label="Reddit: 1,240 people">
+            1,240
+          </Follow>{" "}
+          people came from Reddit.
+        </p>
       </ComponentRow>
 
       <ComponentRow label="Pagination">

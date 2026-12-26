@@ -1,12 +1,13 @@
 import { useState, type CSSProperties } from "react";
 import { count, percent } from "../../lib/format";
 import { spacedIndexes } from "../../lib/geometry";
+import { FOLLOW } from "../../lib/sew";
 import { useBox } from "../../lib/use-box";
 import { cn } from "../../lib/utils";
 
 export interface ColumnsProps {
-  /** Each step of the scale, in its order. */
-  rows: { name: string; value: number }[];
+  /** Each step of the scale, in its order. It can take the people that it counts. */
+  rows: { name: string; value: number; onSelect?: () => void }[];
   /** What the steps are: "Days". */
   scale: string;
   className?: string;
@@ -51,7 +52,7 @@ export function Columns({ rows, scale, className }: ColumnsProps) {
           hasNumbers ? "gap-x-2" : "gap-x-[3px]",
         )}
       >
-        {rows.map(({ name, value }, i) => {
+        {rows.map(({ name, value, onSelect }, i) => {
           // What is too wide for its column stays inside the figure.
           const place = cn(
             "whitespace-nowrap",
@@ -65,7 +66,7 @@ export function Columns({ rows, scale, className }: ColumnsProps) {
               key={name}
               onPointerEnter={() => setRead(i)}
               className={cn(
-                "row-span-2 grid min-w-0 grid-rows-subgrid transition-opacity duration-150",
+                "relative row-span-2 grid min-w-0 grid-rows-subgrid transition-opacity duration-150",
                 read !== null && read !== i && "opacity-45",
               )}
             >
@@ -73,6 +74,9 @@ export function Columns({ rows, scale, className }: ColumnsProps) {
                 <b
                   className={cn(
                     "text-[15px] font-[640] leading-5",
+                    onSelect &&
+                      read === i &&
+                      "underline decoration-[1.5px] underline-offset-4",
                     !hasNumbers && (i === main ? place : "sr-only"),
                   )}
                 >
@@ -104,6 +108,17 @@ export function Columns({ rows, scale, className }: ColumnsProps) {
                   <span className="whitespace-nowrap">{name}</span>
                 )}
               </span>
+              {onSelect && (
+                <button
+                  type="button"
+                  title={FOLLOW}
+                  aria-label={`${name}: ${count(value)}`}
+                  onClick={onSelect}
+                  onFocus={() => setRead(i)}
+                  onBlur={() => setRead(null)}
+                  className="absolute inset-0 cursor-needle rounded-md"
+                />
+              )}
             </li>
           );
         })}

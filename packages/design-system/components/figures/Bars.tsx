@@ -1,4 +1,6 @@
 import { cn } from "../../lib/utils";
+import { Follow } from "../ui/follow";
+import type { Told } from "../ui/story";
 import { Value, type IconName } from "../ui/value";
 
 export interface BarsProps {
@@ -11,14 +13,17 @@ export interface BarsProps {
     icon?: IconName;
     /** One or two of its numbers, to draw: what to compare with, then the result. */
     values: number[];
-    /** All of them, as people read them. */
-    numbers: string[];
+    /** All of them, as people read them. Some can take the people behind them. */
+    numbers: Told[];
   }[];
   className?: string;
 }
 
 /** The wide bar, and the thin one over it. */
 const BARS = ["h-2.5 bg-data/25", "h-1 bg-data-solid"];
+
+const doorOf = (number: Told) =>
+  typeof number === "string" ? undefined : number.onSelect;
 
 /** One line for each value, with its bars and its numbers. */
 export function Bars({ name, heads, rows, className }: BarsProps) {
@@ -59,10 +64,14 @@ export function Bars({ name, heads, rows, className }: BarsProps) {
         <tbody>
           {rows.map((row) => (
             <tr key={row.name}>
-              {/* It takes what the numbers leave. */}
+              {/* It takes what the numbers leave, and does what the first one does. */}
               <th
                 scope="row"
-                className="w-full max-w-0 py-2 text-left font-medium"
+                onClick={doorOf(row.numbers[0])}
+                className={cn(
+                  "w-full max-w-0 py-2 text-left font-medium",
+                  doorOf(row.numbers[0]) && "cursor-needle",
+                )}
               >
                 <span title={row.name} className="block truncate">
                   <Value icon={row.icon}>{row.name}</Value>
@@ -90,7 +99,9 @@ export function Bars({ name, heads, rows, className }: BarsProps) {
                       : "font-medium text-muted-foreground",
                   )}
                 >
-                  {number}
+                  <Follow onSelect={doorOf(number)}>
+                    {typeof number === "string" ? number : number.text}
+                  </Follow>
                 </td>
               ))}
             </tr>

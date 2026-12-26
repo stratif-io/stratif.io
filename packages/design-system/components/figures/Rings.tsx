@@ -20,6 +20,7 @@ import { useLeaving } from "../../lib/use-leaving";
 import { useReading } from "../../lib/use-reading";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
+import { Follow } from "../ui/follow";
 import { ValueIcon, type IconName } from "../ui/value";
 import { Dates, HALO, Levels, Numbers, type Open } from "./Axes";
 import { Curve, Flag } from "./Curve";
@@ -636,17 +637,7 @@ function Name({
             title={name}
             className="pointer-events-auto block truncate text-[14px] font-semibold"
           >
-            {onSelect && !isGone ? (
-              <button
-                type="button"
-                onClick={onSelect}
-                className="cursor-needle decoration-[1.5px] underline-offset-4 hover:underline"
-              >
-                {name}
-              </button>
-            ) : (
-              name
-            )}
+            <Follow onSelect={isGone ? undefined : onSelect}>{name}</Follow>
           </b>
           {share && (
             <span className="block text-[12.5px] text-faint">{share}</span>

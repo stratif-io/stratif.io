@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
 import { Columns } from "../Columns";
 
@@ -40,6 +41,15 @@ describe("Columns", () => {
     render(<Columns rows={DAYS} scale="Days" />);
     expect(screen.getByText("Days")).toBeInTheDocument();
   });
+
+  it("takes the people of a step, where it can", async () => {
+    const take = vi.fn();
+    const rows = [DAYS[0], { ...DAYS[1], onSelect: take }];
+    render(<Columns rows={rows} scale="Days" />);
+    await userEvent.click(screen.getByRole("button", { name: "2: 60" }));
+    expect(take).toHaveBeenCalledOnce();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
 });
 
 describe("Columns on a phone", () => {
@@ -50,5 +60,13 @@ describe("Columns on a phone", () => {
     expect(visible()).toEqual(["1,000"]);
     fireEvent.pointerEnter(screen.getAllByRole("listitem")[9]);
     expect(visible()).toEqual(["730"]);
+  });
+
+  it("writes the number that the keyboard is on", async () => {
+    const rows = MONTH.map((row) => ({ ...row, onSelect: vi.fn() }));
+    render(<Columns rows={rows} scale="Days" />);
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(visible()).toEqual(["970"]);
   });
 });
