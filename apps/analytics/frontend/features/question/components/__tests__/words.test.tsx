@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Sentence } from '@stratif-io/design-system'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openPage } from '@/test/app'
+import { iconsIn, openPage } from '@/test/app'
 import { Ending } from '../Ending'
 import { EventWord } from '../EventWord'
 import { PeriodWord } from '../PeriodWord'
@@ -122,6 +122,24 @@ describe('Ending', () => {
     expect(words().f_country).toBe('France')
   })
 
+  it('shows what each value looks like', async () => {
+    const { user } = page()
+    await user.click(await screen.findByRole('button', { name: /^Country/ }))
+    await screen.findByRole('option', { name: /France/ })
+    expect(iconsIn(screen.getByRole('listbox'))).toEqual(['fr', 'de'])
+  })
+
+  it('shows what the only country of the question looks like', async () => {
+    page(`${AUTUMN}&f_country=France`)
+    expect(iconsIn(await screen.findByRole('button', { name: 'Country: France' }))).toEqual(['fr'])
+  })
+
+  it('shows none for several countries', async () => {
+    page(`${AUTUMN}&f_country=France|Germany`)
+    const word = await screen.findByRole('button', { name: 'Country: France or Germany' })
+    expect(iconsIn(word)).toEqual([])
+  })
+
   it('counts one person, and not one people', async () => {
     const { user } = page(AUTUMN, people('country', [['Malta', 1]]))
     await user.click(await screen.findByRole('button', { name: /^Country/ }))
@@ -155,6 +173,7 @@ describe('Ending', () => {
     await user.click(word('Add a condition'))
     const list = screen.getByRole('listbox')
     expect(within(list).queryByRole('option', { name: 'country' })).not.toBeInTheDocument()
+    expect(list.querySelector('.lucide-user')).toBeInTheDocument()
     await user.click(within(list).getByRole('option', { name: 'plan' }))
     await user.click(await screen.findByRole('option', { name: /Team/ }))
     await waitFor(() => expect(words().f_plan).toBe('Team'))

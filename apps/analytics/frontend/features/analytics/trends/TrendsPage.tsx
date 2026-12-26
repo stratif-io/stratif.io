@@ -7,6 +7,7 @@ import { UnitWord } from '@/features/question/components/UnitWord'
 import { useAsk, type Question } from '@/features/question/hooks/useAsk'
 import { useSqlWords } from '@/features/question/hooks/useSqlWords'
 import { EVENT } from '@/features/question/hooks/useWarehouse'
+import { optionOf } from '@/features/question/options'
 import { useAnalytics } from '@/lib/analytics'
 import { bucketAfter } from '@/lib/buckets'
 import { bestUnit } from '@/lib/period'
@@ -105,7 +106,7 @@ export function TrendsPage() {
             end=","
             options={[
               { value: 'nothing', label: 'all together', note: 'one line' },
-              ...splits.map(({ name, label }) => ({ value: name, label })),
+              ...splits.map(optionOf),
             ]}
             values={[split?.name ?? 'nothing']}
             onChange={([by]) => {

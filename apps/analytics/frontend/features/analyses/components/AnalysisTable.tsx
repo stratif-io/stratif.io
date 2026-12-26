@@ -5,15 +5,16 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Value,
 } from '@stratif-io/design-system'
-import { namesOf, written, type Shown } from '../answer'
+import { subjectsOf, written, type Shown } from '../answer'
 
 /** Every number of an answer. */
 export function AnalysisTable({ shown }: { shown: Shown }) {
   const { rows, by } = shown
   if (!rows.length) return null
   const [first, ...columns] = shown.columns
-  const names = namesOf(shown)
+  const subjects = subjectsOf(shown)
   return (
     <Table>
       <TableHeader>
@@ -29,7 +30,9 @@ export function AnalysisTable({ shown }: { shown: Shown }) {
       <TableBody>
         {rows.map(([, ...values], i) => (
           <TableRow key={i}>
-            <TableCell className="font-medium">{names[i]}</TableCell>
+            <TableCell className="font-medium">
+              <Value icon={subjects[i].icon}>{subjects[i].name}</Value>
+            </TableCell>
             {values.map((value, k) => (
               <TableCell key={k} className="text-right">
                 {written(value, columns[k].kind)}

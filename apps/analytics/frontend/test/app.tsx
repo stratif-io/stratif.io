@@ -98,6 +98,10 @@ export function openPage(page: ReactNode, address: string, answers?: Record<stri
   return openAt(address, <Settled>{page}</Settled>, answers)
 }
 
+/** The flags and the logos that are somewhere: ["fr", "chrome"]. */
+export const iconsIn = (element: Element) =>
+  [...element.querySelectorAll('img')].map(({ src }) => /(\w+)\.svg/.exec(src)?.[1])
+
 /** What the layout does for the pages. */
 function Settled({ children }: { children: ReactNode }) {
   useUrlSync()

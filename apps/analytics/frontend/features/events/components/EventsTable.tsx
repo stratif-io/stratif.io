@@ -8,11 +8,13 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Value,
   cn,
 } from '@stratif-io/design-system'
 import { Pagination } from '@/components/shared/Pagination'
 import { useAddressOf, useAsk } from '@/features/question/hooks/useAsk'
 import { EVENT, usePaint } from '@/features/question/hooks/useWarehouse'
+import { iconOf } from '@/lib/icons'
 import { clock } from '@/lib/period'
 import type { Event } from '@/types'
 import { momentOf } from '../answer'
@@ -91,7 +93,7 @@ export function EventsTable({
                     ) : column === 'user_id' ? (
                       <Person id={event.user_id} className="font-semibold hover:underline" />
                     ) : (
-                      cellOf(event, column, properties)
+                      <Cell column={column} value={cellOf(event, column, properties)} />
                     )}
                   </TableCell>
                 ))}
@@ -134,6 +136,11 @@ export function EventsTable({
       />
     </div>
   )
+}
+
+function Cell({ column, value }: { column: string; value: string | number }) {
+  if (value === '') return null
+  return <Value icon={iconOf({ name: column }, value)}>{String(value)}</Value>
 }
 
 function EventName({ name, className }: { name: string; className?: string }) {

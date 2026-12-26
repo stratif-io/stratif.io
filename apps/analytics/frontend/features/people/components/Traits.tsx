@@ -1,4 +1,4 @@
-import { cn } from '@stratif-io/design-system'
+import { Value, cn } from '@stratif-io/design-system'
 import categories from '@/config/dimension-categories.json'
 import type { Trait } from '../traits'
 
@@ -30,7 +30,7 @@ export function Traits({ of, traits, tight, className }: TraitsProps) {
           <section key={kind} className="not-first:mt-4">
             {kind && <h2 className="mb-1 text-[13px] text-faint">{kind}</h2>}
             <dl>
-              {traits.map(({ label, value }) => (
+              {traits.map(({ label, value, icon }) => (
                 <div
                   key={label}
                   className={cn(
@@ -39,7 +39,9 @@ export function Traits({ of, traits, tight, className }: TraitsProps) {
                   )}
                 >
                   <dt className="text-faint wrap-anywhere">{label}</dt>
-                  <dd className="font-[560] wrap-anywhere">{value}</dd>
+                  <dd className="font-[560] wrap-anywhere">
+                    <Value icon={icon}>{value}</Value>
+                  </dd>
                 </div>
               ))}
             </dl>

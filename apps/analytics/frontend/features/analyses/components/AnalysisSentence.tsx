@@ -5,6 +5,7 @@ import { EventWord } from '@/features/question/components/EventWord'
 import { UnitWord } from '@/features/question/components/UnitWord'
 import { useAsk } from '@/features/question/hooks/useAsk'
 import { useProperties } from '@/features/question/hooks/useWarehouse'
+import { optionOf } from '@/features/question/options'
 import { propertyNamed } from '@/lib/conditions'
 import { capital } from '@/lib/words'
 import type { Analysis } from '@/types'
@@ -48,7 +49,7 @@ export function AnalysisSentence({ analysis, words, unit, units, hasEvent }: Pro
             name={name}
             word={value ? propertyNamed(value, properties).label : 'a property'}
             end={piece.end}
-            options={properties.map(({ name, label }) => ({ value: name, label }))}
+            options={properties.map(optionOf)}
             values={value ? [value] : []}
             onChange={([next]) => change(next)}
           />

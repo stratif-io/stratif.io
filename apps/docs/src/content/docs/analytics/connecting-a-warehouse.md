@@ -153,6 +153,8 @@ These are the words that a question can use: "in France", "on mobile", "by plan"
 - **Category**: the group where the menus show it. It comes from the name, and you can change it
 - **Filter**: the first two that are on end every question, as in "in **all countries**, on **all devices**". All the others are one click away, behind the **+**
 
+The name also gives the flags and the logos. When it says `country`, `browser`, `os`, `device`, `referrer` or `source`, its values have their icon on every page: `FR` and `France` have the same flag, and `google.com` has its logo.
+
 ### User identity
 
 The e-mail, the name, the date of birth and the phone, if your events have them. No page shows them. They can only be used as filters.

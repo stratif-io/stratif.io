@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Door, MiniCohorts, MiniFlow, Ranks } from '@stratif-io/design-system'
 import { useNavigate } from 'react-router-dom'
-import { namesOf, said } from '@/features/analyses/answer'
+import { said, subjectsOf } from '@/features/analyses/answer'
 import { useAnalyses } from '@/features/analyses/hooks/useAnalyses'
 import { useAnalysis } from '@/features/analyses/hooks/useAnalysis'
 import { analysisPath } from '@/features/analyses/path'
@@ -43,13 +43,13 @@ function Sources({ analysis }: { analysis: Analysis }) {
   const { words, query, shown } = useAnalysis(analysis, chosen)
   const way = useWay({ path: SOURCES, words })
   const answer = query.error ? MISSING : shown ? said(shown.title, shown) : null
-  const names = shown && namesOf(shown)
+  const subjects = shown && subjectsOf(shown)
   return (
     <Door about="Audience" answer={answer} old={query.isPlaceholderData} {...way}>
-      {names && (
+      {subjects && (
         <Ranks
           rows={shown.rows
-            .map(([, newPeople], i) => ({ name: names[i], value: Number(newPeople) }))
+            .map(([, newPeople], i) => ({ ...subjects[i], value: Number(newPeople) }))
             .slice(0, MOST.ranks)}
         />
       )}

@@ -139,6 +139,15 @@ describe('split by something', () => {
     expect(title).toBe('Team comes first, with 29% of the events')
   })
 
+  it('have the look of their value', () => {
+    const split: Property = { name: 'country', label: 'country', category: 'geography' }
+    const parts = [...weeks('FR', [2, 2], 'country'), ...weeks(null, [1, 1], 'country')]
+    expect(trend({ split, parts }).series).toMatchObject([
+      { name: 'France', icon: 'flags/fr' },
+      { name: 'no country', icon: 'nothing' },
+    ])
+  })
+
   it('start a sentence with a capital, but never change a name', () => {
     const first = (split: Property, name: string) => {
       const parts = [name, 'b', 'c'].flatMap((one, i) => weeks(one, [46 - 10 * i], split.name))

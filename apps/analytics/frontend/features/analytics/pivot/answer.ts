@@ -1,6 +1,7 @@
-import { count } from '@stratif-io/design-system'
+import { count, type IconName } from '@stratif-io/design-system'
 import { COLUMN, bucketNames, bucketOf } from '@/lib/buckets'
 import { valueName, type Property } from '@/lib/conditions'
+import { iconOf } from '@/lib/icons'
 import { capital, listed } from '@/lib/words'
 import type { Granularity } from '@/types'
 import { saidMeasure, type Measure } from '../trends/measures'
@@ -27,6 +28,7 @@ export interface PivotInput {
 export interface Head {
   key: string
   name: string
+  icon?: IconName
   /** Several numbers of the same column. */
   group?: string
   /** What a number is. The others are the name of a row. */
@@ -35,6 +37,7 @@ export interface Head {
 
 export interface Line {
   names: string[]
+  icons: (IconName | undefined)[]
   /** The same, to put them in order. */
   ranks: (string | number)[]
   numbers: Cell[]
@@ -75,6 +78,9 @@ function readerOf(rows: Row[], properties: Property[]) {
   return (row: Row) => properties.map(({ name }, i) => readers[i](row[name]))
 }
 
+const iconsOf = (row: Row, properties: Property[]) =>
+  properties.map((property) => iconOf(property, row[property.name]))
+
 /** The numbers of a pivot, in a table and in a sentence. */
 export function pivotOf(input: PivotInput) {
   const { measures, rows, columns, total, byRow, byColumn, cells } = input
@@ -100,6 +106,7 @@ export function pivotOf(input: PivotInput) {
     const names = namesOf(row)
     return {
       names,
+      icons: iconsOf(row, rows),
       ranks: rows.map((property, i) => timeOf(property, row[property.name]) ?? names[i]),
       numbers: [
         ...numbersOf(row),
@@ -112,19 +119,20 @@ export function pivotOf(input: PivotInput) {
 
   const titlesOf = readerOf(byColumn, columns)
   const groups = [
-    { key: '', name: 'All' },
+    { key: '', name: 'All', icon: undefined },
     ...across.map((column) => ({
       key: `${columns.map(({ name }) => column[name]).join(' ')} `,
       name: titlesOf(column).join(', '),
+      icon: columns.length === 1 ? iconsOf(column, columns)[0] : undefined,
     })),
   ]
   const heads: Head[] = [
     ...rows.map(({ name, label }) => ({ key: name, name: capital(label) })),
-    ...groups.flatMap(({ key, name }) =>
+    ...groups.flatMap(({ key, name, icon }) =>
       measures.map((measure) => {
         const head = { key: key + measure.value, name: capital(measure.word), measure }
         if (columns.length === 0) return head
-        return measures.length > 1 ? { ...head, group: name } : { ...head, name }
+        return measures.length > 1 ? { ...head, group: name, icon } : { ...head, name, icon }
       })
     ),
   ]

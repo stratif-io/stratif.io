@@ -14,10 +14,12 @@ import {
   type Property,
 } from '@/lib/conditions'
 import { QUERY_STALE_TIME } from '@/lib/constants'
+import { iconOf } from '@/lib/icons'
 import { capital, counted, people } from '@/lib/words'
 import { useAsk } from '../hooks/useAsk'
 import { useScope } from '../hooks/useScope'
 import { EVENT, useProperties } from '../hooks/useWarehouse'
+import { optionOf } from '../options'
 import { PeriodWord } from './PeriodWord'
 
 const MOST = 200 // values in a menu. The others can still be typed
@@ -57,7 +59,12 @@ function ConditionWord({ property, values, end }: Condition & { end: ReactNode }
   return (
     <>
       {` ${before} `}
-      <WordPopover name={capital(property.label)} word={words} end={end}>
+      <WordPopover
+        name={capital(property.label)}
+        word={words}
+        icon={values.length === 1 ? iconOf(property, values[0]) : undefined}
+        end={end}
+      >
         {(close) => (
           <Values
             property={property}
@@ -95,10 +102,9 @@ function NewCondition({ properties, close }: { properties: Property[]; close: ()
   return (
     <WordOptions
       name="Property"
-      options={properties.map(({ name, label, category }) => ({
-        value: name,
-        label,
-        group: properties.length > MANY ? HEADINGS.get(category) : undefined,
+      options={properties.map((one) => ({
+        ...optionOf(one),
+        group: properties.length > MANY ? HEADINGS.get(one.category) : undefined,
       }))}
       values={[]}
       onChange={([name]) => setProperty(properties.find((one) => one.name === name))}
@@ -142,9 +148,13 @@ function Values({ property, values, close, last }: ValuesProps) {
     staleTime: QUERY_STALE_TIME.default,
   })
   const rows = (data?.data ?? []).filter((row) => row[property.name] !== null)
+  const option = (value: unknown) => ({
+    value: String(value),
+    label: valueName(property, value),
+    icon: iconOf(property, value),
+  })
   const there = rows.map((row) => ({
-    value: String(row[property.name]),
-    label: valueName(property, row[property.name]),
+    ...option(row[property.name]),
     note: said(Number(row[measure])),
   }))
   const gone = values.filter((value) => !there.some((option) => option.value === value))
@@ -155,7 +165,7 @@ function Values({ property, values, close, last }: ValuesProps) {
       options={[
         ...(isAlwaysSaid(property) ? [{ value: '', label: allOf(property.label) }] : []),
         ...there,
-        ...gone.map((value) => ({ value, label: valueName(property, value) })),
+        ...gone.map(option),
       ]}
       values={values}
       onChange={(next) => {

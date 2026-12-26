@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openPage, type Answer } from '@/test/app'
+import { iconsIn, openPage, type Answer } from '@/test/app'
 import { AnalysisPage } from '../AnalysisPage'
 
 const AUTUMN = 'from=2026-09-14&to=2026-12-13&per=week'
@@ -137,6 +137,13 @@ describe('the page of an analysis', () => {
     ).toBeVisible()
   })
 
+  it('shows what each property looks like', async () => {
+    const { user } = page('sources')
+    await user.click(await word('By: country'))
+    const country = screen.getByRole('option', { name: 'country' })
+    expect(country.querySelector('.lucide-flag')).toBeInTheDocument()
+  })
+
   it('never keeps only one event when the question has its own', async () => {
     const { asked } = page('habits?f_event_name=Signed+up&f_country=FR')
     await title(HABITS.title)
@@ -148,6 +155,11 @@ describe('the page of an analysis', () => {
     await title(LIFECYCLE.title)
     expect(asked('/api/analyses/lifecycle')[0].filters).toBe('{"event_name":"Signed up"}')
   })
+})
+
+it.each(['chart', 'table'])('shows the flag of a country in a %s', async (view) => {
+  page(`sources?view=${view}`)
+  expect(iconsIn(await screen.findByRole('row', { name: /France/ }))).toEqual(['fr'])
 })
 
 describe('the table of an analysis', () => {

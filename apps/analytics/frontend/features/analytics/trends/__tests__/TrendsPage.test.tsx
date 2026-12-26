@@ -1,7 +1,7 @@
 import { colourAt } from '@stratif-io/design-system'
 import { screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openPage, type Answer } from '@/test/app'
+import { iconsIn, openPage, type Answer } from '@/test/app'
 import { TrendsPage } from '../TrendsPage'
 
 const SEPTEMBER = '/trends?from=2026-09-14&to=2026-10-11&per=week'
@@ -109,6 +109,13 @@ describe('Trends', () => {
     expect(first.style.borderColor).toBe(colourAt(0))
   })
 
+  it('shows what each property looks like', async () => {
+    const { user } = page()
+    await user.click(await word('Split: by event'))
+    const country = screen.getByRole('option', { name: 'country' })
+    expect(country.querySelector('.lucide-flag')).toBeInTheDocument()
+  })
+
   it('counts by something else, or all together', async () => {
     const { user, words } = page()
     await user.click(await word('Split: by event'))
@@ -147,6 +154,21 @@ describe('Trends', () => {
       ['Week', 'All', 'Completed task', 'Opened project'],
       'Oct 5250150100',
     ])
+  })
+
+  it.each([
+    ['its table', '&view=table', 'columnheader', /France/],
+    ['its small curves', '&measure=avg:price', 'heading', /France/],
+  ])('shows the flag of a country in %s', async (_, view, role, name) => {
+    const data = WEEKS.map((week) => ({ week, country: 'FR', count_events: 1, avg_price: 2 }))
+    const properties = [{ value: 'country', label: 'Country' }]
+    const numbers = [{ value: 'price', label: 'Price' }]
+    page(`${SEPTEMBER}&by=country${view}`, {
+      '/api/pivot?week,country': { data },
+      '/api/pivot?country': { data },
+      '/api/pivot/options': { dimensions: properties, measures: [], numeric_dimensions: numbers },
+    })
+    expect(iconsIn(await screen.findByRole(role, { name }))).toEqual(['fr'])
   })
 
   const JUMP = {

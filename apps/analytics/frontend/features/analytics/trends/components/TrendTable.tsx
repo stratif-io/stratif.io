@@ -5,6 +5,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Value,
   cn,
 } from '@stratif-io/design-system'
 import { capital } from '@/lib/words'
@@ -31,9 +32,9 @@ export function TrendTable({ trend, measure, unit }: TrendTableProps) {
         <TableRow className="hover:bg-transparent">
           <TableHead className={cn(head, 'left-0 z-20 text-left')}>{capital(unit)}</TableHead>
           <TableHead className={head}>All</TableHead>
-          {lines.map(({ name }) => (
+          {lines.map(({ name, icon }) => (
             <TableHead key={name} className={head}>
-              {name}
+              <Value icon={icon}>{name}</Value>
             </TableHead>
           ))}
         </TableRow>

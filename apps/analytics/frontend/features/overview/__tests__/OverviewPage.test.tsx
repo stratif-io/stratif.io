@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lastScope } from '@/features/question/hooks/useScope'
 import { useAppStore } from '@/stores'
-import { openPage, type Answer } from '@/test/app'
+import { iconsIn, openPage, type Answer } from '@/test/app'
 import { OverviewPage } from '../OverviewPage'
 
 const AUTUMN = '/dashboard?from=2026-09-14&to=2026-12-13&per=week'
@@ -201,6 +201,11 @@ describe('Overview', () => {
       expect.stringMatching(/^Conversion60 people stop before “Created project”/),
       expect.stringMatching(/^Retention60% of people come back the week after/),
     ])
+  })
+
+  it('shows what the first places look like', async () => {
+    page()
+    expect(iconsIn(await door(/^Audience 80%/))).toEqual(['fr'])
   })
 
   it('leads to the page of an answer, with its question', async () => {

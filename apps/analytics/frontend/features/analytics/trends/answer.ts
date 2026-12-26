@@ -1,4 +1,4 @@
-import { count, percent } from '@stratif-io/design-system'
+import { count, percent, type IconName } from '@stratif-io/design-system'
 import {
   COLUMN,
   bucketNames,
@@ -9,6 +9,7 @@ import {
   openEnds,
 } from '@/lib/buckets'
 import { allOf, valueName, withArticle, type Property } from '@/lib/conditions'
+import { iconOf } from '@/lib/icons'
 import { sum } from '@/lib/numbers'
 import type { Period } from '@/lib/period'
 import { capital, changeOf, versus } from '@/lib/words'
@@ -38,6 +39,7 @@ export interface TrendInput {
 /** One value of the split. */
 export interface Line {
   name: string
+  icon?: IconName
   values: number[]
   total: number
 }
@@ -77,7 +79,8 @@ export function trendOf(input: TrendInput) {
   const series = [...byName]
     .map(([name, rows]): Line => {
       const values = fill(rows)
-      return { name, values, total: totalOf.get(name) ?? sum(values) }
+      const icon = split ? iconOf(split, rows[0][split.name]) : undefined
+      return { name, icon, values, total: totalOf.get(name) ?? sum(values) }
     })
     .filter((line) => line.total)
     .sort((a, b) => b.total - a.total)
