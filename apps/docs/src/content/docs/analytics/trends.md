@@ -30,6 +30,8 @@ Choose any other property, the hour of the day or the day of the week, or **all 
 
 What has a logo, such as a browser, a system or a site, has the colour of its logo. Among the other values, the three most common have a colour of their own, and the rest is grey. A value has the same colour on every page. The last row puts the rarest together.
 
+![Trends by browser: each row has the logo of a browser, and its colour](/screenshots/trends-split.webp)
+
 When rings would be too close to each other, as with the days of three months, each row becomes a ribbon: the thicker it is, the higher the number.
 
 A person can use two devices in the same week. They are then in both rows, and only once in the curve. Such rows cannot be added up, so the rarest values are left out, and the chart says how many.
