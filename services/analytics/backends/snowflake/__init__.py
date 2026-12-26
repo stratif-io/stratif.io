@@ -26,6 +26,21 @@ from services.analytics.backends.snowflake.credentials import SnowflakeCredentia
 _SQL_NAMES = {"FIXED": "NUMBER", "REAL": "FLOAT"}
 
 
+def _private_key(pem: str, passphrase: str | None) -> Any:
+    from cryptography.exceptions import UnsupportedAlgorithm
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+    from snowflake.connector.errors import OperationalError
+
+    try:
+        secret = passphrase.encode() if passphrase else None
+        return load_pem_private_key(pem.encode(), secret)
+    except (TypeError, ValueError, UnsupportedAlgorithm):
+        raise OperationalError(
+            "The private key cannot be read. Paste the whole file, from BEGIN to END, "
+            "and give its passphrase if it has one."
+        ) from None
+
+
 class SnowflakeBackend:
     @property
     def dialect_name(self) -> str:
@@ -76,7 +91,11 @@ class SnowflakeBackend:
             "timezone": "UTC",
             "session_parameters": {"WEEK_START": 1},
         }
-        kwargs["password"] = creds.password
+        if creds.private_key:
+            passphrase = creds.private_key_passphrase
+            kwargs["private_key"] = _private_key(creds.private_key, passphrase)
+        else:
+            kwargs["password"] = creds.password
         for name in ("role", "host", "port", "protocol"):
             if value := getattr(creds, name):
                 kwargs[name] = value
@@ -89,8 +108,9 @@ class SnowflakeBackend:
         from snowflake.connector.errors import DatabaseError, Error, OperationalError
 
         if isinstance(exc, DatabaseError) and not isinstance(exc, OperationalError):
-            # Snowflake has answered: about the session, or about the query.
-            return str(exc.sqlstate).startswith("08") or 390100 <= exc.errno < 390200
+            # Snowflake has answered: about who asks, the session, or the query.
+            state = str(exc.sqlstate)
+            return state.startswith(("08", "28")) or 390100 <= exc.errno < 390200
         return isinstance(exc, Error)
 
     def get_table_columns(self, conn: Any, table_expr: str) -> frozenset[str]:

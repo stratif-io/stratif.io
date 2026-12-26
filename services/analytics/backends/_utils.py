@@ -35,6 +35,11 @@ def quoted(name: str, mark: str) -> str:
     return ".".join(f"{mark}{part}{mark}" for part in name.split("."))
 
 
+def host_of(address: str) -> str:
+    """``https://example.com/home``, as a browser shows it, is ``example.com``."""
+    return re.sub(r"^\w+://|[/?].*$", "", address.strip())
+
+
 def tables_of(
     columns: Iterable[Sequence], links: Iterable[Sequence], here: str
 ) -> list[TableInfo]:

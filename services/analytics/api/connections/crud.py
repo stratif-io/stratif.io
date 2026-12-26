@@ -45,6 +45,9 @@ router = APIRouter()
 # A Databricks warehouse that was asleep needs up to a minute to answer.
 TEST_SECONDS = {"databricks": 90}
 
+# A credential with one of these words in its name never goes back to the browser.
+SECRETS = ("password", "token", "secret", "key")
+
 
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
@@ -128,7 +131,9 @@ async def update_connection(conn_id: str, body: ConnectionUpdate, session: DBSes
     if body.credentials is not None:
         existing = decrypt_credentials(conn.credentials_encrypted)
         merged = {**existing, **body.credentials}
-        conn.credentials_encrypted = encrypt_credentials(merged)
+        # ``null`` takes one away: a password, when a key takes its place.
+        kept = {name: value for name, value in merged.items() if value is not None}
+        conn.credentials_encrypted = encrypt_credentials(kept)
     conn.updated_at = _now()
     await session.commit()
     await run_in_threadpool(_forget, conn_id)
@@ -416,13 +421,7 @@ async def get_connection_credentials(conn_id: str, session: DBSession):
         creds = decrypt_credentials(conn.credentials_encrypted)
         return {
             "fields": {
-                k: (
-                    None
-                    if "password" in k.lower()
-                    or "token" in k.lower()
-                    or "secret" in k.lower()
-                    else v
-                )
+                k: None if any(word in k.lower() for word in SECRETS) else v
                 for k, v in creds.items()
             }
         }

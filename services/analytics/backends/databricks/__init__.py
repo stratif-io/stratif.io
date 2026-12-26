@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import itertools
+import json
 import re
+import urllib.request
 from collections.abc import Iterable, Iterator, Sequence
 from typing import Any
+from urllib.error import HTTPError
 
 from pydantic import BaseModel
 
@@ -46,6 +50,29 @@ def _parse_struct_fields(sql_type: str, path: str) -> list[dict]:
     return found
 
 
+def _token_for(creds: DatabricksCredentials) -> str:
+    """What a service principal gets for its secret. It lives longer than a connection.
+
+    https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m
+    """
+    from databricks.sql.exc import OperationalError
+
+    pair = base64.b64encode(f"{creds.client_id}:{creds.client_secret}".encode())
+    request = urllib.request.Request(
+        f"https://{creds.host}/oidc/v1/token",
+        data=b"grant_type=client_credentials&scope=sql",
+        headers={"Authorization": f"Basic {pair.decode()}"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return json.load(answer)["access_token"]
+    except HTTPError as refusal:
+        why = refusal.read(300).decode(errors="replace")
+    except (OSError, ValueError, KeyError) as error:
+        why = str(error)
+    raise OperationalError(f"Databricks gave no token to this client ID: {why}")
+
+
 class DatabricksBackend:
     @property
     def dialect_name(self) -> str:
@@ -77,7 +104,7 @@ class DatabricksBackend:
         return dbsql.connect(
             server_hostname=creds.host,
             http_path=creds.http_path,
-            access_token=creds.token,
+            access_token=creds.token or _token_for(creds),
             catalog=creds.catalog,
             schema=creds.schema_name,
             # A workspace can have another one, and the days would start elsewhere.

@@ -7,12 +7,18 @@ that stratif.io and its SQL hold together, and not that Databricks takes this SQ
 
 from __future__ import annotations
 
+import base64
+import io
+import json
 import re
 import threading
+import urllib.request
 from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
+from email.message import Message
 from functools import cache
 from typing import Any
+from urllib.error import HTTPError
 
 import duckdb
 import pytest
@@ -26,6 +32,8 @@ from sqlglot.errors import SqlglotError
 HOST = "imitation.cloud.databricks.com"
 HTTP_PATH = "/sql/1.0/warehouses/imitation"
 TOKEN = "dapi-imitation"
+CLIENT_ID = "11111111-2222-3333-4444-555555555555"
+CLIENT_SECRET = "dose-imitation"
 
 # As in the settings of a workspace whose owner lives far from Greenwich.
 TIMEZONE = "America/Los_Angeles"
@@ -55,28 +63,54 @@ class Workspace:
         self._db.execute('CREATE SCHEMA workspace."default"')
 
     def patch(self, patched: pytest.MonkeyPatch) -> None:
-        patched.setattr(dbsql, "connect", self.connect)
+        """Only for ``HOST``: the same run can also reach a real workspace."""
+        connect, urlopen = dbsql.connect, urllib.request.urlopen
+
+        def connected(server_hostname: str, **asked: Any) -> Any:
+            to = self.connect if server_hostname == HOST else connect
+            return to(server_hostname=server_hostname, **asked)
+
+        def opened(request: Any, *args: Any, **kwargs: Any) -> Any:
+            if getattr(request, "host", None) == HOST:
+                return _token_for(request)
+            return urlopen(request, *args, **kwargs)
+
+        patched.setattr(dbsql, "connect", connected)
+        patched.setattr(urllib.request, "urlopen", opened)
 
     def connect(
         self,
         server_hostname: str,
         http_path: str,
-        access_token: str | None = None,
+        access_token: str,
         *,
-        credentials_provider: Callable[[], Callable[[], dict]] | None = None,
         catalog: str | None = None,
         schema: str | None = None,
         session_configuration: dict[str, str] | None = None,
     ) -> _Connection:
-        if credentials_provider:
-            headers = credentials_provider()()
-            access_token = headers["Authorization"].removeprefix("Bearer ")
         if (server_hostname, http_path, access_token) != (HOST, HTTP_PATH, TOKEN):
             raise RequestError("Error during request to server: Invalid access token.")
         zone = (session_configuration or {}).get("TIMEZONE", TIMEZONE)
         connection = _Connection(self._db.cursor(), zone)
         connection.go_to(catalog or "workspace", schema or "default")
         return connection
+
+
+def _token_for(request: urllib.request.Request) -> io.BytesIO:
+    """A service principal gives its secret, and gets a token for an hour.
+
+    https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m
+    """
+    url = f"https://{HOST}/oidc/v1/token"
+    asked = (request.full_url, request.get_method(), request.data)
+    assert asked == (url, "POST", b"grant_type=client_credentials&scope=sql")
+    pair = base64.b64encode(f"{CLIENT_ID}:{CLIENT_SECRET}".encode()).decode()
+    if request.get_header("Authorization") != f"Basic {pair}":
+        why = {"error_description": "Client authentication failed"}
+        body = io.BytesIO(json.dumps({"error": "invalid_client", **why}).encode())
+        raise HTTPError(url, 401, "Unauthorized", Message(), body)
+    answer = {"access_token": TOKEN, "token_type": "Bearer", "expires_in": 3600}
+    return io.BytesIO(json.dumps(answer).encode())
 
 
 class _Connection:
@@ -116,7 +150,8 @@ class _Cursor:
         return self
 
     def _run(self, operation: str, parameters: dict) -> None:
-        if len(parameters) > 256:
+        # https://github.com/databricks/databricks-sql-python/blob/main/docs/parameters.md
+        if len(parameters) > 255:
             raise Refused("[BAD_REQUEST] Too many parameters")
         for command, answer in _COMMANDS.items():
             if said := re.fullmatch(command, operation.strip(), re.IGNORECASE):
