@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
@@ -240,22 +241,19 @@ def test_the_fast_way_takes_the_dates_of_the_simulator(
 @pytest.fixture
 def workspace():
     """The imitation of the tests of the engines. It refuses more than 255 parameters."""
+    imitation = databricks_stub.Workspace()
     creds = {
-        "host": databricks_stub.HOST,
-        "http_path": databricks_stub.HTTP_PATH,
-        "token": databricks_stub.TOKEN,
+        **imitation.credentials,
         "catalog": "workspace",
         "schema": "sales",
         "table_name": "stratifio_events",
     }
     module = "services.event_simulator.seeder_databricks"
     with (
-        pytest.MonkeyPatch.context() as patched,
+        imitation.open(),
         patch(f"{module}.get_databricks_credentials", return_value=creds),
         patch(f"{module}.load_connections_yaml", return_value={}),
     ):
-        imitation = databricks_stub.Workspace()
-        imitation.patch(patched)
         imitation.create_schema("workspace.sales")
         yield creds
 
@@ -263,8 +261,8 @@ def workspace():
 def read(creds: dict, sql: str) -> list[tuple]:
     """As the app does it."""
     backend = get_backend("databricks")
-    conn = backend.open(backend.parse_credentials(creds))
-    return backend.execute(conn, sql, None)
+    with contextlib.closing(backend.open(backend.parse_credentials(creds))) as conn:
+        return backend.execute(conn, sql, None)
 
 
 def test_the_app_finds_every_event(workspace):
@@ -275,7 +273,7 @@ def test_the_app_finds_every_event(workspace):
 
 
 def test_an_event_is_read_as_it_was_made(workspace):
-    """To the millisecond."""
+    """To the millisecond, in UTC, which a session of the app does not repeat."""
     seeder = DatabricksSeeder(SeedConfig(seed_users=1, seed_days=1))
     with patch.object(seeder, "events_via_engine", return_value=iter([[_FAKE_EVENT]])):
         seeder.seed()
@@ -288,7 +286,7 @@ def test_an_event_is_read_as_it_was_made(workspace):
     assert found == (
         user,
         name,
-        moment.replace(microsecond=829000),
+        moment.replace(microsecond=829000, tzinfo=None),
         properties["page"],
         server,
         traits["email"],

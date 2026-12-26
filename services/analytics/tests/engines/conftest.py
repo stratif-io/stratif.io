@@ -23,6 +23,7 @@ from services.analytics.tests.engines.loader import events_loaded, steps
 from services.event_simulator.connections_config import load_connections_yaml
 
 if TYPE_CHECKING:
+    from services.analytics.tests.engines.databricks_stub import Workspace
     from services.analytics.tests.engines.snowflake_stub import Account
 
 # One xdist worker per engine, so that each database starts only once.
@@ -117,26 +118,28 @@ def snowflake_credentials(request: pytest.FixtureRequest) -> dict:
 
 
 @pytest.fixture(scope="session")
-def databricks_imitation() -> Iterator[dict]:
-    """The credentials of a workspace that only exists on DuckDB."""
-    from services.analytics.tests.engines import databricks_stub as stub
+def databricks_workspace() -> "Iterator[Workspace]":
+    """An imitation of a workspace, to which the real driver signs in."""
+    from services.analytics.tests.engines.databricks_stub import Workspace
 
-    with pytest.MonkeyPatch.context() as patched:
-        stub.Workspace().patch(patched)
-        yield {
-            "host": stub.HOST,
-            "http_path": stub.HTTP_PATH,
-            "token": stub.TOKEN,
-            "schema": "default",
-        }
+    with Workspace().open() as workspace:
+        yield workspace
 
 
 @pytest.fixture(scope="session")
-def databricks_credentials(request: pytest.FixtureRequest) -> dict:
+def databricks_credentials(request: pytest.FixtureRequest) -> Iterator[dict]:
     """The workspace of connections.yaml if there is one, an imitation otherwise."""
-    if account := _from_connections_yaml("databricks"):
-        return account
-    return request.getfixturevalue("databricks_imitation")
+    from databricks.sql import client, result_set, utils
+    from databricks.sql.backend import thrift_backend
+
+    with pytest.MonkeyPatch.context() as patched:
+        # The driver reads its answers in another way without it, as in the image.
+        for module in (client, result_set, utils, thrift_backend):
+            patched.setattr(module, "pyarrow", None)
+        if account := _from_connections_yaml("databricks"):
+            yield account
+        else:
+            yield request.getfixturevalue("databricks_workspace").credentials
 
 
 def _need_docker() -> None:

@@ -48,17 +48,17 @@ calls `filled`.
 
 ## Two imitations
 
-No test here talks to Snowflake or to Databricks. Both imitations translate the SQL to
-DuckDB with sqlglot, so they show that our questions give the same numbers, and not that
-the warehouse accepts the way we write them. What the reference of each one refuses,
-and DuckDB accepts, is added by hand when we find it, with the link to its page:
+No test here talks to Snowflake or to Databricks. In both imitations the real driver
+signs in to a small server, over HTTP, and asks its queries there. sqlglot translates them
+to DuckDB, so these tests show that our questions give the same numbers, and not that the
+warehouse accepts the way we write them. What the reference of each one refuses, and
+DuckDB accepts, is added by hand when we find it, with the link to its page:
 
 - `snowflake_stub.py`: a step that reads a table of its own name, an interval that is
-  compared, a path in a text. The real driver of Snowflake signs in to it over HTTP, with
-  a password, a token or a key, and asks its queries there.
+  compared, a path in a text. One signs in with a password, a token or a key.
 - `databricks_stub.py`: a function that it does not know, `VARCHAR` without a length,
-  more than 255 parameters. It replaces the driver of Databricks: what the driver itself
-  does is not tried.
+  more than 255 parameters. One signs in with a token, or as a service principal. The
+  driver does without pyarrow, as in the image of stratif.io.
 
 In both, a session starts in the time zone of Los Angeles, and in Snowflake with weeks
 from Sunday, to show that the app asks for its own.

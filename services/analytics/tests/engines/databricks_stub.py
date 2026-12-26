@@ -1,22 +1,27 @@
-"""An imitation of a Databricks workspace, on DuckDB.
+"""An imitation of a Databricks workspace, for its real driver.
 
+DuckDB answers the queries, through the same messages as Databricks: Thrift, over HTTP.
 sqlglot translates the SQL. What it does not do is here: the commands, the lists of
 Unity Catalog, and some of what Databricks refuses while DuckDB accepts it. It shows
-that stratif.io and its SQL hold together, and not that Databricks takes this SQL.
+that stratif.io, the driver and our SQL hold together, and not that Databricks takes
+this SQL.
 """
 
 from __future__ import annotations
 
 import base64
+import contextlib
 import io
 import json
 import re
 import threading
 import urllib.request
-from collections.abc import Callable, Iterator, Sequence
-from datetime import UTC, datetime
+import uuid
+from collections.abc import Callable, Generator
+from datetime import datetime
 from email.message import Message
-from functools import cache
+from functools import cache, partial
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.error import HTTPError
 
@@ -24,10 +29,11 @@ import duckdb
 import pytest
 import sqlglot
 from databricks import sql as dbsql
-from databricks.sql.exc import DatabaseError, RequestError, ServerOperationError
-from databricks.sql.types import Row
+from databricks.sql.thrift_api.TCLIService import TCLIService, ttypes
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
+from thrift.protocol.TBinaryProtocol import TBinaryProtocol
+from thrift.transport.TTransport import TMemoryBuffer
 
 HOST = "imitation.cloud.databricks.com"
 HTTP_PATH = "/sql/1.0/warehouses/imitation"
@@ -54,10 +60,17 @@ COLUMNS = """
 
 
 class Workspace:
-    """What every connection shares: the catalogs, and their tables."""
+    """The catalogs and their tables, and the warehouse that answers the driver."""
 
     def __init__(self) -> None:
+        self.credentials = {
+            "host": HOST,
+            "http_path": HTTP_PATH,
+            "token": TOKEN,
+            "schema": "default",
+        }
         self._db = duckdb.connect(":memory:")
+        self._sessions: dict[bytes, _Session] = {}
         for catalog in ("workspace", "samples"):
             self._db.execute(f"ATTACH ':memory:' AS {catalog}")
         self.create_schema('workspace."default"')
@@ -65,42 +78,200 @@ class Workspace:
     def create_schema(self, name: str) -> None:
         self._db.execute(f"CREATE SCHEMA {name}")
 
-    def patch(self, patched: pytest.MonkeyPatch) -> None:
-        """Only for ``HOST``: the same run can also reach a real workspace."""
-        connect, urlopen = dbsql.connect, urllib.request.urlopen
+    def forget(self, session: bytes) -> None:
+        """As when the warehouse stops."""
+        del self._sessions[session]
 
-        def connected(server_hostname: str, **asked: Any) -> Any:
-            to = self.connect if server_hostname == HOST else connect
-            return to(server_hostname=server_hostname, **asked)
+    @contextlib.contextmanager
+    def open(self) -> Generator[Workspace]:
+        """For the time of the block. The same run can also reach a real workspace."""
+        answers = partial(_Request, TCLIService.Processor(self))
+        with (
+            ThreadingHTTPServer(("127.0.0.1", 0), answers) as server,
+            pytest.MonkeyPatch.context() as patched,
+        ):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            connect, urlopen = dbsql.connect, urllib.request.urlopen
 
-        def opened(request: Any, *args: Any, **kwargs: Any) -> Any:
-            if getattr(request, "host", None) == HOST:
-                return _token_for(request)
-            return urlopen(request, *args, **kwargs)
+            def connected(server_hostname: str, http_path: str, **asked: Any) -> Any:
+                if server_hostname == HOST:
+                    here = f"http://127.0.0.1:{server.server_port}{http_path}"
+                    settings = {
+                        "_connection_uri": here,
+                        "enable_telemetry": False,
+                        # Once the block is over, nobody answers any more.
+                        "_retry_stop_after_attempts_count": 1,
+                    }
+                    # Of two imitations, the last one that was opened answers.
+                    asked = settings | asked
+                return connect(server_hostname, http_path, **asked)
 
-        patched.setattr(dbsql, "connect", connected)
-        patched.setattr(urllib.request, "urlopen", opened)
+            def opened(request: Any, *args: Any, **kwargs: Any) -> Any:
+                if getattr(request, "host", None) == HOST:
+                    return _token_for(request)
+                return urlopen(request, *args, **kwargs)
 
-    def connect(
-        self,
-        server_hostname: str,
-        http_path: str,
-        access_token: str,
-        *,
-        catalog: str | None = None,
-        schema: str | None = None,
-        session_configuration: dict[str, str] | None = None,
-    ) -> _Connection:
+            patched.setattr(dbsql, "connect", connected)
+            patched.setattr(urllib.request, "urlopen", opened)
+            yield self
+            server.shutdown()
+
+    # The three messages that the driver sends. Thrift writes them without their types.
+
+    def OpenSession(self, asked: Any) -> ttypes.TOpenSessionResp:
         """Without a catalog or a schema, those that the workspace starts with."""
-        if (server_hostname, http_path, access_token) != (HOST, HTTP_PATH, TOKEN):
-            raise RequestError("Error during request to server: Invalid access token.")
-        zone = (session_configuration or {}).get("TIMEZONE", TIMEZONE)
-        connection = _Connection(self._db.cursor(), zone)
-        connection.go_to(
-            "workspace" if catalog is None else catalog,
-            "default" if schema is None else schema,
+        place = asked.initialNamespace or ttypes.TNamespace()
+        catalog = "workspace" if place.catalogName is None else place.catalogName
+        schema = "default" if place.schemaName is None else place.schemaName
+        zone = asked.configuration.get("TIMEZONE", TIMEZONE)
+        known = {"serverProtocolVersion": PROTOCOL, "canUseMultipleCatalogs": True}
+        try:
+            session = _Session(self._db.cursor(), zone, catalog, schema)
+        except Refused as missing:
+            return ttypes.TOpenSessionResp(status=_error(missing), **known)
+        guid = uuid.uuid4().bytes
+        self._sessions[guid] = session
+        handle = ttypes.TSessionHandle(_identifier(guid))
+        return ttypes.TOpenSessionResp(status=OK, sessionHandle=handle, **known)
+
+    def CloseSession(self, asked: Any) -> ttypes.TCloseSessionResp:
+        self._sessions.pop(asked.sessionHandle.sessionId.guid, None)
+        return ttypes.TCloseSessionResp(status=OK)
+
+    def ExecuteStatement(self, asked: Any) -> ttypes.TExecuteStatementResp:
+        session = self._sessions.get(asked.sessionHandle.sessionId.guid)
+        if not session:
+            gone = Refused("Invalid SessionHandle: SessionHandle [imitation]")
+            return ttypes.TExecuteStatementResp(status=_error(gone))
+        operation = _identifier(uuid.uuid4().bytes)
+        kind = ttypes.TOperationType.EXECUTE_STATEMENT
+        return ttypes.TExecuteStatementResp(
+            status=OK,
+            operationHandle=ttypes.TOperationHandle(operation, kind, True),
+            directResults=_results(session, asked),
         )
-        return connection
+
+
+# The version that has the parameters of a query.
+PROTOCOL = ttypes.TProtocolVersion.SPARK_CLI_SERVICE_PROTOCOL_V8
+OK = ttypes.TStatus(statusCode=ttypes.TStatusCode.SUCCESS_STATUS)
+
+
+def _error(why: Exception) -> ttypes.TStatus:
+    return ttypes.TStatus(ttypes.TStatusCode.ERROR_STATUS, errorMessage=str(why))
+
+
+def _identifier(guid: bytes) -> ttypes.THandleIdentifier:
+    return ttypes.THandleIdentifier(guid, secret=guid)
+
+
+class _Request(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # the driver keeps its connection
+    wbufsize = -1  # the headers and the body leave together
+
+    def __init__(self, processor: TCLIService.Processor, *args: Any) -> None:
+        self._processor = processor
+        super().__init__(*args)
+
+    def do_POST(self) -> None:
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if (self.path, self.headers["Authorization"]) != (HTTP_PATH, f"Bearer {TOKEN}"):
+            self.send_response(403)
+            self.send_header("X-Databricks-Reason-Phrase", "Invalid access token.")
+            body = b""
+        else:
+            answer = TMemoryBuffer()
+            asked = TBinaryProtocol(TMemoryBuffer(body))
+            self._processor.process(asked, TBinaryProtocol(answer))
+            self.send_response(200)
+            body = answer.getvalue()
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+def _results(session: _Session, asked: Any) -> ttypes.TSparkDirectResults:
+    """An answer that is ready comes at once, whole, with what it is made of."""
+    state = ttypes.TOperationState
+    try:
+        described, rows = session.run(asked.statement, asked.parameters or [])
+    except (duckdb.Error, SqlglotError, Refused) as error:
+        why = {"errorMessage": str(error), "displayMessage": str(error)}
+        failed = ttypes.TGetOperationStatusResp(OK, state.ERROR_STATE, **why)
+        return ttypes.TSparkDirectResults(operationStatus=failed)
+    columns = [[row[at] for row in rows] for at in range(len(described))]
+    kinds = [kind for _, kind in described]
+    return ttypes.TSparkDirectResults(
+        operationStatus=ttypes.TGetOperationStatusResp(OK, state.FINISHED_STATE),
+        resultSetMetadata=ttypes.TGetResultSetMetadataResp(
+            status=OK,
+            schema=ttypes.TTableSchema([_description(*one) for one in described]),
+            resultFormat=ttypes.TSparkRowSetType.COLUMN_BASED_SET,
+            lz4Compressed=False,
+        ),
+        resultSet=ttypes.TFetchResultsResp(
+            status=OK,
+            hasMoreRows=False,
+            results=ttypes.TRowSet(0, [], list(map(_values, kinds, columns))),
+        ),
+        closeOperation=ttypes.TCloseOperationResp(OK),
+    )
+
+
+def _given(parameter: Any) -> Any:
+    """A value of the query, in the type that the driver gave to it."""
+    read = {"STRING": str, "INT": int, "BIGINT": int, "DOUBLE": float}
+    if parameter.type == "VOID":
+        return None
+    return read[parameter.type](parameter.value.stringValue)
+
+
+# The types that are not sent as a text: where they are, and what stands for a NULL.
+NUMBERS = {
+    "boolean": ("boolVal", ttypes.TBoolColumn, False),
+    "tinyint": ("byteVal", ttypes.TByteColumn, 0),
+    "smallint": ("i16Val", ttypes.TI16Column, 0),
+    "int": ("i32Val", ttypes.TI32Column, 0),
+    "bigint": ("i64Val", ttypes.TI64Column, 0),
+    "float": ("doubleVal", ttypes.TDoubleColumn, 0.0),
+    "double": ("doubleVal", ttypes.TDoubleColumn, 0.0),
+}
+
+
+def _description(name: str, kind: str) -> ttypes.TColumnDesc:
+    size = None
+    if _simple(kind) == "decimal":
+        digits = zip(("precision", "scale"), re.findall(r"\d+", kind), strict=True)
+        size = ttypes.TTypeQualifiers(
+            {part: ttypes.TTypeQualifierValue(int(count)) for part, count in digits}
+        )
+    # These messages are older than VARIANT.
+    known = "STRING" if kind == "variant" else _simple(kind).upper()
+    type_id = ttypes.TTypeId._NAMES_TO_VALUES[f"{known}_TYPE"]
+    entry = ttypes.TTypeEntry(ttypes.TPrimitiveTypeEntry(type_id, size))
+    return ttypes.TColumnDesc(name, ttypes.TTypeDesc([entry]))
+
+
+def _values(kind: str, values: list) -> ttypes.TColumn:
+    where, column, nothing = NUMBERS.get(
+        _simple(kind), ("stringVal", ttypes.TStringColumn, "")
+    )
+    nulls = sum(1 << at for at, value in enumerate(values) if value is None)
+    held = [nothing if value is None else value for value in values]
+    if where == "stringVal":
+        held = [_text(value) for value in held]
+    known = column(held, nulls.to_bytes(len(values) // 8 + 1, "little"))
+    return ttypes.TColumn(**{where: known})
+
+
+def _text(value: Any) -> str:
+    """The day and the hour of the session, and a JSON for what has fields."""
+    if isinstance(value, datetime):
+        return str(value.replace(tzinfo=None))
+    return json.dumps(value) if isinstance(value, dict | list) else str(value)
 
 
 def _token_for(request: urllib.request.Request) -> io.BytesIO:
@@ -120,49 +291,26 @@ def _token_for(request: urllib.request.Request) -> io.BytesIO:
     return io.BytesIO(json.dumps(answer).encode())
 
 
-class _Connection:
-    def __init__(self, db: duckdb.DuckDBPyConnection, timezone: str) -> None:
+class _Session:
+    """What a connection of the driver asks, on its own place and in its time zone."""
+
+    def __init__(
+        self, db: duckdb.DuckDBPyConnection, timezone: str, catalog: str, schema: str
+    ) -> None:
         self._db = db
-        self._lock = threading.Lock()
         self._db.execute(f"SET TimeZone = '{timezone}'")
         self._db.execute(MACROS)
-
-    def go_to(self, catalog: str, schema: str) -> None:
         try:
             self._db.execute(f'USE "{catalog}"."{schema}"')
         except duckdb.Error as missing:
             name = f"`{catalog}`.`{schema}`"
-            raise DatabaseError(f"[SCHEMA_NOT_FOUND] {name} not found") from missing
+            raise Refused(f"[SCHEMA_NOT_FOUND] {name} not found") from missing
 
-    def cursor(self) -> _Cursor:
-        return _Cursor(self._db, self._lock)
-
-    def close(self) -> None:
-        self._db.close()
-
-    def __enter__(self) -> _Connection:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        self.close()
-
-
-class _Cursor:
-    def __init__(self, db: duckdb.DuckDBPyConnection, lock: threading.Lock) -> None:
-        self._db = db
-        self._lock = lock  # the pages of a connection share it
-        self.description: list[tuple] | None = None
-        self._rows: Iterator[Row] = iter(())
-
-    def execute(self, operation: str, parameters: dict | None = None) -> _Cursor:
-        with self._lock:
-            try:
-                self._run(operation, parameters or {})
-            except (duckdb.Error, SqlglotError, Refused) as error:
-                raise ServerOperationError(str(error)) from error
-        return self
-
-    def _run(self, operation: str, parameters: dict) -> None:
+    def run(self, operation: str, asked: list) -> tuple[list[tuple], list[tuple]]:
+        """The names and the types of the columns, and the rows."""
+        # ":p0" has a name, "?" only has a place.
+        named = {one.name: _given(one) for one in asked if one.name}
+        parameters = named or [_given(one) for one in asked]
         # https://github.com/databricks/databricks-sql-python/blob/main/docs/parameters.md
         if len(parameters) > 255:
             raise Refused("[BAD_REQUEST] Too many parameters")
@@ -173,19 +321,12 @@ class _Cursor:
         for command, answer in _COMMANDS.items():
             if said := re.fullmatch(command, operation.strip(), re.IGNORECASE):
                 names, rows = answer(self._db, *said.groups())
-                return self._answer([(name, "string") for name in names], rows)
+                return [(name, "string") for name in names], rows
         if "information_schema" in operation.lower():
             self._list_columns()
         found = self._db.execute(translated(operation), parameters)
-        described = [(name, _simple(kind)) for name, kind, *_ in found.description]
-        return self._answer(described, found.fetchall())
-
-    def _answer(self, described: list[tuple], rows: Sequence[tuple]) -> None:
-        self.description = [
-            (*column, None, None, None, None, None) for column in described
-        ]
-        row = Row(*(name for name, _ in described))
-        self._rows = iter([row(*map(_value, values)) for values in rows])
+        described = [(name, _type(kind)) for name, kind, *_ in found.description]
+        return described, found.fetchall()
 
     def _list_columns(self) -> None:
         self._db.execute(COLUMNS)
@@ -195,31 +336,11 @@ class _Cursor:
         ).fetchall()
         for *where, kind in rows:
             # As the API of Unity Catalog names the types.
-            simple = _simple(kind).upper().replace("BIGINT", "LONG")
+            simple = _simple(_type(kind)).upper().replace("BIGINT", "LONG")
             self._db.execute(
                 "INSERT INTO described_columns VALUES (?, ?, ?, ?, ?, ?, ?)",
                 [*where, simple, _type(kind)],
             )
-
-    def fetchall(self) -> list[Row]:
-        return list(self._rows)
-
-    def fetchone(self) -> Row | None:
-        return next(self._rows, None)
-
-    def close(self) -> None:
-        pass
-
-    def __enter__(self) -> _Cursor:
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        self.close()
-
-
-def _value(value: Any) -> Any:
-    """With pyarrow, the connector gives moments that know their time zone."""
-    return value.astimezone(UTC) if isinstance(value, datetime) else value
 
 
 # ── The commands ─────────────────────────────────────────────────────────────
@@ -351,8 +472,10 @@ def _of_one_catalog(table: exp.Table) -> exp.Expr:
 def _type(kind: object) -> str:
     """A type of DuckDB, as Databricks describes it: ``struct<a:string,b:bigint>``."""
     name = exp.DataType.build(str(kind), dialect="duckdb").sql("databricks").lower()
-    return name.replace(": ", ":").replace(", ", ",").replace("json", "variant")
+    # DuckDB adds integers in 128 bits, and Databricks in 64.
+    name = name.replace("int128", "bigint").replace("json", "variant")
+    return name.replace(": ", ":").replace(", ", ",")
 
 
-def _simple(kind: object) -> str:
-    return re.split(r"[<(]", _type(kind))[0]
+def _simple(kind: str) -> str:
+    return re.split(r"[<(]", kind)[0]

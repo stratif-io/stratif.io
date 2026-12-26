@@ -182,9 +182,9 @@ def test_a_key_takes_the_place_of_a_password(api, snowflake_account, key):
 
 
 @pytest.fixture
-def workspace(databricks_imitation) -> dict:
+def workspace(databricks_workspace) -> dict:
     """The credentials of Databricks, without a way to sign in."""
-    known = databricks_imitation
+    known = databricks_workspace.credentials
     return {name: known[name] for name in known if name != "token"}
 
 
@@ -228,7 +228,19 @@ def test_a_catalog_left_empty_is_the_usual_one(workspace):
 
 
 @on_databricks
-def test_a_warehouse_that_was_asleep_needs_time(api, databricks_imitation, monkeypatch):
+def test_a_session_that_databricks_forgot_is_a_lost_connection(databricks_workspace):
+    """The page opens another one, instead of an error."""
+    backend = get_backend("databricks")
+    known = backend.parse_credentials(databricks_workspace.credentials)
+    conn = backend.open(known)
+    databricks_workspace.forget(conn.get_session_id())
+    with pytest.raises(Exception) as lost:
+        backend.execute(conn, "SELECT 1", None)
+    assert backend.is_connection_error(lost.value)
+
+
+@on_databricks
+def test_a_warehouse_that_was_asleep_needs_time(api, databricks_workspace, monkeypatch):
     """Two of the three kinds of warehouse take about four minutes.
 
     https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-types
@@ -236,7 +248,7 @@ def test_a_warehouse_that_was_asleep_needs_time(api, databricks_imitation, monke
     awake = threading.Event()
     monkeypatch.setattr(dbsql, "connect", lambda **_: awake.wait())
     monkeypatch.setitem(crud.TEST_SECONDS, "databricks", 0.2)
-    body = {"db_type": "databricks", "credentials": databricks_imitation}
+    body = {"db_type": "databricks", "credentials": databricks_workspace.credentials}
     created = api.post("/api/connections/", json={"name": "asleep", **body})
     url = f"/api/connections/{created.json()['id']}"
     tested = api.post(f"{url}/test")
