@@ -50,7 +50,7 @@ export function useUrlSync(): boolean {
     // The words were about the events of the other connection.
     const about = isLeft ? new URLSearchParams() : address
     const scope = { ...readScope(address, lastScope()), connection: active }
-    if (isLeft) scope.filters = {}
+    if (isLeft) Object.assign(scope, { filters: {}, people: null })
     remember(scope, pathname, pageWords(about))
     const full = writeScope(about, scope)
     if (full.toString() !== address.toString()) setAddress(full, { replace: !isLeft })

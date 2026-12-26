@@ -11,6 +11,7 @@ export interface Asked {
   start_date?: string
   end_date?: string
   filters: Scope['filters']
+  people?: string
 }
 
 /** The scope the next question starts from. */
@@ -20,10 +21,11 @@ export function lastScope(state = useAppStore.getState()): Scope {
     range: state.dateRange,
     unit: state.granularity,
     filters: state.activeFilters,
+    people: state.people,
   }
 }
 
-/** Where, when and with which conditions this page asks: what its address says. */
+/** Where, when, with which conditions and about whom this page asks: what its address says. */
 export function useScope() {
   const [address] = useSearchParams()
   const last = useAppStore(useShallow(lastScope))
@@ -34,6 +36,7 @@ export function useScope() {
       connection_id: scope.connection ?? undefined,
       ...dates(when),
       filters: scope.filters,
+      people: scope.people ?? undefined,
     })
     return {
       ...scope,

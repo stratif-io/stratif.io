@@ -62,7 +62,6 @@ describe('People', () => {
         end_date: '2026-12-13',
         filters: '{"country":"US"}',
         limit: '50',
-        offset: '0',
         connection_id: 'one',
       },
     ])

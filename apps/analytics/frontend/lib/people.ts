@@ -1,0 +1,81 @@
+import type { DateRange, Stitch } from '@/types'
+import { parsePeriod, writePeriod } from './period'
+import type { Scope } from './scope'
+import { daysOf, readList, verbs, type About } from './thread'
+
+/**
+ * The people of a page. They are at the end of a thread, or of several: each one has the days and
+ * the conditions that it was followed with, which are not always those of the page.
+ */
+export interface Followed {
+  from?: string
+  to?: string
+  filters?: Record<string, string>
+  thread?: Stitch[]
+}
+
+type Page = Pick<Scope, 'range' | 'filters' | 'people'>
+
+export const readPeople = (text: string | null) => readList<Followed>(text)
+export const writePeople = (people: Followed[]) => (people.length ? JSON.stringify(people) : null)
+
+/** The days and the conditions of a page, the way a thread keeps them. */
+function placeOf({ range, filters }: Omit<Page, 'people'>): Followed {
+  const { from, to } = writePeriod(range)
+  const said = Object.entries(filters).filter((one): one is [string, string] => Boolean(one[1]))
+  return { ...(from && { from, to }), ...(said.length && { filters: Object.fromEntries(said) }) }
+}
+
+/** The people at the end of a thread, for another page. No thread, no choice: it is everybody. */
+export const peopleOf = (page: Page, thread: Stitch[]): Followed[] => [
+  ...readPeople(page.people),
+  ...(thread.length ? [{ ...placeOf(page), thread }] : []),
+]
+
+const rangeOf = ({ from = '', to = '' }: Followed): DateRange =>
+  parsePeriod(new URLSearchParams({ from, to })) ?? { from: null, to: null }
+
+/** The last thread that gave the people of a page. Nothing when it is about everybody. */
+export function openThread({ people }: Page) {
+  const all = readPeople(people)
+  const last = all.at(-1)
+  if (!last) return null
+  return {
+    range: rangeOf(last),
+    filters: last.filters ?? {},
+    people: writePeople(all.slice(0, -1)),
+    thread: last.thread ?? [],
+  }
+}
+
+/**
+ * The thread that goes on from a figure of a page. The people of the page have theirs: the new
+ * stitches go at its end, unless the page has other days or other conditions. Then a new thread
+ * starts, among these people.
+ */
+export function sewOn(page: Page, stitches: Stitch[]) {
+  const { range, filters, people } = page
+  const last = openThread(page)
+  const isSame = last && JSON.stringify(placeOf(last)) === JSON.stringify(placeOf(page))
+  return isSame
+    ? { range, filters, people: last.people, thread: [...last.thread, ...stitches] }
+    : { range, filters, people, thread: stitches }
+}
+
+const LONGEST = 90 // characters, in the sentence of a page
+
+/** "saw /demo and were in Iceland", after "those who". */
+export function saidPeople(people: Followed[], range: DateRange, about: About): string {
+  const { from: first, to: last } = writePeriod(range)
+  return people
+    .map(({ from, to, thread = [] }) => {
+      const did = verbs(thread, about)
+      const all = did.length > 1 ? `${did.slice(0, -1).join(', ')} and ${did.at(-1)}` : did[0]
+      const short =
+        did.length > 2 && all.length > LONGEST ? `${did[0]} … and ${did.at(-1)}` : (all ?? 'came')
+      if (!from || !to || (from === first && to === last)) return short
+      const { before, words } = daysOf({ from, to }, about.now)
+      return `${short} ${before} ${words}`.replace('  ', ' ')
+    })
+    .join(', then ')
+}

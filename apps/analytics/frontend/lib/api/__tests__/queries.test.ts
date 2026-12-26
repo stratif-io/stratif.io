@@ -6,10 +6,17 @@ vi.mock('@/lib/api/semaphore', () => ({
 }))
 
 import {
+  fetchAnalysis,
   fetchConnections,
   fetchPathAnalysis,
+  fetchPathFunnel,
+  fetchPivot,
   fetchMissionControlMetric,
   fetchMissionControlTrend,
+  fetchRawEvents,
+  fetchRetention,
+  fetchThread,
+  fetchUserList,
   testConnection,
 } from '@/lib/api/queries'
 import { fetchWithSemaphore } from '@/lib/api/semaphore'
@@ -37,6 +44,46 @@ describe('fetchPathAnalysis', () => {
     await fetchPathAnalysis({})
     const calledUrl = vi.mocked(fetchWithSemaphore).mock.calls[0][0] as string
     expect(calledUrl).not.toContain('counting_mode')
+  })
+})
+
+describe('every question', () => {
+  const scope = {
+    connection_id: 'one',
+    start_date: '2026-11-01',
+    end_date: '2026-11-30',
+    filters: { country: 'France', plan: null },
+    people: '[{"thread":[{"did":"signup"}]}]',
+  }
+  const asked = async (ask: () => Promise<unknown>) => {
+    vi.clearAllMocks()
+    vi.mocked(fetchWithSemaphore).mockResolvedValue(mockResponse as unknown as Response)
+    await ask()
+    const [url] = vi.mocked(fetchWithSemaphore).mock.calls[0]
+    return Object.fromEntries(new URL(String(url), 'http://localhost').searchParams)
+  }
+
+  it.each([
+    ['events', () => fetchRawEvents({ ...scope, limit: 10, offset: 0 }), { limit: '10' }],
+    ['people', () => fetchUserList({ ...scope, search: '' }), {}],
+    ['retention', () => fetchRetention({ ...scope, granularity: 'week' }), { granularity: 'week' }],
+    ['paths', () => fetchPathAnalysis({ ...scope, top_n: 5 }), { top_n: '5' }],
+    ['funnel', () => fetchPathFunnel({ ...scope, events: ['a', 'b'] }), { events: 'a,b' }],
+    [
+      'pivot',
+      () => fetchPivot({ ...scope, row_dimensions: ['plan', 'week'], measures: ['count_events'] }),
+      { row_dimensions: 'plan,week', measures: 'count_events' },
+    ],
+    [
+      'analysis',
+      () => fetchAnalysis('habits', { ...scope, words: { event: 'a' } }),
+      { event: 'a' },
+    ],
+    ['thread', () => fetchThread({ ...scope, thread: [] }), {}],
+    ['number', () => fetchMissionControlMetric({ ...scope, metric: 'wau' }), { metric: 'wau' }],
+    ['curve', () => fetchMissionControlTrend({ ...scope, metric: 'wau' }), { metric: 'wau' }],
+  ])('has its scope: %s', async (_, ask, more) => {
+    expect(await asked(ask)).toEqual({ ...scope, filters: '{"country":"France"}', ...more })
   })
 })
 

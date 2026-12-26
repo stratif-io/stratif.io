@@ -5,6 +5,7 @@ const store = () => useAppStore.getState()
 const start = useAppStore.getInitialState()
 const day = (text: string) => new Date(`${text}T00:00`)
 const AUTUMN = { from: day('2026-09-14'), to: day('2026-12-13') }
+const SCOPE = { range: AUTUMN, unit: 'week', filters: {}, people: null } as const
 
 /** The store as the browser finds it again, with what it had kept. */
 async function reopened(state: object) {
@@ -28,24 +29,24 @@ it('starts with the last seven days, today included', () => {
 
 describe('remember', () => {
   it('keeps the scope of the last question, and its preset when it has one', () => {
-    store().remember({ range: AUTUMN, unit: 'week', filters: { country: 'France' } })
+    store().remember({ ...SCOPE, filters: { country: 'France' }, people: '[{}]' })
     expect(store()).toMatchObject({
       dateRange: AUTUMN,
       presetId: null,
       granularity: 'week',
       activeFilters: { country: 'France' },
+      people: '[{}]',
     })
   })
 
   it('keeps the words of each page', () => {
-    const scope = { range: AUTUMN, unit: 'week', filters: {} } as const
-    store().remember(scope, '/trends', 'by=plan')
-    store().remember(scope, '/funnel', 'events=A,B')
+    store().remember(SCOPE, '/trends', 'by=plan')
+    store().remember(SCOPE, '/funnel', 'events=A,B')
     expect(store().pageWords).toEqual({ '/trends': 'by=plan', '/funnel': 'events=A,B' })
   })
 
   it('tells nobody when nothing has changed', () => {
-    const scope = { range: AUTUMN, unit: 'week', filters: { country: 'France' } } as const
+    const scope = { ...SCOPE, filters: { country: 'France' } }
     store().remember(scope, '/trends', 'by=plan')
     const before = store()
     store().remember({ ...scope, range: { ...AUTUMN } }, '/trends', 'by=plan')
@@ -55,15 +56,12 @@ describe('remember', () => {
 
 describe('another connection', () => {
   it('has other events and other properties: nothing of the question stays', () => {
-    store().remember(
-      { range: AUTUMN, unit: 'week', filters: { plan: 'Pro' } },
-      '/funnel',
-      'events=A'
-    )
+    store().remember({ ...SCOPE, filters: { plan: 'Pro' }, people: '[{}]' }, '/funnel', 'events=A')
     store().setActiveConnectionId('two')
     expect(store()).toMatchObject({
       activeConnectionId: 'two',
       activeFilters: {},
+      people: null,
       pageWords: {},
       dateRange: AUTUMN,
     })
@@ -102,6 +100,7 @@ it('keeps the theme, but not the queries', () => {
     'activeFilters',
     'dateRange',
     'granularity',
+    'people',
     'presetId',
     'sidebarOpen',
     'theme',

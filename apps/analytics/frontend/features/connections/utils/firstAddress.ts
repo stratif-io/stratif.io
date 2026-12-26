@@ -14,5 +14,5 @@ export function firstAddress(connection: string, { first, last }: Discovery['pre
     ? [range.from, range.to!]
     : [new Date(first ?? 0), new Date(last ?? 0)]
   const unit = bestUnit(differenceInCalendarDays(to, from) + 1)
-  return `/dashboard?${writeScope(new URLSearchParams(), { connection, range, unit, filters: {} })}`
+  return `/dashboard?${writeScope(new URLSearchParams(), { connection, range, unit, filters: {}, people: null })}`
 }

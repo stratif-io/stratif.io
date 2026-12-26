@@ -28,7 +28,7 @@ const short = (text: string) => (text.length > LONGEST ? `${text.slice(0, LONGES
 const isPage = (event: string) => /^\S*\/\S*$/.test(event)
 
 /** "in November", "on Apr 21", "between Dec 1 and Dec 20". */
-function daysOf({ from, to }: { from: string; to: string }, now: Date) {
+export function daysOf({ from, to }: { from: string; to: string }, now: Date) {
   const [first, last] = [parseISO(from), parseISO(to)]
   const isMonth =
     first.getDate() === 1 &&
@@ -79,6 +79,10 @@ function being(
   if (before === 'from') return `${not ? 'did not come' : 'came'} from ${words}`
   return `${had} ${label} ${words}`
 }
+
+/** What these people did, were or had, from the first stitch to the last one. */
+export const verbs = (thread: Stitch[], about: About) =>
+  thread.map((stitch, i) => verb(stitch, about, { after: hasPath(thread.slice(0, i)) }))
 
 /** What follows the big number of the last line. */
 export function saidLine(thread: Stitch[], number: number, about: About): string {
@@ -279,12 +283,14 @@ export function countAfter({ people, looks }: ThreadLine, stitch: Stitch): numbe
 
 export const writeThread = (thread: Stitch[]) => (thread.length ? JSON.stringify(thread) : null)
 
-/** The server says what is wrong in a stitch. What is not a list of them has none. */
-export function readThread(text: string | null): Stitch[] {
+export const readThread = (text: string | null) => readList<Stitch>(text)
+
+/** The server says what is wrong in each one. What is not a list of them has none. */
+export function readList<T extends object>(text: string | null): T[] {
   try {
-    const thread: unknown = JSON.parse(text || '[]')
-    const isThread = Array.isArray(thread) && thread.every((one) => one && typeof one === 'object')
-    return isThread ? thread : []
+    const list: unknown = JSON.parse(text || '[]')
+    const isList = Array.isArray(list) && list.every((one) => one && typeof one === 'object')
+    return isList ? list : []
   } catch {
     return []
   }

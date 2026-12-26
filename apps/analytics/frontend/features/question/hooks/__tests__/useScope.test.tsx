@@ -62,18 +62,20 @@ describe('the address', () => {
       range: { from: day('09-14'), to: day('12-13') },
       unit: 'week',
       filters: { country: 'France' },
+      people: 'x',
     })
     expect(open('/trends?by=plan').current.address).toBe(
-      `/trends?by=plan&conn=one&${AUTUMN}&f_country=France`
+      `/trends?by=plan&conn=one&${AUTUMN}&f_country=France&who=x`
     )
   })
 
   it('is what the next page starts from', () => {
-    open(`/trends?by=plan&conn=one&${AUTUMN}&f_country=France`)
+    open(`/trends?by=plan&conn=one&${AUTUMN}&f_country=France&who=x`)
     expect(useAppStore.getState()).toMatchObject({
       dateRange: { from: day('09-14'), to: day('12-13') },
       granularity: 'week',
       activeFilters: { country: 'France' },
+      people: 'x',
       pageWords: { '/trends': 'by=plan' },
     })
   })
@@ -133,11 +135,11 @@ describe('another connection', () => {
   })
 
   it('in the menu: the address follows, without the old words', () => {
-    const page = open(`/trends?by=plan&conn=one&${AUTUMN}&f_country=France`)
+    const page = open(`/trends?by=plan&conn=one&${AUTUMN}&f_country=France&who=x`)
     act(() => useAppStore.getState().setActiveConnectionId('two'))
     expect(page.current.address).toBe(`/trends?conn=two&${AUTUMN}`)
     act(() => page.current.navigate(-1))
-    expect(page.current.address).toBe(`/trends?by=plan&conn=one&${AUTUMN}&f_country=France`)
+    expect(page.current.address).toBe(`/trends?by=plan&conn=one&${AUTUMN}&f_country=France&who=x`)
     expect(useAppStore.getState().activeConnectionId).toBe('one')
   })
 })
