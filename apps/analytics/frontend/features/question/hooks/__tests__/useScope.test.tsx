@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { Fragment, StrictMode, type ReactNode } from 'react'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/stores'
@@ -12,9 +12,11 @@ const day = (text: string) => new Date(`2026-${text}T00:00`)
 const AUTUMN = 'from=2026-09-14&to=2026-12-13&per=week'
 
 /** Everything that has to do with the address, on one page. */
-function open(address: string) {
+function open(address: string, Mode: typeof StrictMode = Fragment) {
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <MemoryRouter initialEntries={[address]}>{children}</MemoryRouter>
+    <Mode>
+      <MemoryRouter initialEntries={[address]}>{children}</MemoryRouter>
+    </Mode>
   )
   const { result } = renderHook(
     () => {
@@ -132,6 +134,11 @@ describe('another connection', () => {
       activeConnectionId: 'two',
       activeFilters: { country: 'France' },
     })
+  })
+
+  it('in the address: its words stay, even where React runs each effect twice', () => {
+    const address = `/trends?by=plan&conn=two&${AUTUMN}&f_country=France&who=x`
+    expect(open(address, StrictMode).current.address).toBe(address)
   })
 
   it('in the menu: the address follows, without the old words', () => {

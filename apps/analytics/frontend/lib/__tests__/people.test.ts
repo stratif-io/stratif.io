@@ -114,6 +114,7 @@ describe('the words for these people', () => {
     const people = peopleOf(AUTUMN, [demo])
     expect(saidPeople(people, AUTUMN.range, about)).toBe('saw /demo')
     expect(saidPeople(people, ALL.range, about)).toBe('saw /demo between Sep 14 and Dec 13')
+    expect(saidPeople(peopleOf(ALL, [demo]), AUTUMN.range, about)).toBe('saw /demo at any time')
   })
 
   it('stay short: the first and the last ones', () => {
@@ -121,7 +122,9 @@ describe('the words for these people', () => {
     expect(said({ thread: [demo, long, long, iceland] })).toBe('saw /demo … and were in Iceland')
   })
 
-  it('go from one thread to the next', () => {
-    expect(said({ thread: [demo] }, { thread: [iceland] })).toBe('saw /demo, then were in Iceland')
+  it('go from one thread to the next, which says nothing of their order', () => {
+    expect(said({ thread: [demo] }, { thread: [iceland] })).toBe(
+      'saw /demo, and who were in Iceland'
+    )
   })
 })

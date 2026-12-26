@@ -3,6 +3,7 @@ import { Ending } from '@/features/question/components/Ending'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
 import { title, writeThread } from '@/lib/thread'
 import { Line } from './components/Line'
+import { SeeThem } from './components/SeeThem'
 import { ThreadTable } from './components/ThreadTable'
 import { useLine } from './hooks/useLine'
 import { useAbout, useThread } from './hooks/useThread'
@@ -35,6 +36,7 @@ export function ThreadPage() {
       views={['chart', 'table', 'sql']}
       table={<ThreadTable />}
       sql={line?.sql}
+      actions={!isStart && people ? <SeeThem thread={thread} /> : undefined}
       sentence={
         <>
           Who came, and what did they do <Ending />

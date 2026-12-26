@@ -73,9 +73,10 @@ export function saidPeople(people: Followed[], range: DateRange, about: About): 
       const all = did.length > 1 ? `${did.slice(0, -1).join(', ')} and ${did.at(-1)}` : did[0]
       const short =
         did.length > 2 && all.length > LONGEST ? `${did[0]} … and ${did.at(-1)}` : (all ?? 'came')
-      if (!from || !to || (from === first && to === last)) return short
+      if (from === first && to === last) return short
+      if (!from || !to) return `${short} at any time`
       const { before, words } = daysOf({ from, to }, about.now)
       return `${short} ${before} ${words}`.replace('  ', ' ')
     })
-    .join(', then ')
+    .join(', and who ')
 }

@@ -8,7 +8,7 @@ const MONTH = 30
 
 /** What to say, and where to go, when no event matches the question. */
 export function useNothing() {
-  const { period, filters } = useScope()
+  const { period, filters, people } = useScope()
   const { data: days } = useDays()
   const ask = useAsk()
 
@@ -28,11 +28,11 @@ export function useNothing() {
       },
     }
   }
-  return {
-    title,
-    detail: 'No event matches these words. Take a longer period, or fewer conditions.',
-    next: Object.values(filters).some(Boolean)
-      ? { label: 'Take the conditions away', onSelect: () => ask({ filters: {} }) }
-      : undefined,
+  const detail = 'No event matches these words. Take a longer period, or fewer conditions.'
+  if (Object.values(filters).some(Boolean)) {
+    const next = { label: 'Take the conditions away', onSelect: () => ask({ filters: {} }) }
+    return { title, detail, next }
   }
+  const next = { label: 'See everybody again', onSelect: () => ask({ people: null }) }
+  return { title, detail, next: people ? next : undefined }
 }

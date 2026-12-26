@@ -37,6 +37,8 @@ export function useUrlSync(): boolean {
   const previous = useRef(active)
 
   useEffect(() => {
+    // The store has another one already: the next render is the one that counts.
+    if (active !== useAppStore.getState().activeConnectionId) return
     const isChosen = active !== previous.current
     const isLeft = isChosen && wanted !== null && wanted === previous.current
     previous.current = active

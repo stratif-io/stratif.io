@@ -89,6 +89,23 @@ describe('the menu', () => {
     ])
   })
 
+  it('takes some people to the next page, and opens their thread', async () => {
+    const thread = [{ did: '/demo' }]
+    const who = JSON.stringify([{ from: '2026-10-01', to: '2026-10-31', thread }])
+    const { user, path, words } = open(`/trends?${AUTUMN}&who=${encodeURIComponent(who)}`)
+    await user.click(link('Funnel'))
+    expect(words().who).toBe(who)
+    await user.click(link('Thread'))
+    expect(path()).toBe('/thread')
+    expect(words()).toEqual({
+      conn: 'one',
+      from: '2026-10-01',
+      to: '2026-10-31',
+      per: 'week',
+      thread: JSON.stringify(thread),
+    })
+  })
+
   it('finds a page the way it was left', async () => {
     const { user, words } = open(`/trends?${AUTUMN}&measure=unique_users`)
     await user.click(link('Funnel'))

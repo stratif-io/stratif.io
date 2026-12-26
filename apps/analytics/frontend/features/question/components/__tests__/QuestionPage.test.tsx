@@ -129,6 +129,19 @@ describe('QuestionPage', () => {
       await user.click(await screen.findByRole('button', { name: /Take the conditions away/ }))
       expect(words().f_country).toBeUndefined()
     })
+
+    it('goes back to everybody when it was only about some people', async () => {
+      const { user, words } = openPage(
+        <Counter />,
+        '/trends?from=2026-12-01&to=2026-12-22&who=[{"thread":[{"did":"a"}]}]',
+        {
+          '/api/pivot?': total(0),
+          '/api/pivot?date': { data: [{ date: '2026-12-20', count_events: 9 }] },
+        }
+      )
+      await user.click(await screen.findByRole('button', { name: /See everybody again/ }))
+      expect(words().who).toBeUndefined()
+    })
   })
 
   it('keeps the answer before, faded, while the next one is on its way', async () => {

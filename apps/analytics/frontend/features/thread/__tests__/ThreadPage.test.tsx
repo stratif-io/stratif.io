@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/stores'
 import { openPage, type Answer } from '@/test/app'
 import type { Stitch, ThreadLine, ThreadLook } from '@/types'
 import { ThreadPage } from '../ThreadPage'
@@ -155,6 +156,28 @@ describe('Thread', () => {
         ['of them were in Iceland', '350', '70%', '70%'],
       ])
     )
+  })
+
+  it('takes these people to another page, with the words it was left with', async () => {
+    const { user, words, path } = page([DEMO, ICELAND], {
+      '/api/thread': (asked: URLSearchParams) => LINES[asked.get('thread') ? 'IS' : ''],
+    })
+    act(() => useAppStore.setState({ pageWords: { '/funnel': 'events=a,b' } }))
+    await user.click(await button('See them in…'))
+    const pages = screen.getAllByRole('menuitem').map(({ textContent }) => textContent)
+    expect(pages).toContain('Peopleone by one')
+    await user.click(screen.getByRole('menuitem', { name: /^Funnel/ }))
+    expect(path()).toBe('/funnel')
+    expect(words()).toMatchObject({ events: 'a,b', from: '2026-09-28', to: '2026-12-20' })
+    expect(JSON.parse(words().who)).toEqual([
+      { from: '2026-09-28', to: '2026-12-20', thread: [DEMO, ICELAND] },
+    ])
+  })
+
+  it('has nobody to take there before the first choice', async () => {
+    page()
+    await title('500 people came')
+    expect(screen.queryByRole('button', { name: 'See them in…' })).not.toBeInTheDocument()
   })
 
   it('starts again with everybody', async () => {

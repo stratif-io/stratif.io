@@ -18,6 +18,7 @@ import {
 import { useAnalyses } from '@/features/analyses/hooks/useAnalyses'
 import { analysisPath } from '@/features/analyses/path'
 import { useScope } from '@/features/question/hooks/useScope'
+import { openThread } from '@/lib/people'
 import { writeScope } from '@/lib/scope'
 import { pageAt } from '@/pages'
 import { useAppStore } from '@/stores'
@@ -130,8 +131,16 @@ export function Sidebar({ footerSections, hidden = [], onLeave }: Props) {
     },
   })
   /** A page that asks something: its address holds the whole question. */
-  const asking = (path: string, icon: ReactNode, name?: string) =>
-    item(path, icon, name, `${path}?${writeScope(new URLSearchParams(words[path]), scope)}`)
+  const asking = (path: string, icon: ReactNode, name?: string, left = words[path], who = scope) =>
+    item(path, icon, name, `${path}?${writeScope(new URLSearchParams(left), who)}`)
+  /** When the pages are about some people, their thread is the one to open. */
+  const threadItem = () => {
+    const icon = <Lines d={NEEDLE} />
+    const theirs = openThread(scope)
+    if (!theirs) return asking('/thread', icon)
+    const thread = new URLSearchParams({ thread: JSON.stringify(theirs.thread) })
+    return asking('/thread', icon, undefined, thread.toString(), { ...scope, ...theirs })
+  }
 
   const itemsOf = ({ name, pages }: (typeof SECTIONS)[number]): SidebarItem[] =>
     pages
@@ -151,10 +160,7 @@ export function Sidebar({ footerSections, hidden = [], onLeave }: Props) {
       sections={[
         {
           label: '',
-          items: [
-            asking('/dashboard', drawn(LayoutDashboard)),
-            asking('/thread', <Lines d={NEEDLE} />),
-          ],
+          items: [asking('/dashboard', drawn(LayoutDashboard)), threadItem()],
         },
         ...SECTIONS.map((section) => ({
           label: section.name,

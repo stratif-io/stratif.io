@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { WordOptions, WordPopover } from '@stratif-io/design-system'
+import { WordMenu, WordOptions, WordPopover } from '@stratif-io/design-system'
 import categories from '@/config/dimension-categories.json'
 import { useAnalytics } from '@/lib/analytics'
 import { fetchPivot } from '@/lib/api'
@@ -15,8 +15,11 @@ import {
 } from '@/lib/conditions'
 import { QUERY_STALE_TIME } from '@/lib/constants'
 import { iconOf } from '@/lib/icons'
+import { readPeople, saidPeople } from '@/lib/people'
+import { clock } from '@/lib/period'
 import { capital, counted, people } from '@/lib/words'
 import { useAsk } from '../hooks/useAsk'
+import { useFollow } from '../hooks/useFollow'
 import { useScope } from '../hooks/useScope'
 import { EVENT, useProperties } from '../hooks/useWarehouse'
 import { optionOf } from '../options'
@@ -26,26 +29,51 @@ const MOST = 200 // values in a menu. The others can still be typed
 const MANY = 8 // properties, before they need headings
 
 /**
- * How every question ends: "between Sep 14 and Dec 13, in France, on all devices? +". `every`
- * event has its part in the answer of some pages: they do not offer to keep only one.
+ * How every question ends: "between Sep 14 and Dec 13, among those who saw /demo, in France, on all
+ * devices? +". `every` event has its part in the answer of some pages: they do not offer to keep
+ * only one.
  */
 export function Ending({ every = false }: { every?: boolean }) {
-  const { filters } = useScope()
+  const { filters, people } = useScope()
   const known = useProperties()
   const properties = every ? known.filter(({ name }) => name !== EVENT.name) : known
   const conditions = conditionsOf(properties, filters)
   const others = properties.filter(({ name }) => !conditions.some((c) => c.property.name === name))
-  const end = <>? {others.length > 0 && <AddCondition properties={others} />}</>
+  const last = <>? {others.length > 0 && <AddCondition properties={others} />}</>
+  const end = conditions.length > 0 ? ',' : last
   return (
     <>
-      <PeriodWord end={conditions.length > 0 ? ',' : end} />
+      <PeriodWord end={people ? ',' : end} />
+      {people && <PeopleWord end={end} />}
       {conditions.map((condition, i) => (
         <ConditionWord
           key={condition.property.name}
           {...condition}
-          end={i < conditions.length - 1 ? ',' : end}
+          end={i < conditions.length - 1 ? ',' : last}
         />
       ))}
+    </>
+  )
+}
+
+/** "among those who saw /demo", the people that a thread has left. */
+function PeopleWord({ end }: { end: ReactNode }) {
+  const ask = useAsk()
+  const { open } = useFollow()
+  const { range, people } = useScope()
+  const about = { properties: useProperties(), now: clock() }
+  return (
+    <>
+      {' among those who '}
+      <WordMenu
+        name="People"
+        word={saidPeople(readPeople(people), range, about)}
+        end={end}
+        options={[{ value: 'thread', label: 'Open their thread' }]}
+        values={[]}
+        onChange={open}
+        last={{ label: 'Everybody again', onSelect: () => ask({ people: null }) }}
+      />
     </>
   )
 }
