@@ -149,15 +149,24 @@ describe('Trends', () => {
     ])
   })
 
+  const JUMP = {
+    '/api/pivot?week,event_name': pivot([
+      [150, 150, 250, 250],
+      [100, 100, 100, 100],
+    ]),
+  }
+
   it('goes on with the week that jumped, day by day', async () => {
-    const { user, words } = page(SEPTEMBER, {
-      '/api/pivot?week,event_name': pivot([
-        [150, 150, 250, 250],
-        [100, 100, 100, 100],
-      ]),
-    })
+    const { user, words } = page(SEPTEMBER, JUMP)
     await user.click(await word('See the week of Sep 28 day by day'))
     expect(words()).toMatchObject({ from: '2026-09-28', to: '2026-10-04', per: 'day' })
+  })
+
+  it('does not go through all the weeks to come to find the next one', async () => {
+    const named = vi.spyOn(Date.prototype, 'toISOString')
+    page(SEPTEMBER, JUMP)
+    await word('See the week of Sep 28 day by day')
+    expect(named.mock.calls.length).toBeLessThan(1000)
   })
 
   it('draws a curve for everything, with a chain of rings per value', async () => {

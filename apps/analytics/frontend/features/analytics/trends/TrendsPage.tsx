@@ -8,7 +8,7 @@ import { useAsk, type Question } from '@/features/question/hooks/useAsk'
 import { useSqlWords } from '@/features/question/hooks/useSqlWords'
 import { EVENT } from '@/features/question/hooks/useWarehouse'
 import { useAnalytics } from '@/lib/analytics'
-import { bucketsBetween } from '@/lib/buckets'
+import { bucketAfter } from '@/lib/buckets'
 import { bestUnit } from '@/lib/period'
 import { TrendFigure } from './components/TrendFigure'
 import { TrendTable } from './components/TrendTable'
@@ -23,7 +23,7 @@ function nextOf(shown: Shown, { mark, names, labels }: Trend): [string, Question
   const { unit, period } = shown
   if (mark && unit !== 'hour') {
     const from = new Date(`${names[mark.at]}T00:00`)
-    const after = new Date(`${bucketsBetween(names[mark.at], '9999', unit)[1]}T00:00`)
+    const after = new Date(`${bucketAfter(names[mark.at], unit)}T00:00`)
     const finer = bestUnit(Math.round((after.getTime() - from.getTime()) / 86_400_000))
     const what = `${unit === 'week' ? 'the ' : ''}${labels[mark.at]}`
     const range = { from, to: subDays(after, 1) }
