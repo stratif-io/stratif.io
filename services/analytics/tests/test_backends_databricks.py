@@ -29,11 +29,13 @@ def _make_conn(rows=None):
     return conn, cursor
 
 
-def _answering(answers: dict[str, list[tuple]]) -> MagicMock:
-    """A connection that knows these queries, and refuses the others."""
+def _answering(answers: dict[str, list[tuple]], is_silent: bool = False) -> MagicMock:
+    """A connection that knows these queries. It refuses the others, or finds nothing."""
     conn, cursor = _make_conn()
     cursor.execute.side_effect = lambda sql, _=None: setattr(cursor, "asked", sql)
-    cursor.fetchall.side_effect = lambda: answers[cursor.asked]
+    cursor.fetchall.side_effect = lambda: (
+        answers.get(cursor.asked, []) if is_silent else answers[cursor.asked]
+    )
     return conn
 
 
@@ -116,7 +118,8 @@ class TestDatabricksBrowse:
     @pytest.mark.parametrize(
         "listed", [("web", "events", False), ("hive_metastore", "web", "events", False)]
     )
-    def test_a_catalog_that_does_not_list_its_tables(self, backend, listed):
+    @pytest.mark.parametrize("is_silent", [False, True])
+    def test_a_catalog_that_does_not_list_its_tables(self, backend, listed, is_silent):
         """``hive_metastore``, older than Unity Catalog, has no information_schema."""
         conn = _answering(
             {
@@ -124,7 +127,8 @@ class TestDatabricksBrowse:
                     ("hive_metastore", "web")
                 ],
                 "SHOW TABLES IN `hive_metastore`.`web`": [listed],
-            }
+            },
+            is_silent,
         )
         assert backend.get_tables(conn) == ["events"]
         assert backend.browse(conn, "hive_metastore", "web") == [
@@ -137,7 +141,8 @@ class TestDatabricksBrowse:
 
 
 class TestDatabricksTables:
-    def test_a_catalog_that_does_not_list_its_columns(self, backend):
+    @pytest.mark.parametrize("is_silent", [False, True])
+    def test_a_catalog_that_does_not_list_its_columns(self, backend, is_silent):
         answers = {
             "SELECT current_database()": [("shop",)],
             "SHOW TABLES IN `shop`": [("shop", "orders", False), ("", "mine", True)],
@@ -149,7 +154,7 @@ class TestDatabricksTables:
                 ("day", "date", None),
             ],
         }
-        conn = _answering(answers)
+        conn = _answering(answers, is_silent)
         columns = [ColumnInfo("id", "bigint"), ColumnInfo("day", "date")]
         assert backend.read_tables(conn) == [TableInfo("orders", columns)]
 

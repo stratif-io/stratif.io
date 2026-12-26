@@ -193,12 +193,12 @@ class DatabricksBackend:
             f"SELECT table_name FROM `{catalog}`.information_schema.tables "
             "WHERE table_catalog = ? AND table_schema = ? ORDER BY table_name"
         )
-        try:
-            return [name for (name,) in self.execute(conn, query, [catalog, schema])]
-        except Exception:
-            # ``hive_metastore``, older than Unity Catalog, has no such list.
-            query = f"SHOW TABLES IN `{catalog}`.`{schema}`"
-            return [name for *_, name, _ in self.execute(conn, query, None)]
+        # ``hive_metastore``, older than Unity Catalog, has no such list.
+        with contextlib.suppress(Exception):
+            if listed := self.execute(conn, query, [catalog, schema]):
+                return [name for (name,) in listed]
+        query = f"SHOW TABLES IN `{catalog}`.`{schema}`"
+        return [name for *_, name, _ in self.execute(conn, query, None)]
 
     def get_columns_for_browse(self, conn: Any, table: str) -> list[str]:
         try:
@@ -243,8 +243,11 @@ class DatabricksBackend:
 
     def read_tables(self, conn: Any) -> list[TableInfo]:
         here = self.execute(conn, "SELECT current_database()", None)[0][0]
-        try:
-            columns: Iterable[Sequence] = self.execute(
+        columns: Iterable[Sequence] = []
+        links: list[tuple] = []
+        # ``hive_metastore`` has no such lists.
+        with contextlib.suppress(Exception):
+            columns = self.execute(
                 conn,
                 # "bigint", when data_type says LONG.
                 "SELECT table_schema, table_name, column_name, full_data_type "
@@ -254,10 +257,7 @@ class DatabricksBackend:
                 None,
             )
             links = self._declared_links(conn)
-        except Exception:
-            # ``hive_metastore`` has no such lists.
-            columns, links = self._described(conn, here), []
-        return tables_of(columns, links, here)
+        return tables_of(columns or self._described(conn, here), links, here)
 
     def _declared_links(self, conn: Any) -> list[tuple]:
         """The foreign keys of one column."""
