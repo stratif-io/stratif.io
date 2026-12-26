@@ -41,7 +41,7 @@ describe("Answer", () => {
   });
 
   it("keeps the line of the details when there are none: the figure under it stays there", () => {
-    const { container } = render(<Answer title="4,363 events" />);
+    const { container } = render(<Answer title="7,520 people" />);
     expect(container.querySelector("p")).toHaveClass("desk:min-h-[1lh]");
   });
 
