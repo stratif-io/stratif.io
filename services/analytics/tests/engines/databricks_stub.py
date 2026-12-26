@@ -60,7 +60,10 @@ class Workspace:
         self._db = duckdb.connect(":memory:")
         for catalog in ("workspace", "samples"):
             self._db.execute(f"ATTACH ':memory:' AS {catalog}")
-        self._db.execute('CREATE SCHEMA workspace."default"')
+        self.create_schema('workspace."default"')
+
+    def create_schema(self, name: str) -> None:
+        self._db.execute(f"CREATE SCHEMA {name}")
 
     def patch(self, patched: pytest.MonkeyPatch) -> None:
         """Only for ``HOST``: the same run can also reach a real workspace."""
@@ -133,6 +136,12 @@ class _Connection:
     def close(self) -> None:
         self._db.close()
 
+    def __enter__(self) -> _Connection:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
 
 class _Cursor:
     def __init__(self, db: duckdb.DuckDBPyConnection, lock: threading.Lock) -> None:
@@ -153,6 +162,10 @@ class _Cursor:
         # https://github.com/databricks/databricks-sql-python/blob/main/docs/parameters.md
         if len(parameters) > 255:
             raise Refused("[BAD_REQUEST] Too many parameters")
+        # The format of a moment is yyyy-MM-dd'T'HH:mm:ss[.SSS][XXX], or else it is null.
+        # https://docs.databricks.com/aws/en/sql/language-manual/functions/from_json
+        if "from_json" in operation and re.search(r"T[\d:]{8}\.\d{4}", str(parameters)):
+            raise Refused("[CAST_INVALID_INPUT] A moment has more than 3 decimals")
         for command, answer in _COMMANDS.items():
             if said := re.fullmatch(command, operation.strip(), re.IGNORECASE):
                 names, rows = answer(self._db, *said.groups())
@@ -192,6 +205,12 @@ class _Cursor:
 
     def close(self) -> None:
         pass
+
+    def __enter__(self) -> _Cursor:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
 
 
 def _value(value: Any) -> Any:
@@ -292,6 +311,14 @@ def _in_duckdb(node: exp.Expr) -> exp.Expr:
         case exp.JSONExtract(args={"variant_extract": True}):
             # ``props:['plan']`` gives a text, and not a JSON between quotes.
             return exp.JSONExtractScalar(this=node.this, expression=node.expression)
+        case exp.FromJson():
+            columns = f"STRUCT<{node.expression.name}>"
+            kind = exp.DataType.build(columns, dialect="databricks")
+            return exp.cast(exp.cast(node.this, "JSON"), kind)
+        case exp.Table(this=exp.Inline(this=rows)):
+            rows = rows.transform(_in_duckdb).sql("duckdb")
+            columns = f"UNNEST({rows}, max_depth := 2)"
+            return exp.select(columns, dialect="duckdb").subquery()
         case exp.DataType(this=exp.DataType.Type.VARIANT):
             return exp.DataType.build("JSON")
         case exp.CurrentCatalog():
