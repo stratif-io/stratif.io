@@ -246,10 +246,8 @@ def get_pivot(
 
     if all_dims:
         group_by_clause = "GROUP BY " + ", ".join(dim_exprs)
-        # A row without a value comes last.
-        order_by_clause = (
-            f"ORDER BY {db.quote(measure_alias(measure_list[0]))} DESC NULLS LAST"
-        )
+        first_measure = db.quote(measure_alias(measure_list[0]))
+        order_by_clause = f"ORDER BY {db.highest_first(first_measure)}"
     else:
         group_by_clause = ""
         order_by_clause = ""

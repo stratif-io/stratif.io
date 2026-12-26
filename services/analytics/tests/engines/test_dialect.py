@@ -208,3 +208,19 @@ def test_lead_reads_the_rows_that_follow(backend_and_conn):
     query = f"SELECT {next_one}, {after_it} FROM test_events ORDER BY timestamp"
     first, second, _ = backend.execute(conn, query, None)
     assert (first[0], first[1], second[0]) == ("click", "page_view", "page_view")
+
+
+def test_several_functions_can_share_a_window(backend_and_conn):
+    backend, conn = backend_and_conn
+    in_order, clause = backend.window("in_order", "PARTITION BY who ORDER BY n")
+    leads = ", ".join(backend.lead("n", rows, in_order) for rows in (1, 2))
+    rows = " UNION ALL ".join(f"SELECT 'ann' AS who, {n} AS n" for n in (1, 2, 3))
+    query = f"SELECT n, {leads} FROM ({rows}) AS r WHERE n > 0 {clause} ORDER BY 1"
+    assert backend.execute(conn, query, None)[0] == (1, 2, 3)
+
+
+def test_what_has_no_value_comes_last(backend_and_conn):
+    backend, conn = backend_and_conn
+    rows = "SELECT 1 AS n UNION ALL SELECT NULL UNION ALL SELECT 2"
+    query = f"SELECT n FROM ({rows}) AS r ORDER BY {backend.highest_first('n')}"
+    assert [n for (n,) in backend.execute(conn, query, None)] == [2, 1, None]

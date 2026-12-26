@@ -203,12 +203,20 @@ class AnalyticsDatabase:
             return f"DATE({column})"
         return f"DATE({self._backend.date_trunc(unit, column)})"
 
+    def window(self, name: str, definition: str) -> tuple[str, str]:
+        """A window for several functions: what `lead` takes, and a last clause."""
+        return self._backend.window(name, definition)
+
     def lead(self, column: str, rows: int, window: str) -> str:
         """SQL of the value that a column has some rows further in the window.
 
-        Past the last row, it is NULL or an empty value: count the rows that are left.
+        Past the last row, it is NULL or an empty value: there, the lead of 1 is not 1.
         """
         return self._backend.lead(column, rows, window)
+
+    def highest_first(self, expr: str) -> str:
+        """What comes after ORDER BY. A row without a value is the last one."""
+        return self._backend.highest_first(expr)
 
     def extract_day_of_week(self, column: str) -> str:
         """SQL number of the day of the week: 0 for Sunday, 6 for Saturday."""

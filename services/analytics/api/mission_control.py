@@ -748,7 +748,9 @@ def _trend_query(
     if metric in ("churned_users", "retention_rate"):
         # The people of a unit count for the one after it: did they come back then?
         after = db.first_day(unit, db.add_days(unit, str(A_UNIT_LATER[unit])))
-        in_order = f"PARTITION BY user_id ORDER BY {unit}"
+        in_order, clause = db.window(
+            "in_order", f"PARTITION BY user_id ORDER BY {unit}"
+        )
         came_back = (
             f"SUM(CASE WHEN next_visit = next_{unit} THEN next_in_period ELSE 0 END)"
         )
@@ -771,7 +773,7 @@ def _trend_query(
                     {after} AS next_{unit},
                     {db.lead(unit, 1, in_order)} AS next_visit,
                     {db.lead("in_period", 1, in_order)} AS next_in_period
-                FROM user_{unit}s
+                FROM user_{unit}s {clause}
             )
             SELECT next_{unit} AS {unit}, {figure} AS {metric}
             FROM user_returns

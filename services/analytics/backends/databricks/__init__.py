@@ -375,8 +375,14 @@ class DatabricksBackend:
     def add_days(self, day: str, days: str) -> str:
         return f"DATE_ADD({day}, {days})"
 
+    def window(self, name: str, definition: str) -> tuple[str, str]:
+        return definition, ""
+
     def lead(self, column: str, rows: int, window: str) -> str:
         return f"LEAD({column}, {rows}) OVER ({window})"
+
+    def highest_first(self, expr: str) -> str:
+        return f"{expr} DESC NULLS LAST"
 
     def date_diff_days(self, start: str, end: str) -> str:
         return f"DATEDIFF({end}, {start})"
