@@ -62,8 +62,8 @@ class AnalyticsDatabase:
     @property
     def everybody(self) -> str:
         """The events of the connection, as they are written after FROM."""
-        source = self._events_cte or self._backend.table_expr("events")
-        return f"(SELECT * FROM {source} AS source) AS everybody"
+        table = self._backend.table_expr("events")
+        return f"{self._events_cte or f'(SELECT * FROM {table})'} AS everybody"
 
     def only(self, steps: str, people: str, values: list) -> None:
         """From now on, every query only finds the events of some people.

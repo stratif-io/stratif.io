@@ -3,18 +3,22 @@
 from services.analytics.services.analytics_db import AnalyticsDatabase
 
 MOST = 5
-# What says who somebody is, when nobody has chosen the filters of the connection.
-FIRST = ("geography", "marketing", "device")
+# What says who people are comes before what says what they did.
+FIRST = ("geography", "marketing", "device", "user")
 
 
 def main_properties(db: AnalyticsDatabase) -> list[str]:
-    """The filters chosen in the setup, or one property of each kind."""
-    named = {one["id"]: one["name"] for one in db.get_custom_properties()}
+    """The filters chosen in the setup, or the properties that say who people are."""
+    known = db.get_custom_properties()
+    named = {one["id"]: one["name"] for one in known}
     refs = [named.get(ref) for ref in db.get_filter_exprs()]
-    chosen = [name for name in refs if name]
-    if not chosen:
-        kinds = {
-            one["category"]: one["name"] for one in reversed(db.get_custom_properties())
-        }
-        chosen = [kinds[kind] for kind in FIRST if kind in kinds]
-    return chosen[:MOST]
+    kinds = {one["name"]: one.get("category") for one in known}
+
+    def place(name: str) -> int:
+        kind = kinds[name]
+        return FIRST.index(kind) if kind in FIRST else len(FIRST)
+
+    chosen = [name for name in refs if name] or [
+        name for name, kind in kinds.items() if kind in FIRST[:-1]
+    ]
+    return sorted(chosen, key=place)[:MOST]

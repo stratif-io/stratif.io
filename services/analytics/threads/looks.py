@@ -8,11 +8,11 @@ from dataclasses import dataclass
 from datetime import date
 
 from services.analytics.analyses.asked import Asked
-from services.analytics.analyses.chance import strength
 from services.analytics.analyses.units import best_unit, day_of, last_day
 from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.services.validators import interpolate_sql, parse_date
-from services.analytics.threads.lines import Line, lines, went_on
+from services.analytics.threads.findings import Counted, best_of
+from services.analytics.threads.lines import Line, lines, separates, went_on
 from services.analytics.threads.stitches import (
     Came,
     Did,
@@ -24,10 +24,7 @@ from services.analytics.threads.stitches import (
 )
 
 MOST = 100  # rows of a look, the most common first
-# What sets people apart: they are this many at least, this much more often than the
-# others, and this far from chance. Many values are compared: some look odd by chance.
-ENOUGH, FAR, SURE = 5, 0.08, 2.6
-MANY = 0.3  # of the people, when it is worth seeing that they did nothing else
+STOPPED = {"stopped": True}
 
 
 @dataclass(frozen=True)
@@ -95,14 +92,22 @@ def follow(
     others = sum(int(count) for *_, count, _ in found[-1]) if line.split else 0
     if period.days == 1 or any(isinstance(one, Returned | Once) for one in stitches):
         looks.pop()
+    split = separates(stitches)
+    kinds = {one["name"]: one.get("category") for one in db.get_custom_properties()}
     shown = [
-        _shown(look, rows, people, others)
+        _shown(look, rows, people, others, split, kinds)
         for look, rows in zip(looks, found, strict=False)
         if not look.property or any(value is not None for value, *_ in rows)
     ]
     _open_one(shown, stitches)
     sql = interpolate_sql(query, values)
-    return {"people": people, "others": others, "looks": shown, "sql": sql}
+    return {
+        "people": people,
+        "others": others,
+        "split": split and split.model_dump(by_alias=True, exclude_defaults=True),
+        "looks": shown,
+        "sql": sql,
+    }
 
 
 def _looks(
@@ -120,7 +125,7 @@ def _looks(
             yield Look(
                 "next",
                 value,
-                lambda event: {"did": event} if event else {"stopped": True},
+                lambda event: {"did": event} if event else STOPPED,
                 alone=True,
             )
         else:
@@ -203,44 +208,44 @@ def _sql(line: Line, looks: Sequence[Look]) -> str:
     """
 
 
-def _shown(look: Look, rows: Sequence[tuple], people: int, others: int) -> dict:
-    told = []
-    for value, count, rest, _ in rows:
-        stitch = look.stitch(value)
-        if int(count) and stitch:
-            compared = others > 0 and not look.alone
-            row = {"stitch": stitch, "people": int(count)}
-            told.append({**row, "others": int(rest) if compared else None})
+def _shown(
+    look: Look,
+    rows: Sequence[tuple],
+    people: int,
+    others: int,
+    split: Stitch | None,
+    kinds: Mapping[str, str | None],
+) -> dict:
+    """The rows of a look, the one that stands out, and by how much it does."""
+    compared = others > 0 and not look.alone
+    told = [
+        Counted(value, int(count), int(rest) if compared else None, stitch == STOPPED)
+        for value, count, rest, _ in rows
+        if int(count) and (stitch := look.stitch(value))
+    ]
     # Each engine has its own order for the texts.
     if look.kind == "time":
-        told.sort(key=lambda row: row["stitch"]["from"])
+        told.sort(key=lambda row: str(row.value))
     else:
-        told.sort(key=lambda row: (-row["people"], str(row["stitch"])))
-    leads = [_lead(row, people, others) for row in told]
-    best = max(leads, default=0)
-    for row, lead in zip(told, leads, strict=True):
-        row["stands_out"] = lead > 0 and lead == best
+        told.sort(key=lambda row: (row.ends, -row.people, str(row.value)))
+    of = split.property if isinstance(split, Is) else ""
+    kind = kinds.get(look.property or "")
+    lead, best = best_of(told, people, others, split, kind, kinds.get(of))
     return {
         "kind": look.kind,
         **({"property": look.property} if look.property else {}),
         "values": int(rows[0][3]) if rows else 0,
-        "rows": told,
-        "lead": best,
+        "rows": [
+            {
+                "stitch": look.stitch(row.value),
+                "people": row.people,
+                "others": row.others,
+                "stands_out": row is best,
+            }
+            for row in told
+        ],
+        "lead": lead,
     }
-
-
-def _lead(row: dict, people: int, others: int) -> float:
-    """How much more often it is true of these people than of the others."""
-    count, rest = row["people"], row["others"]
-    if count < ENOUGH:
-        return 0
-    if row["stitch"] == {"stopped": True}:
-        return share if (share := count / people) >= MANY else 0
-    if rest is None:
-        return 0
-    lead = count / people - rest / others
-    sure = strength(people, count, people + others, count + rest) > SURE
-    return lead if lead >= FAR and sure else 0
 
 
 def _open_one(looks: list[dict], stitches: Sequence[Stitch]) -> None:

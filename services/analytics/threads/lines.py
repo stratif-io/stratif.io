@@ -84,24 +84,20 @@ def lines(
             WHERE {within} AND user_id IS NOT NULL
             GROUP BY user_id
         """)
-    splits = _splits(stitches) if compare else None
-    for number, stitch in enumerate(stitches):
-        line = _sew(asked, line, stitch, split=number == splits)
+    split = separates(stitches) if compare else None
+    for stitch in stitches:
+        line = _sew(asked, line, stitch, split=stitch is split)
     return line
 
 
-def _splits(stitches: Sequence[Stitch]) -> int | None:
-    """The stitch whose others are worth comparing with.
+def separates(stitches: Sequence[Stitch]) -> Stitch | None:
+    """The stitch that separates the people of a thread from those to compare with.
 
     The last one. But without some people, what is left is still to compare with those
     that the stitch before did not keep.
     """
-    kept = [n for n, stitch in enumerate(stitches) if not _takes_away(stitch)]
+    kept = [one for one in stitches if not (one.no and isinstance(one, Is | Came))]
     return kept[-1] if kept else None
-
-
-def _takes_away(stitch: Stitch) -> bool:
-    return stitch.no and isinstance(stitch, Is | Came)
 
 
 def _sew(asked: Asked, above: Line, stitch: Stitch, *, split: bool) -> Line:

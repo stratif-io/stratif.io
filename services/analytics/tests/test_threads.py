@@ -1,0 +1,120 @@
+"""What is worth saying about some people, and what goes without saying."""
+
+from unittest.mock import Mock
+
+import pytest
+
+from services.analytics.threads import main_properties
+from services.analytics.threads.findings import Counted, best_of
+from services.analytics.threads.stitches import Came, Did, Is, Returned, Stopped
+
+DEMO = Did(did="demo")
+FRANCE = Is(**{"is": "country", "value": "FR"})
+NOVEMBER = Came(**{"from": "2026-11-01", "to": "2026-11-30"})
+
+
+def said(split, rows: dict, people=100, others=200, **about) -> str | None:
+    """The value that stands out, among ``{value: (people, others)}``."""
+    counted = [Counted(value or None, *counts) for value, counts in rows.items()]
+    _, best = best_of(counted, people, others, split, **about)
+    return best and (best.value or "unknown")
+
+
+def test_it_is_what_these_people_have_and_the_others_have_not():
+    rows = {"US": (40, 80), "IS": (30, 2), "FR": (10, 20)}
+    assert said(NOVEMBER, rows) == "IS"
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        {"IS": (4, 0), "US": (96, 200)},  # not many people
+        {"IS": (12, 10), "US": (88, 190)},  # not much more often
+    ],
+)
+def test_a_small_difference_is_not_said(rows):
+    assert said(NOVEMBER, rows) is None
+
+
+def test_a_difference_that_chance_can_make_is_not_said():
+    assert said(NOVEMBER, {"IS": (5, 1), "US": (15, 14)}, 20, 15) is None
+
+
+def test_without_anybody_else_nothing_stands_out():
+    assert said(NOVEMBER, {"IS": (90, 0)}, others=0) is None
+
+
+def test_a_step_says_already_what_all_its_people_have():
+    """Every event "demo" is on the demo's own address."""
+    rows = {"demo.example.com": (100, 6), "example.com": (60, 190)}
+    assert said(DEMO, rows, kind="other") is None
+
+
+def test_a_step_says_already_which_other_steps_are_near():
+    """People see many pages: these are what they did, not who they are."""
+    pages = {"/demo": (90, 2), "/trends": (80, 0), "/funnel": (70, 0), "/": (90, 180)}
+    assert said(DEMO, pages, kind="other") is None
+    assert said(NOVEMBER, pages, kind="other") == "/demo"
+
+
+def test_a_country_says_already_its_time_zone():
+    zones = {"Europe/Paris": (99, 3)}
+    assert said(FRANCE, zones, kind="geography", of="geography") is None
+    assert said(FRANCE, zones, kind="device", of="geography") == "Europe/Paris"
+    # Nobody has said what these two are about: they can be about anything.
+    assert said(FRANCE, zones, kind="other", of="other") == "Europe/Paris"
+
+
+def test_what_only_these_people_can_have_is_not_a_difference():
+    """Only a purchase has a means of payment. The others have none at all."""
+    assert said(DEMO, {"card": (70, 0), "cash": (20, 0), None: (10, 200)}) is None
+
+
+def test_a_rare_thing_says_more_than_a_common_one():
+    """18% against 4% is a surprise, 82% against 67% is not."""
+    rows = {None: (82, 134), "github.com": (18, 8)}
+    assert said(NOVEMBER, rows, category="marketing") == "github.com"
+
+
+def test_unknown_is_only_said_of_where_people_come_from():
+    rows = {None: (90, 100), "github.com": (10, 100)}
+    assert said(NOVEMBER, rows, kind="geography") is None
+    assert said(NOVEMBER, rows, kind="marketing") == "unknown"
+
+
+def test_the_end_of_a_path_is_said_when_many_people_stop():
+    stopped, went_on = Counted("", 40, None, ends=True), Counted("trends", 60, None)
+    assert best_of([went_on, stopped], 100, 200, DEMO) == (0.4, stopped)
+    few = Counted("", 20, None, ends=True)
+    assert best_of([went_on, few], 100, 200, DEMO) == (0, None)
+
+
+@pytest.mark.parametrize("split", [Stopped(stopped=True), Returned(returned=True)])
+def test_the_other_choices_can_be_compared_too(split):
+    assert said(split, {"US": (56, 40), "FR": (10, 20)}, kind="geography") == "US"
+
+
+KINDS = {
+    "page": "other",
+    "os": "device",
+    "country": "geography",
+    "plan": "other",
+    "source": "marketing",
+    "email": "user",
+}
+
+
+@pytest.mark.parametrize(
+    ("filters", "names"),
+    [
+        (["page", "os", "country"], ["country", "os", "page"]),
+        ([], ["country", "source", "os"]),
+        (list(KINDS), ["country", "source", "os", "email", "page"]),
+    ],
+)
+def test_it_looks_first_at_who_people_are(filters, names):
+    known = [{"id": f"id-{n}", "name": n, "category": KINDS[n]} for n in KINDS]
+    db = Mock()
+    db.get_custom_properties.return_value = known
+    db.get_filter_exprs.return_value = {f"id-{name}": "sql" for name in filters}
+    assert main_properties(db) == names
