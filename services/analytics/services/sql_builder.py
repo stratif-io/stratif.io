@@ -17,6 +17,11 @@ Usage pattern in API endpoints:
     result   = db.execute(query, params)
 """
 
+from services.analytics.backends import get_backend
+
+# Its SQL is written once, in its own folder.
+_MYSQL = get_backend("mysql")
+
 # ---------------------------------------------------------------------------
 # Date / timestamp truncation
 # ---------------------------------------------------------------------------
@@ -40,7 +45,7 @@ def date_trunc(unit: str, col_expr: str, dialect: str = "duckdb") -> str:
         SQLite:
             DATE(timestamp)  /  STRFTIME('%Y-%m-01', timestamp)  / …
         MySQL:
-            DATE(timestamp)  /  DATE_FORMAT(timestamp, '%Y-%m-01')  / …
+            DATE(timestamp)  /  MAKEDATE(YEAR(timestamp), 1)  / …
     """
     if dialect == "sqlite":
         _sqlite_map: dict[str, str] = {
@@ -60,15 +65,7 @@ def date_trunc(unit: str, col_expr: str, dialect: str = "duckdb") -> str:
         return _sqlite_map.get(unit, f"DATE({col_expr})")
 
     if dialect == "mysql":
-        _mysql_map: dict[str, str] = {
-            "hour": f"DATE_FORMAT({col_expr}, '%Y-%m-%d %H:00:00')",
-            "day": f"DATE({col_expr})",
-            "week": f"DATE_FORMAT({col_expr}, '%x-%v')",  # ISO week
-            "month": f"DATE_FORMAT({col_expr}, '%Y-%m-01')",
-            "quarter": f"STR_TO_DATE(CONCAT(YEAR({col_expr}), '-', LPAD((QUARTER({col_expr})-1)*3+1, 2, '0'), '-01'), '%Y-%m-%d')",
-            "year": f"DATE_FORMAT({col_expr}, '%Y-01-01')",
-        }
-        return _mysql_map.get(unit, f"DATE({col_expr})")
+        return _MYSQL.date_trunc(unit, col_expr)
 
     if dialect == "bigquery":
         _bq_unit = {
@@ -135,7 +132,7 @@ def date_diff_days(start_expr: str, end_expr: str, dialect: str = "duckdb") -> s
     if dialect == "sqlite":
         return f"CAST(julianday({end_expr}) - julianday({start_expr}) AS INTEGER)"
     if dialect == "mysql":
-        return f"DATEDIFF({end_expr}, {start_expr})"
+        return _MYSQL.date_diff_days(start_expr, end_expr)
     if dialect == "postgres":
         return f"CAST(EXTRACT(DAY FROM ({end_expr}::timestamp - {start_expr}::timestamp)) AS INTEGER)"
     if dialect == "bigquery":
@@ -212,7 +209,7 @@ def epoch_diff_seconds(start_expr: str, end_expr: str, dialect: str = "duckdb") 
     Dialect rendering:
         DuckDB / Postgres: EXTRACT(EPOCH FROM (end - start))
         SQLite:            STRFTIME('%s', end) - STRFTIME('%s', start)
-        MySQL:             TIMESTAMPDIFF(SECOND, start, end)
+        MySQL:             TIMESTAMPDIFF(MICROSECOND, start, end) / 1e6
         BigQuery:          TIMESTAMP_DIFF(end, start, SECOND)
         Snowflake/Redshift: DATEDIFF('second', start, end)
         TSQL:              DATEDIFF(second, start, end)
@@ -220,7 +217,7 @@ def epoch_diff_seconds(start_expr: str, end_expr: str, dialect: str = "duckdb") 
     if dialect == "sqlite":
         return f"(STRFTIME('%s', {end_expr}) - STRFTIME('%s', {start_expr}))"
     if dialect == "mysql":
-        return f"TIMESTAMPDIFF(SECOND, {start_expr}, {end_expr})"
+        return _MYSQL.epoch_diff_seconds(start_expr, end_expr)
     if dialect == "bigquery":
         return f"TIMESTAMP_DIFF({end_expr}, {start_expr}, SECOND)"
     if dialect in ("snowflake", "redshift"):
@@ -259,7 +256,7 @@ def interval_minutes_exceeded(
         SQLite:
             (STRFTIME('%s', col_later) - STRFTIME('%s', col_earlier)) > N*60
         MySQL:
-            TIMESTAMPDIFF(MINUTE, col_earlier, col_later) > N
+            col_later > col_earlier + INTERVAL N MINUTE
         BigQuery:
             TIMESTAMP_DIFF(col_later, col_earlier, MINUTE) > N
         Redshift:
@@ -271,7 +268,7 @@ def interval_minutes_exceeded(
         secs = minutes * 60
         return f"(STRFTIME('%s', {col_later}) - STRFTIME('%s', {col_earlier})) > {secs}"
     if dialect == "mysql":
-        return f"TIMESTAMPDIFF(MINUTE, {col_earlier}, {col_later}) > {minutes}"
+        return _MYSQL.interval_minutes_exceeded(col_earlier, col_later, minutes)
     if dialect == "bigquery":
         return f"TIMESTAMP_DIFF({col_later}, {col_earlier}, MINUTE) > {minutes}"
     if dialect == "redshift":
@@ -329,7 +326,7 @@ def cast_to_text(expr: str, dialect: str = "duckdb") -> str:
     only guarantees TEXT/INTEGER/REAL/NUMERIC/BLOB affinities).
     """
     if dialect == "mysql":
-        return f"CAST({expr} AS CHAR)"
+        return _MYSQL.cast_to_text(expr)
     if dialect == "databricks":
         return f"CAST({expr} AS STRING)"
     if dialect == "clickhouse":
@@ -373,7 +370,7 @@ def extract_hour(col_expr: str, dialect: str = "duckdb") -> str:
     if dialect == "sqlite":
         return f"CAST(STRFTIME('%H', {col_expr}) AS INTEGER)"
     if dialect == "mysql":
-        return f"HOUR({col_expr})"
+        return _MYSQL.extract_hour(col_expr)
     if dialect == "bigquery":
         return f"EXTRACT(HOUR FROM {col_expr})"
     if dialect == "tsql":

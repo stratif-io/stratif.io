@@ -1,6 +1,6 @@
 ---
 title: Connect stratif.io to your data warehouse
-description: Point stratif.io at DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks. It finds the events in your tables by itself, and knows those of Umami, Segment and RudderStack.
+description: Point stratif.io at DuckDB, SQLite, PostgreSQL, MySQL, MariaDB, ClickHouse, Snowflake or Databricks. It finds the events in your tables by itself, and knows those of Umami, Segment and RudderStack.
 ---
 
 stratif.io looks for your events in the database where they already are, and asks you what it cannot know. You do it once, in the app:
@@ -42,6 +42,16 @@ COPY FROM DATABASE source TO copy;
 - **User** and **Password**
 
 PostgreSQL 12 or later. The user needs `SELECT` on the tables that hold your events. stratif.io keeps four connections open at most.
+
+### MySQL and MariaDB
+
+- **Host** and **Port**, `3306` by default
+- **Database**. The search only looks at this one, even when the server has others
+- **User** and **Password**
+
+MySQL 8.0.17 or later, or MariaDB 10.2 or later. It is tested with MySQL 8.4 and MariaDB 11.4. The user needs `SELECT` on the tables that hold your events. stratif.io keeps four connections open at most.
+
+A `DATETIME` says nothing of its time zone, so it is read as it was written. A `TIMESTAMP` is read in UTC.
 
 ### ClickHouse
 

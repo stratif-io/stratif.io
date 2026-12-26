@@ -4,6 +4,7 @@ import type { DbType } from '@/types'
 export const ENGINES: { value: DbType; label: string }[] = [
   { value: 'duckdb', label: 'DuckDB' },
   { value: 'postgresql', label: 'PostgreSQL' },
+  { value: 'mysql', label: 'MySQL / MariaDB' },
   { value: 'databricks', label: 'Databricks' },
   { value: 'snowflake', label: 'Snowflake' },
   { value: 'clickhouse', label: 'ClickHouse' },

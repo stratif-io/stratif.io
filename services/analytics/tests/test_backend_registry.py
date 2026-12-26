@@ -16,6 +16,11 @@ def test_clickhouse_registered():
     assert backend.dialect_name == "clickhouse"
 
 
+def test_mysql_registered():
+    backend = get_backend("mysql")
+    assert backend.dialect_name == "mysql"
+
+
 def test_unknown_raises():
     with pytest.raises(ValueError, match="Unsupported db_type"):
         get_backend("oracle")
@@ -25,6 +30,7 @@ def test_unknown_raises():
     "engine, secret",
     [
         ("postgresql", "password"),
+        ("mysql", "password"),
         ("clickhouse", "password"),
         ("snowflake", "password"),
         ("databricks", "token"),

@@ -1,11 +1,12 @@
 """One database per engine, shared by every test in this folder.
 
-DuckDB and SQLite are temporary files, PostgreSQL and ClickHouse containers,
-Snowflake a simulator. README.md says how to use a real account.
+DuckDB and SQLite are temporary files, PostgreSQL, MySQL, MariaDB and ClickHouse
+containers, Snowflake a simulator. README.md says how to use a real account.
 """
 
 import asyncio
 import os
+import re
 from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from functools import partial
@@ -14,6 +15,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from services.analytics.backends import get_backend
+from services.analytics.backends.base import DatabaseBackend
 from services.analytics.config import settings
 from services.analytics.main import app
 from services.analytics.product_db.database import init_product_db, reset_engine
@@ -28,11 +30,15 @@ ENGINES = [
         "duckdb",
         "sqlite",
         "postgresql",
+        "mysql",
+        "mariadb",
         "clickhouse",
         "snowflake",
         "databricks",
     )
 ]
+# Two products for one type of connection: they do not read the same SQL.
+DB_TYPES = {"mariadb": "mysql"}
 
 # Where the socket is inside the Docker VM, for the container that cleans up.
 os.environ.setdefault("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
@@ -41,6 +47,11 @@ os.environ.setdefault("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.
 @pytest.fixture(scope="session", params=ENGINES)
 def engine(request: pytest.FixtureRequest) -> str:
     return request.param
+
+
+@pytest.fixture(scope="session")
+def db_type(engine: str) -> str:
+    return DB_TYPES.get(engine, engine)
 
 
 # ── Real databases ───────────────────────────────────────────────────────────
@@ -71,6 +82,31 @@ def postgresql_credentials() -> Iterator[dict]:
         yield {
             "host": server.get_container_host_ip(),
             "port": int(server.get_exposed_port(5432)),
+            "database": server.dbname,
+            "user": server.username,
+            "password": server.password,
+        }
+
+
+@pytest.fixture(scope="session")
+def mysql_credentials() -> Iterator[dict]:
+    yield from _mysql("mysql:8.4")
+
+
+@pytest.fixture(scope="session")
+def mariadb_credentials() -> Iterator[dict]:
+    yield from _mysql("mariadb:11.4")
+
+
+def _mysql(image: str) -> Iterator[dict]:
+    from testcontainers.community.mysql import MySqlContainer
+
+    _need_docker()
+    # The only account that can create a database.
+    with MySqlContainer(image, username="root") as server:
+        yield {
+            "host": server.get_container_host_ip(),
+            "port": int(server.get_exposed_port(3306)),
             "database": server.dbname,
             "user": server.username,
             "password": server.password,
@@ -164,12 +200,12 @@ Connected = Callable[[str, list[EventRow]], AbstractContextManager[str]]
 
 
 @pytest.fixture(scope="session")
-def connected(api: TestClient, engine: str, credentials: dict) -> Connected:
+def connected(api: TestClient, db_type: str, credentials: dict) -> Connected:
     """Connects to events of your own: ``with connected("test_orders", events)``.
 
     The table is dropped at the end, on a real account too: keep the ``test_``.
     """
-    return partial(_connected, api, engine, credentials)
+    return partial(_connected, api, db_type, credentials)
 
 
 @pytest.fixture(scope="session")
@@ -180,12 +216,12 @@ def connected_to_duckdb(api: TestClient, duckdb_credentials: dict) -> Connected:
 
 @contextmanager
 def _connected(
-    api: TestClient, engine: str, credentials: dict, table: str, events: list[EventRow]
+    api: TestClient, db_type: str, credentials: dict, table: str, events: list[EventRow]
 ) -> Generator[str]:
-    with events_loaded(engine, credentials, table, events):
+    with events_loaded(db_type, credentials, table, events):
         created = api.post(
             "/api/connections/",
-            json={"name": engine, "db_type": engine, "credentials": credentials},
+            json={"name": db_type, "db_type": db_type, "credentials": credentials},
         )
         assert created.status_code == 201, created.text
         connection = created.json()["id"]
@@ -261,9 +297,9 @@ def filled(api, request, tmp_path_factory) -> Iterator[Callable[[str, str], str]
         return {**credentials, place.lower(): name}
 
     def run(engine: str, credentials: dict, script: str) -> None:
-        backend = get_backend(engine)
+        backend = backend_of(engine)
         conn = backend.open(backend.parse_credentials(credentials), read_only=False)
-        for step in filter(str.strip, script.split(";")):
+        for step in filter(str.strip, _as_written_for(engine, script).split(";")):
             backend.execute(conn, step, None)
         conn.close()
 
@@ -272,7 +308,8 @@ def filled(api, request, tmp_path_factory) -> Iterator[Callable[[str, str], str]
         credentials = request.getfixturevalue(f"{engine}_credentials")
         credentials = empty(engine, credentials, name)
         run(engine, credentials, script)
-        body = {"name": name, "db_type": engine, "credentials": credentials}
+        db_type = DB_TYPES.get(engine, engine)
+        body = {"name": name, "db_type": db_type, "credentials": credentials}
         connections.append(api.post("/api/connections/", json=body).json()["id"])
         return connections[-1]
 
@@ -283,13 +320,28 @@ def filled(api, request, tmp_path_factory) -> Iterator[Callable[[str, str], str]
         run(*step)
 
 
+def _as_written_for(engine: str, script: str) -> str:
+    """MySQL wants the length of a text, and its TIMESTAMP stops in 2038.
+
+    A script made for MySQL writes ``timestamp``, in small letters, and keeps it.
+    """
+    if DB_TYPES.get(engine, engine) != "mysql":
+        return script
+    script = re.sub(r"VARCHAR(?!\()", "VARCHAR(255)", script)
+    return script.replace("TIMESTAMP", "DATETIME(6)")
+
+
 # ── Backends alone ───────────────────────────────────────────────────────────
+
+
+def backend_of(engine: str) -> DatabaseBackend:
+    return get_backend(DB_TYPES.get(engine, engine))
 
 
 @pytest.fixture(scope="session", params=ENGINES)
 def backend_and_conn(request: pytest.FixtureRequest) -> tuple:
     """A backend and an open connection to three rows in ``test_events``."""
-    return get_backend(request.param), request.getfixturevalue(f"{request.param}_conn")
+    return backend_of(request.param), request.getfixturevalue(f"{request.param}_conn")
 
 
 @pytest.fixture
@@ -312,10 +364,11 @@ THREE_EVENTS = """
 def _seeded(
     engine: str, credentials: dict, timestamp: str = "TIMESTAMP", options: str = ""
 ) -> Iterator:
-    backend = get_backend(engine)
+    backend = backend_of(engine)
     conn = backend.open(backend.parse_credentials(credentials), read_only=False)
     backend.execute(conn, "DROP TABLE IF EXISTS test_events", None)
-    for sql in THREE_EVENTS.format(timestamp=timestamp, options=options).split(";"):
+    script = THREE_EVENTS.format(timestamp=timestamp, options=options)
+    for sql in _as_written_for(engine, script).split(";"):
         backend.execute(conn, sql, None)
     yield conn
     backend.execute(conn, "DROP TABLE test_events", None)
@@ -337,6 +390,16 @@ def sqlite_conn(tmp_path_factory: pytest.TempPathFactory) -> Iterator:
 @pytest.fixture(scope="session")
 def postgresql_conn(postgresql_credentials: dict) -> Iterator:
     yield from _seeded("postgresql", postgresql_credentials)
+
+
+@pytest.fixture(scope="session")
+def mysql_conn(mysql_credentials: dict) -> Iterator:
+    yield from _seeded("mysql", mysql_credentials)
+
+
+@pytest.fixture(scope="session")
+def mariadb_conn(mariadb_credentials: dict) -> Iterator:
+    yield from _seeded("mariadb", mariadb_credentials)
 
 
 @pytest.fixture(scope="session")

@@ -9,6 +9,8 @@ a single engine.
 | DuckDB     | a temporary file                                          |
 | SQLite     | a temporary file                                          |
 | PostgreSQL | a container. Skipped without Docker, required in CI       |
+| MySQL      | a container. Skipped without Docker, required in CI       |
+| MariaDB    | a container. Skipped without Docker, required in CI       |
 | ClickHouse | a container. Skipped without Docker, required in CI       |
 | Snowflake  | [fakesnow](https://github.com/tekumara/fakesnow), locally |
 | Databricks | a real account only, except the tests of the backend      |
@@ -32,6 +34,9 @@ a single engine.
 - `test_unknown_database.py`, `test_misleading_database.py`, `test_tracking_database.py`:
   what the search guesses of a shop, of names that say something else, and of a table
   that names its events.
+- `test_letters.py`: capitals, accents and spaces tell two values apart.
+- `test_mysql.py`: what only MySQL and MariaDB do: their session, their types, their
+  letters, and an account that can only read.
 - `test_silence.py`: a warehouse that does not answer slows nobody else down.
 - `test_connection.py`, `test_dialect.py`, `test_queries.py`, `test_schema.py`:
   the backend classes alone. Databricks is imitated by `databricks_stub.py`.

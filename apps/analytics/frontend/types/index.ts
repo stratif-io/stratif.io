@@ -129,7 +129,8 @@ export interface PivotResponse {
 
 // Connections
 
-export type DbType = 'duckdb' | 'databricks' | 'postgresql' | 'sqlite' | 'snowflake' | 'clickhouse'
+export type DbType =
+  'duckdb' | 'databricks' | 'postgresql' | 'mysql' | 'sqlite' | 'snowflake' | 'clickhouse'
 export type PropertyType = 'string' | 'number' | 'boolean' | 'timestamp'
 
 export interface CustomProperty {

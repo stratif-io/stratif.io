@@ -33,6 +33,7 @@ dependencies = [
     "asyncpg>=0.29.0",
     "pandas>=2.2.0",
     "pyyaml>=6.0",
+    "pymysql>=1.2.4",
 ]
 
 [project.scripts]

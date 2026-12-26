@@ -51,9 +51,9 @@ class Table(Mapping[str, str]):
         return len(self._columns)
 
     def __getitem__(self, column: str) -> str:
-        mark = self._backend.identifier_quote_char
-        name = self._columns[column].name.replace(mark, mark * 2)
-        return f"{self.alias}.{mark}{name}{mark}"
+        mark, found = self._backend.identifier_quote_char, self._columns[column]
+        name = found.name.replace(mark, mark * 2)
+        return found.read_as.format(f"{self.alias}.{mark}{name}{mark}")
 
     def name_of(self, column: str) -> str:
         """The name with its capitals, that can separate words: ``createdAt``."""

@@ -53,6 +53,14 @@ _CREATE = {
             properties JSONB
         )
     """,
+    "mysql": """
+        CREATE TABLE IF NOT EXISTS {table} (
+            user_id    VARCHAR(255),
+            timestamp  DATETIME,
+            event_name VARCHAR(255),
+            properties JSON
+        )
+    """,
     "clickhouse": """
         CREATE TABLE IF NOT EXISTS {table} (
             user_id    String,

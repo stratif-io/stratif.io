@@ -1,6 +1,6 @@
 ---
 title: Funnel analysis on your data warehouse
-description: See where people stop on the way from one event to another. Funnels of 2 to 10 steps, computed on your DuckDB, Snowflake, ClickHouse, Databricks or PostgreSQL warehouse.
+description: See where people stop on the way from one event to another. Funnels of 2 to 10 steps, computed on your DuckDB, Snowflake, ClickHouse, Databricks, PostgreSQL or MySQL warehouse.
 ---
 
 A funnel shows how many people go from one step to the next, and where they stop.

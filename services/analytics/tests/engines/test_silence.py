@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from services.analytics.api.connections import crud
-from services.analytics.backends import postgresql
+from services.analytics.backends import mysql, postgresql
 
 pytestmark = pytest.mark.xdist_group("postgresql")  # one worker, one product database
 
@@ -66,10 +66,17 @@ def test_testing_it_gives_up(
         assert test.result(timeout=2).status_code == 408
 
 
-def test_postgresql_gives_up(threads, silent_server, monkeypatch):
-    monkeypatch.setattr(postgresql, "CONNECT_SECONDS", 2)
+@pytest.mark.parametrize(
+    ("engine", "backend"),
+    [
+        (postgresql, postgresql.PostgreSQLBackend()),
+        (mysql, mysql.MySQLBackend()),
+    ],
+    ids=["postgresql", "mysql"],
+)
+def test_the_engine_gives_up(threads, silent_server, monkeypatch, engine, backend):
+    monkeypatch.setattr(engine, "CONNECT_SECONDS", 2)
     where = {"host": "127.0.0.1", "port": silent_server.getsockname()[1]}
-    backend = postgresql.PostgreSQLBackend()
     credentials = backend.parse_credentials(
         {"database": "d", "user": "u", "password": "p", **where}
     )

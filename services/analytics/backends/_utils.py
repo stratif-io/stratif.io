@@ -38,21 +38,24 @@ def tables_of(
 ) -> list[TableInfo]:
     """The tables, from rows of schema, table, column and type.
 
-    A link is a schema, a table and a column, then those it points to. The tables
-    of ``here``, the schema in use, need no other name than theirs.
+    A row can end with the way to read its column. Without a column, it is a table that
+    has none, such as a view on a table that is gone. A link is a schema, a table and a
+    column, then those it points to. The tables of ``here``, the schema in use, need no
+    other name than theirs.
     """
 
     def name(schema: str, table: str) -> str:
         return table if schema == here else f"{schema}.{table}"
 
     tables: dict[str, TableInfo] = {}
-    for schema, table, column, sql_type in columns:
+    for schema, table, column, sql_type, *read_as in columns:
         # A dot separates the schema: no way to name a table that has one.
         if "." not in schema and "." not in table:
             found = tables.setdefault(
                 name(schema, table), TableInfo(name(schema, table))
             )
-            found.columns.append(ColumnInfo(column, sql_type))
+            if column:
+                found.columns.append(ColumnInfo(column, sql_type, *read_as))
     for schema, table, column, other_schema, other_table, key in links:
         if found := tables.get(name(schema, table)):
             found.links[column] = (name(other_schema, other_table), key)
@@ -71,7 +74,10 @@ def text_as_it_is(value: str) -> str:
 # Comments, names and texts: a sign between them is only a sign.
 _ASIDE = r"""--[^\n]*|/\*.*?\*/|"[^"]*"|`[^`]*`"""
 _PARAMS = re.compile(rf"{_ASIDE}|'(?:[^']|'')*'|\?", re.DOTALL)
-_PARAMS_WITH_ESCAPES = re.compile(rf"{_ASIDE}|'(?:[^'\\]|\\.|'')*'|\?", re.DOTALL)
+# Some of these engines have one more kind of comment. PostgreSQL has ``#>>`` instead.
+_PARAMS_WITH_ESCAPES = re.compile(
+    rf"#[^\n]*|{_ASIDE}|'(?:[^'\\]|\\.|'')*'|\?", re.DOTALL
+)
 
 
 def write_params(

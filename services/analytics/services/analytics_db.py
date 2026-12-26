@@ -263,6 +263,8 @@ class AnalyticsDatabase:
             return []
 
     def has_column(self, col: str) -> bool:
+        if self._available_columns is not None:
+            return col in self._available_columns
         if self._events_cte is not None:
             # CTE is active — available_columns reflects the underlying table, not what
             # the CTE selects. Core fields are always in the CTE; for everything else
@@ -275,8 +277,6 @@ class AnalyticsDatabase:
                 if "path" in p
             }
             return col in root_cols
-        if self._available_columns is not None:
-            return col in self._available_columns
         return True
 
     def close(self) -> None:
@@ -425,6 +425,7 @@ async def open_analytics_db(
 
     _resolve_expr = getattr(backend, "resolve_prop_expr", None)
     _get_col_types = getattr(backend, "get_column_types", None)
+    _build_typed_cte = getattr(backend, "build_typed_events_cte", None)
 
     def _resolve(path: str, col_types: dict[str, str]) -> str:
         if _resolve_expr is not None:
@@ -500,11 +501,11 @@ async def open_analytics_db(
                     f_exprs[field] = _resolve(field, col_types)
         return prop_exprs, f_exprs
 
-    events_cte = (
-        backend.build_events_cte(source, uid_f, ts_f, en_f, custom_props)
-        if needs_remap
-        else None
-    )
+    def _events_cte(col_types: dict[str, str]) -> str | None:
+        named = (source, uid_f, ts_f, en_f, custom_props)
+        if _build_typed_cte is not None:
+            return _build_typed_cte(*named, col_types)
+        return backend.build_events_cte(*named) if needs_remap else None
 
     def _get_available_columns(
         conn: object, col_types: dict[str, str]
@@ -541,7 +542,7 @@ async def open_analytics_db(
         db = AnalyticsDatabase(
             conn,
             backend,
-            events_cte=events_cte,
+            events_cte=_events_cte(col_types),
             available_columns=_get_available_columns(conn, col_types),
             filter_fields=filter_fields,
             filter_exprs=filter_exprs,

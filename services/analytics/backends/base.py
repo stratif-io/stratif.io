@@ -20,6 +20,8 @@ class ColumnInfo:
 
     name: str
     type: str  # raw SQL type string, e.g. "VARCHAR", "BIGINT"
+    # What the search writes to read it, where its name alone gives bytes: "HEX({})".
+    read_as: str = "{}"
 
 
 @dataclass

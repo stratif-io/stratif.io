@@ -2,8 +2,8 @@
 
 import pytest
 
-from services.analytics.backends import get_backend
 from services.analytics.backends.base import TableInfo
+from services.analytics.tests.engines.conftest import backend_of
 
 
 def test_get_tables_returns_list(backend_and_conn):
@@ -70,7 +70,7 @@ def test_a_table_elsewhere_has_the_name_of_its_schema(engine, elsewhere):
 
 @pytest.fixture
 def elsewhere(engine, request):
-    backend, conn = get_backend(engine), request.getfixturevalue(f"{engine}_conn")
+    backend, conn = backend_of(engine), request.getfixturevalue(f"{engine}_conn")
     schema = "DATABASE" if engine == "clickhouse" else "SCHEMA"
     options = "ENGINE = Memory" if engine == "clickhouse" else ""
     for sql in (
@@ -88,13 +88,21 @@ def elsewhere(engine, request):
         backend.execute(conn, sql, None)
 
 
+LINKS = """buyer INTEGER REFERENCES test_people(id),
+    payer INTEGER REFERENCES test_people, n INTEGER"""
+# MySQL reads none of these: it wants them apart from the columns.
+LINKS_APART = """buyer INTEGER, payer INTEGER, n INTEGER,
+    FOREIGN KEY (buyer) REFERENCES test_people(id),
+    FOREIGN KEY (payer) REFERENCES test_people(id)"""
+
+
 @pytest.fixture
 def linked(engine, request):
-    backend, conn = get_backend(engine), request.getfixturevalue(f"{engine}_conn")
+    backend, conn = backend_of(engine), request.getfixturevalue(f"{engine}_conn")
+    links = LINKS_APART if engine in ("mysql", "mariadb") else LINKS
     for sql in (
         "CREATE TABLE test_people (id INTEGER PRIMARY KEY)",
-        "CREATE TABLE test_orders (buyer INTEGER REFERENCES test_people(id), "
-        "payer INTEGER REFERENCES test_people, n INTEGER)",
+        f"CREATE TABLE test_orders ({links})",
     ):
         backend.execute(conn, sql, None)
     yield backend, conn
@@ -106,7 +114,7 @@ def linked(engine, request):
     "engine",
     [
         pytest.param(name, marks=pytest.mark.xdist_group(name))
-        for name in ("duckdb", "sqlite", "postgresql")
+        for name in ("duckdb", "sqlite", "postgresql", "mysql", "mariadb")
     ],
 )
 def test_the_links_between_the_tables_are_read(engine, linked):

@@ -7,7 +7,7 @@ from itertools import cycle
 
 import pytest
 
-from services.analytics.backends import get_backend
+from services.analytics.tests.engines.conftest import backend_of
 from services.analytics.tests.engines.dataset import EVENTS, TABLE_NAME
 
 PERIOD = {"start_date": "2023-01-01", "end_date": "2024-12-31"}
@@ -37,7 +37,7 @@ def test_is_connection_error_false_for_valueerror(backend_and_conn):
     "engine",
     [
         pytest.param(name, marks=pytest.mark.xdist_group(name))
-        for name in ("duckdb", "sqlite", "postgresql")
+        for name in ("duckdb", "sqlite", "postgresql", "mysql")
     ],
     indirect=True,
 )
@@ -48,33 +48,41 @@ def test_no_query_can_write(api, connection):
         params={"connection_id": connection},
         json={"sql": f"DELETE FROM {TABLE_NAME} WHERE 1 = 0"},
     ).json()
-    assert re.search("read-?only", answer["error"])
+    assert re.search("read[- ]?only", answer["error"], re.IGNORECASE)
 
 
 @pytest.fixture
-def one_for_all(monkeypatch):
-    """The pages of a PostgreSQL connection share four of them: here, a single one."""
-    monkeypatch.setattr(get_backend("postgresql"), "_turn", cycle([0]))
+def one_for_all(engine, monkeypatch):
+    """The pages of a connection share four of them: here, a single one."""
+    monkeypatch.setattr(backend_of(engine), "_turn", cycle([0]))
 
 
-on_postgresql = pytest.mark.parametrize(
+where_connections_are_shared = pytest.mark.parametrize(
     "engine",
-    [pytest.param("postgresql", marks=pytest.mark.xdist_group("postgresql"))],
+    [
+        pytest.param(name, marks=pytest.mark.xdist_group(name))
+        for name in ("postgresql", "mysql", "mariadb")
+    ],
     indirect=True,
 )
 
 
-@on_postgresql
+@where_connections_are_shared
 @pytest.mark.usefixtures("one_for_all")
-def test_the_pages_do_not_wait_for_what_somebody_writes(run, ask):
+def test_the_pages_do_not_wait_for_what_somebody_writes(engine, run, ask):
+    sleep = "pg_sleep" if engine == "postgresql" else "SLEEP"
     with ThreadPoolExecutor() as threads:
-        long = threads.submit(run, "SELECT pg_sleep(1)")
+        long = threads.submit(run, f"SELECT {sleep}(1)")
         time.sleep(0.2)
         assert ask("mission-control/metric", metric="total_events", **PERIOD)
         assert not long.done()
 
 
-@on_postgresql
+@pytest.mark.parametrize(
+    "engine",
+    [pytest.param("postgresql", marks=pytest.mark.xdist_group("postgresql"))],
+    indirect=True,
+)
 @pytest.mark.usefixtures("one_for_all")
 def test_what_somebody_sets_does_not_last(run, ask):
     run("SELECT set_config('search_path', 'nowhere', false)")

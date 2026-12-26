@@ -29,6 +29,10 @@ from services.analytics.backends.postgresql import PostgreSQLBackend  # noqa: E4
 
 _register("postgresql", PostgreSQLBackend())
 
+from services.analytics.backends.mysql import MySQLBackend  # noqa: E402
+
+_register("mysql", MySQLBackend())
+
 from services.analytics.backends.databricks import DatabricksBackend  # noqa: E402
 
 _register("databricks", DatabricksBackend())

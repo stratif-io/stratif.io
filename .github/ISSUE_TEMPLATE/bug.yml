@@ -25,6 +25,8 @@ body:
         - DuckDB
         - SQLite
         - PostgreSQL
+        - MySQL
+        - MariaDB
         - ClickHouse
         - Snowflake
         - Databricks

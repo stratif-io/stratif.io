@@ -188,10 +188,9 @@ class TestIntervalMinutesExceeded:
         assert "INTERVAL" in result
         assert "30 minutes" in result
 
-    def test_mysql_uses_timestampdiff(self):
+    def test_mysql_counts_the_seconds_too(self):
         result = interval_minutes_exceeded("a", "b", 30, "mysql")
-        assert "TIMESTAMPDIFF" in result
-        assert "MINUTE" in result
+        assert result == "b > a + INTERVAL 30 MINUTE"
 
 
 # ---------------------------------------------------------------------------
@@ -229,7 +228,7 @@ class TestEpochDiffSeconds:
 
     def test_mysql(self):
         result = epoch_diff_seconds("s", "e", "mysql")
-        assert "TIMESTAMPDIFF(SECOND" in result
+        assert result == "(TIMESTAMPDIFF(MICROSECOND, s, e) / 1e6)"
 
 
 # ---------------------------------------------------------------------------
@@ -249,7 +248,7 @@ class TestDateTruncQuarter:
 
     def test_mysql(self):
         result = date_trunc("quarter", "ts", "mysql")
-        expected = "STR_TO_DATE(CONCAT(YEAR(ts), '-', LPAD((QUARTER(ts)-1)*3+1, 2, '0'), '-01'), '%Y-%m-%d')"
+        expected = "(MAKEDATE(YEAR(ts), 1) + INTERVAL QUARTER(ts) - 1 QUARTER)"
         assert result == expected
 
     def test_bigquery(self):

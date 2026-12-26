@@ -1,4 +1,4 @@
-"""Umami is recognised in PostgreSQL and in ClickHouse, and is ready to use."""
+"""Umami is recognised in the databases that it knows, and is ready to use."""
 
 import pytest
 
@@ -61,6 +61,31 @@ POSTGRESQL = """
         date_value timestamptz(6), data_type integer NOT NULL,
         created_at timestamptz(6) DEFAULT now())
 """
+# Until Umami 3, that only knows PostgreSQL.
+MYSQL = """
+    CREATE TABLE website (website_id VARCHAR(36) PRIMARY KEY, name VARCHAR(100) NOT NULL,
+        domain VARCHAR(500), deleted_at timestamp(0) NULL);
+    CREATE TABLE session (session_id VARCHAR(36) PRIMARY KEY,
+        website_id VARCHAR(36) NOT NULL, browser VARCHAR(20), os VARCHAR(20),
+        device VARCHAR(20), screen VARCHAR(11), language VARCHAR(35), country CHAR(2),
+        region CHAR(20), city VARCHAR(50), distinct_id VARCHAR(50),
+        created_at timestamp(0) NULL DEFAULT CURRENT_timestamp(0));
+    CREATE TABLE website_event (event_id VARCHAR(36) PRIMARY KEY,
+        website_id VARCHAR(36) NOT NULL, session_id VARCHAR(36) NOT NULL,
+        visit_id VARCHAR(36) NOT NULL,
+        created_at timestamp(0) NULL DEFAULT CURRENT_timestamp(0),
+        url_path VARCHAR(500) NOT NULL, url_query VARCHAR(500), utm_source VARCHAR(255),
+        utm_medium VARCHAR(255), utm_campaign VARCHAR(255), utm_content VARCHAR(255),
+        utm_term VARCHAR(255), referrer_domain VARCHAR(500), page_title VARCHAR(500),
+        event_type INTEGER UNSIGNED NOT NULL DEFAULT 1, event_name VARCHAR(50),
+        tag VARCHAR(50), hostname VARCHAR(100));
+    CREATE TABLE event_data (event_data_id VARCHAR(36) PRIMARY KEY,
+        website_id VARCHAR(36) NOT NULL, website_event_id VARCHAR(36) NOT NULL,
+        data_key VARCHAR(500) NOT NULL, string_value VARCHAR(500),
+        number_value DECIMAL(19, 4), date_value timestamp(0) NULL,
+        data_type INTEGER UNSIGNED NOT NULL,
+        created_at timestamp(0) NULL DEFAULT CURRENT_timestamp(0))
+"""
 CLICKHOUSE = """
     CREATE TABLE website_event (website_id UUID, session_id UUID, visit_id UUID,
         event_id UUID, hostname LowCardinality(String), browser LowCardinality(String),
@@ -80,6 +105,12 @@ CLICKHOUSE = """
         created_at DateTime('UTC')) ENGINE = MergeTree
         ORDER BY (website_id, event_id, data_key, created_at)
 """
+TABLES = {
+    "postgresql": POSTGRESQL,
+    "mysql": MYSQL,
+    "mariadb": MYSQL,
+    "clickhouse": CLICKHOUSE,
+}
 
 
 def _data(event_id: str, link: str, said: dict) -> list[dict]:
@@ -99,9 +130,9 @@ def _data(event_id: str, link: str, said: dict) -> list[dict]:
 
 
 def script(engine: str) -> str:
-    in_postgres = engine == "postgresql"
-    steps = [POSTGRESQL if in_postgres else CLICKHOUSE]
-    if in_postgres:
+    has_sessions = engine != "clickhouse"
+    steps = [TABLES[engine]]
+    if has_sessions:
         steps += [
             insert("website", website_id=SHOP, name="The shop"),
             insert("website", website_id=BLOG, name="The blog"),
@@ -131,28 +162,27 @@ def script(engine: str) -> str:
             "hostname": host,
             "url_path": page,
             "event_name": name,
-            **({} if in_postgres else visitor),
+            **({} if has_sessions else visitor),
         }
         # ClickHouse has no NULL here: an empty text says that there is nothing.
-        empty = None if in_postgres else ""
+        empty = None if has_sessions else ""
         steps.append(
             insert(
                 "website_event",
                 **{k: empty if v is None else v for k, v in event.items()},
             )
         )
-        link = "website_event_id" if in_postgres else "event_id"
+        link = "website_event_id" if has_sessions else "event_id"
         for n, data in enumerate(_data(event_id, link, said)):
             own = {"event_data_id": f"00000000-0000-4000-b000-0000000000{n:02}"}
-            steps.append(insert("event_data", **(own if in_postgres else {}), **data))
+            steps.append(insert("event_data", **(own if has_sessions else {}), **data))
     return ";".join(steps)
 
 
 @pytest.fixture(
     scope="module",
     params=[
-        pytest.param(engine, marks=pytest.mark.xdist_group(engine))
-        for engine in ("postgresql", "clickhouse")
+        pytest.param(engine, marks=pytest.mark.xdist_group(engine)) for engine in TABLES
     ],
 )
 def connection(filled, request) -> str:

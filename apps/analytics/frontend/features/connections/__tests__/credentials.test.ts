@@ -1,9 +1,14 @@
 import { expect, it } from 'vitest'
 import { changesIn, credentialsFrom, fieldsOf } from '../credentials'
+import { ENGINES } from '../engines'
 
 it('names what each database needs', () => {
   expect(fieldsOf('databricks').map(({ name }) => name)).toEqual(['host', 'http_path', 'token'])
   expect(fieldsOf('sqlite').map(({ name }) => name)).toEqual(['file_path'])
+})
+
+it.each(ENGINES)('knows how to reach $label', ({ value }) => {
+  expect(fieldsOf(value)).not.toEqual([])
 })
 
 it('sends everything for a new connection, even what is empty', () => {
@@ -14,6 +19,10 @@ it('sends everything for a new connection, even what is empty', () => {
     user: '',
     password: '',
   })
+})
+
+it('finds MySQL and MariaDB on their usual port', () => {
+  expect(credentialsFrom('mysql', { host: 'db.example.com' })).toMatchObject({ port: 3306 })
 })
 
 it('sends the port as a number', () => {

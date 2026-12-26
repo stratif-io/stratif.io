@@ -9,7 +9,7 @@ from services.analytics.discovery.unknown import names
 from services.analytics.discovery.unknown.links import Links
 
 # What many programs write for "never": the zero of a computer, west of Greenwich too.
-NEVER = ("1970-01-01", "1969-12-31", "0001-01-01")
+NEVER = ("1970-01-01", "1969-12-31", "0001-01-01", "0000-00-00")
 
 
 class Base:

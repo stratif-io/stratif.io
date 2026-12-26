@@ -51,6 +51,13 @@ const FIELDS: Partial<Record<DbType, CredentialField[]>> = {
     { ...USER, placeholder: 'postgres' },
     PASSWORD,
   ],
+  mysql: [
+    { ...HOST, placeholder: 'localhost' },
+    { ...PORT, port: 3306 },
+    { ...DATABASE, placeholder: 'mydb' },
+    USER,
+    PASSWORD,
+  ],
   databricks: [
     { name: 'host', label: 'Workspace host', placeholder: 'adb-xxxx.azuredatabricks.net' },
     { name: 'http_path', label: 'HTTP path', placeholder: '/sql/1.0/warehouses/…' },
