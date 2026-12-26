@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
-import { Button, Layers, WordMenu, tone } from '@stratif-io/design-system'
+import { Button, WordMenu } from '@stratif-io/design-system'
 import { addDays, subDays } from 'date-fns'
 import { Ending } from '@/features/question/components/Ending'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
@@ -10,24 +10,24 @@ import { EVENT } from '@/features/question/hooks/useWarehouse'
 import { useAnalytics } from '@/lib/analytics'
 import { bucketsBetween } from '@/lib/buckets'
 import { bestUnit } from '@/lib/period'
-import { SmallCharts } from './components/SmallCharts'
+import { TrendFigure } from './components/TrendFigure'
 import { TrendTable } from './components/TrendTable'
-import { useTrend, useTrendWords } from './hooks/useTrend'
+import { useTrend, useTrendWords, type Shown } from './hooks/useTrend'
+import type { Trend } from './answer'
 import { EVENTS } from './measures'
-
-type Shown = NonNullable<ReturnType<typeof useTrend>['shown']>
-type Trend = NonNullable<ReturnType<typeof useTrend>['trend']>
 
 const QUARTER = 91
 
 /** What somebody would ask after reading this figure. */
-function nextOf({ unit, period }: Shown, { mark, names }: Trend): [string, Question] | undefined {
-  if (mark) {
+function nextOf(shown: Shown, { mark, names, labels }: Trend): [string, Question] | undefined {
+  const { unit, period } = shown
+  if (mark && unit !== 'hour') {
     const from = new Date(`${names[mark.at]}T00:00`)
     const after = new Date(`${bucketsBetween(names[mark.at], '9999', unit)[1]}T00:00`)
-    const days = Math.round((after.getTime() - from.getTime()) / 86_400_000)
+    const finer = bestUnit(Math.round((after.getTime() - from.getTime()) / 86_400_000))
+    const what = `${unit === 'week' ? 'the ' : ''}${labels[mark.at]}`
     const range = { from, to: subDays(after, 1) }
-    return [`See that ${unit} day by day`, { range, unit: bestUnit(days) }]
+    return [`See ${what} ${finer} by ${finer}`, { range, unit: finer }]
   }
   if (unit === 'day' && period && period.days < 31) {
     const range = { from: addDays(period.to, 1 - QUARTER), to: period.to }
@@ -117,31 +117,7 @@ export function TrendsPage() {
         </>
       }
     >
-      {shown && trend && trend.apart ? (
-        <SmallCharts trend={trend} measure={shown.measure} paint={paint} />
-      ) : (
-        shown &&
-        trend && (
-          <Layers
-            layers={trend.figure.map(({ name, values, isOthers }) => ({
-              name: name || `All ${shown.measure.word}`,
-              values,
-              fill: isOthers
-                ? tone('other').fill
-                : shown.split
-                  ? paint(name).fill
-                  : 'hsl(var(--data))',
-            }))}
-            labels={trend.labels}
-            ticks={trend.ticks}
-            unit={shown.measure.word}
-            format={shown.measure.format}
-            mark={trend.mark}
-            open={trend.open}
-            className="max-desk:h-[486px]"
-          />
-        )
-      )}
+      {shown && trend && <TrendFigure shown={shown} trend={trend} paint={paint} />}
     </QuestionPage>
   )
 }

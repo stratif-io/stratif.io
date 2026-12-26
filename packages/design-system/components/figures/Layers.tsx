@@ -1,10 +1,9 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { count } from "../../lib/format";
 import {
   bandPath,
   baseOf,
   dodge,
-  flagOn,
   indexAt,
   scaleFor,
   xOf,
@@ -13,9 +12,10 @@ import {
   type Point,
 } from "../../lib/geometry";
 import { useBox } from "../../lib/use-box";
+import { useReading } from "../../lib/use-reading";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
-import { Dates, Levels, Numbers, OpenEnds, type OpenEndsProps } from "./Axes";
+import { Dates, Levels, Numbers, OpenEnds, type Open } from "./Axes";
 
 export interface Layer {
   name: string;
@@ -35,9 +35,7 @@ export interface LayersProps {
   /** What is counted: "events". */
   unit: string;
   format?: (value: number) => string;
-  /** The one thing to look at. */
-  mark?: { at: number; text: string };
-  open?: OpenEndsProps["open"];
+  open?: Open;
   className?: string;
 }
 
@@ -45,7 +43,6 @@ const NAMES = 218; // the column on the right
 const NARROW = 700;
 const ROW = 27; // a line of the legend, on a narrow screen
 const FADED = "opacity-[0.28]";
-const LETTER = 7; // about as wide as that, in the words of a flag
 
 const numbersOf = ({ values }: Layer) => values.map((value) => value ?? 0);
 const isUnder = (values: number[]) => values.some((value) => value < 0);
@@ -109,17 +106,16 @@ export function Layers({
   ticks,
   unit,
   format = count,
-  mark,
   open,
   className,
 }: LayersProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
-  const [read, setRead] = useState<number | null>(null);
+  const last = labels.length - 1;
+  const { read, setRead, keys } = useReading(labels.length, last);
   const [lit, setLit] = useState<number | null>(null);
 
   const small = width < NARROW;
-  const last = labels.length - 1;
-  const at = Math.min(read ?? last, last);
+  const at = read ?? last;
   const rows = layers.map(numbersOf);
   const totalOf = (rows: number[][]) =>
     labels.map((_, i) => rows.reduce((sum, row) => sum + (row[i] ?? 0), 0));
@@ -138,24 +134,14 @@ export function Layers({
   // What is under the ground is on the same scale as the rest.
   const share = scale.top / (scale.top + deepest);
   const frame = { ...whole, height: whole.height * share };
-  const [base, floor] = [baseOf(frame), baseOf(whole)];
+  const floor = baseOf(whole);
   const right = frame.left + frame.width;
 
-  const line = totals.map((total, i): Point => [
-    xOf(frame, i),
-    yOf(frame, total),
-  ]);
-  const point = mark && line[mark.at];
-  const flag = point && {
-    point,
-    text: mark.text,
-    words: flagOn(line, mark.at, 13 + mark.text.length * LETTER, frame),
-  };
-  // On a phone the numbers of the side are over the first layers, and a flag there.
-  const beside = small ? line.filter(([x]) => x < 45) : [];
-  const tops = beside.map(([, y]) => y);
-  if (flag && beside.includes(flag.point)) tops.push(flag.words.y - 7);
-  const covered = ((base - Math.min(base, ...tops)) / frame.height) * frame.max;
+  // On a phone the numbers of the side are over the first layers.
+  const covered = Math.max(
+    0,
+    ...totals.filter((_, i) => small && xOf(frame, i) < 45),
+  );
   const middles = sidesOf(rows, frame).map(
     ({ top, bottom }) => ((top[last]?.[1] ?? 0) + (bottom[last]?.[1] ?? 0)) / 2,
   );
@@ -176,21 +162,13 @@ export function Layers({
     setRead(null);
     setLit(null);
   };
-  const onKeyDown = (event: KeyboardEvent) => {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    setRead(Math.min(last, Math.max(0, at + step)));
-  };
 
   return (
     <div
       ref={ref}
       role="group"
       aria-label={`${unit} over time. Left and right arrows read each period`}
-      tabIndex={0}
-      onKeyDown={onKeyDown}
-      onBlur={leave}
+      {...keys}
       className={cn("relative h-full min-w-0", className)}
     >
       {width > 0 && height > 0 && labels.length > 0 && (
@@ -218,8 +196,12 @@ export function Layers({
               small={small}
               covered={covered}
             />
-            <Dates frame={whole} ticks={ticks} room={small ? 66 : 78} />
-            {flag && read === null && <Mark {...flag} />}
+            <Dates
+              frame={whole}
+              ticks={ticks}
+              room={small ? 66 : 78}
+              open={open}
+            />
             {read !== null && (
               <path
                 d={`M${xOf(frame, at)} ${frame.top - 8}V${floor}`}
@@ -300,41 +282,5 @@ export function Layers({
         </>
       )}
     </div>
-  );
-}
-
-/** A flag planted on the curve, in the warm colour. */
-function Mark({
-  point: [x, y],
-  text,
-  words,
-}: {
-  point: Point;
-  text: string;
-  words: ReturnType<typeof flagOn>;
-}) {
-  return (
-    <g className="pointer-events-none">
-      <path
-        d={`M${x} ${y - 6}V${words.y - 12}`}
-        className="stroke-hot"
-        strokeWidth={1.5}
-      />
-      <circle
-        cx={x}
-        cy={y}
-        r={4.5}
-        className="fill-hot stroke-background"
-        strokeWidth={2}
-      />
-      <text
-        x={x + (words.flip ? -9 : 9)}
-        y={words.y}
-        textAnchor={words.flip ? "end" : "start"}
-        className="fill-foreground text-[13px] font-semibold"
-      >
-        {text}
-      </text>
-    </g>
   );
 }

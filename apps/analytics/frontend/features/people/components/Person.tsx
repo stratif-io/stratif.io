@@ -22,7 +22,7 @@ export function Person({ name }: { name: string }) {
   const settings = useSchemaConfig(connection ?? '')
   const { steps, query: search } = useSteps()
   const known = useProperties()
-  const { paint } = usePaint(EVENT)
+  const paint = usePaint(EVENT)
   const now = clock()
 
   const isReady = !settings.isPending && Boolean(steps || search.error)
@@ -76,7 +76,7 @@ export function Person({ name }: { name: string }) {
           name,
           label: isFirst ? `${name}, ${saidDay(at, now)}` : undefined,
         }))}
-        fill={(name) => paint(name).fill}
+        fill={paint}
         className="mb-[18px] mt-5"
       />
       <div className="grid grid-cols-[minmax(0,1fr)_236px] items-start gap-11 max-[1180px]:grid-cols-1 max-[1180px]:gap-6">

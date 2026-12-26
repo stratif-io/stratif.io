@@ -10,7 +10,7 @@ import {
   Sentence,
   WordMenu,
   WordPopover,
-  tone,
+  colourAt,
   type View,
 } from "@stratif-io/design-system";
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
@@ -21,7 +21,7 @@ const EVENT_WORDS = [
   ...EVENTS.map(({ name }, i) => ({
     value: name,
     label: name,
-    colour: tone(i % 2 ? 6 : 3).fill,
+    colour: colourAt(i),
     note: `${8 - i},000`,
   })),
 ];

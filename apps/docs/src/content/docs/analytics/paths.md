@@ -13,7 +13,7 @@ A [funnel](/analytics/funnel/) checks a way that you have in mind. Paths finds t
 
 ## After an event, or before it
 
-Choose the event where the ways start and leave the other end at **anywhere**. Each column is one step later, and the height of a box is how many times people got there.
+Choose the event where the ways start and leave the other end at **anywhere**. Each column is one step later, and the height of a box is how many times people got there. The three most common events have a colour, the same on every page.
 
 To look backwards, choose where the ways end. From **anywhere** to **PurchaseCompleted** shows what comes just before a purchase.
 

@@ -6,21 +6,30 @@ import {
   type Frame,
   type Scale,
 } from "../../lib/geometry";
+import { cn } from "../../lib/utils";
 
 const TEXT = "fill-faint text-xs font-medium";
+
+/** Keeps the words that are over a figure readable. */
+export const HALO = "stroke-background [paint-order:stroke] [stroke-width:4px]";
+
+/** The ends that are not whole periods. `isNow` when the last one is going on. */
+export interface Open {
+  first: boolean;
+  last: boolean;
+  isNow?: boolean;
+}
 
 /** A line across the figure for each round number, behind the data. */
 export function Levels({ frame, scale }: { frame: Frame; scale: Scale }) {
   return (
     <g className="fill-none stroke-border">
-      {scale.at
-        .filter((value) => value > 0)
-        .map((value) => (
-          <path
-            key={value}
-            d={`M${frame.left} ${yOf(frame, value)}h${frame.width}`}
-          />
-        ))}
+      {scale.at.map((value) => (
+        <path
+          key={value}
+          d={`M${frame.left} ${yOf(frame, value)}h${frame.width}`}
+        />
+      ))}
     </g>
   );
 }
@@ -31,7 +40,7 @@ export function Numbers({
   scale,
   format,
   small,
-  covered = 0,
+  covered = -Infinity,
 }: {
   frame: Frame;
   scale: Scale;
@@ -43,14 +52,14 @@ export function Numbers({
   return (
     <g>
       {scale.at
-        .filter((value) => (value > 0 || !small) && value >= covered)
+        .filter((value) => (value || !small) && value >= covered)
         .map((value) => (
           <text
             key={value}
             x={small ? 0 : frame.left - 12}
             y={yOf(frame, value) + (small ? -5 : 4)}
             textAnchor={small ? "start" : "end"}
-            className={TEXT}
+            className={small ? cn(TEXT, HALO) : TEXT}
           >
             {format(value)}
           </text>
@@ -60,54 +69,64 @@ export function Numbers({
 }
 
 const LETTER = 6.7; // the width of one, on average
+const NOW = "not over yet";
 
-/** Dates along the bottom, as many as fit. */
+/**
+ * Dates along the bottom, as many as fit. The first period has none when it is
+ * not whole, and the one that is going on says so instead.
+ */
 export function Dates({
   frame,
   ticks,
   room,
+  open,
+  sides = [frame.left, frame.left + frame.width],
 }: {
   frame: Frame;
   ticks: string[];
   room: number;
+  open?: Open;
+  /** What the words do not cross, when they have more room than the dates. */
+  sides?: [left: number, right: number];
 }) {
   const last = ticks.length - 1;
-  // The first one starts at the edge, and the next one is centred: one and a half.
-  const longest = Math.max(...ticks.map((tick) => tick.length)) * LETTER;
-  const each = Math.max(room, 1.5 * longest + 8);
+  const isNow = last > 0 && open?.last && open.isNow;
+  const from = last > 0 && open?.first ? 1 : 0;
+  const widthOf = (text: string) => text.length * LETTER;
+  const [left, right] = sides;
+  // The first one can start at the edge, and the next one is centred.
+  const each = Math.max(room, 1.5 * Math.max(...ticks.map(widthOf)) + 8);
+  const wide = xOf(frame, last) - xOf(frame, from);
+  const dates = spacedIndexes(last - from + 1, wide, each)
+    .map((i) => ({ x: xOf(frame, i + from), text: ticks[i + from] }))
+    .filter(({ x }) => !isNow || x < right - widthOf(NOW) - each / 2);
+  if (isNow) dates.push({ x: right, text: NOW });
   return (
     <g>
-      {spacedIndexes(ticks.length, frame.width, each).map((i) => (
-        <text
-          key={i}
-          x={xOf(frame, i)}
-          y={baseOf(frame) + 21}
-          textAnchor={
-            last === 0
-              ? "middle"
-              : i === 0
-                ? "start"
-                : i === last
-                  ? "end"
-                  : "middle"
-          }
-          className={TEXT}
-        >
-          {ticks[i]}
-        </text>
-      ))}
+      {dates.map(({ x, text }) => {
+        const half = widthOf(text) / 2;
+        const isFirst = x - half < left;
+        const isLast = x + half > right;
+        return (
+          <text
+            key={text}
+            x={x}
+            y={baseOf(frame) + 21}
+            textAnchor={
+              isFirst === isLast ? "middle" : isFirst ? "start" : "end"
+            }
+            className={TEXT}
+          >
+            {text}
+          </text>
+        );
+      })}
     </g>
   );
 }
 
-export interface OpenEndsProps {
-  frame: Frame;
-  /** Ends that are not whole periods. `isNow` when the last one is going on. */
-  open?: { first: boolean; last: boolean; isNow?: boolean };
-}
-
 /** Fades the ends that are not whole periods: they are no rise, and no fall. */
-export function OpenEnds({ frame, open }: OpenEndsProps) {
+export function OpenEnds({ frame, open }: { frame: Frame; open?: Open }) {
   const last = frame.count - 1;
   if (!open || last < 2) return null;
   const veil = (from: number) => (
@@ -123,16 +142,6 @@ export function OpenEnds({ frame, open }: OpenEndsProps) {
     <g className="pointer-events-none fill-background">
       {open.first && veil(0)}
       {open.last && veil(last - 1)}
-      {open.last && open.isNow && (
-        <text
-          x={xOf(frame, last) - 8}
-          y={frame.top - 7}
-          textAnchor="end"
-          className="fill-muted-foreground text-[12.5px] font-medium"
-        >
-          not over yet
-        </text>
-      )}
     </g>
   );
 }

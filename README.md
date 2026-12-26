@@ -45,7 +45,7 @@ The script runs on Linux, and on macOS 14 or later. [The installation guide](htt
 Each page is [a question in plain words](https://docs.stratif.io/analytics/asking-a-question/). Click a word to change it, and the answer follows.
 
 <p>
-  <a href="https://docs.stratif.io/analytics/trends/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/trends-dark.webp" /><img src="docs/trends-light.webp" alt="What is growing? 308,677 events, 56% more than in the 13 weeks before, with one layer for each kind of event." width="406" /></picture></a>&emsp;
+  <a href="https://docs.stratif.io/analytics/trends/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/trends-dark.webp" /><img src="docs/trends-light.webp" alt="What is growing? 308,677 events, 56% more than in the 13 weeks before: a curve for all of them, and a row of rings for each plan." width="406" /></picture></a>&emsp;
   <a href="https://docs.stratif.io/analytics/funnel/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/funnel-dark.webp" /><img src="docs/funnel-light.webp" alt="Where do people stop? 2,521 of the 4,032 people who created a project never invited a teammate." width="406" /></picture></a>
 </p>
 

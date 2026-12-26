@@ -137,12 +137,12 @@ export function EventsTable({
 }
 
 function EventName({ name, className }: { name: string; className?: string }) {
-  const { paint } = usePaint(EVENT)
+  const paint = usePaint(EVENT)
   return (
     <span className={cn('flex min-w-0 items-center gap-2', className)}>
       <i
         className="size-[9px] shrink-0 rounded-[2px]"
-        style={{ background: paint(name).fill }}
+        style={{ background: paint(name) }}
         aria-hidden="true"
       />
       <span className="truncate">{name}</span>

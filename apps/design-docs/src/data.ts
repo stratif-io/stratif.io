@@ -4,13 +4,37 @@ import type { Cohort, FlowStep, WayNode } from "@stratif-io/design-system";
 export const WEEKS = ["Nov 2", "Nov 9", "Nov 16", "Nov 23", "Nov 30", "Dec 7"];
 export const WEEKS_IN_FULL = WEEKS.map((week) => `week of ${week}`);
 
-/** From the most common to the rarest: the rank gives the tone. */
+/** From the most common to the rarest: the rank gives the colour. */
 export const EVENTS = [
   { name: "Completed task", values: [6100, 6500, 6700, 7100, 7700, 8000] },
   { name: "Added task", values: [5000, 5400, 5700, 6100, 6400, 6600] },
   { name: "Left comment", values: [3700, 3900, 4100, 4400, 4600, 4800] },
   { name: "Signed up", values: [360, 370, 380, 390, 400, 405] },
 ];
+
+/** Events by plan. One week, the trials did much more than usual. */
+export const PLANS = [
+  { name: "Team", values: [2400, 2500, 2550, 2700, 2900, 1200] },
+  { name: "Free", values: [1800, 1900, 2000, 2050, 2100, 900] },
+  { name: "Trial", values: [300, 320, 310, 1650, 340, 150] },
+  { name: "Education", values: [90, 110, 120, 100, 130, 60] },
+];
+
+const WORK = [0.2, 0.22, 0.21, 0.19, 0.16, 0.01, 0.01]; // from Monday to Sunday
+
+/** The same, day by day, over twelve weeks. */
+export const PLANS_BY_DAY = PLANS.map(({ name, values }) => ({
+  name,
+  values: Array.from({ length: 84 }, (_, day) =>
+    Math.round(values[Math.floor(day / 14)] * WORK[day % 7]),
+  ),
+}));
+export const DATES = PLANS_BY_DAY[0].values.map((_, day) =>
+  new Date(2026, 8, 14 + day).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  }),
+);
 
 export const PEOPLE = [2299, 2353, 2370, 2429, 2599, 2669];
 export const PEOPLE_BEFORE = [1510, 1560, 1602, 1655, 1698, 1732];

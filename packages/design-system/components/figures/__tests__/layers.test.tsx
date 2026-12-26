@@ -47,14 +47,27 @@ describe("Layers", () => {
     ]);
   });
 
-  it("points at the thing to look at", () => {
-    figure({ mark: { at: 1, text: "+100% in one week" } });
-    expect(screen.getByText("+100% in one week")).toBeInTheDocument();
-  });
-
   it("says when the last period is not over", () => {
     figure({ open: { first: false, last: true, isNow: true } });
     expect(screen.getByText("not over yet")).toBeInTheDocument();
+  });
+
+  it("fades it, but never everything", () => {
+    const veils = (ticks: string[]) => {
+      const { container, unmount } = figure({
+        layers: [{ name: "Signed up", values: [10, 20, 30], fill: "navy" }],
+        labels: ticks,
+        ticks,
+        open: { first: false, last: true, isNow: true },
+      });
+      const { length } = container.querySelectorAll("g.fill-background rect");
+      unmount();
+      return length;
+    };
+    expect([
+      veils(["Sep 14", "Sep 21", "Sep 28"]),
+      veils(["Sep 21", "Sep 28"]),
+    ]).toEqual([1, 0]);
   });
 });
 
@@ -102,18 +115,5 @@ describe("Layers on a phone", () => {
     expect(
       [...document.querySelectorAll("svg text")].map((t) => t.textContent),
     ).toEqual(["200", "300", "Sep 14", "Sep 21", "Sep 28"]);
-  });
-
-  it("leaves out those that a flag would cross", () => {
-    const days = Array.from({ length: 25 }, (_, i) => `Dec ${i + 1}`);
-    const values = days.map((_, i) => (i + 1) * 100);
-    figure({
-      layers: [{ name: "Page viewed", values, fill: "teal" }],
-      labels: days,
-      ticks: days,
-      mark: { at: 1, text: "+100% in one day" },
-    });
-    const numbers = ["1,000", "2,000"].map((one) => screen.queryByText(one));
-    expect(numbers).toEqual([null, expect.any(Element)]);
   });
 });

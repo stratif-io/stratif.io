@@ -5,6 +5,14 @@ import { withBox } from "../../../test/box";
 import { count } from "../../../lib/format";
 import { Compare } from "../Compare";
 
+const THREE_DAYS = {
+  before: undefined,
+  labels: ["Dec 21", "Dec 22", "Dec 23"],
+  ticks: ["Dec 21", "Dec 22", "Dec 23"],
+};
+const written = () =>
+  [...document.querySelectorAll("svg text")].map((text) => text.textContent);
+
 const figure = (more: Partial<React.ComponentProps<typeof Compare>> = {}) =>
   render(
     <Compare
@@ -44,39 +52,113 @@ describe("Compare", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       /^1,200 week of Dec 7$/,
     );
-    expect(container.innerHTML).not.toMatch(/NaN|null/);
+    const line = container.querySelector("path.stroke-faint")!;
+    expect(line.getAttribute("d")).toMatch(/^M[\d.]+ [\d.]+$/);
   });
 
   it("does not take today for a fall", () => {
-    figure({
+    const { container } = figure({
+      ...THREE_DAYS,
       now: [1200, 1500, 300],
-      labels: ["Dec 21", "Dec 22", "Dec 23"],
-      ticks: ["Dec 21", "Dec 22", "Dec 23"],
       open: { first: false, last: true, isNow: true },
     });
-    expect(screen.getByText("not over yet")).toBeInTheDocument();
+    expect(container.querySelectorAll("[stroke-dasharray='3 4']")).toHaveLength(
+      1,
+    );
+    expect(written().slice(-2)).toEqual(["Dec 22", "not over yet"]);
   });
 
-  it("says it above the curve, however high it goes", () => {
+  it("does not date a first period that is not whole", () => {
     figure({
-      now: [1200, 3000, 3000],
-      labels: ["Dec 21", "Dec 22", "Dec 23"],
-      ticks: ["Dec 21", "Dec 22", "Dec 23"],
-      open: { first: false, last: true, isNow: true },
+      ...THREE_DAYS,
+      now: [300, 1500, 1200],
+      open: { first: true, last: false },
     });
-    const heightOf = (words: string) =>
-      Number(screen.getByText(words).getAttribute("y"));
-    expect(heightOf("not over yet")).toBeLessThan(heightOf("3,000"));
+    expect(written()).toEqual([
+      "0",
+      "500",
+      "1,000",
+      "1,500",
+      "Dec 22",
+      "Dec 23",
+    ]);
+  });
+
+  it("always has the date of one period alone", () => {
+    figure({
+      now: [1200],
+      before: undefined,
+      labels: ["Dec 23"],
+      ticks: ["Dec 23"],
+      open: { first: true, last: true, isNow: true },
+    });
+    expect(written().pop()).toBe("Dec 23");
+  });
+
+  it("keeps the dates of both ends inside the figure", () => {
+    figure({ ...THREE_DAYS, now: [300, 1500, 1200] });
+    const anchors = ["Dec 21", "Dec 22", "Dec 23"].map((date) =>
+      screen.getByText(date).getAttribute("text-anchor"),
+    );
+    expect(anchors).toEqual(["start", "middle", "end"]);
   });
 
   it("does not say it of an old week that the period cuts", () => {
     figure({
+      ...THREE_DAYS,
       now: [1200, 1500, 300],
-      labels: ["Dec 7", "Dec 14", "Dec 21"],
-      ticks: ["Dec 7", "Dec 14", "Dec 21"],
       open: { first: false, last: true, isNow: false },
     });
-    expect(screen.queryByText("not over yet")).not.toBeInTheDocument();
+    expect(written().slice(-2)).toEqual(["Dec 22", "Dec 23"]);
+  });
+
+  it("points at the one thing to look at, until people read a period", async () => {
+    figure({ mark: { at: 1, text: "+25% in one week" } });
+    expect(screen.getByText("+25% in one week")).toBeInTheDocument();
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.queryByText("+25% in one week")).not.toBeInTheDocument();
+  });
+
+  it("has the colour of the value that it draws", async () => {
+    const { container } = figure({ colour: "gold" });
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowRight}");
+    const line = container.querySelector<SVGElement>("g.fill-none[style]")!;
+    const dot = container.querySelector<SVGElement>("circle.fill-data")!;
+    expect([line.style.stroke, dot.style.fill]).toEqual(["gold", "gold"]);
+  });
+
+  it("only writes the numbers of both ends when it is one of many", () => {
+    figure({ bare: true });
+    expect(written()).toEqual(["0", "1,500", "Dec 7", "Dec 14"]);
+  });
+
+  it("draws one period too", () => {
+    const { container } = figure({
+      now: [1200],
+      before: undefined,
+      labels: ["week of Dec 7"],
+      ticks: ["Dec 7"],
+    });
+    expect(container.querySelectorAll("circle")).toHaveLength(1);
+  });
+
+  it("keeps what is under zero above the dates", () => {
+    figure({ ...THREE_DAYS, now: [100, -100, 100] });
+    const lowest = document
+      .querySelector("path[d*=C]")!
+      .getAttribute("d")!
+      .split(/[ MCLZ]/)
+      .filter((_, i) => i % 2 === 0)
+      .map(Number);
+    const date = Number(screen.getByText("Dec 22").getAttribute("y"));
+    expect(Math.max(...lowest)).toBe(date - 21);
+  });
+
+  it("says how far under zero a number is", () => {
+    figure({ ...THREE_DAYS, now: [-100, -700, -300] });
+    expect(written()).toEqual(["-500", "-250", "0", ...THREE_DAYS.ticks]);
   });
 
   it("names both lines at their ends", () => {
@@ -97,6 +179,11 @@ describe("Compare on a phone", () => {
     expect(
       [...document.querySelectorAll("svg text")].map((t) => t.textContent),
     ).toEqual(["1,500", "Dec 7", "Dec 14"]);
+  });
+
+  it("only writes the lowest one, when all of them are under zero", () => {
+    figure({ ...THREE_DAYS, now: [-100, -700, -300] });
+    expect(written()[0]).toBe("-500");
   });
 
   it("names both lines under the figure", () => {
@@ -133,12 +220,19 @@ describe("Compare, on a phone", () => {
     expect(second - first).toBeGreaterThan(1.5 * 54);
   });
 
-  it("writes the numbers of the side over a period that is not whole", () => {
-    const { container } = figure(twoYears);
-    const veil = container.querySelector("rect")!;
-    const number = screen.getByText("30,000");
-    expect(veil.compareDocumentPosition(number)).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+  const flagAt = (at: number) => ({
+    ...twoYears,
+    now: months.map((_, i) => (i < at ? 1000 : 30_000)),
+    mark: { at, text: "+2,900% in one month" },
+  });
+
+  it("leaves out the number that a flag would cross", () => {
+    figure(flagAt(1));
+    expect(screen.queryByText("30,000")).not.toBeInTheDocument();
+  });
+
+  it("but not one that is far from it", () => {
+    figure(flagAt(20));
+    expect(screen.getByText("30,000")).toBeInTheDocument();
   });
 });

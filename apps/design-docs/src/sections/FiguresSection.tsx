@@ -11,9 +11,11 @@ import {
   MiniCohorts,
   MiniFlow,
   Ranks,
+  Rings,
   WayTree,
   Ways,
   YearStrip,
+  colourAt,
   count,
   heat,
   tone,
@@ -24,11 +26,14 @@ import {
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
 import {
   COHORTS,
+  DATES,
   DAYS,
   EVENTS,
   LIFECYCLE,
   PEOPLE,
   PEOPLE_BEFORE,
+  PLANS,
+  PLANS_BY_DAY,
   SOURCES,
   STEPS,
   TREE,
@@ -37,12 +42,31 @@ import {
   WEEKS_IN_FULL,
 } from "../data";
 
-const TONES: Tone[] = [1, 2, 3, 4, 5, 6, 7, 8, "other"];
+const TONES: Tone[] = [1, 2, 3, 4, 5, 6, 7, 8];
+const VALUES = ["the first", "the second", "the third", "all the others"];
 const SHARES = [0, 0.2, 0.4, 0.6, 0.8, 1];
 
-const paintOf = (name: string) => {
-  const rank = EVENTS.findIndex((event) => event.name === name);
-  return tone(toneAt(rank, EVENTS.length));
+const colourOf = (name: string) =>
+  colourAt(EVENTS.findIndex((event) => event.name === name));
+
+const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+
+/** Plans over time, and everything together. */
+const ringsOf = (plans: typeof PLANS) => {
+  const all = plans[0].values.map((_, i) =>
+    sum(plans.map(({ values }) => values[i])),
+  );
+  return {
+    whole: { name: "All events", values: all, total: sum(all) },
+    rows: plans.map(({ name, values }, i) => ({
+      name,
+      values,
+      total: sum(values),
+      fill: colourAt(i),
+    })),
+    unit: "events",
+    says: (value: number) => `${count(value)} events`,
+  };
 };
 
 function Swatch({ paint, children }: { paint: Paint; children: string }) {
@@ -76,9 +100,9 @@ export function FiguresSection() {
     <ComponentSection
       id="figures"
       title="Figures"
-      note="One hue, from deep to light. The warm colour is for the one thing to look at. Names stand next to what they name."
+      note="Teal is for the whole, and for its parts. A value among others has a colour of its own, and the warm one is for the one thing to look at. Names stand next to what they name."
     >
-      <ComponentRow label="tone(rank), for what has a name">
+      <ComponentRow label="tone(rank), for the parts of a whole">
         <div className="flex w-full max-w-2xl">
           {TONES.map((name) => (
             <Swatch key={name} paint={tone(name)}>
@@ -86,6 +110,22 @@ export function FiguresSection() {
             </Swatch>
           ))}
         </div>
+      </ComponentRow>
+
+      <ComponentRow label="colourAt(rank), for the values of a property. Texts keep their ink">
+        <ul className="flex flex-wrap gap-x-8 gap-y-3 text-sm font-medium">
+          {VALUES.map((name, i) => (
+            <li
+              key={name}
+              className="border-l-[3px] bg-(--fill)/25 px-3 py-2 dark:bg-(--fill)/35"
+              style={
+                { "--fill": colourAt(i), borderColor: colourAt(i) } as object
+              }
+            >
+              {name}
+            </li>
+          ))}
+        </ul>
       </ComponentRow>
 
       <ComponentRow label="heat(share), for how much">
@@ -98,18 +138,28 @@ export function FiguresSection() {
         </div>
       </ComponentRow>
 
-      <ComponentRow label="Layers">
-        <div className="h-[380px] w-full">
-          <Layers
-            layers={EVENTS.map(({ name, values }) => ({
-              name,
-              values,
-              fill: paintOf(name).fill,
-            }))}
+      <ComponentRow label="Rings, for how a whole is shared over time. The surface of a ring is its number">
+        <div className="flex h-[520px] w-full">
+          <Rings
+            {...ringsOf(PLANS)}
             labels={WEEKS_IN_FULL}
             ticks={WEEKS}
-            unit="events"
-            mark={{ at: 4, text: "+7% in one week" }}
+            per="week"
+            mark={{ at: 3, name: "Trial", text: "1,650" }}
+            open={{ first: false, last: true, isNow: true }}
+            className="flex-1"
+          />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="Rings, when there are too many of them: ribbons, as thick as their number">
+        <div className="flex h-[480px] w-full">
+          <Rings
+            {...ringsOf(PLANS_BY_DAY)}
+            labels={DATES}
+            ticks={DATES}
+            per="day"
+            className="flex-1"
           />
         </div>
       </ComponentRow>
@@ -160,6 +210,34 @@ export function FiguresSection() {
         </div>
       </ComponentRow>
 
+      <ComponentRow label="Compare, for one curve, with the one thing to look at">
+        <div className="h-[240px] w-full">
+          <Compare
+            name="Events per week"
+            now={ringsOf(PLANS).whole.values}
+            labels={WEEKS_IN_FULL}
+            ticks={WEEKS}
+            format={count}
+            mark={{ at: 3, text: "+31% in one week" }}
+            open={{ first: false, last: true, isNow: true }}
+          />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="Compare, bare, for a value among others that has no size: an average">
+        <div className="h-[150px] w-full max-w-xs">
+          <Compare
+            bare
+            name="Team: average price"
+            now={[41, 44, 43, 48, 52, 51]}
+            labels={WEEKS_IN_FULL}
+            ticks={WEEKS}
+            format={count}
+            colour={colourAt(0)}
+          />
+        </div>
+      </ComponentRow>
+
       <ComponentRow label="Flow">
         <div className="w-full desk:h-[450px]">
           <Flow steps={STEPS} worst={2} />
@@ -196,7 +274,7 @@ export function FiguresSection() {
 
       <ComponentRow label="WayTree">
         <div className="h-[330px] w-full">
-          <WayTree root={TREE} paint={paintOf} />
+          <WayTree root={TREE} fill={colourOf} />
         </div>
       </ComponentRow>
 
@@ -210,7 +288,7 @@ export function FiguresSection() {
             })),
             { at: 34, name: "Left comment", label: "First comment" },
           ]}
-          fill={(name) => paintOf(name).fill}
+          fill={colourOf}
           className="w-full"
         />
       </ComponentRow>

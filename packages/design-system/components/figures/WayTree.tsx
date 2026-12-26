@@ -1,5 +1,5 @@
+import type { CSSProperties } from "react";
 import { count } from "../../lib/format";
-import type { Paint } from "../../lib/tones";
 import { useBox } from "../../lib/use-box";
 import { cn } from "../../lib/utils";
 import { Name } from "./Name";
@@ -17,7 +17,7 @@ export interface WayTreeProps {
   root: WayNode;
   /** The root is where people arrive: it comes last. */
   backwards?: boolean;
-  paint: (name: string) => Paint;
+  fill: (name: string) => string;
   className?: string;
 }
 
@@ -76,7 +76,7 @@ function layOut(root: WayNode, depth: number, width: number, height: number) {
 export function WayTree({
   root,
   backwards = false,
-  paint,
+  fill,
   className,
 }: WayTreeProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
@@ -127,7 +127,7 @@ export function WayTree({
               <Step
                 key={key}
                 node={node}
-                paint={node.kind ? undefined : paint(node.name)}
+                fill={node.kind ? undefined : fill(node.name)}
                 left={backwards ? width - bar - x : x}
                 top={top}
                 width={bar}
@@ -151,11 +151,12 @@ const TALL = 44; // a name with its number under it
 
 function Step({
   node,
-  paint,
+  fill,
   ...box
 }: {
   node: WayNode;
-  paint?: Paint;
+  /** Nothing for what is not an event. */
+  fill?: string;
   left: number;
   top: number;
   width: number;
@@ -168,10 +169,13 @@ function Step({
     <div
       title={`${node.name}: ${people}`}
       className={cn(
-        "absolute flex overflow-hidden bg-selected px-[9px] text-[13px] leading-[1.2]",
+        "absolute flex overflow-hidden px-[9px] text-[13px] leading-[1.2]",
+        fill
+          ? "bg-(--fill)/25 shadow-[inset_3px_0_var(--fill)] dark:bg-(--fill)/35"
+          : "bg-selected text-muted-foreground",
         tall ? "flex-col gap-0.5 py-[7px]" : "items-center gap-[7px]",
       )}
-      style={{ ...box, background: paint?.fill, color: paint?.ink }}
+      style={{ ...box, "--fill": fill } as CSSProperties}
     >
       {box.height >= LINE - 1 && (
         <>

@@ -116,6 +116,7 @@ export {
 export { AppHeader, type AppHeaderProps } from "./components/ui/app-header";
 export { Layers, type Layer } from "./components/figures/Layers";
 export { Compare, type CompareProps } from "./components/figures/Compare";
+export { Rings, type RingsProps } from "./components/figures/Rings";
 export { Flow, MiniFlow, type FlowStep } from "./components/figures/Flow";
 export {
   Cohorts,
@@ -130,5 +131,12 @@ export { YearStrip } from "./components/figures/YearStrip";
 export { Ranks } from "./components/figures/Ranks";
 export { Columns } from "./components/figures/Columns";
 export { Bars } from "./components/figures/Bars";
-export { heat, tone, toneAt, type Paint, type Tone } from "./lib/tones";
+export {
+  colourAt,
+  heat,
+  tone,
+  toneAt,
+  type Paint,
+  type Tone,
+} from "./lib/tones";
 export { count, percent } from "./lib/format";

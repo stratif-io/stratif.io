@@ -21,7 +21,7 @@ export function PathsPage() {
   const [address] = useSearchParams()
   const ask = useAsk()
   const { data: events } = useEvents()
-  const { paint } = usePaint(EVENT)
+  const paint = usePaint(EVENT)
   const { steps, query: search } = useSteps()
 
   // Without any end there is no way. The one we suggest goes to the address too.
@@ -129,7 +129,7 @@ export function PathsPage() {
         <WayTree
           root={tree.root}
           backwards={tree.isBefore}
-          paint={paint}
+          fill={paint}
           className="max-desk:h-[620px]"
         />
       )}

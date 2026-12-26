@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { tone, toneAt, type Paint } from '@stratif-io/design-system'
+import { colourAt } from '@stratif-io/design-system'
 import { format, subDays } from 'date-fns'
 import { useFilterConfig, useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
 import { fetchPivot, fetchPivotOptions } from '@/lib/api'
@@ -97,18 +97,17 @@ export const useEvents = () => useValues(EVENT)
 
 /**
  * The colour of each value of a property. It follows the value, not its place in this answer: a
- * condition that takes some values away does not paint the others again. `seen` stands in for the
- * order of the year until we know it.
+ * condition that takes some values away does not paint the others again. Events are ranked by how
+ * often they happen, and the rest by people, since a robot can send more events than a country.
  */
-export function usePaint(property: Property | null, seen?: string[]) {
+export function usePaint(property: Property | null) {
   const { data } = useValues(property)
-  const key = JSON.stringify(data?.map(({ name }) => name) ?? seen ?? [])
+  const by = property?.name === EVENT.name ? 'events' : 'people'
   return useMemo(() => {
-    const order: string[] = JSON.parse(key)
-    const ranks = new Map(order.map((name, rank) => [name, rank]))
-    const paint = (name: string): Paint => tone(toneAt(ranks.get(name) ?? -1, ranks.size))
-    return { order, paint }
-  }, [key])
+    const ranked = [...(data ?? [])].sort((a, b) => b[by] - a[by])
+    const ranks = new Map(ranked.map(({ name }, rank) => [name, rank]))
+    return (name: string) => colourAt(ranks.get(name) ?? -1)
+  }, [data, by])
 }
 
 /** How many events there were each day, for two years. */

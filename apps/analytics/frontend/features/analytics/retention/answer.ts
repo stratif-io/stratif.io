@@ -1,5 +1,6 @@
 import { count, percent, type CurvesProps } from '@stratif-io/design-system'
 import { bucketNames, bucketOf } from '@/lib/buckets'
+import { mean, sum } from '@/lib/numbers'
 import { people } from '@/lib/words'
 import type { RetentionCohort } from '@/types'
 import type { Unit } from './units'
@@ -52,8 +53,6 @@ export function retentionOf(cohorts: RetentionCohort[], unit: Unit) {
 const isOver = (back: number | null | undefined) => back !== null && back !== undefined
 /** The furthest of the first units that these people can speak for. */
 const furthest = (isKnown: (unit: number) => boolean) => Math.max(1, ...EARLY.filter(isKnown))
-const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
-const mean = (values: number[]) => sum(values) / Math.max(1, values.length)
 
 /** Those who have lived this unit to its end. */
 const known = (rows: Arrival[], unit: number) => rows.filter(({ back }) => isOver(back[unit - 1]))
