@@ -39,6 +39,8 @@ EVENTS = [
     # Umami did not always keep the name of the site.
     ("2026-01-01 12:00:00", READER, 1, None, "/hello", None, {}),
 ]
+# Where some of them come from: another site, the same page, the other address.
+REFERRERS = {0: "news.example", 1: "shop.example", 7: "shop.example"}
 
 POSTGRESQL = """
     CREATE TABLE website (website_id uuid PRIMARY KEY, name varchar(100) NOT NULL,
@@ -130,6 +132,7 @@ def script(engine: str) -> str:
             "event_type": kind,
             "hostname": host,
             "url_path": page,
+            "referrer_domain": REFERRERS.get(number),
             "event_name": name,
             **({} if in_postgres else visitor),
         }
@@ -230,7 +233,8 @@ def test_it_says_on_which_sites_the_pages_are(search):
     """One example of a page is on one of them: the others would look forgotten."""
     assert search()["notes"][0] == (
         "The pages are on shop.example (60%) and docs.shop.example (40%). "
-        "Add a filter on the hostname to see only one of them."
+        "Add a filter on the hostname to see only one of them. "
+        "Going from one to the other does not count as a referrer."
     )
     assert "hostname" not in " ".join(search(website=[BLOG])["notes"])
 
@@ -263,6 +267,7 @@ def test_only_the_properties_that_say_something_are_kept(search):
     assert found == {
         "page": "string",
         "hostname": "string",
+        "referrer": "string",
         "country": "string",
         "device": "string",
         "plan": "string",
@@ -294,6 +299,16 @@ def test_the_pages_of_stratif_read_it(api, connection, ready):
     assert ask("users")["total"] == 3
     day = {"start_date": "2026-01-05", "end_date": "2026-01-05"}
     assert ask("mission-control/metric", metric="total_events", **day)["current"] == 3
+
+
+def test_nobody_comes_from_the_site_itself(api, connection, ready):
+    ready()
+    asked = {"row_dimensions": "referrer", "measures": "count_events"}
+    answer = api.get("/api/pivot", params={"connection_id": connection, **asked})
+    assert {row["referrer"]: row["count_events"] for row in answer.json()["data"]} == {
+        "news.example": 1,
+        None: 5,
+    }
 
 
 def test_a_search_done_again_finds_the_same_properties(search):
