@@ -205,7 +205,31 @@ describe('Overview', () => {
 
   it('shows what the first places look like', async () => {
     page()
-    expect(iconsIn(await door(/^Audience 80%/))).toEqual(['fr'])
+    expect(iconsIn((await door(/^Audience 80%/)).parentElement!)).toEqual(['fr'])
+  })
+
+  describe('leads to the people behind it', () => {
+    const thread = (words: Record<string, string>) => JSON.parse(words.thread ?? '[]')
+
+    it('all of them', async () => {
+      const { user, path, words } = page()
+      await user.click(await screen.findByRole('button', { name: /^Follow these people/ }))
+      expect([path(), words()]).toEqual(['/thread', SCOPE])
+    })
+
+    it('those who did something', async () => {
+      const { user, path, words } = page()
+      await user.click(await screen.findByRole('button', { name: /^Signed up/ }))
+      expect([path(), thread(words())]).toEqual(['/thread', [{ did: 'Signed up' }]])
+    })
+
+    it('those of a week', async () => {
+      const { user, words } = page()
+      const curve = await screen.findByRole('group', { name: /^People per week/ })
+      act(() => curve.focus())
+      await user.keyboard('{ArrowLeft}{Enter}')
+      expect(thread(words())).toEqual([{ from: '2026-12-07', to: '2026-12-13' }])
+    })
   })
 
   it('leads to the page of an answer, with its question', async () => {

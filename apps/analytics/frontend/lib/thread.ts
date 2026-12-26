@@ -1,5 +1,14 @@
 import { count, percent } from '@stratif-io/design-system'
-import { endOfMonth, format, isSameDay, isSameMonth, isSameYear, parseISO } from 'date-fns'
+import {
+  endOfMonth,
+  format,
+  isSameDay,
+  isSameMonth,
+  isSameYear,
+  min,
+  parseISO,
+  startOfDay,
+} from 'date-fns'
 import type { Stitch, ThreadLine, ThreadLook } from '@/types'
 import { propertyNamed, saidValues, valueName, withArticle, type Property } from './conditions'
 import { said } from './period'
@@ -14,13 +23,19 @@ import { capital, people } from './words'
 export interface About {
   properties: Property[]
   now: Date
+  /** The last day of the page. Nothing when it is today: what people do is not over. */
+  until?: Date
 }
 
 /** Steps have an order. A period starts another one: only its days count from there. */
 const isStep = (stitch: Stitch) => 'did' in stitch && !stitch.not
-const isPeriod = (stitch: Stitch) => 'from' in stitch && !stitch.not
+export const isPeriod = (stitch: Stitch) => 'from' in stitch && !stitch.not
 const hasPath = (thread: Stitch[]) =>
   thread.slice(thread.map(isPeriod).lastIndexOf(true) + 1).some(isStep)
+
+/** After other events, a new one has to come later: it leaves out those who only did it before. */
+export const isLater = (thread: Stitch[], next: Stitch[]) =>
+  hasPath(thread) && !next.some(isPeriod) && next.some((stitch) => 'did' in stitch)
 
 const LONGEST = 80 // characters of an address in a sentence
 const short = (text: string) => (text.length > LONGEST ? `${text.slice(0, LONGEST)}…` : text)
@@ -42,23 +57,46 @@ export function daysOf({ from, to }: { from: string; to: string }, now: Date) {
 function verb(
   stitch: Stitch,
   { properties, now }: About,
-  { after = false, one = false }: { after?: boolean; one?: boolean } = {}
+  { after = false, by = '', named, one = false }: Around & { one?: boolean } = {}
 ): string {
   const { not } = stitch
   if ('did' in stitch) {
-    const [done, undone] = isPage(stitch.did) ? ['saw', 'see'] : ['did', 'do']
-    const event = isPage(stitch.did) ? short(stitch.did) : `“${short(stitch.did)}”`
-    if (not) return `did not ${undone} ${event}${after ? ' afterwards' : ''}`
-    return `${after ? 'then ' : ''}${done} ${event}`
+    if (not) return `${did(stitch.did, not)}${after ? by || ' afterwards' : ''}`
+    return `${after ? 'then ' : ''}${did(stitch.did)}`
   }
-  if ('is' in stitch) return being(stitch, propertyNamed(stitch.is, properties), one)
+  if ('is' in stitch) {
+    const property = propertyNamed(stitch.is, properties)
+    if (!stitch.event) return being(stitch, property, one)
+    return `${did(stitch.event, not, stitch.event === named)} ${having(property, stitch.value)}`
+  }
   if ('from' in stitch) {
     const { before, words } = daysOf(stitch, now)
     return `${not ? 'did not come' : 'came'} ${before} ${words}`.replace('  ', ' ')
   }
-  if ('stopped' in stitch) return not ? 'went on' : 'stopped there'
-  if ('returned' in stitch) return not ? 'came on a single day' : 'came back on another day'
+  if ('stopped' in stitch) {
+    if (not) return 'went on'
+    return by ? `did nothing else${by}` : 'stopped there'
+  }
+  if ('returned' in stitch) {
+    if (!not) return `came back on another day${by}`
+    return by ? `did not come back${by}` : 'came on a single day'
+  }
   return not ? 'did more than one thing' : 'did a single thing'
+}
+
+/** "did “signup”", "did not see /demo". It is "it" when it has just been named. */
+function did(event: string, not = false, isNamed = false): string {
+  const [done, undone] = isPage(event) ? ['saw', 'see'] : ['did', 'do']
+  const name = isNamed ? 'it' : isPage(event) ? short(event) : `“${short(event)}”`
+  return not ? `did not ${undone} ${name}` : `${done} ${name}`
+}
+
+/** What an event had: "in Iceland", "from github.com", "with plan Team". */
+function having(property: Property, value: string | null): string {
+  const { category, label } = property
+  if (value === null)
+    return `${category === 'marketing' ? 'directly or from an unknown' : 'with no known'} ${label}`
+  return `${placed(property, value) || `with ${label} `}${saidValues(property, [value]).words}`
 }
 
 function being(
@@ -80,16 +118,43 @@ function being(
   return `${had} ${label} ${words}`
 }
 
+/** What the stitches before one change in its words. */
+interface Around {
+  /** It comes after an event. */
+  after?: boolean
+  /** Until when. */
+  by?: string
+  /** The event that has just been named. */
+  named?: string
+}
+
+const since = (before: Stitch[], about: About): Around => ({
+  ...around(before),
+  by: over(before, about),
+})
+
+function around(before: Stitch[]): Around {
+  const last = before.at(-1)
+  const named = last && ('did' in last ? last.did : 'is' in last ? last.event : undefined)
+  return { after: hasPath(before), named }
+}
+
+/** " by Nov 30": the last of the days that count, once they are over. Nobody looked further. */
+function over(before: Stitch[], { until, now }: About): string {
+  const ends = before.flatMap((one) => ('from' in one && !one.not ? [parseISO(one.to)] : []))
+  const last = startOfDay(min(until ? [...ends, until] : ends))
+  return last < startOfDay(now) ? ` by ${said({ from: last, to: last }, now).words}` : ''
+}
+
 /** What these people did, were or had, from the first stitch to the last one. */
 export const verbs = (thread: Stitch[], about: About) =>
-  thread.map((stitch, i) => verb(stitch, about, { after: hasPath(thread.slice(0, i)) }))
+  thread.map((stitch, i) => verb(stitch, about, around(thread.slice(0, i))))
 
 /** What follows the big number of the last line. */
 export function saidLine(thread: Stitch[], number: number, about: About): string {
   const last = thread.at(-1)
   if (!last) return `${number === 1 ? 'person' : 'people'} came`
-  const after = hasPath(thread.slice(0, -1))
-  return `of them ${verb(last, about, { after, one: number === 1 })}`
+  return `of them ${verb(last, about, { ...since(thread.slice(0, -1), about), one: number === 1 })}`
 }
 
 /** The last two lines in one sentence, or how many of all these people came back. */
@@ -105,11 +170,12 @@ export function title(
     const days = looks.find(({ kind }) => kind === 'returned')?.rows
     if (!days || last < 2) return `${people(last)} came`
     const back = days.find((row) => !row.stitch.not)
-    return `${people(last)} came, and ${back ? count(back.people) : 'none'} of them came back on another day`
+    const again = verb({ returned: true }, about, since([], about))
+    return `${people(last)} came, and ${back ? count(back.people) : 'none'} of them ${again}`
   }
   const who = thread.at(-2)
   const all = `the ${people(above)}${who ? ` who ${verb(who, about)}` : ''}`
-  const what = verb(stitch, about, { after: hasPath(thread.slice(0, -1)), one: last === 1 })
+  const what = verb(stitch, about, { ...since(thread.slice(0, -1), about), one: last === 1 })
   return `${last ? count(last) : 'None'} of ${all} ${what}`
 }
 
@@ -125,8 +191,8 @@ function elsewhere({ split, others }: ThreadLine, thread: Stitch[], about: About
   }
   const at = thread.findIndex((stitch) => split && idOf(stitch) === idOf(split))
   if (!split || at === thread.length - 1) return `of the ${count(others)} others`
-  const after = hasPath(thread.slice(0, at))
-  return `of the ${count(others)} who ${verb(opposite(split), about, { after })}`
+  const who = verb(opposite(split), about, since(thread.slice(0, at), about))
+  return `of the ${count(others)} who ${who}`
 }
 
 /** How many of the others, next to a percentage. */
@@ -152,9 +218,10 @@ export function finding(
 ): string {
   const { rows, kind } = look
   if (!line.people) return 'Nobody did this'
+  const when = since(thread, about)
   if (kind === 'returned') {
     const back = rows.find(({ stitch }) => 'returned' in stitch && !stitch.not)
-    if (!back) return 'Nobody came back on another day'
+    if (!back) return `Nobody ${verb({ returned: true }, about, when)}`
   }
   const loud = rows.find((row) => row.stands_out)
   const first =
@@ -171,14 +238,15 @@ export function finding(
   const one = first.people === 1
   const who = !isAll ? part(first.people, line.people) : one ? 'This person' : 'All of them'
   const also = kind === 'events' && thread.some(isStep) ? 'also ' : ''
-  const did = also + verb(stitch, about, { after: hasPath(thread), one })
-  if (loud && others !== null && line.others)
-    return `${who} ${did}, against ${against(others / line.others)} ${elsewhere(line, thread, about)}`
-  // The row itself says as much.
+  const did = also + verb(stitch, about, { ...when, one })
   const isUnknown = 'is' in stitch && stitch.value === null
-  if (loud || isAll || !isAlone || isUnknown || rows.length === 1 || kind === 'returned')
-    return next ? '' : `${who} ${did}`
-  return `${who} ${did}, more than ${rest(look, stitch, about)}`
+  // The row itself says as much.
+  const isPlain = isAll || !isAlone || isUnknown || rows.length === 1 || kind === 'returned'
+  const isFair = others !== null && line.others > 0 && (Boolean(loud) || line.people >= FEW)
+  if (next && (loud ? !isFair : isPlain)) return ''
+  if (isFair)
+    return `${who} ${did}, against ${against(others / line.others)} ${elsewhere(line, thread, about)}`
+  return `${who} ${did}${loud || isPlain ? '' : `, more than ${rest(look, stitch, about)}`}`
 }
 
 /** "in any other country", "any other event". */

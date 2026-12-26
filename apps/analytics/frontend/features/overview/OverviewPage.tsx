@@ -4,6 +4,7 @@ import { Ending } from '@/features/question/components/Ending'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
 import { UnitWord } from '@/features/question/components/UnitWord'
 import { useAsk } from '@/features/question/hooks/useAsk'
+import { useFollow } from '@/features/question/hooks/useFollow'
 import { overviewOf } from './answer'
 import { Doors } from './components/Doors'
 import { MeasureCurve } from './components/MeasureCurve'
@@ -24,6 +25,7 @@ const TIME = measure('avg_session_duration_sec')
 export function OverviewPage() {
   const [address] = useSearchParams()
   const ask = useAsk()
+  const { open: follow } = useFollow()
   const picked = usePicked()
 
   const people = useFigure(PEOPLE)
@@ -44,17 +46,19 @@ export function OverviewPage() {
       chart="overview"
       query={people.query}
       answer={
-        people.figure &&
-        overviewOf(
-          {
-            people: people.figure.now,
-            events: events.figure?.now,
-            visits: visits.figure?.now,
-            seconds: time.figure?.now,
-          },
-          people.figure.before,
-          people.figure.days
-        )
+        people.figure && {
+          ...overviewOf(
+            {
+              people: people.figure.now,
+              events: events.figure?.now,
+              visits: visits.figure?.now,
+              seconds: time.figure?.now,
+            },
+            people.figure.before,
+            people.figure.days
+          ),
+          next: { label: 'Follow these people', onSelect: follow },
+        }
       }
       isEmpty={people.figure?.now === 0}
       views={['chart', 'sql']}

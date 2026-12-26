@@ -173,10 +173,13 @@ def _keeps(asked: Asked, above: Line, stitch: Stitch) -> str:
             return f"{_times(_next(asked, above, event))} > 0"
         case Stopped():
             return f"{_times(went_on(asked, above))} = 0"
-        case Is(property=name, value=None):
-            return f"COUNT({asked.text_of(name)}) = 0"
-        case Is(property=name, value=value):
-            return f"{_times(f'{asked.text_of(name)} = {asked.value(value)}')} > 0"
+        case Is(property=name, value=None, event=event):
+            count = f"COUNT({_text(asked, name, event)}) = 0"
+            did = f"{_times(f'event_name = {asked.value(event)}')} > 0"
+            return f"{count} AND {did}" if event else count
+        case Is(property=name, value=value, event=event):
+            text = _text(asked, name, event)
+            return f"{_times(f'{text} = {asked.value(value)}')} > 0"
         case Came(start=start, end=end):
             return f"{_times(asked.between(start, end))} > 0"
         case Returned():
@@ -184,6 +187,14 @@ def _keeps(asked: Asked, above: Line, stitch: Stitch) -> str:
         case Once():
             return "COUNT(*) = 1"
     raise NotImplementedError(stitch)
+
+
+def _text(asked: Asked, name: str, event: str | None) -> str:
+    """SQL text: what an event says, or NULL when it is not the one that counts."""
+    text = asked.text_of(name)
+    if not event:
+        return text
+    return f"CASE WHEN event_name = {asked.value(event)} THEN {text} END"
 
 
 def _returned(moment: str = "timestamp") -> str:

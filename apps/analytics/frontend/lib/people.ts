@@ -1,7 +1,8 @@
-import type { DateRange, Stitch } from '@/types'
+import type { DateRange, Granularity, Stitch } from '@/types'
+import { bucketAfter, bucketsBetween } from './buckets'
 import { parsePeriod, writePeriod } from './period'
 import type { Scope } from './scope'
-import { daysOf, readList, verbs, type About } from './thread'
+import { daysOf, idOf, isLater, isPeriod, readList, verbs, type About } from './thread'
 
 /**
  * The people of a page. They are at the end of a thread, or of several: each one has the days and
@@ -49,17 +50,35 @@ export function openThread({ people }: Page) {
 }
 
 /**
- * The thread that goes on from a figure of a page. The people of the page have theirs: the new
- * stitches go at its end, unless the page has other days or other conditions. Then a new thread
- * starts, among these people.
+ * The thread that goes on from a figure of a page, with as many people as the figure says. Those of
+ * the page have a thread: the new stitches go at its end, unless the page has other days or other
+ * conditions, or unless they would count less there. Then a new thread starts, among these people.
  */
-export function sewOn(page: Page, stitches: Stitch[]) {
+export function sewOn(page: Page, stitches: Stitch[]): Page & { thread: Stitch[] } {
   const { range, filters, people } = page
+  const { event_name: did, ...others } = filters
+  // A page about a single event is about those who did it: in a thread, it is one more stitch.
+  if (did && !did.includes('|')) {
+    const at = stitches.map(isPeriod).lastIndexOf(true) + 1
+    const had = stitches
+      .slice(at)
+      .filter((stitch) => idOf(stitch) !== idOf({ did }))
+      .map((stitch) => ('is' in stitch ? { ...stitch, event: did } : stitch))
+    return sewOn({ ...page, filters: others }, [...stitches.slice(0, at), { did }, ...had])
+  }
   const last = openThread(page)
   const isSame = last && JSON.stringify(placeOf(last)) === JSON.stringify(placeOf(page))
-  return isSame
+  return isSame && !isLater(last.thread, stitches)
     ? { range, filters, people: last.people, thread: [...last.thread, ...stitches] }
     : { range, filters, people, thread: stitches }
+}
+
+/** The days of a page that are in the week, the month… that starts on `first`. */
+export function daysIn(first: string, unit: Granularity, range: DateRange | null) {
+  const last = bucketsBetween(first, bucketAfter(first, unit), 'day').at(-2)!
+  const { from = first, to = last } = range ? writePeriod(range) : {}
+  const day = (moment: string) => moment.slice(0, 10)
+  return { from: from > first ? day(from) : first, to: to < last ? day(to) : last }
 }
 
 const LONGEST = 90 // characters, in the sentence of a page

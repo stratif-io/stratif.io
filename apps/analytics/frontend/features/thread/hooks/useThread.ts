@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAsk } from '@/features/question/hooks/useAsk'
+import { useScope } from '@/features/question/hooks/useScope'
 import { useProperties } from '@/features/question/hooks/useWarehouse'
 import { clock } from '@/lib/period'
 import { readThread, writeThread, type About } from '@/lib/thread'
@@ -23,5 +24,10 @@ export function useThread() {
 
 /** What the words of a thread are about. */
 export function useAbout(): About {
-  return { properties: useProperties(), now: clock() }
+  const { period } = useScope()
+  return {
+    properties: useProperties(),
+    now: clock(),
+    until: period && !period.open ? period.to : undefined,
+  }
 }

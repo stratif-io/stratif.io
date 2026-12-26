@@ -5,6 +5,7 @@ import { Ending } from '@/features/question/components/Ending'
 import { EventWord } from '@/features/question/components/EventWord'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
 import { useAsk } from '@/features/question/hooks/useAsk'
+import { useFollow } from '@/features/question/hooks/useFollow'
 import { literal, useSqlWords } from '@/features/question/hooks/useSqlWords'
 import { useAnalytics } from '@/lib/analytics'
 import { FunnelTable } from './components/FunnelTable'
@@ -17,6 +18,7 @@ export function FunnelPage() {
   const [address] = useSearchParams()
   const { track } = useAnalytics()
   const ask = useAsk()
+  const { sew } = useFollow({ every: true })
   const { steps, query: search } = useSteps()
   useLastSteps(steps)
   const { query, sql, funnel } = useFunnel(steps, search)
@@ -86,7 +88,19 @@ export function FunnelPage() {
         </>
       }
     >
-      {funnel && <Flow steps={funnel.steps} worst={funnel.worst} />}
+      {funnel && (
+        <Flow
+          steps={funnel.steps}
+          worst={funnel.worst}
+          onSelect={(k, isLost) =>
+            sew(
+              ...funnel.steps
+                .slice(0, k + 1)
+                .map(({ name }, i) => ({ did: name, ...(isLost && i === k && { not: true }) }))
+            )
+          }
+        />
+      )}
     </QuestionPage>
   )
 }

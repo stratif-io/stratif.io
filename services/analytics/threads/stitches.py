@@ -24,6 +24,8 @@ class Is(Stitch):
 
     property: str = Field(alias="is")
     value: str | None
+    # Only this event counts: those who did it, with this value.
+    event: str | None = None
 
 
 class Came(Stitch):

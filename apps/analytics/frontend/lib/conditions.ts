@@ -115,10 +115,12 @@ const BROWSERS: Record<string, string> = {
 }
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
+/** The event says nothing of this property. */
+export const isMissing = (value: unknown) => value === null || value === undefined || value === ''
+
 /** A value as people read it. */
 export function valueName({ name, label }: Property, value: unknown): string {
-  if (value === null || value === undefined || value === '')
-    return /referr?(er|ing)/i.test(name) ? 'direct or unknown' : `no ${label}`
+  if (isMissing(value)) return /referr?(er|ing)/i.test(name) ? 'direct or unknown' : `no ${label}`
   const text = String(value)
   if (name === 'day_of_week') return DAYS[Number(value)] ?? text
   if (name === 'hour') return `${text}:00`

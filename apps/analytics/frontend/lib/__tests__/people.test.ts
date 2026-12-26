@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Stitch } from '@/types'
 import {
+  daysIn,
   openThread,
   peopleOf,
   readPeople,
@@ -75,6 +76,33 @@ describe('a thread that starts on another page', () => {
     })
   })
 
+  it('takes the only event of the page as a stitch, not as a condition', () => {
+    const page = { ...ALL, filters: { event_name: '/demo', country: 'FR' } }
+    const filters = { country: 'FR' }
+    expect(sewOn(page, [november])).toEqual({ ...ALL, filters, thread: [november, demo] })
+    expect(sewOn(page, [demo])).toEqual({ ...ALL, filters, thread: [demo] })
+    // A value of the figure is the one of this event, and not of any other.
+    const there: Stitch = { ...iceland, event: '/demo' }
+    expect(sewOn(page, [november, iceland])).toEqual({
+      ...ALL,
+      filters,
+      thread: [november, demo, there],
+    })
+    const several = { ...ALL, filters: { event_name: '/demo|/home' } }
+    expect(sewOn(several, [november])).toEqual({ ...several, thread: [november] })
+  })
+
+  it('counts everybody who did an event, and not only those who did it after the others', () => {
+    const trends: Stitch = { did: '/trends' }
+    const people = writePeople(peopleOf(ALL, [demo]))
+    expect(sewOn({ ...ALL, people }, [trends])).toEqual({ ...ALL, people, thread: [trends] })
+    // A period starts again from its first day.
+    expect(sewOn({ ...ALL, people }, [november, trends])).toEqual({
+      ...ALL,
+      thread: [demo, november, trends],
+    })
+  })
+
   it('opens where these people come from', () => {
     const people = writePeople([
       { thread: [iceland] },
@@ -90,12 +118,29 @@ describe('a thread that starts on another page', () => {
   })
 })
 
+describe('the days of a point', () => {
+  it('are those of its unit that the page has', () => {
+    expect(daysIn('2026-11-01', 'month', AUTUMN.range)).toEqual(november)
+    expect(daysIn('2026-09-01', 'month', AUTUMN.range)).toEqual({
+      from: '2026-09-14',
+      to: '2026-09-30',
+    })
+    expect(daysIn('2026-12-07', 'week', AUTUMN.range)).toEqual({
+      from: '2026-12-07',
+      to: '2026-12-13',
+    })
+    expect(daysIn('2026-11-01', 'month', ALL.range)).toEqual(november)
+  })
+})
+
 describe('the words for these people', () => {
   const said = (...people: Followed[]) => saidPeople(people, ALL.range, about)
 
   it('say everything they did', () => {
     expect(said({ thread: [iceland] })).toBe('were in Iceland')
     expect(said({ thread: [demo, iceland] })).toBe('saw /demo and were in Iceland')
+    const there: Stitch = { ...iceland, event: '/demo' }
+    expect(said({ thread: [demo, there] })).toBe('saw /demo and saw it in Iceland')
     expect(said({ thread: [november, demo, stopped] })).toBe(
       'came in November, saw /demo and stopped there'
     )

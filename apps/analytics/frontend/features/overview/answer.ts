@@ -70,6 +70,8 @@ export function curveOf({ rows, before, unit, period, today }: CurveInput) {
       : []
   const values = byUnit(rows, unit)
   return {
+    /** The first day of each one. */
+    names,
     now: names.map((name) => values.get(name) ?? 0),
     before: before && period ? earlierOf(names, before, unit, period) : undefined,
     ...bucketNames(names, unit),

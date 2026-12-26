@@ -1,5 +1,7 @@
 import { Compare } from '@stratif-io/design-system'
 import { Failed } from '@/features/question/components/Failed'
+import { useFollow } from '@/features/question/hooks/useFollow'
+import { daysIn } from '@/lib/people'
 import { unitsFor } from '@/lib/period'
 import type { Granularity } from '@/types'
 import type { useCurve } from '../hooks/useCurve'
@@ -10,6 +12,7 @@ const SHORTER: Record<'day' | 'week', Granularity[]> = { day: ['hour'], week: ['
 /** How the number of the open tab moved, or why it cannot be drawn. */
 export function MeasureCurve({ query, shown, curve, names }: ReturnType<typeof useCurve>) {
   const settings = useSettings()
+  const { sew } = useFollow()
   if (query.error) return <Failed query={query} />
   if (!shown || !curve)
     return (
@@ -30,6 +33,7 @@ export function MeasureCurve({ query, shown, curve, names }: ReturnType<typeof u
 
   // A point is not about the period, as the tab is, but about its own unit.
   const each = measure.says(settings, unit)
+  const { names: starts, ...lines } = curve
   return (
     <>
       {each !== measure.says(settings, 'period') && (
@@ -37,9 +41,14 @@ export function MeasureCurve({ query, shown, curve, names }: ReturnType<typeof u
       )}
       <Compare
         name={`${measure.name} per ${unit}`}
-        {...curve}
+        {...lines}
         format={measure.format}
         names={names}
+        onSelect={
+          measure.isOfAll && unit !== 'hour'
+            ? (at) => sew(daysIn(starts[at], unit, period))
+            : undefined
+        }
         className="flex-1 max-desk:h-[230px] max-desk:flex-none"
       />
     </>

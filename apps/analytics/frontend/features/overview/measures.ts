@@ -23,6 +23,8 @@ export interface Measure {
   shortest?: 'day' | 'week'
   /** It looks at the days before the period: it means nothing without a start. */
   needsStart?: boolean
+  /** It is about everybody who came: they are the people behind a point of its curve. */
+  isOfAll?: boolean
 }
 
 const average = (value: number) => value.toFixed(1)
@@ -42,6 +44,7 @@ export const MEASURES: Measure[] = [
     group: SIZE,
     says: () => 'Everybody who did something, counted once.',
     format: count,
+    isOfAll: true,
   },
   {
     key: 'total_events',
@@ -49,6 +52,7 @@ export const MEASURES: Measure[] = [
     group: SIZE,
     says: () => 'Everything they did.',
     format: count,
+    isOfAll: true,
   },
   {
     key: 'wau',
@@ -65,6 +69,7 @@ export const MEASURES: Measure[] = [
     says: ({ session_timeout_minutes = 30 }) =>
       `Events that follow each other. A visit ends after ${session_timeout_minutes} quiet minutes.`,
     format: count,
+    isOfAll: true,
   },
   {
     key: 'avg_session_duration_sec',
@@ -72,6 +77,7 @@ export const MEASURES: Measure[] = [
     group: VISITS,
     says: () => 'From the first event of a visit to its last one, on average.',
     format: duration,
+    isOfAll: true,
   },
   {
     key: 'avg_events_per_session',
@@ -79,6 +85,7 @@ export const MEASURES: Measure[] = [
     group: VISITS,
     says: () => 'How much people do in one visit, on average.',
     format: average,
+    isOfAll: true,
   },
   {
     key: 'new_users',

@@ -11,6 +11,7 @@ import { useRetention } from '@/features/analytics/retention/hooks/useRetention'
 import { cohortUnit } from '@/features/analytics/retention/units'
 import { PEOPLE } from '@/features/analytics/trends/measures'
 import { useAddressOf, type Question } from '@/features/question/hooks/useAsk'
+import { useFollow } from '@/features/question/hooks/useFollow'
 import { useScope } from '@/features/question/hooks/useScope'
 import { bestUnit } from '@/lib/period'
 import { people } from '@/lib/words'
@@ -59,6 +60,7 @@ function Sources({ analysis }: { analysis: Analysis }) {
 
 function Behavior() {
   const { data, error, isPlaceholderData } = useTopEvents()
+  const { sew } = useFollow()
   const way = useWay({ path: '/trends', words: { measure: PEOPLE.value } })
   const first = data?.[0]
   const answer = error
@@ -66,7 +68,7 @@ function Behavior() {
     : data && (first ? `${people(first.value)} did “${first.name}”` : 'Nothing yet')
   return (
     <Door about="Behavior" answer={answer ?? null} old={isPlaceholderData} {...way}>
-      {first && <Ranks rows={data} />}
+      {first && <Ranks rows={data} onSelect={(did) => sew({ did })} />}
     </Door>
   )
 }

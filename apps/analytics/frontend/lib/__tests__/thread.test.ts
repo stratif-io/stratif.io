@@ -68,6 +68,27 @@ describe('the sentence under each number', () => {
     expect(said(stitch)).toBe(words)
   })
 
+  it.each([
+    [iceland, 'of them did it in Iceland'],
+    [without(iceland), 'of them did not do it in Iceland'],
+    [{ is: 'os', value: 'Linux' }, 'of them did it on Linux'],
+    [{ is: 'referrer', value: 'github.com' }, 'of them did it from github.com'],
+    [{ is: 'referrer', value: null }, 'of them did it directly or from an unknown referrer'],
+    [{ is: 'plan', value: 'Team' }, 'of them did it with plan Team'],
+    [{ is: 'plan', value: null }, 'of them did it with no known plan'],
+  ] satisfies [Stitch, string][])('says what an event had: %j', (stitch, words) => {
+    expect(said({ did: 'signup' }, { ...stitch, event: 'signup' } as Stitch)).toBe(words)
+  })
+
+  it('names the event when the line above does not', () => {
+    const there: Stitch = { ...iceland, event: 'signup' }
+    expect(said(demo, there)).toBe('of them did “signup” in Iceland')
+    expect(said({ did: '/home' }, { ...there, event: '/home' })).toBe('of them saw it in Iceland')
+    expect(title([{ did: 'signup' }, there, stopped], [90, 40, 9, 3], about)).toBe(
+      '3 of the 9 people who did “signup” in Iceland stopped there'
+    )
+  })
+
   it('says what comes after', () => {
     expect(said(demo, trends)).toBe('of them then saw demo.example.com/trends')
     expect(said(demo, without(trends))).toBe(
@@ -88,6 +109,34 @@ describe('the sentence under each number', () => {
     [{ from: '2026-04-21', to: '2026-04-21' }, 'on Apr 21'],
   ])('names the days of %j', (stitch, words) => {
     expect(said(stitch)).toBe(`of them came ${words}`)
+  })
+})
+
+describe('when the days are over', () => {
+  const past = { ...about, until: new Date(2026, 10, 30, 23, 59) }
+
+  it('says until when what came next has been looked at', () => {
+    const said = (...thread: Stitch[]) => saidLine(thread, 40, past)
+    expect(said(demo, without(trends))).toBe(
+      'of them did not see demo.example.com/trends by Nov 30'
+    )
+    expect(said(demo, stopped)).toBe('of them did nothing else by Nov 30')
+    expect(said(returned)).toBe('of them came back on another day by Nov 30')
+    expect(said(without(returned))).toBe('of them did not come back by Nov 30')
+    expect(said(demo, trends)).toBe('of them then saw demo.example.com/trends')
+  })
+
+  it('looks at the days of the thread, which can be over before those of the page', () => {
+    expect(saidLine([may, demo, stopped], 40, past)).toBe('of them did nothing else by May 31')
+    expect(saidLine([may, returned], 40, about)).toBe('of them came back on another day by May 31')
+    const december: Stitch = { from: '2026-12-01', to: '2026-12-26' } // until today
+    expect(saidLine([december, returned], 40, about)).toBe('of them came back on another day')
+  })
+
+  it('says it in the title too', () => {
+    expect(title([demo, without(trends)], [900, 359, 227], past)).toBe(
+      '227 of the 359 people who saw demo.example.com/dashboard did not see demo.example.com/trends by Nov 30'
+    )
   })
 })
 
@@ -186,6 +235,14 @@ describe('what a line has found', () => {
     expect(finding(look, line({}), about)).toBe(
       '30% were in the United States, more than in any other country'
     )
+  })
+
+  it('compares with the others, too, when they are the same', () => {
+    const look = country(row({ is: 'country', value: 'US' }, 59, 126), row(iceland, 25, 50))
+    expect(finding(look, line({ split: demo }), about, [demo])).toBe(
+      '59% were in the United States, against 63% of the 200 others'
+    )
+    expect(finding(look, line({ split: demo }), about, [demo], iceland)).toBe('')
   })
 
   it('says that there is none among the others', () => {

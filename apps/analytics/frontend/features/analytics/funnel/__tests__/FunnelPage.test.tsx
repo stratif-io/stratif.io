@@ -16,7 +16,10 @@ const page = (address = `/funnel?${AUTUMN}`, answers: Record<string, Answer> = {
 const sentence = () => document.querySelector('p')!.textContent
 const word = (name: string | RegExp) => screen.findByRole('button', { name })
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('Funnel', () => {
   it('starts with steps that make sense, and puts them in the address', async () => {
@@ -55,6 +58,27 @@ describe('Funnel', () => {
     const { user } = page(`/funnel?${AUTUMN}&events=Signed+up,Opened+project`)
     await user.click(await word('Step 1: Signed up'))
     expect(screen.queryByRole('button', { name: 'Remove this step' })).not.toBeInTheDocument()
+  })
+
+  it('follows those who got to a step, or stopped before it', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(360)
+    const address = `/funnel?${AUTUMN}&events=Signed+up,Opened+project,Created+project`
+    const follow = async (name: string) => {
+      const { user, words, path, close } = page(address)
+      await user.click(await word(name))
+      const taken = [path(), JSON.parse(words().thread)]
+      close()
+      return taken
+    }
+    const [signed, opened] = [{ did: 'Signed up' }, { did: 'Opened project' }]
+    expect(await follow('Follow the 600 people of this step')).toEqual([
+      '/thread',
+      [signed, opened],
+    ])
+    expect(await follow('Follow the 400 people who stopped here')).toEqual([
+      '/thread',
+      [signed, { ...opened, not: true }],
+    ])
   })
 
   it('remembers the last steps of this connection', async () => {

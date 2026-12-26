@@ -1,5 +1,5 @@
 import { colourAt } from '@stratif-io/design-system'
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { iconsIn, openPage, type Answer } from '@/test/app'
 import { TrendsPage } from '../TrendsPage'
@@ -98,6 +98,56 @@ describe('Trends', () => {
       },
     })
     await title('Completed task comes first, done by 90% of the people')
+  })
+
+  describe('whose people can be followed', () => {
+    const sized = async (address: string, answers?: Record<string, Answer>) => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+      const opened = page(address, answers)
+      await title()
+      return { ...opened, thread: () => JSON.parse(opened.words().thread) }
+    }
+
+    it('takes the people of a value to their thread, with the scope of the page', async () => {
+      const { user, path, words, thread } = await sized(`${SEPTEMBER}&by=plan&f_country=FR`)
+      await user.click(await screen.findByRole('button', { name: 'Team' }))
+      expect([path(), thread()]).toEqual(['/thread', [{ is: 'plan', value: 'Team' }]])
+      expect(words()).toMatchObject({ from: '2026-09-14', to: '2026-10-11', f_country: 'FR' })
+    })
+
+    it('takes those who did an event', async () => {
+      const { user, thread } = await sized(SEPTEMBER)
+      await user.click(await screen.findByRole('button', { name: 'Completed task' }))
+      expect(thread()).toEqual([{ did: 'Completed task' }])
+    })
+
+    it('takes those of a week, with the arrows and Enter', async () => {
+      const { user, thread } = await sized(`${SEPTEMBER}&by=nothing`, {
+        '/api/pivot?week': { data: WEEKS.map((week) => ({ week, count_events: 250 })) },
+      })
+      const figure = await screen.findByRole('group', { name: /arrows read each period/ })
+      act(() => figure.focus())
+      await user.keyboard('{ArrowRight}{ArrowRight}{Enter}')
+      expect(thread()).toEqual([{ from: '2026-09-21', to: '2026-09-27' }])
+    })
+
+    it('has nobody to follow by the hour', async () => {
+      await sized('/trends?from=2026-09-14&to=2026-09-14&per=hour&by=plan', {
+        '/api/pivot?hour_bucket,plan': {
+          data: [{ hour_bucket: '2026-09-14T10', plan: 'Team', count_events: 12 }],
+        },
+      })
+      expect(await screen.findByTitle('Team')).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Team' })).not.toBeInTheDocument()
+    })
+
+    it('has nobody to follow when a value is not known', async () => {
+      const unknown = { data: [{ week: WEEKS[0], plan: null, count_events: 12 }] }
+      await sized(`${SEPTEMBER}&by=plan`, { '/api/pivot?week,plan': unknown })
+      expect(await screen.findByTitle('no plan')).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'no plan' })).not.toBeInTheDocument()
+    })
   })
 
   it('keeps the colours of an answer until the next one is there', async () => {

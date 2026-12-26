@@ -8,7 +8,7 @@ import {
   cutEnds,
   openEnds,
 } from '@/lib/buckets'
-import { allOf, valueName, withArticle, type Property } from '@/lib/conditions'
+import { allOf, isMissing, valueName, withArticle, type Property } from '@/lib/conditions'
 import { iconOf } from '@/lib/icons'
 import { sum } from '@/lib/numbers'
 import type { Period } from '@/lib/period'
@@ -39,6 +39,8 @@ export interface TrendInput {
 /** One value of the split. */
 export interface Line {
   name: string
+  /** What the warehouse calls it. Nothing when it says nothing, or when it has several words. */
+  value?: string
   icon?: IconName
   values: number[]
   total: number
@@ -79,8 +81,14 @@ export function trendOf(input: TrendInput) {
   const series = [...byName]
     .map(([name, rows]): Line => {
       const values = fill(rows)
-      const icon = split ? iconOf(split, rows[0][split.name]) : undefined
-      return { name, icon, values, total: totalOf.get(name) ?? sum(values) }
+      const [said, ...others] = new Set(split ? rows.map((row) => row[split.name]) : [])
+      return {
+        name,
+        value: others.length || isMissing(said) ? undefined : String(said),
+        icon: split ? iconOf(split, said) : undefined,
+        values,
+        total: totalOf.get(name) ?? sum(values),
+      }
     })
     .filter((line) => line.total)
     .sort((a, b) => b.total - a.total)

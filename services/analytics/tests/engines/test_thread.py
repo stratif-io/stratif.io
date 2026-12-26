@@ -196,6 +196,17 @@ def test_a_value_that_no_event_has_is_unknown(pull):
     assert pull({**is_(None), "not": True})["people"] == 17
 
 
+def test_a_value_can_be_the_one_of_an_event(pull):
+    """Eve saw the demo in the US, then came home from a country that nobody knows."""
+    home = {"did": "home"}
+    assert pull(home, is_(US))["people"] == 3
+    line = pull(home, {**is_(US), "event": "home"})
+    assert (line["people"], line["others"]) == (2, 16)
+    assert pull(home, {**is_(US), "event": "home", "not": True})["people"] == 16
+    assert pull(home, {**is_(None), "event": "home"})["people"] == 2
+    assert pull({**is_(None), "event": "trends"})["people"] == 0
+
+
 def test_people_come_back_on_another_day(pull):
     line = pull()
     returned, not_returned = {"returned": True}, {"returned": True, "not": True}

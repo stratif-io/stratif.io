@@ -393,8 +393,8 @@ export interface QueryStudioResponse {
  */
 export type Stitch = { not?: boolean } & (
   | { did: string }
-  /** `null`: nobody has said it. */
-  | { is: string; value: string | null }
+  /** `null`: nobody has said it. With an `event`, it is what this event had. */
+  | { is: string; value: string | null; event?: string }
   /** Both days are in it. */
   | { from: string; to: string }
   /** Nothing else after the last event of the thread. */
