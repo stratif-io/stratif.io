@@ -89,7 +89,7 @@ FROM tracks
 WHERE _PARTITIONTIME >= @first_day
 ```
 
-Some questions need more days than those that you see. The app starts with the days of the last two years and the events of the last twelve months, to give you the choice. **Cohorts**, **Sources**, **Lifecycle**, **New people** and the page of a person read everything: they look for the first event of each person. To set a limit for the whole day, create a [custom quota](https://docs.cloud.google.com/bigquery/docs/custom-quotas) in Google Cloud.
+Some questions need more days than those that you see. The app starts with the days of the last two years and the events of the last twelve months, to give you the choice. **Cohorts**, **Sources**, **Lifecycle** and the page of a person read everything, and so do the measures **New people**, **Returning people** and **Back after a break**: they need what somebody did before. To set a limit for the whole day, create a [custom quota](https://docs.cloud.google.com/bigquery/docs/custom-quotas) in Google Cloud.
 
 So the export of Google Analytics is worth a change. With a table for each day, and a year of them, opening the Overview reads at least 20 GB, even for a small site: the free TiB is 50 times that. Let BigQuery copy them every night into one table that is cut by day, where the 10 MB are for the whole question. Choose **Edit the query** to see the query that stratif.io found, and make a [scheduled query](https://docs.cloud.google.com/bigquery/docs/scheduling-queries) of it, with your first day in the place of `@first_day` and `CURRENT_DATE()` in the place of `@last_day`:
 

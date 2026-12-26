@@ -1,12 +1,16 @@
 """What only BigQuery has: a table for each day, and records inside a row."""
 
 import json
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Iterator
 
 import pytest
 from google.cloud.bigquery import TimePartitioning
 
+from services.analytics.analyses import ANALYSES
+from services.analytics.api.mission_control import SUPPORTED_METRICS
 from services.analytics.backends.bigquery.connection import Connection
+from services.analytics.main import app
 
 pytestmark = pytest.mark.xdist_group("bigquery")
 
@@ -132,6 +136,67 @@ def test_only_the_tables_of_the_period_are_read(count, days, first, last, events
     """``lost`` is of these days, and in the table of another year."""
     assert count(days, start_date=first, end_date=last) == events
     assert count(days) == 5
+
+
+# Beside its period, what a page has to be told.
+WORDS = {"event": "visit", "property": "event_name", "unit": "week"}
+NEEDED = {"measures": "count_events", "events": "visit,order"}
+# They need what somebody did before, whenever it was.
+READ_EVERYTHING = {
+    *("retention", "raw/sessions", "sessions/summary"),
+    *("analyses/lifecycle", "analyses/sources"),
+    *(f"mission-control/metric {who}" for who in ("new_users", "returning_users")),
+    "mission-control/trend new_users",
+    *(f"mission-control/{one} resurrected_users" for one in ("metric", "trend")),
+}
+
+
+def _pages_with_a_period() -> Iterator[tuple[str, dict[str, str]]]:
+    """As the API describes them: a new page is tried too."""
+    for path, ways in app.openapi()["paths"].items():
+        page = path.removeprefix("/api/")
+        names = {one["name"] for one in ways.get("get", {}).get("parameters", [])}
+        if "start_date" not in names:
+            continue
+        if "metric" in names:
+            for metric in sorted(SUPPORTED_METRICS):
+                yield f"{page} {metric}", {"metric": metric}
+        elif "id" in names:
+            for id, analysis in ANALYSES.items():
+                asked = {name: one.kind for name, one in analysis.words.items()}
+                # A kind that is not here has an answer of its own.
+                words = {
+                    name: WORDS[one] for name, one in asked.items() if one in WORDS
+                }
+                yield page.format(id=id), words
+        else:
+            yield page, {name: NEEDED[name] for name in NEEDED if name in names}
+
+
+@pytest.mark.parametrize(
+    ("page", "asked"),
+    [pytest.param(*one, id=one[0]) for one in _pages_with_a_period()],
+)
+def test_a_page_leaves_out_the_other_days(api, days, monkeypatch, page, asked):
+    """The numbers stay right without this. The bill does not."""
+    read: list[str] = []
+    ask = Connection.ask
+
+    def ask_and_say(self, query, params=None):
+        read.extend(
+            re.findall(r"FORMAT_DATE\('%Y%m%d', '(.+?)'\)", self._whole(query, params))
+        )
+        return ask(self, query, params)
+
+    monkeypatch.setattr(Connection, "ask", ask_and_say)
+    # What was asked before is not asked again.
+    assert api.patch(f"/api/connections/{days}", json={}).status_code == 200
+    period = {"start_date": "2024-06-10", "end_date": "2024-06-16"}
+    params = {"connection_id": days, **period, **asked}
+    answer = api.get(f"/api/{page.split()[0]}", params=params)
+    assert answer.status_code == 200, answer.text
+    # At most the week before, to compare, and the 30 days before each of its days.
+    assert (min(read) < "2024-05-04") == (page in READ_EVERYTHING), read
 
 
 @pytest.mark.parametrize(

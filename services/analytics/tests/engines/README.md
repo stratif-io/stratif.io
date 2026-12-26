@@ -33,8 +33,9 @@ a single engine.
 - `test_unknown_database.py`, `test_misleading_database.py`, `test_tracking_database.py`:
   what the search guesses of a shop, of names that say something else, and of a table
   that names its events.
-- `test_bigquery_tables.py`: a table for each day, records inside a row, and only the
-  days of the question.
+- `test_bigquery_tables.py`: a table for each day, records inside a row, and pages that
+  only read the days of the question. A page that has a period is there by itself: if it
+  needs more words than its period, say them in `NEEDED`.
 - `test_silence.py`: a warehouse that does not answer slows nobody else down.
 - `test_connection.py`, `test_dialect.py`, `test_queries.py`, `test_schema.py`:
   the backend classes alone. Databricks is imitated by `databricks_stub.py`.
@@ -68,9 +69,12 @@ It knows nothing of the bill: what a query reads, the limit, the plan that is fr
 tables that are cut by days. It also takes any key. What we send to Google for all this,
 and what we make of the answers, is in `test_backends_bigquery.py`, on a small server that
 says what a test wants it to say. How the days of a question reach the table is in
-`test_bigquery_period.py`.
+`test_bigquery_period.py`: they are read in the SQL of the page, and a condition that is
+not understood costs the whole history.
 
 So run the tests on a real project after a change in this backend: fill in `bigquery` in
 `connections.yaml`, with the key of an account that has the roles **BigQuery Job User** and
 **BigQuery Data Editor** on a project made for this. They create the same tables, and
-datasets that start with `test_`, and drop them at the end.
+datasets that start with `test_`, and drop them at the end. The project needs a billing
+account: [without one](https://docs.cloud.google.com/bigquery/docs/sandbox), Google refuses
+to insert rows.
