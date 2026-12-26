@@ -159,6 +159,25 @@ class TestDatabricksTables:
         columns = [ColumnInfo("id", "bigint"), ColumnInfo("day", "date")]
         assert backend.read_tables(conn) == [TableInfo("orders", columns)]
 
+    def test_two_fields_with_the_same_name_are_two_properties(self, backend):
+        kind = "struct<device:struct<name:string>,page:struct<name:string,views:int>>"
+        answers = {
+            "SELECT current_catalog(), current_database()": [("main", "web")],
+            "SHOW TABLES IN `main`.`web`": [("web", "events", False)],
+            "DESCRIBE TABLE `main`.`web`.`events`": [("about", kind, None)],
+        }
+        conn, cursor = _make_conn()
+        cursor.execute.side_effect = lambda sql, _=None: setattr(cursor, "asked", sql)
+        cursor.fetchall.side_effect = lambda: answers[cursor.asked]
+        cursor.fetchone.side_effect = lambda: answers[cursor.asked][0]
+        found = backend.detect_schema(conn, None)
+        assert found.events_table == "main.web.events"
+        assert found.proposed_custom_properties == [
+            {"name": "device.name", "path": "about.device.name", "type": "string"},
+            {"name": "page.name", "path": "about.page.name", "type": "string"},
+            {"name": "page.views", "path": "about.page.views", "type": "number"},
+        ]
+
 
 class TestDatabricksCTE:
     def test_build_events_cte_uses_except(self, backend):
@@ -180,8 +199,10 @@ class TestDatabricksSQLFragments:
     def test_cast_to_text_uses_string(self, backend):
         assert "STRING" in backend.cast_to_text("x").upper()
 
-    def test_json_extract_uses_get_json_object(self, backend):
-        assert "get_json_object" in backend.json_extract_string("p", "k").lower()
+    def test_a_key_is_read_by_its_exact_name(self, backend):
+        """After a dot, Databricks does not look at the capitals of a STRING."""
+        read = backend.json_extract_string("`p`", "page.first-title")
+        assert read == "TRY_CAST(`p`:['page']['first-title'] AS STRING)"
 
     def test_epoch_diff_seconds_uses_unix_timestamp(self, backend):
         assert "unix_timestamp" in backend.epoch_diff_seconds("a", "b").lower()
@@ -206,11 +227,6 @@ class TestDatabricksSQLFragments:
     def test_date_diff_days_with_alias(self, backend):
         result = backend.date_diff_days("a", "b")
         assert "DATEDIFF" in result.upper() or "TIMESTAMPDIFF" in result.upper()
-
-    def test_json_extract_string(self, backend):
-        result = backend.json_extract_string("v", "key")
-        assert "v" in result and "key" in result
-        assert "get_json_object" in result.lower() or ":" in result
 
     def test_build_events_cte_no_exclude(self, backend):
         cte = backend.build_events_cte("raw", "uid", "ts", "action", [])
