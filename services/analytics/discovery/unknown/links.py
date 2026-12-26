@@ -5,6 +5,7 @@ column that two tables share ("badge"), and the first rows confirm it.
 """
 
 from collections import deque
+from collections.abc import Container, Iterator
 from dataclasses import dataclass
 
 from services.analytics.discovery.tables import Table, Tables, last_name
@@ -12,6 +13,8 @@ from services.analytics.discovery.unknown import names
 
 # From the hours to a person: hours, contract, application, worker, user.
 FAR = 4
+# Of all the columns that two tables share, those that are worth a look.
+MANY_SHARED = 200
 
 
 @dataclass(frozen=True)
@@ -33,8 +36,15 @@ class Links:
             **{nouns[name].split()[-1]: name for name in tables if self._keys[name]},
             **{nouns[name]: name for name in tables if self._keys[name]},
         }
-        self._links = {name: self._links_of(name) for name in tables}
         self._shared: dict[str, set[str]] = {}
+        self._links: dict[str, list[Link]] = {name: [] for name in tables}
+        self._add([(name, link) for name in tables for link in self._declared(name)])
+        said = [(name, link) for name in tables for link in self._said_in(name)]
+        self._add(self._true(said))
+
+    def _add(self, found: list[tuple[str, Link]]) -> None:
+        for name, link in self._to_one_row(found):
+            self._links[name].append(link)
 
     def key(self, table: str) -> str | None:
         """The column that tells the rows of a table apart, by its name."""
@@ -46,8 +56,18 @@ class Links:
             table, set()
         )
 
-    def paths_to(self, target: str) -> dict[str, list[Link]]:
-        """The shortest way from every table that leads to this one."""
+    def paths(self) -> dict[str, dict[str, list[Link]]]:
+        """To each table with a key, the shortest way from every one that leads to it."""
+        paths = {name: self._paths_to(name) for name, key in self._keys.items() if key}
+        shared = [one for name in paths for one in self._shared_with(name, paths[name])]
+        likely = sorted(shared, key=self._is_unlikely)[:MANY_SHARED]
+        for name, link in self._to_one_row(self._true(likely)):
+            if name not in paths[link.table]:
+                paths[link.table][name] = [link]
+                self._shared.setdefault(name, set()).add(link.column)
+        return paths
+
+    def _paths_to(self, target: str) -> dict[str, list[Link]]:
         paths: dict[str, list[Link]] = {target: []}
         waiting = deque([target])
         while waiting:
@@ -60,7 +80,6 @@ class Links:
                 if link := next((one for one in links if one.table == near), None):
                     paths[table] = [link, *paths[near]]
                     waiting.append(table)
-        self._add_shared_columns(target, paths)
         return paths
 
     def same(self, left: Table, column: str, right: Table, key: str) -> str:
@@ -87,51 +106,63 @@ class Links:
                 return column
         return None
 
-    def _links_of(self, name: str) -> list[Link]:
-        table = self._tables.table(name, "t")
-        links = []
-        for column, (target, key) in table.info.links.items():
-            link = Link(column.lower(), last_name(target), key.lower())
-            if link.table in self._tables and self._is_unique(link):
-                links.append(link)
-        declared = {link.column for link in links}
+    def _declared(self, name: str) -> Iterator[Link]:
+        """What the foreign keys say."""
+        declared = self._tables.table(name, "t").info.links
+        for column, (target, key) in declared.items():
+            if last_name(target) in self._tables:
+                yield Link(column.lower(), last_name(target), key.lower())
+
+    def _said_in(self, name: str) -> Iterator[Link]:
+        """What the names of the columns say: ``customer_id``."""
+        table, declared = self._tables.table(name, "t"), self.columns(name)
         for column in table:
             target = self._named.get(names.pointed_at(table.name_of(column)))
             if target and target != name and column not in declared:
-                link = Link(column, target, str(self._keys[target]))
-                if self._is_true(name, link) and self._is_unique(link):
-                    links.append(link)
-        return links
+                yield Link(column, target, str(self._keys[target]))
 
-    def _is_unique(self, link: Link) -> bool:
-        """Otherwise a row counts once for each row that it leads to."""
-        return self._tables.is_unique(link.table, link.key)
-
-    def _add_shared_columns(self, target: str, paths: dict[str, list[Link]]) -> None:
+    def _shared_with(
+        self, target: str, known: Container[str]
+    ) -> Iterator[tuple[str, Link]]:
         """The people have a badge, and so does each row of the door."""
         table = self._tables.table(target, "o")
+        # What leads to somebody else is not their badge.
+        others = set() if self._nouns[target] in names.PEOPLE else self.columns(target)
         for column, sample in self._tables.sample(target).items():
             is_unique = 1 < sample.values == sample.filled
-            if not is_unique or column == "id" or names.is_date(table.name_of(column)):
+            is_other = names.is_own(column) or names.is_date(table.name_of(column))
+            if not is_unique or is_other or column in others:
                 continue
-            link = Link(column, target, column)
             for name in self._tables:
-                if name in paths or column not in self._tables.table(name, "t"):
-                    continue
-                if self._is_true(name, link) and self._is_unique(link):
-                    paths[name] = [link]
-                    self._shared.setdefault(name, set()).add(column)
+                if name not in known and column in self._tables.table(name, "t"):
+                    yield name, Link(column, target, column)
 
-    def _is_true(self, name: str, link: Link) -> bool:
-        """Whether most of the first rows find what they lead to."""
+    def _is_unlikely(self, shared: tuple[str, Link]) -> tuple[bool, bool]:
+        """Somebody uses the badge more than once, and is a "user" rather than a "door"."""
+        name, link = shared
+        seen = self._tables.sample(name)[link.column]
+        return self._nouns[link.table] not in names.PEOPLE, seen.values == seen.filled
+
+    def _to_one_row(self, found: list[tuple[str, Link]]) -> list[tuple[str, Link]]:
+        """Otherwise a row counts once for each row that it leads to."""
+        unique = self._tables.unique((link.table, link.key) for _, link in found)
+        return [one for one in found if (one[1].table, one[1].key) in unique]
+
+    def _true(self, guesses: list[tuple[str, Link]]) -> list[tuple[str, Link]]:
+        """Those where most of the first rows find what they lead to."""
+        asked = [question for guess in guesses for question in self._rows_of(*guess)]
+        counts = [count for (count,) in self._tables.answers(asked)]
+        found = zip(guesses, counts[::2], counts[1::2], strict=True)
+        return [guess for guess, some, rows in found if 2 * some > rows]
+
+    def _rows_of(self, name: str, link: Link) -> tuple[str, str]:
+        """The first rows that find what they lead to, then all the first rows.
+
+        Snowflake only takes ``IN (SELECT …)`` in a WHERE.
+        """
         table = self._tables.table(name, "t")
-        value, key = self._alike(
-            table, link.column, self._tables.table(link.table, "o"), link.key
-        )
-        found, all_rows = self._tables.rows(
-            f"SELECT SUM(CASE WHEN {value} IN "
-            f"(SELECT {key} FROM {self._tables.table(link.table, 'o')}) "
-            f"THEN 1 ELSE 0 END), COUNT(*) FROM (SELECT * FROM {table} "
-            f"WHERE {table[link.column]} IS NOT NULL LIMIT 1000) AS t"
-        )[0]
-        return 2 * (found or 0) > all_rows
+        other = self._tables.table(link.table, "o")
+        value, key = self._alike(table, link.column, other, link.key)
+        known = f"SELECT * FROM {table} WHERE {table[link.column]} IS NOT NULL"
+        rows = f"COUNT(*) FROM ({known} LIMIT 1000) AS t"
+        return f"{rows} WHERE {value} IN (SELECT {key} FROM {other})", rows

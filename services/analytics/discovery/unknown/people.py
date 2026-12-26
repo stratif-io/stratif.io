@@ -39,6 +39,7 @@ def ask_people(base: Base, ask: Ask) -> People | None:
     found = {people.table or people.column: people for people in _crowds(base)}
     if not found:
         return None
+    base.count_together((one.table, "") for one in found.values() if one.table)
     options = [
         Option(value=name, label=name, detail=_detail(base, people))
         for name, people in found.items()
@@ -50,19 +51,18 @@ def _crowds(base: Base) -> list[People]:
     """The tables that many others lead to, the likeliest first, then the columns."""
     dated = {name for name in base.tables if base.dates(name)}
     crowds = []
-    for name in base.tables:
-        if not (key := base.links.key(name)):
-            continue
-        said, paths = base.nouns[name], base.links.paths_to(name)
+    for name, paths in base.links.paths().items():
+        said, key = base.nouns[name], str(base.links.key(name))
         near = sum(table in dated and len(path) == 1 for table, path in paths.items())
         is_named = said in names.PEOPLE
         is_likely = near > 1 or (is_named and (near or name in dated))
-        # With two rows for one person, what they do would count twice.
-        if is_likely and base.tables.is_unique(name, key):
+        if is_likely:
             rank = names.PEOPLE.index(said) if is_named else 0
             crowds.append((not is_named, -near, rank, People(name, key, paths)))
     crowds.sort(key=lambda crowd: crowd[:3])
-    tables = [people for *_, people in crowds]
+    # With two rows for one person, what they do would count twice.
+    unique = base.tables.unique((one.table, one.column) for *_, one in crowds)
+    tables = [one for *_, one in crowds if (one.table, one.column) in unique]
     linked = {table for people in tables for table in people.paths}
     columns = Counter(
         column
