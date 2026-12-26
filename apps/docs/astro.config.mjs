@@ -50,6 +50,7 @@ export default defineConfig({
                   slug: "analytics/asking-a-question",
                 },
                 { label: "Overview", slug: "analytics/overview" },
+                { label: "Thread", slug: "analytics/thread" },
                 { label: "Trends", slug: "analytics/trends" },
                 { label: "Funnel", slug: "analytics/funnel" },
                 { label: "Cohorts", slug: "analytics/retention" },

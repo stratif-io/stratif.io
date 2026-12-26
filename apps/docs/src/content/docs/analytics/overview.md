@@ -38,6 +38,8 @@ Click a number to see how it moved. The page starts with five of them. **Measure
 
 The 30 minutes, the 30 days and the 4 days are [settings of the connection](/analytics/connecting-a-warehouse/#advanced-options).
 
+For the numbers that are about everybody, a click on a point follows the people of that day, week or month in a [thread](/analytics/thread/). **Follow these people**, under the answer, starts from all of them.
+
 On the chart, each point is the number of its own day, week or month. For **People who left** by week, a point counts the people who were here the week before, and not in that week. The same person can be in several points, so they do not add up to the number above.
 
 ## One answer for each section
@@ -45,6 +47,6 @@ On the chart, each point is the number of its own day, week or month. For **Peop
 Under the chart, the sections of the menu each have an answer already. Click one to open its page:
 
 - **Audience**: where new people come from, with the [sources](/analytics/more-questions/#sources)
-- **Behavior**: the events that most people did, which lead to the [trends](/analytics/trends/)
+- **Behavior**: the events that most people did, which lead to the [trends](/analytics/trends/). Click one of them to follow its people
 - **Conversion**: where people stop in a [funnel](/analytics/funnel/): the last one you looked at, or one made from your own events
 - **Retention**: how many people come back, with the [cohorts](/analytics/retention/) of those who arrived in the period

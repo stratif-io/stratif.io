@@ -23,6 +23,8 @@ a single engine.
 - `test_trend.py`: each line of Mission Control. A point is the number of its day, week
   or month alone.
 - `test_paths.py`, `test_visits.py`: what people do next, and when a visit ends.
+- `test_thread.py`: the people that each click keeps, one click after the other, and the
+  same people on every page.
 - `test_properties.py`: events that lack a property, texts that are not numbers.
 - `analyses/`: each question of `analyses/standard/` on a small story, and the same
   answer on every engine.

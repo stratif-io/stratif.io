@@ -35,9 +35,15 @@ Click **all countries** to keep only some of them. The menu starts with the most
 
 The **+** at the end of the sentence adds a condition on any other property of your events, or on the event itself. Several values of one property mean "one of these". Several conditions mean "all of these at once".
 
+## Only some people
+
+A question can also be about some people: "among those who **did “AddToCart” and did not do “PurchaseCompleted” afterwards**". You choose them with a [thread](/analytics/thread/), and every page then only speaks of them.
+
+This is not a condition. **On mobile** counts what was done on a phone. Among those who **were on mobile**, you also see what the same people did on their computer.
+
 ## Your words follow you
 
-The period, the unit and the conditions stay the same from one page to the next.
+The period, the unit, the conditions and the people stay the same from one page to the next.
 
 They are also in the address of the page. Keep it in your bookmarks, or send it to someone who can open your stratif.io: they see the same question.
 

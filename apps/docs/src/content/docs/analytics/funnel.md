@@ -34,6 +34,10 @@ The time starts at the first time somebody did the first step in the period.
 
 Change a condition and look at what moves: the same funnel in France, then in Germany. The address keeps each question, so you can open them in two tabs.
 
+## Who stopped, and who did not
+
+Click the number of a step, or the people who stopped before it. Their [thread](/analytics/thread/) says who they are, what they did next, and what makes them different from those who went on.
+
 ## What they did instead
 
 The button under the answer opens the [paths](/analytics/paths/) between the first step and the last: every way that people took to get there.
