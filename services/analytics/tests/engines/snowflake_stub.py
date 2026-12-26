@@ -198,7 +198,11 @@ def refused(sql: str) -> list[str]:
     return [
         refusal
         for statement in parsed(sql)
-        for rule in (_steps_that_read_themselves, _intervals_alone)
+        for rule in (
+            _steps_that_read_themselves,
+            _intervals_alone,
+            _subqueries_out_of_place,
+        )
         for refusal in rule(statement)
     ]
 
@@ -227,6 +231,18 @@ def _intervals_alone(statement: exp.Expr) -> Iterator[str]:
     for interval in statement.find_all(exp.Interval):
         if not isinstance(interval.parent, exp.Add | exp.Sub):
             yield f"unexpected {interval.sql('snowflake')}"
+
+
+def _subqueries_out_of_place(statement: exp.Expr) -> Iterator[str]:
+    """« EXISTS, ANY / ALL, and IN subqueries in WHERE clauses », and nowhere else.
+
+    https://docs.snowflake.com/en/user-guide/querying-subqueries
+    """
+    for test in statement.find_all(exp.In, exp.Exists):
+        reads = isinstance(test, exp.Exists) or test.args.get("query")
+        clause = test.find_ancestor(exp.Where, exp.Select)
+        if reads and not isinstance(clause, exp.Where):
+            yield "Unsupported subquery type cannot be evaluated"
 
 
 @cache

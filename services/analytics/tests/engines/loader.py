@@ -145,10 +145,12 @@ def drop_table(backend: DatabaseBackend, conn: Any, table: str) -> None:
 
 def steps(engine: str, script: str) -> list[str]:
     """The statements of a script, as this engine wants them."""
+    if engine in ("snowflake", "databricks"):
+        # Their reference knows NOT NULL, and no NULL after a type.
+        script = re.sub(r"\b(VARCHAR|TIMESTAMP|INTEGER|FLOAT) NULL\b", r"\1", script)
     if engine == "databricks":
-        # No text without a length but STRING, no NULL after a type, and typed dates.
+        # No text without a length but STRING, and typed dates.
         script = re.sub(r"\bVARCHAR\b", "STRING", script)
-        script = re.sub(r"\b(STRING|TIMESTAMP|INTEGER|FLOAT) NULL\b", r"\1", script)
         script = re.sub(r"'(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)'", r"TIMESTAMP'\1'", script)
         script = re.sub(r"'(\d{4}-\d\d-\d\d)'", r"DATE'\1'", script)
     return [step for step in script.split(";") if step.strip()]

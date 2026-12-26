@@ -31,7 +31,7 @@ BROKEN = """
 """
 BROKEN_BY_ENGINE = {
     "postgresql": "CREATE VIEW broken AS SELECT 1 / 0 AS id",
-    "snowflake": "CREATE VIEW broken AS SELECT CAST('one' AS INTEGER) AS id",
+    "snowflake": "CREATE VIEW broken AS SELECT event_name::INTEGER AS id FROM users",
 }
 
 
