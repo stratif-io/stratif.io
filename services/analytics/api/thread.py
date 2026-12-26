@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from services.analytics.core.auth import get_current_user
 from services.analytics.services import get_analytics_db
 from services.analytics.services.analytics_db import AnalyticsDatabase
-from services.analytics.threads import follow, main_properties, read_thread
+from services.analytics.threads import follow, main_properties, read_stitches
 
 router = APIRouter(
     prefix="/api", tags=["thread"], dependencies=[Depends(get_current_user)]
@@ -37,6 +37,6 @@ def get_thread(
     properties = main_properties(db)
     if look and look not in properties:
         properties.append(look)
-    stitches = read_thread(thread)
+    stitches = read_stitches(thread)
     conditions = json.loads(filters or "{}")
     return follow(db, stitches, start_date, end_date, conditions, properties)

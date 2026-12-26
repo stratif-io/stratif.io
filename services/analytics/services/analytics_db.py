@@ -1,6 +1,7 @@
 """Analytics database wrapper for stratif.io Analytics."""
 
 import contextlib
+import re
 from datetime import datetime
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
@@ -51,14 +52,41 @@ class AnalyticsDatabase:
         self._resurrection_window_days: int = resurrection_window_days
         self._power_user_threshold_days: int = power_user_threshold_days
         self._events_cte: str | None = events_cte
+        # What keeps the events of some people only. Everybody's when it is None.
+        self.people: tuple[str, str, list] | None = None
         self._available_columns: frozenset[str] | None = available_columns
         self._pooled: bool = False
         self._pool_key: tuple | None = None
         self._pool_factory: Callable[[], Any] | None = None
 
+    @property
+    def everybody(self) -> str:
+        """The events of the connection, as they are written after FROM."""
+        source = self._events_cte or self._backend.table_expr("events")
+        return f"(SELECT * FROM {source} AS source) AS everybody"
+
+    def only(self, steps: str, people: str, values: list) -> None:
+        """From now on, every query only finds the events of some people.
+
+        ``people`` is a query that gives them, from the ``steps`` before it.
+        """
+        self.people = steps, people, values
+
+    def _on_events(self, query: str, params: list | None) -> tuple[str, list | None]:
+        """The query, with what ``events`` means in it."""
+        if not self.people:
+            if self._events_cte:
+                query = self._backend.prepend_events_cte(self._events_cte, query)
+            return query, params
+        steps, people, values = self.people
+        theirs = f"(SELECT * FROM {self.everybody} WHERE user_id IN ({people}))"
+        query = self._backend.prepend_events_cte(theirs, query)
+        rest = re.sub(r"^\s*WITH\s", "", query, count=1, flags=re.IGNORECASE)
+        joined = f"{steps}, {rest}" if rest != query else f"{steps} {query}"
+        return f"WITH {joined}", [*values, *(params or [])]
+
     def execute(self, query: str, params: list | None = None) -> list[tuple]:
-        if self._events_cte:
-            query = self._backend.prepend_events_cte(self._events_cte, query)
+        query, params = self._on_events(query, params)
         if settings.log_sql:
             log.debug(
                 "sql_query",
@@ -96,8 +124,7 @@ class AnalyticsDatabase:
         On a connection of its own: what somebody sets is not for the other pages, and
         they do not wait for a long query.
         """
-        if self._events_cte:
-            query = self._backend.prepend_events_cte(self._events_cte, query)
+        query, params = self._on_events(query, params)
         if not (self._pooled and self._pool_factory):
             return self._backend.execute_with_columns(self._conn, query, params)
         with contextlib.closing(self._pool_factory()) as conn:

@@ -20,7 +20,14 @@ router = APIRouter(
 )
 
 UNITS = ("day", "week", "month", "quarter", "year")
-EVERY_QUESTION = {"connection_id", "start_date", "end_date", "filters", "unit"}
+EVERY_QUESTION = {
+    "connection_id",
+    "people",
+    "start_date",
+    "end_date",
+    "filters",
+    "unit",
+}
 
 
 @router.get("/analyses")

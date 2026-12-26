@@ -252,3 +252,109 @@ def test_it_gives_the_same_answer_as_on_duckdb(thread, pull, reference):
     )
     assert answer.pop("sql") and expected.pop("sql")
     assert answer == expected
+
+
+# ── The same people, on the other pages ──────────────────────────────────────
+
+LOST = json.dumps({"thread": [{"did": "demo"}, NOT_TRENDS]})  # Cat and Eve
+PAGES = {
+    "users": ({}, lambda page: page["total"]),
+    "raw/events": ({}, lambda page: len({row["user_id"] for row in page["data"]})),
+    "pivot": (
+        {"measures": "unique_users"},
+        lambda page: page["data"][0]["unique_users"],
+    ),
+    "path-funnel": ({"events": "demo,home"}, lambda page: page["data"][0]["users"]),
+    "mission-control/metric": (
+        {"metric": "unique_users"},
+        lambda page: page["current"],
+    ),
+    "analyses/habits": (
+        {"unit": "day"},
+        lambda page: sum(row[1] for row in page["rows"]),
+    ),
+    "thread": ({}, lambda page: page["people"]),
+}
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_every_page_can_be_about_the_people_of_a_thread(page, ask):
+    question, people = PAGES[page]
+    everybody = people(ask(page, **question))
+    lost = people(ask(page, people=LOST, **question))
+    assert (everybody, lost) == ((4 if page == "path-funnel" else 18), 2)
+
+
+def test_these_people_are_those_of_the_days_and_the_conditions_of_the_thread(ask):
+    def names(people: dict, **asked: str) -> list[str]:
+        page = ask("users", people=json.dumps(people), **asked)
+        return sorted(row["user_id"] for row in page["data"])
+
+    october = {"from": "2026-10-01", "to": "2026-10-31"}
+    assert names({**october, "thread": [{"did": "demo"}]}) == ["ann", "cat"]
+    assert names({**october, "filters": {"country": "US"}}) == ["cat"]
+    # The page has its own days: Bob came in October, and again in November.
+    november = {"start_date": "2026-11-01", "end_date": "2026-11-30"}
+    assert names(october, **november) == ["bob"]
+
+
+def test_the_sql_page_reads_the_events_of_these_people(api, connection):
+    answer = api.post(
+        "/api/query-studio/execute",
+        params={"connection_id": connection, "people": LOST},
+        json={"sql": "SELECT COUNT(DISTINCT user_id) FROM events"},
+    ).json()
+    assert answer["rows"] == [[2]]
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        {"thread": "not a list"},
+        {"thread": '[{"did": "demo", "and": "more"}]'},
+        {"thread": '[{"is": "no such property", "value": "x"}]'},
+        {"people": '{"from": "yesterday"}'},
+        {"people": "[]"},
+    ],
+)
+def test_what_is_not_a_thread_is_refused(asked, api, connection):
+    response = api.get("/api/thread", params={"connection_id": connection, **asked})
+    assert response.status_code == 400, response.text
+
+
+TABLE = """
+    CREATE TABLE events (user_id VARCHAR, timestamp TIMESTAMP, event_name VARCHAR,
+        person VARCHAR, look VARCHAR, value VARCHAR, kept VARCHAR) {end};
+    INSERT INTO events VALUES
+        ('ann', '2026-01-05 09:00:00', 'visit', 'a', 'b', 'c', 'd'),
+        ('bob', '2026-01-06 09:00:00', 'visit', 'a', 'b', 'c', 'd'),
+        ('bob', '2026-01-06 09:05:00', 'buy', 'a', 'b', 'c', 'd')
+"""
+
+
+def test_the_names_of_the_table_and_of_its_columns_do_not_matter(api, filled, engine):
+    end = "ENGINE = Memory" if engine == "clickhouse" else ""
+    connection = filled(engine, TABLE.format(end=end))
+    # Snowflake turns the names of a table into capitals.
+    stored = str.upper if engine == "snowflake" else str
+    schema = {
+        "user_id_field": stored("user_id"),
+        "timestamp_field": stored("timestamp"),
+        "event_name_field": stored("event_name"),
+        "events_table": stored("events"),
+        "custom_properties": [
+            {"name": one, "path": stored(one), "type": "string"}
+            for one in ("person", "look", "value", "kept")
+        ],
+    }
+    saved = api.put(f"/api/connections/{connection}/schema", json=schema)
+    assert saved.status_code == 200, saved.text
+
+    asked = {"connection_id": connection}
+    buyers = [{"did": "buy"}, {"is": "value", "value": "c"}]
+    thread = {"thread": json.dumps(buyers), "look": "kept"}
+    line = api.get("/api/thread", params={**asked, **thread})
+    assert line.json()["people"] == 1
+    only = {"people": json.dumps({"thread": buyers})}
+    page = api.get("/api/users", params={**asked, **only})
+    assert [row["user_id"] for row in page.json()["data"]] == ["bob"]

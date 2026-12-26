@@ -153,20 +153,19 @@ def _returned(line: Line) -> Look:
 
 
 def _sql(line: Line, looks: Sequence[Look]) -> str:
-    numbers = " UNION ALL ".join(f"SELECT {n} AS look" for n in range(len(looks)))
+    numbers = " UNION ALL ".join(f"SELECT {n} AS line_look" for n in range(len(looks)))
     values = " ".join(
-        f"WHEN look = {n} THEN {look.value}" for n, look in enumerate(looks)
+        f"WHEN line_look = {n} THEN {look.value}" for n, look in enumerate(looks)
     )
     return f"""
-        WITH {", ".join(line.ctes)},
+        WITH {", ".join(line.steps)},
         seen AS (
             SELECT DISTINCT
-                person,
-                {"kept" if line.split else "1"} AS kept,
-                look,
+                line_person,
+                {"line_kept" if line.split else "1"} AS kept,
+                line_look AS look,
                 CASE {values} END AS value
-            FROM {line.name}
-            JOIN events ON user_id = person
+            FROM {line.with_events}
             CROSS JOIN ({numbers}) AS looks
             WHERE {line.within}
         ),
@@ -175,7 +174,7 @@ def _sql(line: Line, looks: Sequence[Look]) -> str:
                 kept,
                 look,
                 value,
-                COUNT(value) OVER (PARTITION BY person, kept, look) AS said
+                COUNT(value) OVER (PARTITION BY line_person, kept, look) AS said
             FROM seen
         ),
         counted AS (

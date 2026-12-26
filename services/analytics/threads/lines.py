@@ -1,15 +1,18 @@
 """The people of a thread, as SQL. Each line keeps a part of the one above.
 
-A line is a CTE with one row per person: who, and the moment from which "next" counts.
-It reads the line above and the events once, so that a long thread stays cheap even
-where a CTE is computed again each time that it is read.
+A line is a step of a query, with one row per person: who, and the moment from which
+"next" counts. It reads the line above and the events once, so that a long thread stays
+cheap even where a step is computed again each time that it is read.
 
 The last lines also have the people to compare with, those that a stitch did not keep:
-``kept`` is 1 for the people of the thread and 0 for these others.
+``line_kept`` is 1 for the people of the thread and 0 for these others.
+
+These columns are next to those of the events: their names start with ``line_``, as no
+other does.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 
 from services.analytics.analyses.asked import Asked
 from services.analytics.threads.stitches import (
@@ -25,44 +28,63 @@ from services.analytics.threads.stitches import (
 
 @dataclass(frozen=True)
 class Line:
-    number: int
     # SQL condition: this event counts.
     within: str
+    # What is written after FROM, and the first word of the name of each step.
+    events: str = "events"
+    word: str = "line"
+    number: int = 0
     # The events already sewn, in their order.
     path: tuple[str, ...] = ()
-    # Has the column ``kept``.
+    # Has the column ``line_kept``.
     split: bool = False
-    ctes: list[str] = field(default_factory=list)
+    # The SQL of this line, after those of the lines above.
+    steps: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:
-        return f"line_{self.number}"
+        return f"{self.word}_{self.number}"
 
     @property
     def since(self) -> str:
         """The moment of the last event sewn, or the first moment of the person."""
-        return f"since_{self.number}"
+        return f"line_since_{self.number}"
 
     @property
     def days(self) -> str:
         """On how many days the person came."""
-        return f"days_{self.number}"
+        return f"line_days_{self.number}"
+
+    @property
+    def with_events(self) -> str:
+        """The people of this line with their events, as it is written after FROM."""
+        return f"{self.name} JOIN {self.events} ON user_id = line_person"
+
+    def then(self, sql: str) -> "Line":
+        return replace(self, steps=(*self.steps, f"{self.name} AS ({sql})"))
 
 
-def lines(asked: Asked, stitches: Sequence[Stitch]) -> Line:
-    """The last line, with the CTE of each one before it."""
+def lines(
+    asked: Asked,
+    stitches: Sequence[Stitch],
+    *,
+    events: str = "events",
+    word: str = "line",
+    compare: bool = True,
+) -> Line:
+    """The last line of a thread."""
     within = f"{asked.in_period} AND {asked.fits}"
-    line = Line(0, within)
-    line.ctes.append(f"""line_0 AS (
+    line = Line(within, events, word)
+    line = line.then(f"""
             SELECT
-                user_id AS person,
+                user_id AS line_person,
                 MIN(timestamp) AS {line.since},
                 COUNT(DISTINCT DATE(timestamp)) AS {line.days}
-            FROM events
+            FROM {events}
             WHERE {within} AND user_id IS NOT NULL
             GROUP BY user_id
-        )""")
-    splits = _splits(stitches)
+        """)
+    splits = _splits(stitches) if compare else None
     for number, stitch in enumerate(stitches):
         line = _sew(asked, line, stitch, split=number == splits)
     return line
@@ -96,20 +118,19 @@ def _sew(asked: Asked, above: Line, stitch: Stitch, *, split: bool) -> Line:
         condition = f"NOT ({condition})"
     kept, having = "", f"HAVING {condition}"
     if split:
-        kept, having = f", CASE WHEN {condition} THEN 1 ELSE 0 END AS kept", ""
+        kept, having = f", CASE WHEN {condition} THEN 1 ELSE 0 END AS line_kept", ""
     elif above.split:
-        kept, having = ", kept", f"HAVING kept = 0 OR {condition}"
-    line.ctes.append(f"""{line.name} AS (
+        kept, having = ", line_kept", f"HAVING line_kept = 0 OR {condition}"
+    return line.then(f"""
             SELECT
-                person,
+                line_person,
                 {since} AS {line.since},
                 COUNT(DISTINCT DATE(timestamp)) AS {line.days}{kept}
-            FROM {above.name} JOIN events ON user_id = person
+            FROM {above.with_events}
             WHERE {above.within}
-            GROUP BY person, {above.since}{", kept" if above.split else ""}
+            GROUP BY line_person, {above.since}{", line_kept" if above.split else ""}
             {having}
-        )""")
-    return line
+        """)
 
 
 def _in_these_days(
@@ -118,32 +139,31 @@ def _in_these_days(
     """A person can be on both sides: in these days, and in the others."""
     inside = asked.between(stitch.start, stitch.end)
     if not split:
-        within = f"{above.within} AND {inside}"
-        line.ctes.append(f"""{line.name} AS (
+        line = replace(line, within=f"{above.within} AND {inside}")
+        return line.then(f"""
             SELECT
-                person,
+                line_person,
                 MIN(timestamp) AS {line.since},
                 COUNT(DISTINCT DATE(timestamp)) AS {line.days}
-            FROM {above.name} JOIN events ON user_id = person
-            WHERE {within}
-            GROUP BY person
-        )""")
-        return replace(line, within=within)
+            FROM {above.with_events}
+            WHERE {line.within}
+            GROUP BY line_person
+        """)
     side = f"CASE WHEN {inside} THEN 1 ELSE 0 END"
-    line.ctes.append(f"""{line.name} AS (
+    line = replace(line, within=f"{above.within} AND {side} = line_kept")
+    return line.then(f"""
             SELECT
-                person,
-                MIN(moment) AS {line.since},
-                COUNT(DISTINCT DATE(moment)) AS {line.days},
-                kept
+                line_person,
+                MIN(line_moment) AS {line.since},
+                COUNT(DISTINCT DATE(line_moment)) AS {line.days},
+                line_kept
             FROM (
-                SELECT person, timestamp AS moment, {side} AS kept
-                FROM {above.name} JOIN events ON user_id = person
+                SELECT line_person, timestamp AS line_moment, {side} AS line_kept
+                FROM {above.with_events}
                 WHERE {above.within}
             ) AS sides
-            GROUP BY person, kept
-        )""")
-    return replace(line, within=f"{above.within} AND {side} = kept")
+            GROUP BY line_person, line_kept
+        """)
 
 
 def _keeps(asked: Asked, above: Line, stitch: Stitch) -> str:

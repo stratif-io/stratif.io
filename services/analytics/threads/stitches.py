@@ -51,12 +51,32 @@ class Once(Stitch):
     once: Literal[True]
 
 
-THREAD = TypeAdapter(list[Did | Is | Came | Stopped | Returned | Once])
+Stitches = list[Did | Is | Came | Stopped | Returned | Once]
 
 
-def read_thread(text: str | None) -> list[Stitch]:
+class Thread(BaseModel):
+    """Whom a thread starts with, and its stitches."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start: str | None = Field(None, alias="from")
+    end: str | None = Field(None, alias="to")
+    filters: dict[str, str] = {}
+    thread: Stitches = []
+
+
+def read_stitches(text: str | None) -> Stitches:
     """The stitches written in an address. What is not one is a 400."""
+    return _read(TypeAdapter(Stitches), text or "[]")
+
+
+def read_thread(text: str) -> Thread:
+    """A whole thread written in an address."""
+    return _read(TypeAdapter(Thread), text)
+
+
+def _read[T](kind: TypeAdapter[T], text: str) -> T:
     try:
-        return THREAD.validate_json(text or "[]")
+        return kind.validate_json(text)
     except ValidationError as error:
         raise HTTPException(400, "This is not a thread: see /api/reference") from error

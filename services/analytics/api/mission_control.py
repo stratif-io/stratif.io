@@ -474,9 +474,8 @@ def get_mission_control_metric(
             detail=f"Unsupported metric '{metric}'. Supported: {sorted(SUPPORTED_METRICS)}",
         )
 
-    cached = query_cache.get(
-        db.connection_id, "mc_metric", metric, start_date, end_date, filters
-    )
+    asked = "mc_metric", metric, db.people, start_date, end_date, filters
+    cached = query_cache.get(db.connection_id, *asked)
     if cached is not None:
         return cached
 
@@ -593,9 +592,7 @@ def get_mission_control_metric(
         "sql": all_sqls if len(all_sqls) > 1 else (all_sqls[0] if all_sqls else ""),
         **({"breakdown": breakdown} if breakdown is not None else {}),
     }
-    query_cache.set(
-        db.connection_id, result, "mc_metric", metric, start_date, end_date, filters
-    )
+    query_cache.set(db.connection_id, result, *asked)
     return result
 
 
@@ -883,9 +880,16 @@ def get_mission_control_trend(
             f"Supported: {', '.join(SUPPORTED_GRANULARITIES)}",
         )
 
-    cached = query_cache.get(
-        db.connection_id, "mc_trend", metric, granularity, start_date, end_date, filters
+    asked = (
+        "mc_trend",
+        metric,
+        granularity,
+        db.people,
+        start_date,
+        end_date,
+        filters,
     )
+    cached = query_cache.get(db.connection_id, *asked)
     if cached is not None:
         return cached
 
@@ -944,14 +948,5 @@ def get_mission_control_trend(
         "metric": metric,
         "data": [{"date": unit, "value": value} for unit, value in figures.items()],
     }
-    query_cache.set(
-        db.connection_id,
-        trend_result,
-        "mc_trend",
-        metric,
-        granularity,
-        start_date,
-        end_date,
-        filters,
-    )
+    query_cache.set(db.connection_id, trend_result, *asked)
     return trend_result
