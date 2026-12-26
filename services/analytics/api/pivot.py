@@ -64,8 +64,7 @@ def _get_dim_expr(field: str, db: AnalyticsDatabase) -> str:
 def get_pivot_options(
     db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
 ) -> dict:
-    """Get available dimensions, measures, and filter options for pivot table."""
-    events = db.execute("SELECT DISTINCT event_name FROM events ORDER BY event_name")
+    """What a question can be about: the dimensions, the measures and the numbers."""
     custom_props = db.get_custom_properties()
     custom_dimensions = {
         p["name"]: p["name"].replace("_", " ").title() for p in custom_props
@@ -119,7 +118,6 @@ def get_pivot_options(
             {"value": "unique_users", "label": "Unique Users"},
         ],
         "numeric_dimensions": numeric_dimensions,
-        "event_names": [row[0] for row in events],
     }
     return result
 
