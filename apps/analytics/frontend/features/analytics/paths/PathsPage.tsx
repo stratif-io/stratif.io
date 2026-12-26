@@ -21,12 +21,13 @@ export function PathsPage() {
   const [address] = useSearchParams()
   const ask = useAsk()
   const { data: events } = useEvents()
-  const { paint } = usePaint(EVENT)
-  const steps = useSteps()
+  const paint = usePaint(EVENT)
+  const { steps, query: search } = useSteps()
 
   // Without any end there is no way. The one we suggest goes to the address too.
   const asked = readQuestion(address)
-  const first = steps?.[0] ?? events?.[0]?.name
+  const isFound = steps || search.error
+  const first = isFound && (steps?.[0] ?? events?.[0]?.name)
   const isOpen = !asked.start && !asked.end
   useEffect(() => {
     if (isOpen && first) ask({ words: { start: first }, replace: true })
@@ -128,7 +129,7 @@ export function PathsPage() {
         <WayTree
           root={tree.root}
           backwards={tree.isBefore}
-          paint={paint}
+          fill={paint}
           className="max-desk:h-[620px]"
         />
       )}

@@ -3,7 +3,7 @@ title: Cohort retention on your data warehouse
 description: Of the people who arrived in the same week, how many came back in the next ones? Daily, weekly, monthly, quarterly and yearly cohorts, computed on your own events.
 ---
 
-Retention answers "Do they come back?".
+**Cohorts** is the first page of the section **Retention**. It answers "Do they come back?".
 
 > How many people came back each **week**, of those who arrived between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 

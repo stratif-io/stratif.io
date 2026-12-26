@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
-import { tone } from "../../../lib/tones";
 import { Ways } from "../Ways";
 import { WayTree, type WayNode } from "../WayTree";
 
@@ -83,7 +82,7 @@ describe("WayTree", () => {
   const block = (name: string) => screen.getByTitle(new RegExp(name)).style;
 
   it("splits people by what they do next, each as tall as they are many", () => {
-    render(<WayTree root={ROOT} paint={() => tone(3)} />);
+    render(<WayTree root={ROOT} fill={() => "teal"} />);
     expect(
       ["Signed up", "Created project", "Nothing more"].map((name) => ({
         said: screen.getByTitle(new RegExp(name)).textContent,
@@ -97,9 +96,19 @@ describe("WayTree", () => {
     ]);
   });
 
+  it("has the colour of each event, and none for what is not one", () => {
+    const fill = (name: string) => (name === "Signed up" ? "blue" : "gold");
+    render(<WayTree root={ROOT} fill={fill} />);
+    expect(
+      ["Signed up", "Created project", "Nothing more"].map((name) =>
+        block(name).getPropertyValue("--fill"),
+      ),
+    ).toEqual(["blue", "gold", ""]);
+  });
+
   it("can go to the line inside a name without spaces", () => {
     const next = [{ name: "CheckoutStarted", count: 60, next: [] }];
-    render(<WayTree root={{ ...ROOT, next }} paint={() => tone(3)} />);
+    render(<WayTree root={{ ...ROOT, next }} fill={() => "teal"} />);
     expect(screen.getByText("CheckoutStarted").innerHTML).toBe(
       "Checkout<wbr>Started",
     );
@@ -107,14 +116,14 @@ describe("WayTree", () => {
 
   it("keeps a name on its line where there is room for only one", () => {
     const next = [{ name: "CheckoutStarted", count: 4, next: [] }];
-    render(<WayTree root={{ ...ROOT, next }} paint={() => tone(3)} />);
+    render(<WayTree root={{ ...ROOT, next }} fill={() => "teal"} />);
     expect(screen.getByText("CheckoutStarted").innerHTML).toBe(
       "CheckoutStarted",
     );
   });
 
   it("ends with the event when it goes back in time", () => {
-    render(<WayTree root={ROOT} backwards paint={() => tone(3)} />);
+    render(<WayTree root={ROOT} backwards fill={() => "teal"} />);
     expect([block("Signed up").left, block("Created project").left]).toEqual([
       "576px",
       "0px",

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { WordOptions, WordPopover, count } from '@stratif-io/design-system'
+import { WordOptions, WordPopover } from '@stratif-io/design-system'
 import categories from '@/config/dimension-categories.json'
 import { useAnalytics } from '@/lib/analytics'
 import { fetchPivot } from '@/lib/api'
@@ -14,10 +14,12 @@ import {
   type Property,
 } from '@/lib/conditions'
 import { QUERY_STALE_TIME } from '@/lib/constants'
-import { capital } from '@/lib/words'
+import { iconOf } from '@/lib/icons'
+import { capital, counted, people } from '@/lib/words'
 import { useAsk } from '../hooks/useAsk'
 import { useScope } from '../hooks/useScope'
 import { EVENT, useProperties } from '../hooks/useWarehouse'
+import { optionOf } from '../options'
 import { PeriodWord } from './PeriodWord'
 
 const MOST = 200 // values in a menu. The others can still be typed
@@ -57,7 +59,12 @@ function ConditionWord({ property, values, end }: Condition & { end: ReactNode }
   return (
     <>
       {` ${before} `}
-      <WordPopover name={capital(property.label)} word={words} end={end}>
+      <WordPopover
+        name={capital(property.label)}
+        word={words}
+        icon={values.length === 1 ? iconOf(property, values[0]) : undefined}
+        end={end}
+      >
         {(close) => (
           <Values
             property={property}
@@ -95,10 +102,9 @@ function NewCondition({ properties, close }: { properties: Property[]; close: ()
   return (
     <WordOptions
       name="Property"
-      options={properties.map(({ name, label, category }) => ({
-        value: name,
-        label,
-        group: properties.length > MANY ? HEADINGS.get(category) : undefined,
+      options={properties.map((one) => ({
+        ...optionOf(one),
+        group: properties.length > MANY ? HEADINGS.get(one.category) : undefined,
       }))}
       values={[]}
       onChange={([name]) => setProperty(properties.find((one) => one.name === name))}
@@ -119,8 +125,9 @@ function Values({ property, values, close, last }: ValuesProps) {
   const ask = useAsk()
 
   // Each person is one person: what tells them apart is how much they did.
-  const [measure, unit] =
-    property.name === 'user_id' ? ['count_events', 'events'] : ['unique_users', 'people']
+  const isPerson = property.name === 'user_id'
+  const measure = isPerson ? 'count_events' : 'unique_users'
+  const said = (number: number) => (isPerson ? counted(number, 'event') : people(number))
   const question = {
     ...asked,
     row_dimensions: [property.name],
@@ -141,10 +148,14 @@ function Values({ property, values, close, last }: ValuesProps) {
     staleTime: QUERY_STALE_TIME.default,
   })
   const rows = (data?.data ?? []).filter((row) => row[property.name] !== null)
+  const option = (value: unknown) => ({
+    value: String(value),
+    label: valueName(property, value),
+    icon: iconOf(property, value),
+  })
   const there = rows.map((row) => ({
-    value: String(row[property.name]),
-    label: valueName(property, row[property.name]),
-    note: `${count(Number(row[measure]))} ${unit}`,
+    ...option(row[property.name]),
+    note: said(Number(row[measure])),
   }))
   const gone = values.filter((value) => !there.some((option) => option.value === value))
 
@@ -154,7 +165,7 @@ function Values({ property, values, close, last }: ValuesProps) {
       options={[
         ...(isAlwaysSaid(property) ? [{ value: '', label: allOf(property.label) }] : []),
         ...there,
-        ...gone.map((value) => ({ value, label: valueName(property, value) })),
+        ...gone.map(option),
       ]}
       values={values}
       onChange={(next) => {

@@ -8,6 +8,7 @@ import asyncio
 import os
 from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, contextmanager
+from functools import partial
 
 import pytest
 from starlette.testclient import TestClient
@@ -81,7 +82,9 @@ def clickhouse_credentials() -> Iterator[dict]:
     from testcontainers.community.clickhouse import ClickHouseContainer
 
     _need_docker()
-    with ClickHouseContainer("clickhouse/clickhouse-server:24-alpine") as server:
+    image = ClickHouseContainer("clickhouse/clickhouse-server:24-alpine")
+    # To make an account that can only read.
+    with image.with_env("CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT", "1") as server:
         yield {
             "host": server.get_container_host_ip(),
             "port": int(server.get_exposed_port(8123)),
@@ -157,41 +160,50 @@ def api(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TestClient]:
         reset_engine()
 
 
+Connected = Callable[[str, list[EventRow]], AbstractContextManager[str]]
+
+
 @pytest.fixture(scope="session")
-def connected(
-    api: TestClient, engine: str, credentials: dict
-) -> Callable[[str, list[EventRow]], AbstractContextManager[str]]:
+def connected(api: TestClient, engine: str, credentials: dict) -> Connected:
     """Connects to events of your own: ``with connected("test_orders", events)``.
 
     The table is dropped at the end, on a real account too: keep the ``test_``.
     """
+    return partial(_connected, api, engine, credentials)
 
-    @contextmanager
-    def connected(table: str, events: list[EventRow]) -> Generator[str]:
-        with events_loaded(engine, credentials, table, events):
-            created = api.post(
-                "/api/connections/",
-                json={"name": engine, "db_type": engine, "credentials": credentials},
-            )
-            assert created.status_code == 201, created.text
-            connection = created.json()["id"]
-            url = f"/api/connections/{connection}/schema"
-            found = api.get(f"{url}/detect", params={"events_table": table})
-            assert found.status_code == 200, found.text
-            detected = found.json()
-            configured = api.put(
-                url,
-                json={
-                    "events_table": detected["events_table"],
-                    "custom_properties": detected["proposed_custom_properties"],
-                    **detected["suggestions"],
-                },
-            )
-            assert configured.status_code == 200, configured.text
-            yield connection
-            api.delete(f"/api/connections/{connection}")
 
-    return connected
+@pytest.fixture(scope="session")
+def connected_to_duckdb(api: TestClient, duckdb_credentials: dict) -> Connected:
+    """The same on DuckDB, whatever the engine: to compare the others with it."""
+    return partial(_connected, api, "duckdb", duckdb_credentials)
+
+
+@contextmanager
+def _connected(
+    api: TestClient, engine: str, credentials: dict, table: str, events: list[EventRow]
+) -> Generator[str]:
+    with events_loaded(engine, credentials, table, events):
+        created = api.post(
+            "/api/connections/",
+            json={"name": engine, "db_type": engine, "credentials": credentials},
+        )
+        assert created.status_code == 201, created.text
+        connection = created.json()["id"]
+        url = f"/api/connections/{connection}/schema"
+        found = api.get(f"{url}/detect", params={"events_table": table})
+        assert found.status_code == 200, found.text
+        detected = found.json()
+        configured = api.put(
+            url,
+            json={
+                "events_table": detected["events_table"],
+                "custom_properties": detected["proposed_custom_properties"],
+                **detected["suggestions"],
+            },
+        )
+        assert configured.status_code == 200, configured.text
+        yield connection
+        api.delete(f"/api/connections/{connection}")
 
 
 @pytest.fixture(scope="session")
@@ -228,6 +240,47 @@ def run(api: TestClient, connection: str) -> Callable[[str], list[list]]:
         return answer["rows"]
 
     return run
+
+
+@pytest.fixture(scope="module")
+def filled(api, request, tmp_path_factory) -> Iterator[Callable[[str, str], str]]:
+    """A connection to a database of its own: ``filled("sqlite", "CREATE TABLE …")``.
+
+    Snowflake and Databricks give a schema. It is dropped at the end.
+    """
+    connections, undo = [], []
+    module = request.module.__name__.rpartition("test_")[-1]
+
+    def empty(engine: str, credentials: dict, name: str) -> dict:
+        if "file_path" in credentials:
+            return {"file_path": str(tmp_path_factory.mktemp(engine) / name)}
+        place = "SCHEMA" if "schema" in credentials else "DATABASE"
+        run(engine, credentials, f"DROP {place} IF EXISTS {name}")
+        run(engine, credentials, f"CREATE {place} {name}")
+        undo.append((engine, credentials, f"DROP {place} {name}"))
+        return {**credentials, place.lower(): name}
+
+    def run(engine: str, credentials: dict, script: str) -> None:
+        backend = get_backend(engine)
+        conn = backend.open(backend.parse_credentials(credentials), read_only=False)
+        for step in filter(str.strip, script.split(";")):
+            backend.execute(conn, step, None)
+        conn.close()
+
+    def filled(engine: str, script: str) -> str:
+        name = f"test_{module}_{len(connections) + 1}"
+        credentials = request.getfixturevalue(f"{engine}_credentials")
+        credentials = empty(engine, credentials, name)
+        run(engine, credentials, script)
+        body = {"name": name, "db_type": engine, "credentials": credentials}
+        connections.append(api.post("/api/connections/", json=body).json()["id"])
+        return connections[-1]
+
+    yield filled
+    for connection in connections:
+        api.delete(f"/api/connections/{connection}")
+    for step in undo:
+        run(*step)
 
 
 # ── Backends alone ───────────────────────────────────────────────────────────

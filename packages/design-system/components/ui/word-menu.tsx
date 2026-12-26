@@ -18,6 +18,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { AddWord, Word } from "./sentence";
 import { Spinner } from "./spinner";
+import { ValueIcon, type IconName } from "./value";
 
 export interface WordOption {
   value: string;
@@ -26,6 +27,7 @@ export interface WordOption {
   note?: string;
   /** The colour of this value in the figures. */
   colour?: string;
+  icon?: IconName;
   /** Options that go together share a heading. */
   group?: string;
 }
@@ -35,6 +37,7 @@ interface WordPopoverProps {
   name: string;
   /** What the sentence says now. Without it, the button is a "+". */
   word?: string;
+  icon?: IconName;
   /** What follows at once, a comma for instance: no line starts with it. */
   end?: ReactNode;
   className?: string;
@@ -45,6 +48,7 @@ interface WordPopoverProps {
 export function WordPopover({
   name,
   word,
+  icon,
   end,
   className,
   children,
@@ -57,7 +61,9 @@ export function WordPopover({
           {word === undefined ? (
             <AddWord name={name} />
           ) : (
-            <Word name={name}>{word}</Word>
+            <Word name={name} icon={icon}>
+              {word}
+            </Word>
           )}
         </PopoverTrigger>
         {end}
@@ -220,6 +226,7 @@ export function WordOptions({
                       style={{ background: option.colour }}
                     />
                   )}
+                  {option.icon && <ValueIcon name={option.icon} />}
                   <span className="min-w-0 truncate">{option.label}</span>
                   <span className="ml-auto flex shrink-0 items-center gap-2 pl-4 text-[12.5px] font-normal text-faint">
                     {option.note}

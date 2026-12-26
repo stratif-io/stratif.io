@@ -9,7 +9,7 @@ A pivot crosses several properties in one table.
 
 ![A pivot table: weeks in rows, devices in columns](/screenshots/pivot.webp)
 
-To open it, go to [Trends](/analytics/trends/), choose **Table**, then **Open as a pivot**. It keeps your question.
+It is in the menu, in the section **Data**. From [Trends](/analytics/trends/), choose **Table**, then **Open as a pivot**: it keeps your question.
 
 ## Rows, columns and measures
 

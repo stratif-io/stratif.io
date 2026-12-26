@@ -1,7 +1,9 @@
-from pydantic import BaseModel, model_validator
+from pydantic import model_validator
+
+from services.analytics.backends.base import Credentials
 
 
-class DatabricksCredentials(BaseModel):
+class DatabricksCredentials(Credentials):
     host: str
     http_path: str
     token: str

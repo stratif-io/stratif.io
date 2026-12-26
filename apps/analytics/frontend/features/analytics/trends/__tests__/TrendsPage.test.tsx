@@ -1,6 +1,7 @@
+import { colourAt } from '@stratif-io/design-system'
 import { screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { openPage, type Answer } from '@/test/app'
+import { iconsIn, openPage, type Answer } from '@/test/app'
 import { TrendsPage } from '../TrendsPage'
 
 const SEPTEMBER = '/trends?from=2026-09-14&to=2026-10-11&per=week'
@@ -39,17 +40,26 @@ const page = (address = SEPTEMBER, answers: Record<string, Answer> = {}) =>
     '/api/pivot?': total(1000),
     ...answers,
   })
-const title = () => screen.findByRole('heading', { level: 1 })
+const title = (name: string | RegExp = /./) => screen.findByRole('heading', { level: 1, name })
 const sentence = () => document.querySelector('p')!.textContent
 const word = (name: string | RegExp) => screen.findByRole('button', { name })
+const figures = async () =>
+  (await screen.findAllByRole('group', { name: /arrows read each period/ })).map(
+    (figure) => figure.getAttribute('aria-label')!.split('. ')[0]
+  )
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('Trends', () => {
   it('asks how many events there were, and answers', async () => {
     page()
-    expect(await screen.findByText('Completed task makes 60% of them.')).toBeVisible()
-    expect(await title()).toHaveTextContent('1,000 events, 25% more than in the 4 weeks before')
+    await title('Mostly Completed task: 60% of the events')
+    expect(
+      await screen.findByText(/^1,000 events, 25% more than in the 4 weeks before/)
+    ).toBeVisible()
     expect(sentence()).toBe(
       'How many events per week, by event, between Sep 14 and Oct 11, in all countries, on all devices? '
     )
@@ -57,7 +67,7 @@ describe('Trends', () => {
 
   it('asks the server for one number per week and per event', async () => {
     const { asked } = page()
-    await screen.findByText('Completed task makes 60% of them.')
+    await title()
     expect(asked('/api/pivot')).toContainEqual(
       expect.objectContaining({
         row_dimensions: 'week,event_name',
@@ -74,14 +84,43 @@ describe('Trends', () => {
     await user.click(await word('Measure: events'))
     await user.click(screen.getByRole('option', { name: /^people/ }))
     expect(words().measure).toBe('unique_users')
-    expect(await screen.findByRole('heading', { name: /^1,000 people/ })).toBeVisible()
+    expect(await screen.findByText(/^1,000 people/)).toBeVisible()
+  })
+
+  it('counts once somebody who did several things', async () => {
+    page(`${SEPTEMBER}&measure=unique_users`, {
+      '/api/pivot?week': pivot([[200, 200, 200, 200], []]),
+      '/api/pivot?event_name': {
+        data: [
+          { event_name: 'Completed task', unique_users: 900 },
+          { event_name: 'Opened project', unique_users: 700 },
+        ],
+      },
+    })
+    await title('Completed task comes first, done by 90% of the people')
+  })
+
+  it('keeps the colours of an answer until the next one is there', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+    const { user } = page(SEPTEMBER, { '/api/pivot?week,plan': () => new Promise(() => {}) })
+    await user.click(await word('Split: by event'))
+    await user.click(screen.getByRole('option', { name: 'plan' }))
+    const [first] = screen.getByTitle('Completed task').closest('li')!.querySelectorAll('i')
+    expect(first.style.borderColor).toBe(colourAt(0))
+  })
+
+  it('shows what each property looks like', async () => {
+    const { user } = page()
+    await user.click(await word('Split: by event'))
+    const country = screen.getByRole('option', { name: 'country' })
+    expect(country.querySelector('.lucide-flag')).toBeInTheDocument()
   })
 
   it('counts by something else, or all together', async () => {
     const { user, words } = page()
     await user.click(await word('Split: by event'))
     await user.click(screen.getByRole('option', { name: 'plan' }))
-    expect(await screen.findByText(/Team comes first, with 60%/)).toBeVisible()
+    await title(/^Mostly Team: 60%/)
     await user.click(await word('Split: by plan'))
     await user.click(screen.getByRole('option', { name: /all together/ }))
     expect([words().by, sentence()]).toEqual([
@@ -100,7 +139,7 @@ describe('Trends', () => {
         numeric_dimensions: [{ value: 'price', label: 'Price' }],
       },
     })
-    expect(await screen.findByRole('heading', { name: /^Average price: 42.1/ })).toBeVisible()
+    await title(/^Average price: 42.1/)
     expect(sentence()).toContain('What is the average price per week, all together, between')
   })
 
@@ -117,14 +156,56 @@ describe('Trends', () => {
     ])
   })
 
-  it('goes on with the week that jumped, day by day', async () => {
-    const { user, words } = page(SEPTEMBER, {
-      '/api/pivot?week,event_name': pivot([
-        [150, 150, 250, 250],
-        [100, 100, 100, 100],
-      ]),
+  it.each([
+    ['its table', '&view=table', 'columnheader', /France/],
+    ['its small curves', '&measure=avg:price', 'heading', /France/],
+  ])('shows the flag of a country in %s', async (_, view, role, name) => {
+    const data = WEEKS.map((week) => ({ week, country: 'FR', count_events: 1, avg_price: 2 }))
+    const properties = [{ value: 'country', label: 'Country' }]
+    const numbers = [{ value: 'price', label: 'Price' }]
+    page(`${SEPTEMBER}&by=country${view}`, {
+      '/api/pivot?week,country': { data },
+      '/api/pivot?country': { data },
+      '/api/pivot/options': { dimensions: properties, measures: [], numeric_dimensions: numbers },
     })
-    await user.click(await word('See that week day by day'))
+    expect(iconsIn(await screen.findByRole(role, { name }))).toEqual(['fr'])
+  })
+
+  const JUMP = {
+    '/api/pivot?week,event_name': pivot([
+      [150, 150, 250, 250],
+      [100, 100, 100, 100],
+    ]),
+  }
+
+  it('goes on with the week that jumped, day by day', async () => {
+    const { user, words } = page(SEPTEMBER, JUMP)
+    await user.click(await word('See the week of Sep 28 day by day'))
     expect(words()).toMatchObject({ from: '2026-09-28', to: '2026-10-04', per: 'day' })
+  })
+
+  it('does not go through all the weeks to come to find the next one', async () => {
+    const named = vi.spyOn(Date.prototype, 'toISOString')
+    page(SEPTEMBER, JUMP)
+    await word('See the week of Sep 28 day by day')
+    expect(named.mock.calls.length).toBeLessThan(1000)
+  })
+
+  it('draws a curve for everything, with a chain of rings per value', async () => {
+    page()
+    expect(await figures()).toEqual(['All events over time'])
+  })
+
+  it('draws only the curve when nothing separates them', async () => {
+    page(`${SEPTEMBER}&by=nothing`)
+    expect(await figures()).toEqual(['All events over time'])
+  })
+
+  it('draws a curve per value for the averages, that have no size', async () => {
+    page(`${SEPTEMBER}&measure=avg:price`, { '/api/pivot?event_name': EVENTS })
+    expect(await figures()).toEqual([
+      'Completed task: average price',
+      'Opened project: average price',
+    ])
   })
 })

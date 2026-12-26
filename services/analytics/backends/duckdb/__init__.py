@@ -14,10 +14,13 @@ from services.analytics.backends._utils import (
     finite,
     infer_type,
     pick_events_table,
+    quoted,
     sample_property_types,
     suggest_fields,
+    tables_of,
+    text_as_it_is,
 )
-from services.analytics.backends.base import ColumnInfo, SchemaInfo
+from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.duckdb.credentials import DuckDBCredentials
 
 
@@ -119,6 +122,22 @@ class DuckDBBackend:
             {"name": r[0], "full_name": f"{schema}.{r[0]}", "kind": "table"}
             for r in rows
         ]
+
+    def read_tables(self, conn: Any) -> list[TableInfo]:
+        columns = conn.execute(
+            "SELECT schema_name, table_name, column_name, data_type "
+            "FROM duckdb_columns() "
+            "WHERE NOT internal AND database_name = current_database() "
+            "ORDER BY schema_name, table_name, column_index"
+        ).fetchall()
+        links = conn.execute(
+            "SELECT schema_name, table_name, constraint_column_names[1], schema_name, "
+            "referenced_table, referenced_column_names[1] FROM duckdb_constraints() "
+            "WHERE constraint_type = 'FOREIGN KEY' AND len(constraint_column_names) = 1 "
+            "AND database_name = current_database()"
+        ).fetchall()
+        here = conn.execute("SELECT current_schema()").fetchall()[0][0]
+        return tables_of(columns, links, here)
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
         tables_result = conn.execute(
@@ -232,20 +251,22 @@ class DuckDBBackend:
         rows = rel.fetchall()
         return columns, rows
 
+    def table_expr(self, name: str) -> str:
+        return quoted(name, '"')
+
     def build_events_cte(
         self,
-        source_table: str,
+        source: str,
         uid_field: str,
         ts_field: str,
         en_field: str,
         custom_props: list[dict],
     ) -> str:
         q = '"'
-        quoted_table = ".".join(f"{q}{p}{q}" for p in source_table.split("."))
         core = f"{q}{uid_field}{q} AS user_id, {q}{ts_field}{q} AS timestamp, {q}{en_field}{q} AS event_name"
         remapped_src = {uid_field, ts_field, en_field}
         excl = ", ".join(f"{q}{c}{q}" for c in sorted(remapped_src))
-        return f"(SELECT {core}, * EXCLUDE ({excl}) FROM {quoted_table})"
+        return f"(SELECT {core}, * EXCLUDE ({excl}) FROM {source})"
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         q = query.strip()
@@ -276,8 +297,17 @@ class DuckDBBackend:
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)
 
+    def text(self, value: str) -> str:
+        return text_as_it_is(value)
+
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
+
+    def as_timestamp(self, expr: str) -> str:
+        return f"CAST({expr} AS TIMESTAMP)"
+
+    def from_epoch(self, seconds: str) -> str:
+        return f"make_timestamp(CAST(({seconds}) * 1e6 AS BIGINT))"
 
     def contains(self, expr: str) -> str:
         return f"POSITION(LOWER(?) IN LOWER({self.cast_to_text(expr)})) > 0"

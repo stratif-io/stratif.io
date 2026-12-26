@@ -17,9 +17,9 @@ export function FunnelPage() {
   const [address] = useSearchParams()
   const { track } = useAnalytics()
   const ask = useAsk()
-  const steps = useSteps()
+  const { steps, query: search } = useSteps()
   useLastSteps(steps)
-  const { query, sql, funnel } = useFunnel(steps)
+  const { query, sql, funnel } = useFunnel(steps, search)
 
   // The steps we found go to the address too: it holds the whole question.
   const isAsked = address.has(WORD)

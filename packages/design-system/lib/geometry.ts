@@ -68,23 +68,38 @@ export interface Scale {
 }
 
 const ALMOST = 1e-9; // what a division leaves behind
+const AIR = 0.04; // above zero, when all the numbers are under it
 
-/** Round numbers from zero to a little above `max`, about `want` of them. */
-export function scaleFor(max: number, want = 4, endsOnly = false): Scale {
-  if (max <= 0) return { top: 1, at: [0, 1] };
-  const rough = max / want;
+/**
+ * Round numbers up to a little above `max`, about `want` of them. They start
+ * at zero, or where the numbers go under it.
+ */
+export function scaleFor(
+  max: number,
+  want = 4,
+  endsOnly = false,
+  min = 0,
+): Scale {
+  const range = max - min;
+  if (range <= 0) return { top: 1, at: [0, 1] };
+  const rough = range / want;
   const power = 10 ** Math.floor(Math.log10(rough));
-  const whole = max >= 3; // half an event means nothing
+  const whole = range >= 3; // half an event means nothing
   const step =
     [1, 2, 2.5, 5, 10]
       .map((k) => k * power)
       .find((s) => s >= rough && (!whole || Number.isInteger(s))) ??
     Math.ceil(rough);
-  const round = Math.ceil(max / step - ALMOST) * step;
-  if (endsOnly) return { top: round, at: [0, round] };
-  const top = round / max > 1.18 ? max * 1.05 : round;
-  const count = Math.floor(top / step + ALMOST) + 1;
-  return { top, at: Array.from({ length: count }, (_, i) => i * step) };
+  const low = Math.ceil(min / step - ALMOST);
+  const high = Math.ceil(max / step - ALMOST);
+  const round = high * step || AIR * range;
+  if (endsOnly) {
+    const ends = [...new Set([low, 0, high])];
+    return { top: round, at: ends.map((end) => end * step) };
+  }
+  const top = max > 0 && round / max > 1.18 ? max * 1.05 : round;
+  const count = Math.floor(top / step + ALMOST) - low + 1;
+  return { top, at: Array.from({ length: count }, (_, i) => (low + i) * step) };
 }
 
 /** Places labels as near as possible to where they want to be, `gap` apart. */
@@ -143,6 +158,20 @@ export const yOf = (frame: Frame, value: number) =>
 
 export const baseOf = (frame: Frame) => frame.top + frame.height;
 
+/**
+ * Numbers as shares of the height. They move as shares: on their way to other
+ * numbers, that have another scale, they never leave the figure.
+ */
+export const sharesOf = (values: number[], { max }: Frame) =>
+  values.map((value) => value / max);
+
+/** Where shares are. */
+export const pointsOf = (shares: number[], frame: Frame) =>
+  shares.map((share, i): Point => [
+    xOf(frame, i),
+    baseOf(frame) - share * frame.height,
+  ]);
+
 /** The point under the pointer. */
 export function indexAt(
   frame: Pick<Frame, "left" | "width" | "count">,
@@ -170,4 +199,27 @@ export function flagOn(line: Point[], at: number, room: number, frame: Frame) {
   const left = above(line.slice(Math.max(0, before), at + 1));
   const flip = after < 0 || (before >= 0 && left > right);
   return { flip, y: Math.max(frame.top - CLEAR, flip ? left : right) };
+}
+
+const LETTER = 7; // about as wide as that
+const SIDE = 45; // the numbers of a phone are over the figure, up to there
+
+/** The one thing to look at on a curve, and where its words are. */
+export function flagOf(
+  points: Point[],
+  { at, text }: { at: number; text: string },
+  frame: Frame,
+) {
+  const words = flagOn(points, at, 13 + text.length * LETTER, frame);
+  const [x] = points[at];
+  return {
+    point: points[at],
+    text,
+    words,
+    /** On a phone, the numbers under this one would be behind the words. */
+    covered:
+      x < SIDE
+        ? ((baseOf(frame) - words.y + 7) / frame.height) * frame.max
+        : undefined,
+  };
 }

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { WordMenu, type WordMenuProps } from "../word-menu";
+import { WordMenu, WordPopover, type WordMenuProps } from "../word-menu";
 
 const COUNTRIES = [
   { value: "", label: "all countries" },
@@ -51,6 +51,25 @@ describe("WordMenu", () => {
       "France1,204 people",
       "Germany860 people",
     ]);
+  });
+
+  it("shows what each of them looks like", async () => {
+    const { user } = menu({
+      options: [{ value: "FR", label: "France", icon: "flags/fr" }],
+    });
+    await user.click(word());
+    const flag = screen.getByRole("option").querySelector("img");
+    expect(flag).toHaveAttribute("src", expect.stringContaining("fr.svg"));
+  });
+
+  it("can show what the word itself looks like", () => {
+    render(
+      <WordPopover name="Country" word="France" icon="flags/fr">
+        {() => null}
+      </WordPopover>,
+    );
+    const flag = word().querySelector("img");
+    expect(flag).toHaveAttribute("src", expect.stringContaining("fr.svg"));
   });
 
   it("changes the word and closes", async () => {

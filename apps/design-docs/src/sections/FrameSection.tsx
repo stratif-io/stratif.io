@@ -7,13 +7,37 @@ import {
   SectionHeader,
   SidebarButton,
 } from "@stratif-io/design-system";
-import { Database, LayoutDashboard, TrendingUp, Users } from "lucide-react";
+import {
+  Database,
+  LayoutDashboard,
+  MousePointerClick,
+  Route,
+  Split,
+  TrendingUp,
+  User,
+  Users,
+} from "lucide-react";
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
 
-const PAGES = [
-  { name: "Overview", Icon: LayoutDashboard },
-  { name: "Trends", Icon: TrendingUp },
-  { name: "People", Icon: Users },
+/** Those that have an icon fold. */
+const SECTIONS = [
+  { label: "", pages: [{ name: "Overview", Icon: LayoutDashboard }] },
+  {
+    label: "Audience",
+    icon: <Users size={16} />,
+    pages: [
+      { name: "Sources", Icon: Split },
+      { name: "People", Icon: User },
+    ],
+  },
+  {
+    label: "Behavior",
+    icon: <MousePointerClick size={16} />,
+    pages: [
+      { name: "Trends", Icon: TrendingUp },
+      { name: "Paths", Icon: Route },
+    ],
+  },
 ];
 
 function SidebarDemo() {
@@ -22,18 +46,16 @@ function SidebarDemo() {
   return (
     <div className="flex h-[340px] w-full overflow-hidden rounded-xl border">
       <AppSidebar
-        sections={[
-          {
-            label: "",
-            items: PAGES.map(({ name, Icon }) => ({
-              key: name,
-              label: name,
-              icon: <Icon size={16} />,
-              active: name === page,
-              onClick: () => setPage(name),
-            })),
-          },
-        ]}
+        sections={SECTIONS.map(({ pages, ...section }) => ({
+          ...section,
+          items: pages.map(({ name, Icon }) => ({
+            key: name,
+            label: name,
+            icon: <Icon size={16} />,
+            active: name === page,
+            onClick: () => setPage(name),
+          })),
+        }))}
         collapsed={collapsed}
         onCollapse={setCollapsed}
         brand={!collapsed && <b>stratif.io</b>}

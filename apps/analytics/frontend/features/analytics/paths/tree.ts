@@ -1,6 +1,7 @@
 import { count, percent, type WayNode } from '@stratif-io/design-system'
 import { capital, people } from '@/lib/words'
-import { isCut, isOnce, sum, type Counts, type Way } from './answer'
+import { sum } from '@/lib/numbers'
+import { isCut, isOnce, type Counts, type Way } from './answer'
 import { saidPause, type PathsQuestion } from './question'
 
 interface Branch {

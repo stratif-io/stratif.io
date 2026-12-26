@@ -1,7 +1,7 @@
-from pydantic import BaseModel
+from services.analytics.backends.base import Credentials
 
 
-class ClickHouseCredentials(BaseModel):
+class ClickHouseCredentials(Credentials):
     host: str
     port: int = 8443
     database: str

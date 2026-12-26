@@ -39,7 +39,7 @@ export function NewConnectionPage() {
           track('connection_created', { db_type: dbType })
           test.mutate(id, {
             onSettled: (answer) =>
-              navigate(`/connections/${id}/${answer?.ok ? 'table' : 'credentials'}`),
+              navigate(`/connections/${id}/${answer?.ok ? 'events' : 'credentials'}`),
           })
         },
       }
@@ -49,7 +49,7 @@ export function NewConnectionPage() {
   return (
     <ConnectionSetupLayout
       title="Connect a database"
-      line="First how to reach it, then which table holds the events, and which column holds what."
+      line="First how to reach it. Then stratif.io looks for your events, and shows what it found."
       step="credentials"
     >
       <form onSubmit={submit} className="flex max-w-[560px] flex-col gap-4">

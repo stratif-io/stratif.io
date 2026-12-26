@@ -6,10 +6,12 @@ import { FrameSection } from "./sections/FrameSection";
 import { MessagesSection } from "./sections/MessagesSection";
 import { QuestionSection } from "./sections/QuestionSection";
 import { TablesSection } from "./sections/TablesSection";
+import { ValuesSection } from "./sections/ValuesSection";
 
 const SECTIONS = [
   { id: "question", name: "Question and answer", Section: QuestionSection },
   { id: "figures", name: "Figures", Section: FiguresSection },
+  { id: "values", name: "Values", Section: ValuesSection },
   { id: "tables", name: "Tables and SQL", Section: TablesSection },
   { id: "controls", name: "Controls", Section: ControlsSection },
   { id: "messages", name: "Messages", Section: MessagesSection },
