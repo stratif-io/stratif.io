@@ -60,6 +60,7 @@ DISPLAY_NAMES = {
     "duckdb": "Sample DuckDB",
     "sqlite": "Sample SQLite",
     "postgresql": "Sample PostgreSQL",
+    "mysql": "Sample MySQL",
     "clickhouse": "Sample ClickHouse",
     "databricks": "Sample Databricks",
 }
@@ -68,6 +69,7 @@ SEEDER_MODULES = {
     "duckdb": "services.event_simulator.seeder_duckdb",
     "sqlite": "services.event_simulator.seeder_sqlite",
     "postgresql": "services.event_simulator.seeder_postgresql",
+    "mysql": "services.event_simulator.seeder_mysql",
     "clickhouse": "services.event_simulator.seeder_clickhouse",
     "databricks": "services.event_simulator.seeder_databricks",
 }

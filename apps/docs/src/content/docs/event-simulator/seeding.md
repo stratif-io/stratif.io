@@ -1,6 +1,6 @@
 ---
 title: Generating Sample Data
-description: Use the stratif.io seeder to generate realistic synthetic analytics events for DuckDB, SQLite, PostgreSQL, ClickHouse, or Databricks. Choose a scenario, tune it, and seed your database in one command.
+description: Use the stratif.io seeder to generate realistic synthetic analytics events for DuckDB, SQLite, PostgreSQL, MySQL, MariaDB, ClickHouse, or Databricks. Choose a scenario, tune it, and seed your database in one command.
 ---
 
 The seeder writes realistic synthetic events to your own database. It is useful for demos, for load tests, and to try stratif.io on your warehouse before your real data arrives.
@@ -31,7 +31,7 @@ Each scenario gets its own table, named after your choices: `stratifio_saas_pmf_
 
 It also adds a connection to the stratif.io of this folder: run `bun install && bun run dev` to look at the result.
 
-DuckDB, SQLite, PostgreSQL, ClickHouse and Databricks are supported. Snowflake is not yet.
+DuckDB, SQLite, PostgreSQL, MySQL, MariaDB, ClickHouse and Databricks are supported. Snowflake is not yet.
 
 ## Scenarios
 

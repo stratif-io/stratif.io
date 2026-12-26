@@ -23,6 +23,15 @@ backends:
       user: ""
       password: ""
 
+  mysql: # MariaDB too
+    enabled: false
+    credentials:
+      host: localhost
+      port: 3306
+      database: ""
+      user: ""
+      password: ""
+
   clickhouse:
     enabled: false
     credentials:

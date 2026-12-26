@@ -1,5 +1,6 @@
 """What only MySQL and MariaDB do, each question on both servers."""
 
+import json
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -9,6 +10,7 @@ import pytest
 from services.analytics.backends import mysql
 from services.analytics.backends.mysql import connection
 from services.analytics.tests.engines.conftest import backend_of
+from services.event_simulator.seeder_mysql import MySQLSeeder
 
 pytestmark = pytest.mark.parametrize(
     "engine",
@@ -513,3 +515,28 @@ def test_an_account_that_can_only_read_is_enough(
     finally:
         api.patch(url, json={"credentials": credentials})
         root("DROP USER 'test_reader'@'%'")
+
+
+# ── The seeder ───────────────────────────────────────────────────────────────
+
+
+def test_the_sample_events_are_found_and_read(
+    engine, credentials, root, opened, tmp_path, monkeypatch
+):
+    config = tmp_path / "connections.yaml"  # JSON is valid YAML
+    config.write_text(json.dumps({"backends": {"mysql": {"credentials": credentials}}}))
+    monkeypatch.setenv("STRATIFIO_CONNECTIONS_FILE", str(config))
+    monkeypatch.setenv("SEED_USERS", "20")
+    monkeypatch.setenv("SEED_DAYS", "3")
+    MySQLSeeder().seed()
+    seeded = MySQLSeeder().seed()  # it takes the place of the first one
+
+    backend, conn = backend_of(engine), opened()
+    found = backend.detect_schema(conn, "stratifio_events")
+    count = "SELECT COUNT(*), COUNT(DISTINCT user_id) FROM stratifio_events"
+    counted = backend.execute(conn, count, None)
+    conn.close()
+    root("DROP TABLE stratifio_events")
+    assert counted == [(seeded["total_events"], seeded["total_users"])]
+    assert found.suggestions["timestamp_field"] == "timestamp"
+    assert {"country", "city"} <= {p["name"] for p in found.proposed_custom_properties}
