@@ -36,12 +36,19 @@ backends:
   snowflake:
     enabled: false
     credentials:
-      account: ""
+      account: ""  # such as myorg-account123
       user: ""
-      password: ""
+      password: ""  # or an access token
+      # Instead of a password:
+      # private_key: |
+      #   -----BEGIN PRIVATE KEY-----
+      #   …
+      #   -----END PRIVATE KEY-----
+      # private_key_passphrase: ""
       database: ""
       schema: ""
       warehouse: ""
+      # role: ""
       # Fakesnow (local simulator) overrides — omit for real Snowflake:
       # host: localhost
       # port: 9001
@@ -50,9 +57,12 @@ backends:
   databricks:
     enabled: false
     credentials:
-      host: ""
+      host: ""  # such as dbc-1234abcd-5678.cloud.databricks.com
       http_path: ""
       token: ""
+      # Instead of a token, for a service principal (not in `uv run seed`):
+      # client_id: ""
+      # client_secret: ""
       catalog: ""
       schema: ""
       # staging_volume: "seeds"  # Optional UC Volume name for fast Parquet bulk load.

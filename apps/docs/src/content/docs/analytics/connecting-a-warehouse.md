@@ -53,18 +53,56 @@ stratif.io uses the HTTP interface, not the native protocol. The port is `8443` 
 
 ### Snowflake
 
-- **Account**, such as `xy12345.us-east-1`. To find yours, go to **Admin → Accounts** in Snowflake and copy the account locator
-- **User** and **Password**
+- **Account**, such as `myorg-account123`. The address that your browser shows in Snowflake works too
+- **User**
+- **Password or token**, or **Private key**
 - **Warehouse**, **Database** and **Schema**
 - **Role**, if the usual one of the user is not the right one
 
+Snowflake stops taking a password alone, except in a trial account. An access token goes in the same field: **Governance & security → Users & roles → the user → Generate new token**. It lives 15 days, or up to a year if you ask, and Snowflake only takes it from a user who has a [network policy](https://docs.snowflake.com/en/user-guide/programmatic-access-tokens).
+
+A private key has no such limits. Make one, on your computer:
+
+```bash
+openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out rsa_key.p8 -nocrypt
+openssl rsa -in rsa_key.p8 -pubout -out rsa_key.pub
+```
+
+Then give its public half to a user who can only read, in Snowflake:
+
+```sql
+CREATE ROLE stratifio;
+GRANT USAGE ON WAREHOUSE compute_wh TO ROLE stratifio;
+GRANT USAGE ON DATABASE analytics TO ROLE stratifio;
+GRANT USAGE ON SCHEMA analytics.public TO ROLE stratifio;
+GRANT SELECT ON ALL TABLES IN SCHEMA analytics.public TO ROLE stratifio;
+
+CREATE USER stratifio
+  TYPE = SERVICE
+  DEFAULT_ROLE = stratifio
+  RSA_PUBLIC_KEY = 'MIIBIjANBgkq…'; -- rsa_key.pub, without its first and its last line
+GRANT ROLE stratifio TO USER stratifio;
+```
+
+In stratif.io, paste the whole of `rsa_key.p8` in **Private key**.
+
 ### Databricks
 
-- **Workspace host**, such as `adb-1234567890.12.azuredatabricks.net`
-- **HTTP path**, such as `/sql/1.0/warehouses/abc123`. To find yours, go to **SQL Warehouses → your warehouse → Connection Details** in Databricks
-- **Access token**, a personal one
+- **Workspace host**, such as `dbc-1234abcd-5678.cloud.databricks.com`, and **HTTP path**, such as `/sql/1.0/warehouses/abc123`. Both are in **SQL Warehouses → your warehouse → Connection details**
+- **Access token**, or the **Client ID** and the **Client secret** of a service principal
+- **Catalog** and **Schema**, if the usual ones of the workspace are not the right ones. The search stays in this catalog
 
-A warehouse that was asleep needs up to a minute to answer the first test.
+An access token acts for one person: **Settings → Developer → Access tokens**. The type **BI Tools** can only read. Say how long it lives, a year at most: without an answer, it is 14 days.
+
+A service principal is a user for a program. Its secrets are in **Settings → Identity and access → Service principals**, and it needs the right to use the warehouse and to read the tables.
+
+A warehouse stops when nobody uses it. A serverless one starts again in a few seconds, the others in about four minutes: the test of the connection, or the first page, can ask you to try again a little later. The real-time warehouses of Lakehouse//RT need another driver, which stratif.io does not have.
+
+:::note
+Snowflake and Databricks are made from their documentation, and tried on imitations of them: [tell us](https://github.com/stratif-io/stratif.io/issues/new/choose) what is different on yours.
+
+On both, the days start at midnight UTC and the weeks on Monday, whatever the settings of the account. The warehouse only works when somebody opens a page, or changes the setup.
+:::
 
 ## Events
 
