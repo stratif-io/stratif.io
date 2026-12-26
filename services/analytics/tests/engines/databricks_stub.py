@@ -256,8 +256,9 @@ def _description(name: str, kind: str) -> ttypes.TColumnDesc:
         size = ttypes.TTypeQualifiers(
             {part: ttypes.TTypeQualifierValue(int(count)) for part, count in digits}
         )
-    # These messages are older than VARIANT.
-    known = "STRING" if kind == "variant" else _simple(kind).upper()
+    # These messages are older than some types.
+    older = {"variant": "STRING", "timestamp_ntz": "TIMESTAMP"}
+    known = older.get(kind, _simple(kind).upper())
     type_id = ttypes.TTypeId._NAMES_TO_VALUES[f"{known}_TYPE"]
     entry = ttypes.TTypeEntry(ttypes.TPrimitiveTypeEntry(type_id, size))
     return ttypes.TColumnDesc(name, ttypes.TTypeDesc([entry]))

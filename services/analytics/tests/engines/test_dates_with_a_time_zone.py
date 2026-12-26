@@ -17,6 +17,7 @@ EVENTS = """
             ("snowflake", "TIMESTAMP_LTZ", "snowflake-ltz"),
             ("snowflake", "TIMESTAMP_TZ", "snowflake-tz"),
             ("databricks", "TIMESTAMP", "databricks"),
+            ("databricks", "TIMESTAMP_NTZ", "databricks-ntz"),
         )
     ]
 )
