@@ -5,7 +5,7 @@ The API is NOT used here — this is raw DDL/DML.
 
 Columns: user_id, timestamp, event_name, properties
 
-The rows go in batches of 500. Databricks takes 256 parameters at most in a query: its
+The rows go in batches of 500. Databricks takes 255 parameters at most in a query: its
 rows are written in the text, which a loader of tests can do.
 """
 

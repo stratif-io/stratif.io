@@ -35,6 +35,9 @@ a single engine.
 - `test_unknown_database.py`, `test_misleading_database.py`, `test_tracking_database.py`:
   what the search guesses of a shop, of names that say something else, and of a table
   that names its events.
+- `test_dates_with_a_time_zone.py`: the settings of an account do not move the days.
+- `test_signing_in.py`: the ways to sign in to Snowflake and Databricks, and what is said
+  of a mistake.
 - `test_silence.py`: a warehouse that does not answer slows nobody else down.
 - `test_connection.py`, `test_dialect.py`, `test_queries.py`, `test_schema.py`:
   the backend classes alone.
@@ -50,11 +53,15 @@ DuckDB with sqlglot, so they show that our questions give the same numbers, and 
 the warehouse accepts the way we write them. What the reference of each one refuses,
 and DuckDB accepts, is added by hand when we find it, with the link to its page:
 
-- `snowflake_rules.py`: a step that reads a table of its own name, an interval that is
-  compared, a path in a text.
+- `snowflake_stub.py`: a step that reads a table of its own name, an interval that is
+  compared, a path in a text. The real driver of Snowflake signs in to it over HTTP, with
+  a password, a token or a key, and asks its queries there.
 - `databricks_stub.py`: a function that it does not know, `VARCHAR` without a length,
-  more than 256 parameters. The sessions start in the time zone of Los Angeles, to show
-  that the app asks for its own.
+  more than 255 parameters. It replaces the driver of Databricks: what the driver itself
+  does is not tried.
+
+In both, a session starts in the time zone of Los Angeles, and in Snowflake with weeks
+from Sunday, to show that the app asks for its own.
 
 They say nothing of what only the real ones have: the rights of an account, a warehouse
 that sleeps, the time and the price of a query.

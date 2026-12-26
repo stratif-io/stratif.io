@@ -66,20 +66,20 @@ class SnowflakeBackend:
         kwargs: dict = {
             "account": creds.account,
             "user": creds.user,
-            "password": creds.password,
             "warehouse": creds.warehouse,
             "database": creds.database,
             "schema": creds.schema_,
             "login_timeout": 30,  # the connector would retry for 5 minutes
+            # Otherwise a session starts without the warehouse that does not exist.
+            "validate_default_parameters": True,
+            # An account can have others: the days and the weeks would start elsewhere.
+            "timezone": "UTC",
+            "session_parameters": {"WEEK_START": 1},
         }
-        if creds.role:
-            kwargs["role"] = creds.role
-        if creds.host:
-            kwargs["host"] = creds.host
-        if creds.port:
-            kwargs["port"] = creds.port
-        if creds.protocol:
-            kwargs["protocol"] = creds.protocol
+        kwargs["password"] = creds.password
+        for name in ("role", "host", "port", "protocol"):
+            if value := getattr(creds, name):
+                kwargs[name] = value
         return snowflake.connector.connect(**kwargs)
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:
@@ -373,7 +373,8 @@ class SnowflakeBackend:
         return f"EXTRACT(MONTH FROM {col})"
 
     def extract_week(self, col: str) -> str:
-        return f"EXTRACT(WEEK FROM {col})"
+        # WEEK depends on the settings of the account.
+        return f"EXTRACT(WEEKISO FROM {col})"
 
     def extract_quarter(self, col: str) -> str:
         return f"EXTRACT(QUARTER FROM {col})"

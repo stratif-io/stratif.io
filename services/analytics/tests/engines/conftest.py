@@ -9,6 +9,7 @@ import os
 from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from functools import partial
+from typing import TYPE_CHECKING
 
 import pytest
 from starlette.testclient import TestClient
@@ -20,6 +21,9 @@ from services.analytics.product_db.database import init_product_db, reset_engine
 from services.analytics.tests.engines.dataset import EVENTS, TABLE_NAME, EventRow
 from services.analytics.tests.engines.loader import events_loaded, steps
 from services.event_simulator.connections_config import load_connections_yaml
+
+if TYPE_CHECKING:
+    from services.analytics.tests.engines.snowflake_stub import Account
 
 # One xdist worker per engine, so that each database starts only once.
 ENGINES = [
@@ -96,35 +100,25 @@ def clickhouse_credentials() -> Iterator[dict]:
 
 
 @pytest.fixture(scope="session")
-def snowflake_credentials() -> Iterator[dict]:
-    """The account of connections.yaml if there is one, a simulator otherwise."""
-    if account := _from_connections_yaml("snowflake"):
+def snowflake_account() -> "Iterator[Account]":
+    """An imitation of an account, to which the real driver signs in."""
+    from services.analytics.tests.engines import snowflake_stub
+
+    with snowflake_stub.account() as account:
         yield account
-        return
-
-    import fakesnow
-
-    from services.analytics.tests.engines import snowflake_rules
-
-    with fakesnow.patch(), pytest.MonkeyPatch.context() as patched:
-        snowflake_rules.enforce(patched)
-        yield {
-            "account": "fakesnow",
-            "user": "test",
-            "password": "test",
-            "warehouse": "WH",
-            "database": "DB",
-            "schema": "PUBLIC",
-        }
 
 
 @pytest.fixture(scope="session")
-def databricks_credentials() -> Iterator[dict]:
-    """The workspace of connections.yaml if there is one, an imitation otherwise."""
-    if account := _from_connections_yaml("databricks"):
-        yield account
-        return
+def snowflake_credentials(request: pytest.FixtureRequest) -> dict:
+    """The account of connections.yaml if there is one, an imitation otherwise."""
+    if account := _from_connections_yaml("snowflake"):
+        return account
+    return request.getfixturevalue("snowflake_account").credentials
 
+
+@pytest.fixture(scope="session")
+def databricks_imitation() -> Iterator[dict]:
+    """The credentials of a workspace that only exists on DuckDB."""
     from services.analytics.tests.engines import databricks_stub as stub
 
     with pytest.MonkeyPatch.context() as patched:
@@ -135,6 +129,14 @@ def databricks_credentials() -> Iterator[dict]:
             "token": stub.TOKEN,
             "schema": "default",
         }
+
+
+@pytest.fixture(scope="session")
+def databricks_credentials(request: pytest.FixtureRequest) -> dict:
+    """The workspace of connections.yaml if there is one, an imitation otherwise."""
+    if account := _from_connections_yaml("databricks"):
+        return account
+    return request.getfixturevalue("databricks_imitation")
 
 
 def _need_docker() -> None:
