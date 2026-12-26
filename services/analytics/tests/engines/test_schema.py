@@ -129,14 +129,17 @@ def linked(engine, request):
         "CREATE TABLE test_people (id INTEGER PRIMARY KEY)",
         "CREATE TABLE test_orders (buyer INTEGER REFERENCES test_people(id), "
         "payer INTEGER REFERENCES test_people, n INTEGER)",
+        "CREATE TABLE test_seats (hall INTEGER, seat INTEGER, PRIMARY KEY (hall, seat))",
+        "CREATE TABLE test_tickets (hall INTEGER, seat INTEGER, "
+        "FOREIGN KEY (hall, seat) REFERENCES test_seats (hall, seat))",
     ):
         backend.execute(conn, sql, None)
     yield backend, conn
-    for sql in ("DROP TABLE test_orders", "DROP TABLE test_people"):
-        backend.execute(conn, sql, None)
+    for table in ("orders", "people", "tickets", "seats"):
+        backend.execute(conn, f"DROP TABLE test_{table}", None)
 
 
-@on("duckdb", "sqlite", "postgresql")
+@on("duckdb", "sqlite", "postgresql", "databricks")
 def test_the_links_between_the_tables_are_read(engine, linked):
     tables = tables_of(*linked)
     assert tables["test_orders"].links == {
@@ -144,3 +147,5 @@ def test_the_links_between_the_tables_are_read(engine, linked):
         "payer": ("test_people", "id"),
     }
     assert tables["test_people"].links == {}
+    # A column alone is not enough to find the seat.
+    assert tables["test_tickets"].links == {}

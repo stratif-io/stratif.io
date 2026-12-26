@@ -217,6 +217,7 @@ class SnowflakeBackend:
             None,
         )
         here = self.execute(conn, "SELECT current_schema()", None)[0][0]
+        # Its reference has no way to read the columns of a foreign key.
         return tables_of(columns, [], here)
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:

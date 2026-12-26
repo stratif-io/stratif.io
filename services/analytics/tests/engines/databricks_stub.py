@@ -329,10 +329,10 @@ def _in_duckdb(node: exp.Expr) -> exp.Expr:
             return exp.func("current_database")
         case exp.CurrentDatabase():
             return exp.func("current_schema")
-        case exp.Table() if node.db.lower() == "information_schema":
+        case exp.Table(name="columns") if node.db == "information_schema":
             columns = exp.select("*").from_("information_schema_columns")
             here = "table_catalog = CURRENT_DATABASE()"
-            return columns.where(here, dialect="duckdb").subquery(node.name)
+            return columns.where(here, dialect="duckdb").subquery(node.alias_or_name)
     return node
 
 

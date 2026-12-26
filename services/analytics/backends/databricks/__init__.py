@@ -222,10 +222,36 @@ class DatabricksBackend:
                 "ORDER BY table_schema, table_name, ordinal_position",
                 None,
             )
+            links = self._declared_links(conn)
         except Exception:
-            # ``hive_metastore``, older than Unity Catalog, has no such list.
-            columns = self._described(conn, here)
-        return tables_of(columns, [], here)
+            # ``hive_metastore``, older than Unity Catalog, has no such lists.
+            columns, links = self._described(conn, here), []
+        return tables_of(columns, links, here)
+
+    def _declared_links(self, conn: Any) -> list[tuple]:
+        """The foreign keys of one column."""
+        of_the_key = ", ".join(
+            f"MAX({side}.table_schema), MAX({side}.table_name), MAX({side}.column_name)"
+            for side in ("child", "parent")
+        )
+        return self.execute(
+            conn,
+            f"""
+            SELECT {of_the_key}
+            FROM information_schema.referential_constraints AS link
+            JOIN information_schema.key_column_usage AS child
+                ON child.constraint_schema = link.constraint_schema
+                AND child.constraint_name = link.constraint_name
+            JOIN information_schema.key_column_usage AS parent
+                ON parent.constraint_catalog = link.unique_constraint_catalog
+                AND parent.constraint_schema = link.unique_constraint_schema
+                AND parent.constraint_name = link.unique_constraint_name
+                AND parent.ordinal_position = child.position_in_unique_constraint
+            GROUP BY link.constraint_schema, link.constraint_name
+            HAVING COUNT(*) = 1
+            """,
+            None,
+        )
 
     def _described(self, conn: Any, schema: str) -> Iterator[Sequence]:
         """The columns of a schema, one table at a time."""
