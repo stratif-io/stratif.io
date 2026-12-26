@@ -2,6 +2,7 @@
 
 import pytest
 
+from services.analytics.api.connections.browse import _tables as tree_of
 from services.analytics.backends import get_backend
 from services.analytics.backends.base import TableInfo
 
@@ -40,6 +41,18 @@ def test_table_exists_false(backend_and_conn):
     assert backend.table_exists(conn, "definitely_does_not_exist_xyz") is False
 
 
+def test_a_view_is_proposed_as_a_table(backend_and_conn):
+    backend, conn = backend_and_conn
+    backend.execute(conn, "CREATE VIEW test_view AS SELECT * FROM test_events", None)
+    try:
+        assert "test_view" in [name.lower() for name in backend.get_tables(conn)]
+        assert "test_view" in [
+            table["name"].lower() for table in tree_of(backend, conn)
+        ]
+    finally:
+        backend.execute(conn, "DROP VIEW test_view", None)
+
+
 def tables_of(backend, conn) -> dict[str, TableInfo]:
     return {table.name.lower(): table for table in backend.read_tables(conn)}
 
@@ -53,13 +66,13 @@ def test_every_table_is_read_with_its_columns(backend_and_conn):
     assert backend.execute(conn, count, None)[0][0] == 3
 
 
-@pytest.mark.parametrize(
-    "engine",
-    [
-        pytest.param(name, marks=pytest.mark.xdist_group(name))
-        for name in ("duckdb", "postgresql", "clickhouse", "snowflake")
-    ],
-)
+def on(*engines: str) -> pytest.MarkDecorator:
+    """Only on these engines."""
+    marked = [pytest.param(e, marks=pytest.mark.xdist_group(e)) for e in engines]
+    return pytest.mark.parametrize("engine", marked)
+
+
+@on("duckdb", "postgresql", "clickhouse", "snowflake", "databricks")
 def test_a_table_elsewhere_has_the_name_of_its_schema(engine, elsewhere):
     backend, conn = elsewhere
     table = tables_of(backend, conn)["test_elsewhere.orders"]
@@ -68,21 +81,42 @@ def test_a_table_elsewhere_has_the_name_of_its_schema(engine, elsewhere):
     assert backend.execute(conn, count, None)[0][0] == 0
 
 
+@on("snowflake", "databricks")
+def test_the_table_that_somebody_chooses_elsewhere_is_the_one_that_is_read(
+    engine, elsewhere
+):
+    """Even when the schema in use has a table with the same name."""
+    backend, conn = elsewhere
+    names = [table["full_name"] for table in tree_of(backend, conn)]
+    [chosen] = [n for n in names if n.lower().endswith("test_elsewhere.test_events")]
+    found = backend.detect_schema(conn, chosen)
+    assert found.events_table == chosen
+    assert [column.name.lower() for column in found.columns] == ["code"]
+    assert backend.get_columns_for_browse(conn, chosen) == [found.columns[0].name]
+    # And the other way round.
+    here = backend.detect_schema(conn, "test_events").columns
+    assert [column.name.lower() for column in here][-1] == "properties"
+
+
 @pytest.fixture
 def elsewhere(engine, request):
     backend, conn = get_backend(engine), request.getfixturevalue(f"{engine}_conn")
     schema = "DATABASE" if engine == "clickhouse" else "SCHEMA"
     options = "ENGINE = Memory" if engine == "clickhouse" else ""
+    tables = {"orders": "id INTEGER", "test_events": "code INTEGER"}
     for sql in (
         f"CREATE {schema} test_elsewhere",
-        f"CREATE TABLE test_elsewhere.orders (id INTEGER) {options}",
+        *(
+            f"CREATE TABLE test_elsewhere.{name} ({columns}) {options}"
+            for name, columns in tables.items()
+        ),
         # Snowflake goes to the schema it has just created.
         *(["USE SCHEMA PUBLIC"] if engine == "snowflake" else []),
     ):
         backend.execute(conn, sql, None)
     yield backend, conn
     for sql in (
-        "DROP TABLE test_elsewhere.orders",
+        *(f"DROP TABLE test_elsewhere.{name}" for name in tables),
         f"DROP {schema} test_elsewhere",
     ):
         backend.execute(conn, sql, None)
@@ -102,13 +136,7 @@ def linked(engine, request):
         backend.execute(conn, sql, None)
 
 
-@pytest.mark.parametrize(
-    "engine",
-    [
-        pytest.param(name, marks=pytest.mark.xdist_group(name))
-        for name in ("duckdb", "sqlite", "postgresql")
-    ],
-)
+@on("duckdb", "sqlite", "postgresql")
 def test_the_links_between_the_tables_are_read(engine, linked):
     tables = tables_of(*linked)
     assert tables["test_orders"].links == {

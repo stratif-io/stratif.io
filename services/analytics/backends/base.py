@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict
+
+# Where a property is: ``properties.plan``. It is written inside the SQL.
+PATH = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_.$\-']*$")
 
 
 class Credentials(BaseModel):
@@ -41,6 +45,12 @@ class SchemaInfo:
     columns: list[ColumnInfo]
     suggestions: dict
     proposed_custom_properties: list[dict]
+
+    def __post_init__(self) -> None:
+        """Leaves out ``first name``: it cannot be saved, and would stop the others."""
+        self.proposed_custom_properties = [
+            prop for prop in self.proposed_custom_properties if PATH.match(prop["path"])
+        ]
 
 
 @runtime_checkable

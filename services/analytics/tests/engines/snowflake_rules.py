@@ -10,6 +10,7 @@ from functools import cache
 import pytest
 import sqlglot
 from fakesnow.cursor import FakeSnowflakeCursor
+from fakesnow.variables import Variables
 from snowflake.connector.errors import ProgrammingError
 from sqlglot import exp
 
@@ -20,19 +21,30 @@ def enforce(patched: pytest.MonkeyPatch) -> None:
     def execute(self, command, params=None, **kwargs):
         # With values, the driver writes "%s" for each of them and "%%" for a "%".
         sql = command.replace("%s", "?").replace("%%", "%") if params else command
-        if refusals := refused(sql):
+        refusals = refused(sql)
+        if paths := paths_in_columns(sql):
+            run(self, TEXTS)
+            refusals = [*refusals, *_paths_in_texts(paths, self.fetchall())]
+        if refusals:
             raise ProgrammingError(f"SQL compilation error: {refusals[0]}")
         return run(self, command, params, **kwargs)
 
     patched.setattr(FakeSnowflakeCursor, "execute", execute)
+    # The other way round, fakesnow takes the "$browser" of a quoted name for a variable.
+    # https://docs.snowflake.com/en/sql-reference/identifiers-syntax
+    patched.setattr(Variables, "inline_variables", lambda _, sql: sql)
+
+
+@cache
+def parsed(sql: str) -> list[exp.Expr]:
+    return [step for step in sqlglot.parse(sql, read="snowflake") if step]
 
 
 @cache
 def refused(sql: str) -> list[str]:
     return [
         refusal
-        for statement in sqlglot.parse(sql, read="snowflake")
-        if statement
+        for statement in parsed(sql)
         for rule in (_steps_that_read_themselves, _intervals_alone)
         for refusal in rule(statement)
     ]
@@ -62,3 +74,32 @@ def _intervals_alone(statement: exp.Expr) -> Iterator[str]:
     for interval in statement.find_all(exp.Interval):
         if not isinstance(interval.parent, exp.Add | exp.Sub):
             yield f"unexpected {interval.sql('snowflake')}"
+
+
+TEXTS = """
+    SELECT table_name, column_name FROM information_schema.columns
+    WHERE data_type = 'TEXT' AND table_schema = current_schema()
+"""
+
+
+@cache
+def paths_in_columns(sql: str) -> set[tuple[str, str]]:
+    """The columns that are read as a JSON, in each table: ``"PROPS":"plan"``."""
+    return {
+        (table.name.upper(), path.this.name)
+        for statement in parsed(sql)
+        for path in statement.find_all(exp.JSONExtract)
+        if isinstance(path.this, exp.Column)
+        for table in statement.find_all(exp.Table)
+    }
+
+
+def _paths_in_texts(
+    paths: set[tuple[str, str]], texts: list[tuple[str, str]]
+) -> Iterator[str]:
+    """A path reads a VARIANT, an OBJECT or an ARRAY, and not a text.
+
+    https://docs.snowflake.com/en/sql-reference/functions/get_path
+    """
+    for _, column in paths.intersection(texts):
+        yield f"Invalid argument types for function 'GET': (VARCHAR) in {column}"

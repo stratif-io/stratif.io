@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import itertools
+import json
 import re
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
@@ -178,6 +180,38 @@ def infer_type(sql_type: str) -> str:
     if any(x in t for x in ("TIMESTAMP", "DATE", "TIME")):
         return "timestamp"
     return "string"
+
+
+def json_properties(column: str, values: Iterable[Any]) -> list[dict]:
+    """The keys of some JSON texts, and those of the objects inside, as properties.
+
+    A key is a number when it is never anything else. Without a JSON, there is none.
+    """
+    are_numbers: dict[str, bool] = {}
+
+    def read(said: dict, parent: str = "") -> None:
+        for key, value in said.items():
+            if not key or "." in key or value is None:
+                continue  # a dot in a path is a step
+            if isinstance(value, dict) and value and not parent:
+                read(value, f"{key}.")
+            else:
+                name = parent + key
+                is_number = type(value) in (int, float)
+                are_numbers[name] = are_numbers.get(name, True) and is_number
+
+    for value in values:
+        with contextlib.suppress(ValueError, TypeError):
+            if isinstance(said := json.loads(value), dict):
+                read(said)
+    return [
+        {
+            "name": name,
+            "path": f"{column}.{name}",
+            "type": "number" if is_number else "string",
+        }
+        for name, is_number in sorted(are_numbers.items())
+    ]
 
 
 def finite(number: str) -> str:

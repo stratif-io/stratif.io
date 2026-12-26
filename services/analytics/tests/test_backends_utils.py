@@ -1,6 +1,10 @@
 """Tests for backend/_utils.py shared helpers."""
 
-from services.analytics.backends._utils import pick_events_table, sample_property_types
+from services.analytics.backends._utils import (
+    json_properties,
+    pick_events_table,
+    sample_property_types,
+)
 
 
 def test_pick_events_table_honors_bare_hint():
@@ -124,3 +128,29 @@ def test_sample_returns_empty_when_no_rows():
     """Empty result set → empty dict."""
     result = sample_property_types(lambda sql: [], "events", {"x": "e"}, to_number)
     assert result == {}
+
+
+def test_the_keys_of_a_json_are_properties():
+    values = ['{"plan": "pro", "seats": 3}', None, "", '{"seats": 2.5, "vip": true}']
+    assert json_properties("props", values) == [
+        {"name": "plan", "path": "props.plan", "type": "string"},
+        {"name": "seats", "path": "props.seats", "type": "number"},
+        {"name": "vip", "path": "props.vip", "type": "string"},
+    ]
+
+
+def test_an_object_inside_a_json_gives_its_own_keys():
+    values = ['{"page": {"url": "/", "size": {"w": 1}}}', '{"page": null}']
+    assert [prop["path"] for prop in json_properties("props", values)] == [
+        "props.page.size",
+        "props.page.url",
+    ]
+
+
+def test_a_key_that_is_not_always_a_number_is_a_text():
+    [price] = json_properties("props", ['{"price": 10}', '{"price": "free"}'])
+    assert price["type"] == "string"
+
+
+def test_a_text_is_not_a_json():
+    assert json_properties("name", ["Ann", "12", "[1]", "{not json", '"a"']) == []
