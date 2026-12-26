@@ -83,7 +83,12 @@ class Base:
             and (moment := self._moment(name, table, column))
         }
         # Its creation comes first, whatever the order of the columns.
-        return dict(sorted(found.items(), key=lambda date: "creat" not in date[0]))
+        return dict(
+            sorted(
+                found.items(),
+                key=lambda date: not names.is_creation(table.name_of(date[0])),
+            )
+        )
 
     def _moment(self, name: str, table: Table, column: str) -> str | None:
         value, kind = table[column], table.sql_type_of(column)

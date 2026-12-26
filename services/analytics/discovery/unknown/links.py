@@ -83,7 +83,7 @@ class Links:
             leads_to = names.pointed_at(table.name_of(column))
             # "user_id" is the key of "app_users", unless there are "users" elsewhere.
             is_last = leads_to == last and last not in self._nouns.values()
-            if column == "id" or leads_to == own or is_last:
+            if names.is_key(column) or leads_to == own or is_last:
                 return column
         return None
 
@@ -112,7 +112,8 @@ class Links:
         table = self._tables.table(target, "o")
         for column, sample in self._tables.sample(target).items():
             is_unique = 1 < sample.values == sample.filled
-            if not is_unique or column == "id" or names.is_date(table.name_of(column)):
+            is_other = names.is_key(column) or names.is_date(table.name_of(column))
+            if is_other or not is_unique:
                 continue
             link = Link(column, target, column)
             for name in self._tables:

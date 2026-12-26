@@ -34,6 +34,7 @@ a single engine.
 - `test_unknown_database.py`, `test_misleading_database.py`, `test_tracking_database.py`:
   what the search guesses of a shop, of names that say something else, and of a table
   that names its events.
+- `test_shops.py`: what the search guesses of PrestaShop, Magento and Dolibarr.
 - `test_letters.py`: capitals, accents and spaces tell two values apart.
 - `test_mysql.py`: what only MySQL and MariaDB do: their session, their types, their
   letters, and an account that can only read.

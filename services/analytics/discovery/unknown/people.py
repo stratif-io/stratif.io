@@ -101,13 +101,15 @@ def _groups(base: Base, people: People) -> Iterator[tuple[Option, str, bool]]:
     if not people.table:
         return
     person, sample = base.table(people.table, "p"), base.tables.sample(people.table)
+    everybody = base.count(people.table)
     for column in person:
         name, kind = person.name_of(column), person.type_of(column)
         said = " ".join(names.words(name))
         text = base.write.cast_to_text(person[column])
         if names.is_not_counted(said) and _is_yes_or_no(kind, sample[column]):
             yes = person[column] if kind == "boolean" else f"{person[column]} = 1"
-            if count := base.count(people.table, yes, "p"):
+            # A group that is everybody would leave nobody.
+            if 0 < (count := base.count(people.table, yes, "p")) < everybody:
                 yield Option(value=column, label=said, detail=_people(count)), yes, True
         if kind == "string" and names.is_email(name):
             of_test = _says_test(text)
