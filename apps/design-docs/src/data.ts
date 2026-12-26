@@ -4,6 +4,8 @@ import type {
   Bars,
   Cohort,
   FlowStep,
+  HillPoint,
+  ThreadPart,
   WayNode,
 } from "@stratif-io/design-system";
 
@@ -85,6 +87,33 @@ export const STEPS: FlowStep[] = [
   { name: "Invited teammate", users: 1511, lost: 2521 },
   { name: "Upgraded plan", users: 919, lost: 592 },
 ];
+
+/** Who these people are, then who a part of them are. */
+export const BY_PLAN: ThreadPart[] = [
+  { id: "team", name: "Team", rest: "Not Team", value: 2310 },
+  { id: "free", name: "Free", rest: "Not Free", value: 1984 },
+  { id: "trial", name: "Trial", rest: "Not Trial", value: 612 },
+  { id: "education", name: "Education", rest: "Not Education", value: 242 },
+];
+export const nextOf = (people: number): ThreadPart[] => [
+  { id: "project", name: "Created project", value: 0.31 * people },
+  { id: "pricing", name: "Viewed pricing", value: 0.12 * people },
+  { id: "stopped", name: "Stopped there", value: 0.62 * people, hot: true },
+];
+
+export const MONTHS: HillPoint[] = [
+  ["June", 402],
+  ["July", 560],
+  ["August", 590],
+  ["September", 811],
+  ["October", 1240],
+  ["November", 996],
+].map(([name, value]) => ({
+  id: String(name),
+  name: String(name),
+  short: String(name).slice(0, 3),
+  value: Number(value),
+}));
 
 export const COHORTS: Cohort[] = [
   { label: "Oct 19", size: 402, shares: [0.32, 0.27, 0.24, 0.22] },

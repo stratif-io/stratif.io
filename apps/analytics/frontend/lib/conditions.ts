@@ -126,9 +126,11 @@ export function valueName({ name, label }: Property, value: unknown): string {
   return /country/i.test(name) && /^[A-Z]{2}$/.test(text) ? (COUNTRIES.of(text) ?? text) : text
 }
 
-/** "the United States", in a sentence. */
-export const withArticle = (place: string) =>
-  /^(United |Netherlands|Philippines)/.test(place) ? `the ${place}` : place
+/** "the United States", "a laptop": a value in a sentence. */
+export function withArticle(value: string): string {
+  if (/^(United |Netherlands|Philippines)/.test(value)) return `the ${value}`
+  return /^(laptop|tablet|phone|computer|tv|watch)$/i.test(value) ? `a ${value}` : value
+}
 
 /** The small word in front of a kind of property. */
 const BEFORE: Record<string, string> = { geography: 'in', device: 'on', marketing: 'from' }

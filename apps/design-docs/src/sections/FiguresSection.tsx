@@ -6,6 +6,7 @@ import {
   Compare,
   Curves,
   Flow,
+  Hill,
   Layers,
   Life,
   MiniCohorts,
@@ -13,6 +14,8 @@ import {
   Ranks,
   Rings,
   Segmented,
+  Thread,
+  ThreadLine,
   WayTree,
   Ways,
   YearStrip,
@@ -27,11 +30,13 @@ import {
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
 import { Painted } from "../components/Painted";
 import {
+  BY_PLAN,
   COHORTS,
   DATES,
   DAYS,
   EVENTS,
   LIFECYCLE,
+  MONTHS,
   PEOPLE,
   PEOPLE_BEFORE,
   PLANS,
@@ -42,6 +47,7 @@ import {
   WAYS,
   WEEKS,
   WEEKS_IN_FULL,
+  nextOf,
 } from "../data";
 
 const TONES: Tone[] = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -121,6 +127,47 @@ function RingsDemo() {
         className="h-[480px]"
       />
     </div>
+  );
+}
+
+function ThreadDemo() {
+  const [kept, setKept] = useState<string>();
+  const [isRest, setRest] = useState(false);
+  const all = sum(BY_PLAN.map(({ value }) => value));
+  const part = BY_PLAN.find(({ id }) => id === kept);
+  const value = part && (isRest ? all - part.value : part.value);
+  const looks = [{ id: "plan", name: "Plan" }];
+  return (
+    <Thread className="w-full">
+      <ThreadLine
+        value={all}
+        said="people came"
+        looks={looks}
+        look="plan"
+        onLook={() => {}}
+        finding={part ? "" : "45% had plan Team, more than any other plan"}
+        parts={BY_PLAN}
+        kept={part && { id: part.id, value: value!, isRest }}
+        onKeep={(id, isRest) => {
+          setKept(id);
+          setRest(isRest);
+        }}
+        onResume={() => setKept(undefined)}
+      />
+      {part && (
+        <ThreadLine
+          value={value!}
+          said={`of them ${isRest ? "did not have" : "had"} plan ${part.name}`}
+          looks={[{ id: "next", name: "Next step" }]}
+          look="next"
+          onLook={() => {}}
+          finding="62% stopped there"
+          parts={nextOf(value!)}
+          onKeep={() => {}}
+          onResume={() => {}}
+        />
+      )}
+    </Thread>
   );
 }
 
@@ -269,6 +316,18 @@ export function FiguresSection() {
         <div className="w-full desk:h-[450px]">
           <Flow steps={STEPS} worst={2} />
         </div>
+      </ComponentRow>
+
+      <ComponentRow label="Thread, from some people to a part of them. A click on a row goes on with its people">
+        <ThreadDemo />
+      </ComponentRow>
+
+      <ComponentRow label="Hill, for how many in each period. A click takes one">
+        <Hill
+          points={MONTHS}
+          onSelect={() => {}}
+          className="w-full max-w-2xl"
+        />
       </ComponentRow>
 
       <ComponentRow label="Cohorts">

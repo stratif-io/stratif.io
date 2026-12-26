@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from services.analytics.core.auth import get_current_user
 from services.analytics.services import get_analytics_db
 from services.analytics.services.analytics_db import AnalyticsDatabase
-from services.analytics.threads import follow, main_properties, read_stitches
+from services.analytics.threads import follow, read_stitches
 
 router = APIRouter(
     prefix="/api", tags=["thread"], dependencies=[Depends(get_current_user)]
@@ -28,15 +28,14 @@ def get_thread(
     start_date: str | None = Query(None, description="First day (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="Last day (YYYY-MM-DD)"),
     filters: str | None = Query(None, description="JSON dict of conditions"),
-    look: str | None = Query(None, description="One more property to look at"),
+    look: str | None = Query(
+        None, description="A property, to look only at it: `country`"
+    ),
 ) -> dict:
     """The people at the end of a thread, and what sets them apart.
 
     Each row has the stitch to add to the thread to go on with its people.
     """
-    properties = main_properties(db)
-    if look and look not in properties:
-        properties.append(look)
     stitches = read_stitches(thread)
     conditions = json.loads(filters or "{}")
-    return follow(db, stitches, start_date, end_date, conditions, properties)
+    return follow(db, stitches, start_date, end_date, conditions, look)

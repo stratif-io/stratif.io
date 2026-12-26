@@ -4,8 +4,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from services.analytics.threads import main_properties
 from services.analytics.threads.findings import Counted, best_of
+from services.analytics.threads.properties import main_properties
 from services.analytics.threads.stitches import Came, Did, Is, Returned, Stopped
 
 DEMO = Did(did="demo")
@@ -17,7 +17,7 @@ def said(split, rows: dict, people=100, others=200, **about) -> str | None:
     """The value that stands out, among ``{value: (people, others)}``."""
     counted = [Counted(value or None, *counts) for value, counts in rows.items()]
     _, best = best_of(counted, people, others, split, **about)
-    return best and (best.value or "unknown")
+    return (best.value or "unknown") if best else None
 
 
 def test_it_is_what_these_people_have_and_the_others_have_not():

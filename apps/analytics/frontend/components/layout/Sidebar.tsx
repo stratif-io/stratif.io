@@ -58,6 +58,9 @@ const Lines = ({ d }: { d: string }) => (
   </svg>
 )
 
+const NEEDLE =
+  'M3 21 14.2 9.8M14.2 9.8C13.4 7.6 14.6 5 16.6 3.8c1.6-1 3.4-.8 4 .4s-.2 3-1.6 4.2c-1.4 1.2-3.4 1.8-4.8 1.4ZM17.8 6.2C21.6 10 21 14 17.4 15.4S11 17 12.4 21'
+
 type Icon = LucideIcon | typeof Funnel
 /** The analyses that the server puts in this section. */
 const ANALYSES = 'analyses'
@@ -146,7 +149,13 @@ export function Sidebar({ footerSections, hidden = [], onLeave }: Props) {
   return (
     <AppSidebar
       sections={[
-        { label: '', items: [asking('/dashboard', drawn(LayoutDashboard))] },
+        {
+          label: '',
+          items: [
+            asking('/dashboard', drawn(LayoutDashboard)),
+            asking('/thread', <Lines d={NEEDLE} />),
+          ],
+        },
         ...SECTIONS.map((section) => ({
           label: section.name,
           // On a phone the menu has the whole screen: it shows every page.

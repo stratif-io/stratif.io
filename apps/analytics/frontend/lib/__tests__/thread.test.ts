@@ -1,0 +1,412 @@
+import { describe, expect, it } from 'vitest'
+import type { Stitch, ThreadLine, ThreadLook, ThreadRow } from '@/types'
+import {
+  countAfter,
+  finding,
+  idOf,
+  lookOf,
+  opposite,
+  overlap,
+  readThread,
+  restName,
+  rowName,
+  saidLine,
+  title,
+  writeThread,
+} from '../thread'
+
+const properties = [
+  { name: 'country', label: 'country', category: 'geography' },
+  { name: 'os', label: 'OS', category: 'device' },
+  { name: 'device', label: 'device', category: 'device' },
+  { name: 'referrer', label: 'referrer', category: 'marketing' },
+  { name: 'plan', label: 'plan', category: 'other' },
+]
+const about = { properties, now: new Date(2026, 11, 26, 15) }
+
+const demo: Stitch = { did: 'demo.example.com/dashboard' }
+const trends: Stitch = { did: 'demo.example.com/trends' }
+const may: Stitch = { from: '2026-05-01', to: '2026-05-31' }
+const iceland: Stitch = { is: 'country', value: 'IS' }
+const stopped: Stitch = { stopped: true }
+const returned: Stitch = { returned: true }
+const without = <T extends Stitch>(stitch: T): Stitch => ({ ...stitch, not: true })
+
+describe('the sentence under each number', () => {
+  const said = (...thread: Stitch[]) => saidLine(thread, 40, about)
+
+  it('starts with everybody', () => {
+    expect(said()).toBe('people came')
+    expect(saidLine([], 1, about)).toBe('person came')
+  })
+
+  it.each([
+    [demo, 'of them saw demo.example.com/dashboard'],
+    [without(demo), 'of them did not see demo.example.com/dashboard'],
+    [{ did: 'signup' }, 'of them did “signup”'],
+    [without({ did: 'signup' }), 'of them did not do “signup”'],
+    [iceland, 'of them were in Iceland'],
+    [without(iceland), 'of them were not in Iceland'],
+    [{ is: 'country', value: 'US' }, 'of them were in the United States'],
+    [{ is: 'country', value: null }, 'of them have no known country'],
+    [{ is: 'os', value: 'Linux' }, 'of them were on Linux'],
+    [{ is: 'referrer', value: 'github.com' }, 'of them came from github.com'],
+    [without({ is: 'referrer', value: 'github.com' }), 'of them did not come from github.com'],
+    [{ is: 'referrer', value: null }, 'of them came directly or from an unknown referrer'],
+    [without({ is: 'referrer', value: null }), 'of them came from a known referrer'],
+    [{ is: 'device', value: 'laptop' }, 'of them were on a laptop'],
+    [{ is: 'device', value: 'mobile' }, 'of them were on mobile'],
+    [{ is: 'plan', value: 'Team' }, 'of them had plan Team'],
+    [without({ is: 'plan', value: 'Team' }), 'of them did not have plan Team'],
+    [may, 'of them came in May'],
+    [without(may), 'of them did not come in May'],
+    [returned, 'of them came back on another day'],
+    [without(returned), 'of them came on a single day'],
+    [{ once: true }, 'of them did a single thing'],
+    [without({ once: true }), 'of them did more than one thing'],
+  ] satisfies [Stitch, string][])('says %j', (stitch, words) => {
+    expect(said(stitch)).toBe(words)
+  })
+
+  it('says what comes after', () => {
+    expect(said(demo, trends)).toBe('of them then saw demo.example.com/trends')
+    expect(said(demo, without(trends))).toBe(
+      'of them did not see demo.example.com/trends afterwards'
+    )
+    expect(said(demo, stopped)).toBe('of them stopped there')
+    expect(said(demo, without(stopped))).toBe('of them went on')
+  })
+
+  it('is about one person when there is only one', () => {
+    expect(saidLine([iceland], 1, about)).toBe('of them was in Iceland')
+  })
+
+  it.each([
+    [{ from: '2025-05-01', to: '2025-05-31' }, 'in May 2025'],
+    [{ from: '2026-12-01', to: '2026-12-26' }, 'in December'], // today
+    [{ from: '2026-12-01', to: '2026-12-20' }, 'between Dec 1 and Dec 20'],
+    [{ from: '2026-04-21', to: '2026-04-21' }, 'on Apr 21'],
+  ])('names the days of %j', (stitch, words) => {
+    expect(said(stitch)).toBe(`of them came ${words}`)
+  })
+})
+
+describe('the sentence of the page', () => {
+  it('starts with how many of them came back', () => {
+    const look = (...rows: [Stitch, number][]): ThreadLook => ({
+      kind: 'returned',
+      values: rows.length,
+      first: false,
+      rows: rows.map(([stitch, people]) => ({ stitch, people, others: null, stands_out: false })),
+    })
+    const start = (...looks: ThreadLook[]) => title([], [3000], about, looks)
+    expect(start()).toBe('3,000 people came')
+    expect(start(look([without(returned), 1800], [returned, 1200]))).toBe(
+      '3,000 people came, and 1,200 of them came back on another day'
+    )
+    expect(start(look([without(returned), 3000]))).toBe(
+      '3,000 people came, and none of them came back on another day'
+    )
+  })
+
+  it('says how the last two numbers go together', () => {
+    expect(title([], [3000], about)).toBe('3,000 people came')
+    expect(title([may], [3000, 500], about)).toBe('500 of the 3,000 people came in May')
+    expect(title([may, iceland], [3000, 500, 350], about)).toBe(
+      '350 of the 500 people who came in May were in Iceland'
+    )
+    expect(title([demo, without(trends), stopped], [3000, 2000, 900, 300], about)).toBe(
+      '300 of the 900 people who did not see demo.example.com/trends stopped there'
+    )
+  })
+
+  it('says what comes after, too', () => {
+    expect(title([demo, trends], [3000, 2000, 1100], about)).toBe(
+      '1,100 of the 2,000 people who saw demo.example.com/dashboard then saw demo.example.com/trends'
+    )
+  })
+
+  it('knows how to say one, and nobody', () => {
+    expect(title([may, iceland], [3000, 500, 1], about)).toBe(
+      '1 of the 500 people who came in May was in Iceland'
+    )
+    expect(title([may], [3000, 0], about)).toBe('None of the 3,000 people came in May')
+  })
+})
+
+describe('what a line has found', () => {
+  const line = (given: Partial<ThreadLine>): ThreadLine => ({
+    people: 100,
+    others: 200,
+    split: null,
+    looks: [],
+    sql: '',
+    ...given,
+  })
+  const row = (stitch: Stitch, people: number, others: number | null = null): ThreadRow => ({
+    stitch,
+    people,
+    others,
+    stands_out: false,
+  })
+  const loud = (one: ThreadRow): ThreadRow => ({ ...one, stands_out: true })
+  const country = (...rows: ThreadRow[]): ThreadLook => ({
+    kind: 'property',
+    property: 'country',
+    values: rows.length,
+    first: true,
+    rows,
+  })
+  const at = (stitch: Stitch) => ({ is: 'country', value: null, ...stitch }) as Stitch
+
+  it('compares with the others when something sets these people apart', () => {
+    const look = country(row(at({ is: 'country', value: 'US' }), 30, 60), loud(row(iceland, 60, 8)))
+    expect(finding(look, line({ split: may }), about)).toBe(
+      '60% were in Iceland, against 4% in the other months'
+    )
+    expect(finding(look, line({ split: demo }), about, [demo])).toBe(
+      '60% were in Iceland, against 4% of the 200 others'
+    )
+  })
+
+  it('names the others when they are not those that the last choice left out', () => {
+    const look = country(loud(row(iceland, 60, 8)))
+    const said = (split: Stitch, ...thread: Stitch[]) =>
+      finding(look, line({ split }), about, thread)
+    expect(said(demo, demo, without({ is: 'os', value: 'Linux' }))).toBe(
+      '60% were in Iceland, against 4% of the 200 who did not see demo.example.com/dashboard'
+    )
+    expect(said(trends, demo, trends, without({ is: 'os', value: 'Linux' }))).toBe(
+      '60% were in Iceland, against 4% of the 200 who did not see demo.example.com/trends afterwards'
+    )
+  })
+
+  it('says what is the most common when nothing does', () => {
+    const look = country(row({ is: 'country', value: 'US' }, 30), row(iceland, 25))
+    expect(finding(look, line({}), about)).toBe(
+      '30% were in the United States, more than in any other country'
+    )
+  })
+
+  it('says that there is none among the others', () => {
+    const look = country(loud(row(iceland, 60, 0)))
+    expect(finding(look, line({ split: demo }), about, [demo])).toBe(
+      '60% were in Iceland, against none of the 200 others'
+    )
+    expect(finding(look, line({ split: may }), about)).toBe(
+      '60% were in Iceland, against none in the other months'
+    )
+  })
+
+  it('does not say more when it is as many', () => {
+    const look = country(row({ is: 'country', value: 'US' }, 30), row(iceland, 30))
+    expect(finding(look, line({}), about)).toBe('30% were in the United States')
+    const all = country(row({ is: 'country', value: 'US' }, 100), row(iceland, 30))
+    expect(finding(all, line({}), about)).toBe('All of them were in the United States')
+  })
+
+  it('says that there is almost none among the others', () => {
+    const look = country(loud(row(iceland, 60, 1)))
+    expect(finding(look, line({ split: demo, others: 900 }), about, [demo])).toBe(
+      '60% were in Iceland, against almost none of the 900 others'
+    )
+  })
+
+  it('has nothing to add when most of them have not said it', () => {
+    const unknown = country(row({ is: 'country', value: null }, 60), row(iceland, 30))
+    expect(finding(unknown, line({}), about)).toBe('60% have no known country')
+  })
+
+  it('says when there is nothing else', () => {
+    expect(finding(country(row(iceland, 100)), line({}), about)).toBe('All of them were in Iceland')
+    expect(finding(country(), line({ people: 0 }), about)).toBe('Nobody did this')
+  })
+
+  it('says what came next, or that nothing did', () => {
+    const next = (...rows: ThreadRow[]): ThreadLook => ({
+      kind: 'next',
+      values: rows.length,
+      first: true,
+      rows,
+    })
+    const thread = [demo]
+    expect(finding(next(row(trends, 50), row(stopped, 20)), line({}), about, thread)).toBe(
+      '50% then saw demo.example.com/trends, more than any other event'
+    )
+    expect(finding(next(row(trends, 20), loud(row(stopped, 70))), line({}), about, thread)).toBe(
+      '70% stopped there'
+    )
+  })
+
+  it('says how many come back', () => {
+    const look = (...rows: ThreadRow[]): ThreadLook => ({
+      kind: 'returned',
+      values: rows.length,
+      first: false,
+      rows,
+    })
+    expect(finding(look(row(without(returned), 60), row(returned, 40)), line({}), about)).toBe(
+      '40% came back on another day'
+    )
+    expect(finding(look(row(without(returned), 100)), line({}), about)).toBe(
+      'Nobody came back on another day'
+    )
+  })
+
+  it('says of a line that is folded only what the choice has not said', () => {
+    const top = row({ is: 'country', value: 'US' }, 30)
+    const look = country(top, row(iceland, 25))
+    const said = (stitch: Stitch) => finding(look, line({}), about, [], stitch)
+    expect(said(top.stitch)).toBe('30% were in the United States, more than in any other country')
+    expect(said(iceland)).toBe('')
+    expect(said(without(top.stitch))).toBe('')
+    const only = country(row(iceland, 100))
+    expect(finding(only, line({}), about, [], iceland)).toBe('')
+  })
+
+  it('counts people instead of percentages when they are very few', () => {
+    const look = country(row({ is: 'country', value: 'US' }, 2), row(iceland, 1))
+    expect(finding(look, line({ people: 3 }), about)).toBe(
+      '2 of the 3 were in the United States, more than in any other country'
+    )
+    expect(finding(country(row(iceland, 1)), line({ people: 1 }), about)).toBe(
+      'This person was in Iceland'
+    )
+  })
+})
+
+describe('the rows', () => {
+  it.each([
+    [demo, 'demo.example.com/dashboard'],
+    [stopped, 'Stopped there'],
+    [{ is: 'country', value: 'US' }, 'United States'],
+    [{ is: 'country', value: null }, 'No country'],
+    [{ is: 'referrer', value: null }, 'Direct or unknown'],
+    [{ is: 'referrer', value: 'github.com' }, 'github.com'],
+    [may, 'May'],
+    [{ from: '2026-12-01', to: '2026-12-26' }, 'December so far'],
+    [{ from: '2026-04-21', to: '2026-04-21' }, 'Apr 21'],
+    [{ from: '2026-12-26', to: '2026-12-26' }, 'Today'],
+    [{ from: '2026-09-14', to: '2026-09-20' }, 'Sep 14 to Sep 20'],
+    [returned, 'Came back on another day'],
+    [without(returned), 'Came on a single day'],
+  ] satisfies [Stitch, string][])('%j is named', (stitch, name) => {
+    expect(rowName(stitch, about)).toBe(name)
+  })
+
+  it.each([
+    [demo, 'Without demo.example.com/dashboard'],
+    [iceland, 'Not in Iceland'],
+    [{ is: 'country', value: 'US' }, 'Not in the United States'],
+    [{ is: 'referrer', value: 'github.com' }, 'Not from github.com'],
+    [{ is: 'plan', value: 'Team' }, 'Not Team'],
+    [may, 'Not in May'],
+    [{ from: '2026-04-21', to: '2026-04-21' }, 'Not on Apr 21'],
+    [{ from: '2026-12-26', to: '2026-12-26' }, 'Not today'],
+    [{ is: 'country', value: null }, 'With a known country'],
+    [{ is: 'referrer', value: null }, 'From a known referrer'],
+    [stopped, 'Went on'],
+    [returned, undefined], // they have a row too
+  ] satisfies [Stitch, string | undefined][])(
+    'those who are not in %j are named',
+    (stitch, name) => {
+      expect(restName(stitch, about)).toBe(name)
+    }
+  )
+})
+
+describe('the rows of a look', () => {
+  const look = (kind: ThreadLook['kind'], ...counts: number[]): ThreadLook => ({
+    kind,
+    values: counts.length,
+    first: true,
+    rows: counts.map((people, i) => ({
+      stitch: { is: 'country', value: String(i) },
+      people,
+      others: null,
+      stands_out: false,
+    })),
+  })
+
+  it('can have the same person several times', () => {
+    expect(overlap(look('property', 60, 50), 100)).toBe('Some of them are in several rows.')
+    expect(overlap(look('property', 60, 40), 100)).toBeUndefined()
+  })
+
+  it('need no such words when everybody does several things', () => {
+    expect(overlap(look('events', 60, 50), 100)).toBeUndefined()
+  })
+})
+
+describe('a stitch among the rows', () => {
+  const row = (stitch: Stitch, people: number): ThreadRow => ({
+    stitch,
+    people,
+    others: null,
+    stands_out: false,
+  })
+  const line: ThreadLine = {
+    people: 160,
+    others: 0,
+    split: null,
+    sql: '',
+    looks: [
+      { kind: 'events', values: 1, first: true, rows: [row(demo, 60)] },
+      {
+        kind: 'property',
+        property: 'country',
+        values: 1,
+        first: false,
+        rows: [row(iceland, 40)],
+      },
+      {
+        kind: 'returned',
+        values: 2,
+        first: false,
+        rows: [row(without(returned), 150), row(returned, 24)],
+      },
+    ],
+  }
+
+  it.each([
+    [iceland, 40],
+    [without(iceland), 120],
+    [without(returned), 150],
+    [{ is: 'country', value: 'FR' }, null],
+  ] satisfies [Stitch, number | null][])('%j keeps %j people', (stitch, people) => {
+    expect(countAfter(line, stitch)).toBe(people)
+  })
+
+  it('is the same one, whatever the order of its words', () => {
+    expect(idOf({ value: 'IS', is: 'country', not: false })).toBe(idOf(iceland))
+    expect(idOf(without(iceland))).not.toBe(idOf(iceland))
+  })
+
+  it.each([
+    [demo, 'events'],
+    [without(stopped), 'events'],
+    [iceland, 'by-country'],
+    [may, 'time'],
+    [returned, 'returned'],
+    [{ once: true }, null],
+  ] satisfies [Stitch, string | null][])('%j comes from the look %j', (stitch, look) => {
+    expect(lookOf(stitch)).toBe(look)
+  })
+})
+
+describe('the address', () => {
+  it('holds the whole thread', () => {
+    const thread = [demo, without(trends)]
+    expect(readThread(writeThread(thread))).toEqual(thread)
+    expect(writeThread([])).toBeNull()
+  })
+
+  it.each([null, '', 'x', '{}', '[1]'])('is empty when it says %j', (text) => {
+    expect(readThread(text)).toEqual([])
+  })
+
+  it('can say the opposite', () => {
+    expect(opposite(demo)).toEqual(without(demo))
+    expect(opposite(without(demo))).toEqual(demo)
+  })
+})

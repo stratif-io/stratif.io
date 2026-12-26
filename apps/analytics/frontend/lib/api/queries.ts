@@ -24,6 +24,8 @@ import {
   MissionControlMetricResponse,
   MissionControlTrendResponse,
   QueryStudioResponse,
+  Stitch,
+  ThreadLine,
 } from '@/types'
 import { fetchWithSemaphore, type TaskOpts } from './semaphore'
 import { useAppStore } from '@/stores'
@@ -255,6 +257,29 @@ export const fetchAnalysis = (
   const asked = { ...words, ...about, filters: serializeFilters(filters) ?? '' }
   const searchParams = new URLSearchParams(Object.entries(asked).filter(([, value]) => value))
   return fetchApi<AnalysisAnswer>(`/api/analyses/${id}?${searchParams}`, undefined, opts)
+}
+
+/** The people at the end of a thread, and what can be said of them. */
+export const fetchThread = (
+  {
+    thread,
+    filters,
+    ...about
+  }: {
+    thread: Stitch[]
+    /** A property, to look only at it. */
+    look?: string
+    start_date?: string
+    end_date?: string
+    filters?: Record<string, string | null>
+    connection_id?: string
+  },
+  opts?: TaskOpts
+) => {
+  const stitches = thread.length ? JSON.stringify(thread) : ''
+  const asked = { ...about, thread: stitches, filters: serializeFilters(filters) ?? '' }
+  const searchParams = new URLSearchParams(Object.entries(asked).filter(([, value]) => value))
+  return fetchApi<ThreadLine>(`/api/thread?${searchParams}`, undefined, opts)
 }
 
 /** The steps of a funnel to start with. None when no event leads to another. */

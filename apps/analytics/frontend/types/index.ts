@@ -386,3 +386,51 @@ export interface QueryStudioResponse {
   execution_time_ms: number
   error?: string | null
 }
+
+/**
+ * A choice that keeps a part of some people: those who did something, those with a value, those
+ * who came in these days… `not` keeps the others.
+ */
+export type Stitch = { not?: boolean } & (
+  | { did: string }
+  /** `null`: nobody has said it. */
+  | { is: string; value: string | null }
+  /** Both days are in it. */
+  | { from: string; to: string }
+  /** Nothing else after the last event of the thread. */
+  | { stopped: true }
+  /** On more than one day. */
+  | { returned: true }
+  /** A single event. */
+  | { once: true }
+)
+
+export interface ThreadRow {
+  /** Goes on with the people of this row. */
+  stitch: Stitch
+  people: number
+  /** How many of the people to compare with. `null` when they cannot be. */
+  others: number | null
+  /** It is much more often true of these people than of the others. */
+  stands_out: boolean
+}
+
+/** One way to look at the people of a line: what they did next, their country, when they came… */
+export interface ThreadLook {
+  kind: 'events' | 'next' | 'property' | 'time' | 'returned'
+  property?: string
+  /** How many rows there are. The most common ones are here. */
+  values: number
+  rows: ThreadRow[]
+  /** It answers the question that the last choice asks. */
+  first: boolean
+}
+
+export interface ThreadLine {
+  people: number
+  /** How many people they are compared with, and the choice that separates them. */
+  others: number
+  split: Stitch | null
+  looks: ThreadLook[]
+  sql: string
+}

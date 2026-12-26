@@ -130,8 +130,14 @@ export { WayTree, type WayNode } from "./components/figures/WayTree";
 export { Life, type LifeEvent } from "./components/figures/Life";
 export { YearStrip } from "./components/figures/YearStrip";
 export { Ranks } from "./components/figures/Ranks";
+export {
+  Thread,
+  ThreadLine,
+  type ThreadPart,
+} from "./components/figures/Thread";
 export { Columns } from "./components/figures/Columns";
 export { Bars } from "./components/figures/Bars";
+export { Hill, type HillPoint } from "./components/figures/Hill";
 export {
   colourAt,
   colourOf,

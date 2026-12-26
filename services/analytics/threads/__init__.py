@@ -7,7 +7,6 @@ stitches that can come next.
 
 from services.analytics.threads.looks import follow
 from services.analytics.threads.people import keep_only
-from services.analytics.threads.properties import main_properties
 from services.analytics.threads.stitches import read_stitches
 
-__all__ = ["follow", "keep_only", "main_properties", "read_stitches"]
+__all__ = ["follow", "keep_only", "read_stitches"]

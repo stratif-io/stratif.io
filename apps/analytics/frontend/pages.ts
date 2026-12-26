@@ -13,6 +13,7 @@ export const pages = [
   page('/dashboard', 'Overview', () =>
     import('@/features/overview/OverviewPage').then((m) => m.OverviewPage)
   ),
+  page('/thread', 'Thread', () => import('@/features/thread/ThreadPage').then((m) => m.ThreadPage)),
   page('/trends', 'Trends', () =>
     import('@/features/analytics/trends/TrendsPage').then((m) => m.TrendsPage)
   ),

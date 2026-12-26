@@ -8,6 +8,7 @@ import { useAppStore } from '@/stores'
 /** The pages that ask something, with the analyses: all of it is in their address. */
 const QUESTIONS = [
   '/dashboard',
+  '/thread',
   '/trends',
   '/funnel',
   '/retention',

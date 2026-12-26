@@ -13,6 +13,7 @@ from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.services.validators import interpolate_sql, parse_date
 from services.analytics.threads.findings import Counted, best_of
 from services.analytics.threads.lines import Line, lines, separates, went_on
+from services.analytics.threads.properties import main_properties
 from services.analytics.threads.stitches import (
     Came,
     Did,
@@ -74,15 +75,22 @@ def follow(
     start_date: str | None,
     end_date: str | None,
     filters: Mapping[str, str | None],
-    properties: Sequence[str],
+    alone: str | None = None,
 ) -> dict:
-    """The people at the end of a thread, and what can be said of them."""
+    """The people at the end of a thread, and what can be said of them.
+
+    With ``alone``, only what can be said of this property.
+    """
     period = Period.of(start_date, end_date, stitches)
     unit = best_unit(period.days)
     asked = Asked(db, {}, start_date, end_date, filters, unit)
     line = lines(asked, stitches)
+    if alone:
+        looks = [_property(asked, alone)]
+    else:
+        looks = list(_looks(asked, line, stitches, period))
     # The last look has everybody, once. It is not always shown, but always asked.
-    looks = [*_looks(asked, line, stitches, properties, period), _returned(line)]
+    looks.append(_returned(line))
     query, values = asked.query(_sql(line, looks))
     found: list[list[tuple]] = [[] for _ in looks]
     for number, *row in db.execute(query, values):
@@ -90,7 +98,8 @@ def follow(
 
     people = sum(int(count) for _, count, *_ in found[-1])
     others = sum(int(count) for *_, count, _ in found[-1]) if line.split else 0
-    if period.days == 1 or any(isinstance(one, Returned | Once) for one in stitches):
+    has_returned = any(isinstance(one, Returned | Once) for one in stitches)
+    if alone or period.days == 1 or has_returned:
         looks.pop()
     split = separates(stitches)
     kinds = {one["name"]: one.get("category") for one in db.get_custom_properties()}
@@ -114,7 +123,6 @@ def _looks(
     asked: Asked,
     line: Line,
     stitches: Sequence[Stitch],
-    properties: Sequence[str],
     period: Period,
 ) -> Iterator[Look]:
     """What the thread does not say already."""
@@ -129,16 +137,15 @@ def _looks(
                 alone=True,
             )
         else:
-            yield Look("events", "event_name", lambda event: event and {"did": event})
-    known = {one.property for one in stitches if isinstance(one, Is) and not one.no}
-    for name in properties:
-        if name not in known:
             yield Look(
-                "property",
-                asked.text_of(name),
-                lambda value, name=name: {"is": name, "value": value},
-                name,
+                "events",
+                "event_name",
+                lambda event: {"did": event} if event else None,
             )
+    known = {one.property for one in stitches if isinstance(one, Is) and not one.no}
+    for name in main_properties(asked.db):
+        if name not in known:
+            yield _property(asked, name)
     if period.days != 1:
         yield Look(
             "time",
@@ -147,6 +154,15 @@ def _looks(
             # The others of a month came in other months.
             alone=isinstance(stitches[-1], Came) if stitches else False,
         )
+
+
+def _property(asked: Asked, name: str) -> Look:
+    return Look(
+        "property",
+        asked.text_of(name),
+        lambda value: {"is": name, "value": value},
+        name,
+    )
 
 
 def _returned(line: Line) -> Look:

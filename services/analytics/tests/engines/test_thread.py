@@ -91,6 +91,21 @@ def test_it_starts_with_everybody(pull):
     ]
 
 
+def test_one_property_can_be_asked_alone(pull):
+    [look] = pull(look="country")["looks"]
+    assert [(row["stitch"], row["people"]) for row in look["rows"]] == [
+        (is_(IS), 12),
+        (is_(US), 3),
+        (is_(FR), 2),
+        (is_(None), 1),
+    ]
+    assert (look["kind"], look["property"], look["first"]) == (
+        "property",
+        "country",
+        True,
+    )
+
+
 def test_after_an_event_it_says_what_came_next(pull):
     line = pull({"did": "demo"})
     assert (line["people"], line["others"]) == (4, 14)
