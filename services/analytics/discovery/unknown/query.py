@@ -116,7 +116,7 @@ class Query:
 
     def _branch(self, actions: list[Action]) -> str:
         """The rows of one date of one table."""
-        first = actions[0]
+        first, write = actions[0], self._base.write
         table = self._base.table(first.table)
         person, joins = self._way(first.table, table)
         label, conditions = self._label(table, actions)
@@ -131,11 +131,20 @@ class Query:
         for column, path in self._of_action.items():
             # Several tables give one type to each column. Alone, a table keeps its own.
             is_said = first.table not in self._sheets and column in table
-            value = table[column] if is_said else "NULL"
+            value = table[column] if is_said else None
             is_alone = len(self._branches) == 1
-            columns[path] = value if is_alone else self._base.write.cast_to_text(value)
+            if not is_alone and self._is_nested(column):
+                value = write.nested(value if table.is_nested(column) else None)
+            elif not is_alone:
+                value = write.cast_to_text(value or "NULL")
+            columns[path] = value or "NULL"
         where = f"WHERE {' AND '.join(conditions)}"
         return self._base.tables.select(columns, f"FROM {table}", *joins, where)
+
+    def _is_nested(self, column: str) -> bool:
+        """In one of the tables at least."""
+        tables = (self._base.table(first.table) for first, *_ in self._branches)
+        return any(table.is_nested(column) for table in tables)
 
     def _label(self, table: Table, actions: list[Action]) -> tuple[str, list[str]]:
         """What the rows are called, and which ones have a name."""

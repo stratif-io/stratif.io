@@ -305,6 +305,9 @@ class SQLiteBackend:
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
 
+    def nested(self, expr: str | None) -> str:
+        return expr or "NULL"
+
     def as_timestamp(self, expr: str) -> str:
         return f"datetime({expr})"
 

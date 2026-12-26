@@ -357,6 +357,9 @@ class ClickHouseBackend:
     def cast_to_text(self, expr: str) -> str:
         return f"toString({expr})"
 
+    def nested(self, expr: str | None) -> str:
+        return f"toJSONString({expr})" if expr else "NULL"
+
     def as_timestamp(self, expr: str) -> str:
         # toDateTime reads neither the T nor the Z that many programs write in a date.
         return f"parseDateTimeBestEffortOrNull({self.cast_to_text(expr)})"

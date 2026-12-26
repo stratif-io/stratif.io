@@ -363,6 +363,9 @@ class SnowflakeBackend:
     def cast_to_text(self, expr: str) -> str:
         return f"{expr}::string"
 
+    def nested(self, expr: str | None) -> str:
+        return f"{expr or 'NULL'}::variant"
+
     def as_timestamp(self, expr: str) -> str:
         return f"CAST({expr} AS TIMESTAMP_NTZ)"
 

@@ -431,6 +431,9 @@ class DatabricksBackend:
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS STRING)"
 
+    def nested(self, expr: str | None) -> str:
+        return f"to_json({expr})" if expr else self.cast_to_text("NULL")
+
     def as_timestamp(self, expr: str) -> str:
         return f"CAST({expr} AS TIMESTAMP)"
 

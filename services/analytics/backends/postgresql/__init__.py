@@ -417,6 +417,9 @@ class PostgreSQLBackend:
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
 
+    def nested(self, expr: str | None) -> str:
+        return f"CAST({expr or 'NULL'} AS JSONB)"
+
     def as_timestamp(self, expr: str) -> str:
         return f"CAST({expr} AS TIMESTAMP)"
 

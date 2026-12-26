@@ -55,6 +55,28 @@ def test_cast_to_text_returns_string(backend_and_conn):
     assert isinstance(result, str) and "col" in result
 
 
+NESTED = {
+    "postgresql": """CAST('{"device": "phone"}' AS JSONB)""",
+    "snowflake": """PARSE_JSON('{"device": "phone"}')""",
+    "clickhouse": "map('device', 'phone')",
+    "duckdb": "{'device': 'phone'}",
+    "databricks": "named_struct('device', 'phone')",
+}
+
+
+def test_a_key_is_read_beside_rows_that_have_nothing(backend_and_conn):
+    backend, conn = backend_and_conn
+    value = NESTED.get(backend.dialect_name, """'{"device": "phone"}'""")
+    nothing, some = backend.nested(None), backend.nested(value)
+    # Some engines take the type of the first two rows for all of them.
+    rows = " UNION ALL ".join(
+        f"SELECT {one} AS details" for one in (nothing, nothing, some)
+    )
+    key = backend.json_extract_string("details", "device")
+    found = backend.execute(conn, f"SELECT {key} FROM ({rows}) AS clicks", None)
+    assert sorted(str(value) for (value,) in found) == ["None", "None", "phone"]
+
+
 def test_json_extract_string_returns_string(backend_and_conn):
     backend, _ = backend_and_conn
     result = backend.json_extract_string("props", "key")

@@ -120,6 +120,13 @@ class DatabaseBackend(Protocol):
         ...
 
     def cast_to_text(self, expr: str) -> str: ...
+    def nested(self, expr: str | None) -> str:
+        """A JSON, a STRUCT or a MAP, in the one type that it has beside other tables.
+
+        ``json_extract_string`` reads it. ``None`` is for the rows that have nothing.
+        """
+        ...
+
     def as_timestamp(self, expr: str) -> str:
         """A day, or a text that has a date, as a moment."""
         ...

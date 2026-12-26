@@ -139,3 +139,42 @@ def test_people_who_all_look_like_tests_are_the_data(api, filled, engine):
     invented = filled(engine, INVENTED.format(end=MEMORY.get(engine, "")))
     found = api.post(f"/api/connections/{invented}/discover", json={}).json()
     assert found["preview"]["people"] == 3
+
+
+# How each engine nests what is known of an event. The others have a JSON in a text.
+NESTED = {
+    "postgresql": ("JSONB", """'{{"device": "{}"}}'"""),
+    "duckdb": ("STRUCT(device VARCHAR)", "{{'device': '{}'}}"),
+    "snowflake": ("VARIANT", """PARSE_JSON('{{"device": "{}"}}')"""),
+    "databricks": ("STRUCT<device: STRING>", "named_struct('device', '{}')"),
+}
+JSON = ("TEXT", """'{{"device": "{}"}}'""")
+TWO_TABLES = """
+    CREATE TABLE clicks (user_id INTEGER, event VARCHAR, sent_at TIMESTAMP,
+        details {type}) {end};
+    CREATE TABLE reviews (user_id INTEGER, written_at TIMESTAMP) {end};
+    INSERT INTO clicks SELECT 1, 'view', '2026-01-10 10:00:00', {phone};
+    INSERT INTO clicks SELECT 2, 'click', '2026-01-11 10:00:00', {laptop};
+    INSERT INTO reviews VALUES (3, '2026-01-12 10:00:00')
+"""
+
+
+def test_what_is_nested_is_read_beside_another_table(api, filled, engine):
+    kind, value = NESTED.get(engine, JSON)
+    connection = filled(
+        engine,
+        TWO_TABLES.format(
+            type=kind,
+            end=MEMORY.get(engine, ""),
+            phone=value.format("phone"),
+            laptop=value.format("laptop"),
+        ),
+    )
+    url = f"/api/connections/{connection}"
+    both = {"actions": ["clicks.sent_at", "reviews.written_at"]}
+    found = api.post(f"{url}/discover", json={"answers": both}).json()
+    api.put(f"{url}/schema", json=found["settings"])
+    asked = {"row_dimensions": "device", "measures": "unique_users"}
+    rows = api.get("/api/pivot", params={"connection_id": connection, **asked}).json()
+    people = {row["device"]: row["unique_users"] for row in rows["data"]}
+    assert people == {"phone": 1, "laptop": 1, None: 1}

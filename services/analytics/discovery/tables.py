@@ -70,6 +70,11 @@ class Table(Mapping[str, str]):
         """``string``, ``number``, ``boolean`` or ``timestamp``."""
         return infer_type(self._columns[column].type)
 
+    def is_nested(self, column: str) -> bool:
+        """Whether its values have others inside, each with a name."""
+        kinds = ("json", "struct", "map", "variant", "object")
+        return column in self and self.sql_type_of(column).startswith(kinds)
+
 
 class Tables:
     """The tables of one schema."""
