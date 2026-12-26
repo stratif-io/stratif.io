@@ -27,6 +27,7 @@ body:
         - PostgreSQL
         - ClickHouse
         - Snowflake
+        - BigQuery
         - Databricks
         - None yet, it does not start or connect
     validations:

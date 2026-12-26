@@ -21,7 +21,7 @@ Open http://localhost:5173. There is nothing to configure: the API creates its d
 bun run check
 ```
 
-It runs what CI runs: linters, types and tests, for the interface and the API. The tests use a real PostgreSQL and a real ClickHouse if Docker is running, and skip them if not.
+It runs what CI runs: linters, types and tests, for the interface and the API. The tests use a real PostgreSQL, a real ClickHouse and an imitation of BigQuery if Docker is running, and skip them if not.
 
 | To run                      | Command                                                           |
 | --------------------------- | ----------------------------------------------------------------- |

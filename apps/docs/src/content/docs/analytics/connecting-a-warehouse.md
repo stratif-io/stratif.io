@@ -1,6 +1,6 @@
 ---
 title: Connect stratif.io to your data warehouse
-description: Point stratif.io at DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks. It finds the events in your tables by itself, and knows those of Umami, Segment and RudderStack.
+description: Point stratif.io at DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake, BigQuery or Databricks. It finds the events in your tables by itself, and knows those of Google Analytics 4, Umami, Segment and RudderStack.
 ---
 
 stratif.io looks for your events in the database where they already are, and asks you what it cannot know. You do it once, in the app:
@@ -58,6 +58,49 @@ stratif.io uses the HTTP interface, not the native protocol. The port is `8443` 
 - **Warehouse**, **Database** and **Schema**
 - **Role**, if the usual one of the user is not the right one
 
+### BigQuery
+
+- **Project**: the one that pays for the questions, such as `my-project-123456`
+- **Dataset**: the one that has your events, such as `analytics_123456789`. If it is in another project, write both: `other-project.analytics_123456789`
+- **Service account key (JSON)**: everything that is in the file of the key
+- **Limit per query (GB)**: `25` by default. A query that would read more does not run, and costs nothing
+
+To make the key, in the Google Cloud console:
+
+1. In **IAM & Admin → Service Accounts**, create an account for stratif.io, with the role **BigQuery Job User** on the project. It can then ask questions.
+2. In **BigQuery**, open the dataset, choose **Share → Manage permissions → Add principal**, and give this account the role **BigQuery Data Viewer**. It can then read this dataset, and no other.
+3. In the tab **Keys** of the account, choose **Add key → Create new key → JSON**.
+
+With a key, stratif.io only asks Google for the right to read, even for an account that can do more. Without a key, it takes [the account of the server that runs it](https://docs.cloud.google.com/docs/authentication/application-default-credentials): give it these two roles, and no other. Everybody who opens stratif.io can then connect what this account can read.
+
+BigQuery is made from its documentation, and tried on an imitation of it: [tell us](https://github.com/stratif-io/stratif.io/issues/new/choose) what is different on yours. The days start at midnight UTC and the weeks on Monday, whatever the settings of the project.
+
+#### What it costs
+
+Google bills [what each query reads](https://cloud.google.com/bigquery/pricing): $6.25 for a TiB, after a first one that is free each month. stratif.io only asks for the columns and the days that a question needs, and keeps each answer for up to ten minutes. How your table is cut decides whether BigQuery can leave out the other days:
+
+- **By the day of the event.** This is the best one: a question reads its days, and nothing else.
+- **One table for each day**, such as `events_20260131`, as Google Analytics does. stratif.io shows them as a single one, `events_*`, and reads those of the question. Google counts at least 10 MB for each table, so a question about a month is 300 MB, even for a small site.
+- **By the day of the loading**, as Segment and RudderStack do. stratif.io knows it for their tables. In your own query, write `@first_day` in the place of the first day of the question, and `@last_day` for the last one. They leave a day of margin.
+
+```sql
+SELECT user_id, timestamp, event AS event_name
+FROM tracks
+WHERE _PARTITIONTIME >= @first_day
+```
+
+Some questions need more days than those that you see. The app starts with the days of the last two years and the events of the last twelve months, to give you the choice. **Cohorts**, **Sources**, **Lifecycle**, **New people** and the page of a person read everything: they look for the first event of each person. To set a limit for the whole day, create a [custom quota](https://docs.cloud.google.com/bigquery/docs/custom-quotas) in Google Cloud.
+
+So the export of Google Analytics is worth a change. With a table for each day, and a year of them, opening the Overview reads at least 20 GB, even for a small site: the free TiB is 50 times that. Let BigQuery copy them every night into one table that is cut by day, where the 10 MB are for the whole question. Choose **Edit the query** to see the query that stratif.io found, and make a [scheduled query](https://docs.cloud.google.com/bigquery/docs/scheduling-queries) of it, with your first day in the place of `@first_day` and `CURRENT_DATE()` in the place of `@last_day`:
+
+```sql
+CREATE OR REPLACE TABLE reports.events
+PARTITION BY DATE(timestamp) CLUSTER BY event_name AS
+SELECT …
+```
+
+Then connect the dataset of this table, here `reports`.
+
 ### Databricks
 
 - **Workspace host**, such as `adb-1234567890.12.azuredatabricks.net`
@@ -80,6 +123,7 @@ Their tables are the same everywhere, so the setup is ready to use. You can stil
 
 | Tool                         | What it finds                                                                                                                                                                                                         |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Google Analytics 4**       | The page views, the screens and the events, in its [export to BigQuery](https://support.google.com/analytics/answer/9823238) or in the one of Firebase. Made from the documentation of Google                         |
 | **Umami**                    | The page views and the events of one website, in PostgreSQL or ClickHouse. Made with version 3.5                                                                                                                      |
 | **Segment**, **RudderStack** | The table of each event, the page views and the screens, put together. Made from the documentation of RudderStack: [tell us](https://github.com/stratif-io/stratif.io/issues/new/choose) if your tables are different |
 
@@ -89,6 +133,14 @@ Umami gives everybody a new identity each month, unless your site calls `umami.i
 One website of Umami can have several addresses, such as `example.com` and `app.example.com`. The page says which ones: add a filter on the hostname to see only one of them.
 
 Umami itself only counts the visitors who have a page view. stratif.io also counts those who sent an event without one. Untick **Events that the site sends** to find the same number.
+:::
+
+:::note
+Google Analytics shows other numbers in its reports. It [guesses](https://support.google.com/analytics/answer/9976101) what people who refuse the cookies do, and stratif.io leaves them out. Its days are those of your time zone, and ours are in UTC.
+
+A person is a browser or a phone, unless your site [tells Google who signs in](https://developers.google.com/analytics/devguides/collection/ga4/user-id).
+
+On a small site, the bill comes from the number of days, and not from the number of visits: read [what it costs](#what-it-costs).
 :::
 
 ### Any other database
@@ -101,7 +153,7 @@ This is a guess, so everything is asked. Each question has a first answer, and y
 - **What do they do?** Untick what a program does by itself, or what happens to people without them.
 - **Who does not count?** The staff, the tests, or somebody who does more than everybody else.
 
-The search reads whole tables to count what they hold. On a very large warehouse, it can take a while.
+The search reads whole tables to count what they hold. On a very large warehouse, it can take a while. On BigQuery, the first rows of each table are read for free, and the rest stops at the limit of the connection.
 
 ### By hand
 

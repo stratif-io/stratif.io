@@ -2,7 +2,7 @@
 
 > **NEVER commit directly to `main`.** All changes go through a branch and a PR to `main`. No exceptions.
 
-stratif.io is a self-hosted product analytics dashboard that queries your data warehouse directly: DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks. React/TypeScript frontend, Python/FastAPI backend, one process in production.
+stratif.io is a self-hosted product analytics dashboard that queries your data warehouse directly: DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake, BigQuery or Databricks. React/TypeScript frontend, Python/FastAPI backend, one process in production.
 
 ## Principles
 

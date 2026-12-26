@@ -31,7 +31,7 @@ Each scenario gets its own table, named after your choices: `stratifio_saas_pmf_
 
 It also adds a connection to the stratif.io of this folder: run `bun install && bun run dev` to look at the result.
 
-DuckDB, SQLite, PostgreSQL, ClickHouse and Databricks are supported. Snowflake is not yet.
+DuckDB, SQLite, PostgreSQL, ClickHouse and Databricks are supported. Snowflake and BigQuery are not yet.
 
 ## Scenarios
 
