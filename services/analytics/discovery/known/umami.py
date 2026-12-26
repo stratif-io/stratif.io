@@ -50,8 +50,14 @@ def find(tables: Tables, ask: Ask) -> Found:
     of_site = f"{event['website_id']} = {site}"
 
     notes: list[str] = []
+    hosts = _hosts(tables, event, of_site)
+    if len(hosts) > 1:
+        notes.append(
+            f"The pages are on {_listed(hosts)}. "
+            "Add a filter on the hostname to see only one of them."
+        )
     counted = _counted(tables, event, of_site, ask, notes)
-    page = _name_of_a_page(tables, event, of_site, ask)
+    page = _name_of_a_page(tables, event, of_site, ask, hosts)
 
     joins = [f"FROM {event}"]
     if visitor is not event:
@@ -124,6 +130,30 @@ def _websites(tables: Tables, event: Table) -> list[Option]:
     ]
 
 
+def _hosts(tables: Tables, event: Table, of_site: str) -> dict[str, float]:
+    """Where the pages are, the most visited first: ``{"docs.shop.example": 0.4}``."""
+    if "hostname" not in event:
+        return {}
+    host = event["hostname"]
+    # Umami did not always keep it. An old page is not on another site.
+    rows = tables.rows(
+        f"SELECT {host}, COUNT(*) FROM {event} WHERE {of_site} "
+        f"AND {event['event_type']} = {PAGE_VIEW} AND NULLIF({host}, '') IS NOT NULL "
+        "GROUP BY 1 ORDER BY 2 DESC"
+    )
+    pages = sum(count for _, count in rows)
+    # A single visit from a copy of the site does not make another site.
+    return {host: count / pages for host, count in rows if count * 100 >= pages}
+
+
+def _listed(hosts: dict[str, float]) -> str:
+    """The first three: some sites have one address for each of their clients."""
+    names = [f"{host} ({share:.0%})" for host, share in hosts.items()]
+    if len(names) > 3:
+        names = [*names[:3], "others"]
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
 def _counted(
     tables: Tables, event: Table, of_site: str, ask: Ask, notes: list[str]
 ) -> str:
@@ -166,7 +196,9 @@ def _counted(
     return "(" + " OR ".join(is_kind[name] for name in chosen) + ")"
 
 
-def _name_of_a_page(tables: Tables, event: Table, of_site: str, ask: Ask) -> str:
+def _name_of_a_page(
+    tables: Tables, event: Table, of_site: str, ask: Ask, hosts: dict[str, float]
+) -> str:
     """What a page view is called: SQL text."""
     path = event["url_path"]
     page_views = f"FROM {event} WHERE {of_site} AND {event['event_type']} = {PAGE_VIEW}"
@@ -181,18 +213,11 @@ def _name_of_a_page(tables: Tables, event: Table, of_site: str, ask: Ask) -> str
         Option(value="path", label="Its page", detail=example),
         Option(value="one", label="The same name for all", detail="page view"),
     ]
-    if "hostname" in event:
+    if len(hosts) > 1:
         host = f"COALESCE({event['hostname']}, '')"
         names["address"] = tables.backend.string_concat(host, path)
-        hosts = tables.rows(
-            f"SELECT {host}, COUNT(*) {page_views} GROUP BY 1 ORDER BY 2 DESC LIMIT 2"
-        )
-        # A single visit from a copy of the site does not make another site.
-        if len(hosts) > 1 and hosts[1][1] * 100 >= sum(count for _, count in pages):
-            address = Option(
-                value="address", label="Its address", detail=hosts[0][0] + example
-            )
-            options.insert(0, address)
+        address = next(iter(hosts)) + example
+        options.insert(0, Option(value="address", label="Its address", detail=address))
     guess = "one" if len(pages) > MANY_PAGES else options[0].value
     return names[ask.one("pages", "What is a page view called?", options, guess)]
 

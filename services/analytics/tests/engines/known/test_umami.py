@@ -2,6 +2,7 @@
 
 import pytest
 
+from services.analytics.discovery.known.umami import _listed
 from services.analytics.tests.engines.known.script import insert
 
 SHOP, BLOG = (f"00000000-0000-4000-8000-00000000000{n}" for n in (1, 2))
@@ -35,6 +36,8 @@ EVENTS = [
     ("2026-01-07 11:00:00", BOB_AT_WORK, 1, "docs.shop.example", "/", None, {}),
     ("2026-01-08 12:00:00", LOST, 1, "docs.shop.example", "/start", None, {}),
     ("2026-01-08 12:00:00", READER, 1, "blog.example", "/hello", None, {}),
+    # Umami did not always keep the name of the site.
+    ("2026-01-01 12:00:00", READER, 1, None, "/hello", None, {}),
 ]
 
 POSTGRESQL = """
@@ -217,10 +220,26 @@ def test_the_questions_have_a_first_answer(search):
 
 
 def test_an_answer_changes_what_is_found(search):
-    assert names(search(website=[BLOG])) == {"/hello": 1}
+    assert names(search(website=[BLOG])) == {"/hello": 2}
     assert names(search(pages=["one"], counted=["pages"])) == {"page view": 5}
     everything = search(pages=["path"], counted=["pages", "events", "repeats"])
     assert names(everything)["/pricing"] == 3
+
+
+def test_it_says_on_which_sites_the_pages_are(search):
+    """One example of a page is on one of them: the others would look forgotten."""
+    assert search()["notes"][0] == (
+        "The pages are on shop.example (60%) and docs.shop.example (40%). "
+        "Add a filter on the hostname to see only one of them."
+    )
+    assert "hostname" not in " ".join(search(website=[BLOG])["notes"])
+
+
+def test_a_long_list_of_sites_stops_at_the_third():
+    hosts = {"a.example": 0.4, "b.example": 0.3, "c.example": 0.2, "d.example": 0.1}
+    assert _listed(hosts) == (
+        "a.example (40%), b.example (30%), c.example (20%) and others"
+    )
 
 
 def test_the_answers_are_kept_with_the_settings(search):
