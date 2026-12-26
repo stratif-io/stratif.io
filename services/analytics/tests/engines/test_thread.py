@@ -1,0 +1,254 @@
+"""A thread: each stitch keeps a part of the people that the line above has."""
+
+import json
+from collections.abc import Callable, Iterator
+
+import pytest
+
+from services.analytics.tests.engines.dataset import EventRow
+
+FR, US, IS, NOWHERE = "FR", "US", "IS", None
+# Who, when, what, and where from when we know it. Twelve robots come in November.
+STORY = [
+    ("ann", "2026-10-05 10:00:00", "home", FR),
+    ("ann", "2026-10-05 10:01:00", "demo", FR),
+    ("ann", "2026-10-05 10:02:00", "trends", FR),
+    ("bob", "2026-10-06 10:00:00", "home", FR),
+    ("cat", "2026-10-07 10:00:00", "home", US),
+    ("cat", "2026-10-07 10:05:00", "demo", US),
+    ("dan", "2026-10-08 09:00:00", "home", NOWHERE),
+    *((f"robot{n}", f"2026-11-02 08:{n:02}:00", "home", IS) for n in range(12)),
+    ("bob", "2026-11-03 10:00:00", "demo", FR),
+    ("bob", "2026-11-04 10:00:00", "trends", FR),
+    ("eve", "2026-11-05 10:00:00", "demo", US),
+    ("eve", "2026-11-05 10:01:00", "home", NOWHERE),
+    ("fay", "2026-11-06 10:00:00", "home", US),
+]
+EVENTS = [
+    EventRow(
+        user_id=who,
+        timestamp=when,
+        event_name=what,
+        properties=json.dumps({"country": country} if country else {}),
+    )
+    for who, when, what, country in STORY
+]
+NOVEMBER = {"from": "2026-11-01", "to": "2026-11-30"}
+NOT_ICELAND = {"is": "country", "value": IS, "not": True}
+NOT_TRENDS = {"did": "trends", "not": True}
+
+
+@pytest.fixture(scope="module")
+def connection(connected) -> Iterator[str]:
+    with connected("test_thread", EVENTS) as connection:
+        yield connection
+
+
+@pytest.fixture(scope="module")
+def reference(connected_to_duckdb) -> Iterator[str]:
+    with connected_to_duckdb("test_thread_reference", EVENTS) as connection:
+        yield connection
+
+
+@pytest.fixture
+def pull(ask) -> Callable[..., dict]:
+    """The last line of a thread: ``pull({"did": "demo"}, {"returned": True})``."""
+
+    def pull(*stitches: dict, **asked: str) -> dict:
+        return ask("thread", thread=json.dumps(stitches), **asked)
+
+    return pull
+
+
+def look(line: dict, kind: str, property: str | None = None) -> list[tuple]:
+    """What a line says of its people: who they are, how many, how many others."""
+    [look] = [
+        one
+        for one in line["looks"]
+        if one["kind"] == kind and one.get("property") == property
+    ]
+    return [(row["stitch"], row["people"], row["others"]) for row in look["rows"]]
+
+
+def opens_on(line: dict) -> tuple:
+    """The look that a line opens on, and the row to look at when there is one."""
+    [look] = [look for look in line["looks"] if look["first"]]
+    rows = [row["stitch"] for row in look["rows"] if row["stands_out"]]
+    return look["kind"], look.get("property"), rows
+
+
+def is_(country: str | None) -> dict:
+    return {"is": "country", "value": country}
+
+
+def test_it_starts_with_everybody(pull):
+    line = pull()
+    assert (line["people"], line["others"]) == (18, 0)
+    assert look(line, "events") == [
+        ({"did": "home"}, 18, None),
+        ({"did": "demo"}, 4, None),
+        ({"did": "trends"}, 2, None),
+    ]
+
+
+def test_after_an_event_it_says_what_came_next(pull):
+    line = pull({"did": "demo"})
+    assert (line["people"], line["others"]) == (4, 14)
+    # The others have no such moment to compare with.
+    assert look(line, "next") == [
+        ({"did": "trends"}, 2, None),
+        ({"did": "home"}, 1, None),
+        ({"stopped": True}, 1, None),
+    ]
+
+
+def test_those_who_did_not_go_on_are_compared_with_those_who_did(pull):
+    line = pull({"did": "demo"}, NOT_TRENDS)
+    assert (line["people"], line["others"]) == (2, 2)
+    assert look(line, "next") == [
+        ({"did": "home"}, 1, None),
+        ({"stopped": True}, 1, None),
+    ]
+    assert look(line, "property", "country") == [(is_(US), 2, 0)]
+
+
+def test_a_month_is_compared_with_the_others(pull):
+    line = pull(NOVEMBER)
+    # Bob came in both.
+    assert (line["people"], line["others"]) == (15, 4)
+    assert look(line, "property", "country") == [
+        (is_(IS), 12, 0),
+        (is_(US), 2, 1),
+        (is_(FR), 1, 2),
+    ]
+
+
+def test_without_some_people_the_rest_is_compared_with_the_same_others(pull):
+    line = pull(NOVEMBER, NOT_ICELAND)
+    assert (line["people"], line["others"]) == (3, 4)
+    assert look(line, "property", "country") == [(is_(US), 2, 1), (is_(FR), 1, 2)]
+
+
+def test_from_a_month_on_only_this_month_counts(pull):
+    # In November, Bob never saw the home page. Before November, he did.
+    assert pull(NOVEMBER, {"did": "home"})["people"] == 14
+    assert pull({"did": "home"}, NOVEMBER)["people"] == 15
+
+
+def test_a_value_that_no_event_has_is_unknown(pull):
+    # Eve has an event without a country, and another one that has it.
+    assert look(pull(), "property", "country") == [
+        (is_(IS), 12, None),
+        (is_(US), 3, None),
+        (is_(FR), 2, None),
+        (is_(None), 1, None),
+    ]
+    assert pull(is_(None))["people"] == 1
+    assert pull({**is_(None), "not": True})["people"] == 17
+
+
+def test_people_come_back_on_another_day(pull):
+    line = pull()
+    returned, not_returned = {"returned": True}, {"returned": True, "not": True}
+    assert look(line, "returned") == [
+        (not_returned, 17, None),
+        (returned, 1, None),
+    ]
+    assert pull(returned)["people"] == 1
+    assert pull(not_returned)["people"] == 17
+
+
+def test_some_have_a_single_event(pull):
+    assert pull({"once": True})["people"] == 14
+    assert pull({"once": True, "not": True})["people"] == 4
+
+
+def test_time_is_cut_at_the_ends_of_the_period(pull):
+    line = pull(start_date="2026-04-06", end_date="2026-11-04")
+    october = {"from": "2026-10-01", "to": "2026-10-31"}
+    november = {"from": "2026-11-01", "to": "2026-11-04"}
+    assert look(line, "time") == [(october, 4, None), (november, 13, None)]
+
+
+def test_time_has_smaller_steps_in_a_month(pull):
+    days = [stitch["from"] for stitch, *_ in look(pull(NOVEMBER), "time")]
+    assert days == [
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+    ]
+
+
+def test_the_period_and_the_conditions_of_the_page_come_first(pull):
+    line = pull({"did": "home"}, filters=json.dumps({"country": "US"}))
+    # The home page that Eve saw has no country.
+    assert line["people"] == 2
+
+
+def test_a_month_opens_on_what_sets_it_apart(pull):
+    assert opens_on(pull(NOVEMBER)) == ("property", "country", [is_(IS)])
+
+
+def test_an_event_opens_on_what_came_next(pull):
+    assert opens_on(pull({"did": "demo"})) == ("next", None, [])
+
+
+def test_the_others_open_on_what_they_did(pull):
+    assert opens_on(pull()) == ("events", None, [])
+    assert opens_on(pull(NOVEMBER, NOT_ICELAND)) == ("events", None, [])
+
+
+def test_nothing_is_said_that_the_thread_already_says(pull):
+    def names(*thread):
+        looks = pull(*thread)["looks"]
+        return [look.get("property") or look["kind"] for look in looks]
+
+    assert names() == ["events", "country", "time", "returned"]
+    assert names(is_(IS)) == ["events", "time", "returned"]
+    assert names({"did": "demo"}) == ["next", "country", "time", "returned"]
+    assert names({"did": "demo"}, {"stopped": True}) == ["country", "time", "returned"]
+    assert names({"returned": True}) == ["events", "country", "time"]
+    assert names({"from": "2026-11-02", "to": "2026-11-02"}) == ["events", "country"]
+
+
+@pytest.mark.parametrize(
+    "thread",
+    [
+        [],
+        [NOVEMBER],
+        [NOVEMBER, NOT_ICELAND],
+        [{"did": "demo"}],
+        [{"did": "demo"}, NOT_TRENDS],
+        [is_(FR), {"did": "demo"}],
+        [{"returned": True}],
+    ],
+    ids=json.dumps,
+)
+def test_the_number_of_a_row_is_the_number_of_the_next_line(thread, pull):
+    line = pull(*thread)
+    for look in line["looks"]:
+        for row in look["rows"]:
+            kept = pull(*thread, row["stitch"])
+            left = pull(*thread, {**row["stitch"], "not": not row["stitch"].get("not")})
+            assert kept["people"] == row["people"], (look["kind"], row)
+            assert left["people"] == line["people"] - row["people"], (look["kind"], row)
+
+
+def test_it_counts_the_same_people_as_the_funnel(pull, ask):
+    steps = ask("path-funnel", events="home,demo,trends")["data"]
+    thread = [{"did": name} for name in ("home", "demo", "trends")]
+    lines = [pull(*thread[: n + 1])["people"] for n in range(3)]
+    assert lines == [step["users"] for step in steps]
+
+
+@pytest.mark.parametrize(
+    "thread", [[], [NOVEMBER, NOT_ICELAND], [{"did": "demo"}, NOT_TRENDS]]
+)
+def test_it_gives_the_same_answer_as_on_duckdb(thread, pull, reference):
+    answer, expected = (
+        pull(*thread, **where) for where in ({}, {"connection_id": reference})
+    )
+    assert answer.pop("sql") and expected.pop("sql")
+    assert answer == expected

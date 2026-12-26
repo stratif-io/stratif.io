@@ -43,7 +43,11 @@ class Asked:
     @property
     def in_period(self) -> str:
         """SQL condition: the event is in the period."""
-        return self._all(*self.db.between(*self._period))
+        return self.between(*self._period)
+
+    def between(self, start: str | None, end: str | None) -> str:
+        """SQL condition: the event is in these days, both included."""
+        return self._all(*self.db.between(start, end))
 
     @property
     def fits(self) -> str:
@@ -57,7 +61,10 @@ class Asked:
 
     def property_of(self, word: str) -> str:
         """SQL text of the property of this word, or NULL when the event has none."""
-        name = self.words[word] or ""
+        return self.text_of(self.words[word] or "")
+
+    def text_of(self, name: str) -> str:
+        """SQL text of a property, or NULL when the event has none."""
         if name == EVENT_NAME:
             return EVENT_NAME
         return f"NULLIF({self.db.as_text(self.db.get_property_expr(name))}, '')"

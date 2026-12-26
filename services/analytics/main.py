@@ -48,6 +48,7 @@ from services.analytics.api import (  # noqa: E402
     retention_router,
     sessions_router,
     simulator_router,
+    thread_router,
 )
 from services.analytics.product_db import (  # noqa: E402
     close_product_db,
@@ -118,6 +119,7 @@ app.include_router(mission_control_router)
 app.include_router(query_studio_router)
 app.include_router(people_router)
 app.include_router(simulator_router)
+app.include_router(thread_router)
 
 
 @app.get("/api/reference", include_in_schema=False)

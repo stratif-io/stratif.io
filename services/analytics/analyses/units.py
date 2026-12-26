@@ -28,6 +28,17 @@ def next_unit(unit: str, first_day: date) -> date:
     return start_of(unit, first_day + timedelta(days=LONGEST[unit]))
 
 
+def last_day(unit: str, first_day: date) -> date:
+    return next_unit(unit, first_day) - timedelta(days=1)
+
+
+def best_unit(days: int | None) -> str:
+    """The one that draws a period well. The interface has the same, in lib/period.ts."""
+    if days is None or days > 200:
+        return "month"
+    return "week" if days > 31 else "day"
+
+
 def is_over(unit: str, first_day: date) -> bool:
     return next_unit(unit, first_day) <= date.today()
 
