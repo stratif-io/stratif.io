@@ -29,7 +29,18 @@ def test_a_word_that_starts_every_name_says_nothing():
 
 
 @pytest.mark.parametrize(
-    "column", ["updated_at", "expires_on", "lastAccess", "date_of_birth", "end_date"]
+    "column",
+    [
+        "updated_at",
+        "expires_on",
+        "lastAccess",
+        "date_of_birth",
+        "end_date",
+        # What Airbyte, Fivetran and Stitch add to every table.
+        "_airbyte_extracted_at",
+        "_fivetran_synced",
+        "_sdc_batched_at",
+    ],
 )
 def test_some_dates_say_nothing_of_what_people_do(column):
     assert not names.is_date_of_action(column)

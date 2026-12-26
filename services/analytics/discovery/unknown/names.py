@@ -32,10 +32,11 @@ _IDENTITIES = {"anonymous", "distinct", "device", "cookie"}
 KINDS = {"type", "kind", "way", "direction", "sens"}
 _ROLES = {"role", "type", "kind", "group", "category", "genre"}
 
+# The last ones are those of a loader: Airbyte, Fivetran, Stitch and dlt.
 _NOT_A_DATE_OF_ACTION = re.compile(
     r"(^|_)(updat|modif|last|expir|birth|born|naissance|derni|deadline|echeance|schedul"
     r"|planned|prevu|(end|ends|start|starts|begin|debut|fin|until|due|next|valid|dob|maj)"
-    r"(_|$))"
+    r"(_|$)|airbyte|fivetran|sdc|dlt)"
 )
 _DATE = re.compile(r"date|time|creat|(^|_)(at|on|ts|day|jour|le)(_|$)")
 _AFTERTHOUGHT = re.compile(r"(^|_)(delet|archiv|read|seen|synced|suppr|lue?(_|$))")
@@ -135,6 +136,12 @@ def is_personal(column: str) -> bool:
 def is_not_counted(text: str) -> bool:
     """Whether a role or a yes/no column says "not a customer"."""
     return bool(_NOT_COUNTED.search(text))
+
+
+def is_own(column: str) -> bool:
+    """Whether a column only tells the rows of its table apart: a loader adds one to
+    every table, such as ``_airbyte_raw_id``."""
+    return column.startswith("_") or column in ("id", "uuid", "guid")
 
 
 def is_sent(noun: str) -> bool:
