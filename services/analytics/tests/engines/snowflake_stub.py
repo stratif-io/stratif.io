@@ -173,8 +173,14 @@ def _refuse_as_snowflake(patched: pytest.MonkeyPatch) -> None:
     def execute(self, command, params=None, **kwargs):
         refusals = refused(command)
         if paths := paths_in_columns(command):
-            run(self, TEXTS)
-            refusals = [*refusals, *_paths_in_texts(paths, self.fetchall())]
+            texts = _run(self._duck_conn, TEXTS)
+            refusals = [*refusals, *_paths_in_texts(paths, texts)]
+        if names := names_read(command):
+            known = {name for row in _run(self._duck_conn, NAMES) for name in row}
+            refusals = [
+                *refusals,
+                *(f"invalid identifier '{n}'" for n in names - known),
+            ]
         if refusals:
             message = f"SQL compilation error: {refusals[0]}"
             raise ProgrammingError(message, errno=1003, sqlstate="42000")
@@ -261,8 +267,8 @@ def weeks_from_sunday(sql: str) -> str:
 
 
 TEXTS = """
-    SELECT table_name, column_name FROM information_schema.columns
-    WHERE data_type = 'TEXT' AND table_schema = current_schema()
+    SELECT table_name, column_name FROM duckdb_columns()
+    WHERE data_type = 'VARCHAR' AND schema_name = current_schema()
 """
 
 
@@ -276,6 +282,34 @@ def paths_in_columns(sql: str) -> set[tuple[str, str]]:
         if isinstance(path.this, exp.Column)
         for table in statement.find_all(exp.Table)
     }
+
+
+NAMES = """
+    SELECT database_name, schema_name, table_name, column_name FROM duckdb_columns()
+"""
+
+
+@cache
+def names_read(sql: str) -> set[str]:
+    """What a query reads, and does not name itself: DuckDB does not mind capitals.
+
+    Without quotes a name becomes capitals. Between them it is exact.
+    https://docs.snowflake.com/en/sql-reference/identifiers-syntax
+    """
+    names: dict[bool, set[str]] = {True: set(), False: set()}
+    for query in parsed(sql):
+        for name in query.find_all(exp.Identifier) if _is_ours(query) else ():
+            is_given = name.arg_key == "alias" or isinstance(
+                name.parent, exp.TableAlias
+            )
+            names[is_given].add(name.name if name.quoted else name.name.upper())
+    return names[False] - names[True]
+
+
+def _is_ours(statement: exp.Expr) -> bool:
+    """A query, and not on the lists that Snowflake keeps."""
+    schemas = {table.db.upper() for table in statement.find_all(exp.Table)}
+    return isinstance(statement, exp.Query) and "INFORMATION_SCHEMA" not in schemas
 
 
 def _paths_in_texts(

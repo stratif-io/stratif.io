@@ -52,10 +52,12 @@ def declare(api: TestClient, connection: str) -> Iterator[Callable[[str, str], N
     """Says what a property is, as in the setup screen: a "number", or a "string"."""
     url = f"/api/connections/{connection}/schema"
     before = api.get(url).json()
+    # Snowflake keeps the name of the column in capitals.
+    column = before["custom_properties"][0]["path"].partition(".")[0]
 
     def declare(name: str, kind: str) -> None:
         others = [p for p in before["custom_properties"] if p["name"] != name]
-        prop = {"name": name, "path": f"properties.{name}", "type": kind}
+        prop = {"name": name, "path": f"{column}.{name}", "type": kind}
         schema = {**before, "custom_properties": [*others, prop]}
         assert api.put(url, json=schema).status_code == 200
 
