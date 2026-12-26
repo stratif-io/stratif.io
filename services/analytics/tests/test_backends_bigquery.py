@@ -118,6 +118,12 @@ def test_every_query_has_a_limit_a_dataset_and_a_time_zone(backend, connect, goo
     assert asked["connectionProperties"] == [{"key": "time_zone", "value": "UTC"}]
 
 
+def test_a_query_runs_where_the_dataset_is(backend, connect, google):
+    """Without a place, Google can keep its text elsewhere for some time."""
+    backend.execute(connect(), "SELECT 1", None)
+    assert google.queries[0].get("location") == "EU"
+
+
 def test_a_limit_is_there_when_nobody_gives_one(backend, connect, google):
     backend.execute(connect(), "SELECT 1", None)
     assert google.queries[0]["maximumBytesBilled"] == "25000000000"
@@ -406,15 +412,18 @@ def test_a_property_is_a_column_a_field_or_a_key(backend):
     }
     assert {
         path: backend.resolve_prop_expr(path, types)
-        for path in ("plan", "geo.country", "geo.more.a", "said.a.b-c", "said", "tags")
+        for path in ("plan", "geo.country", "geo.more.a", "said.a.b-c", "said.$os")
     } == {
         "plan": "`plan`",
         "geo.country": "`geo`.`country`",
         "geo.more.a": "SAFE.JSON_VALUE(`geo`.`more`, '$.\"a\"')",
         "said.a.b-c": 'SAFE.JSON_VALUE(`said`, \'$."a"."b-c"\')',
-        "said": "NULLIF(TO_JSON_STRING(`said`), 'null')",
-        "tags": "NULLIF(TO_JSON_STRING(`tags`), 'null')",
+        # The emulator refuses this one. BigQuery takes any key between double quotes.
+        "said.$os": "SAFE.JSON_VALUE(`said`, '$.\"$os\"')",
     }
+    for path in ("said", "tags"):
+        whole = f"NULLIF(TO_JSON_STRING(`{path}`), 'null')"
+        assert backend.resolve_prop_expr(path, types) == whole
 
 
 def test_the_events_have_the_types_that_the_pages_compare(backend):

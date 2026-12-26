@@ -61,7 +61,7 @@ stratif.io uses the HTTP interface, not the native protocol. The port is `8443` 
 ### BigQuery
 
 - **Project**: the one that pays for the questions, such as `my-project-123456`
-- **Dataset**: the one that has your events, such as `analytics_123456789`. If it is in another project, write both: `other-project.analytics_123456789`
+- **Dataset**: the one that has your events, such as `analytics_123456789`. If it is in another project, write both: `other-project.analytics_123456789`. The queries run where this dataset is, such as in the European Union
 - **Service account key (JSON)**: everything that is in the file of the key
 - **Limit per query (GB)**: `25` by default. A query that would read more does not run, and costs nothing
 

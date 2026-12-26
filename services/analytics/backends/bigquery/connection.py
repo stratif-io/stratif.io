@@ -118,6 +118,8 @@ class Connection:
             rows = self._client.query_and_wait(
                 self._whole(query, params),
                 job_config=config,
+                # Where the data is: Google could keep the query elsewhere without it.
+                location=self._location,
                 api_timeout=SECONDS,
                 wait_timeout=QUERY_SECONDS,
                 retry=AGAIN,
