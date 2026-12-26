@@ -19,6 +19,7 @@ import { useLeaving } from "../../lib/use-leaving";
 import { useReading } from "../../lib/use-reading";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
+import { ValueIcon, type IconName } from "../ui/value";
 import { Dates, HALO, Levels, Numbers, type Open } from "./Axes";
 import { Curve, Flag } from "./Curve";
 
@@ -30,6 +31,7 @@ export interface RingRow {
   total: number;
   /** A CSS colour, from lib/tones. */
   fill: string;
+  icon?: IconName;
 }
 
 export interface RingsProps {
@@ -235,10 +237,11 @@ export function Rings({
 
   const parts = lines.map((line, i) => {
     const [middle, opacity, ...radii] = chains[i];
-    const { name, fill } = line;
+    const { name, fill, icon } = line;
     return {
       name,
       fill,
+      icon,
       chain: { radii, middle, opacity, frame, read, open, isRibbon },
       hot: hotOf(line),
       words: {
@@ -375,20 +378,24 @@ export function Rings({
             <ul className="pointer-events-none">
               {around && (
                 <Name {...around.whole} isGone={around.isGone}>
-                  <i className="mt-2 h-[2.5px] w-[11px] shrink-0 rounded-full bg-data" />
+                  <i className="h-[2.5px] w-[11px] rounded-full bg-data" />
                 </Name>
               )}
-              {all.map(({ name, fill, chain, words, isGone }) => (
+              {all.map(({ name, fill, icon, chain, words, isGone }) => (
                 <Name
                   key={name}
                   {...words}
                   {...{ name, isGone }}
                   opacity={words.opacity * seen(chain.middle)}
                 >
-                  <i
-                    className="mx-px mt-[5px] size-[9px] shrink-0 rounded-full border-[1.5px]"
-                    style={{ borderColor: fill }}
-                  />
+                  {icon ? (
+                    <ValueIcon name={icon} className="size-[18px]" />
+                  ) : (
+                    <i
+                      className="size-[9px] rounded-full border-[1.5px]"
+                      style={{ borderColor: fill }}
+                    />
+                  )}
                 </Name>
               ))}
             </ul>
@@ -529,6 +536,7 @@ function Name({
   opacity: number;
   /** It was in the last answer. */
   isGone?: boolean;
+  /** What it looks like, or the colour that it has in the figure. */
   children: ReactNode;
 }) {
   return (
@@ -545,7 +553,9 @@ function Name({
         className="flex min-w-0 items-start gap-2"
         style={{ maxWidth: wide || undefined }}
       >
-        {children}
+        <span className="grid size-[18px] shrink-0 place-items-center">
+          {children}
+        </span>
         <span className="min-w-0">
           <b
             title={name}

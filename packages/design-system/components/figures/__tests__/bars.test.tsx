@@ -57,4 +57,11 @@ describe("Bars", () => {
       .map((head) => head.querySelector("i") !== null);
     expect(hasColour).toEqual([false, true, true, false]);
   });
+
+  it("shows what a value looks like", () => {
+    const row = { ...rows[1], icon: "logos/github" as const };
+    render(<Bars name="referrer" heads={heads} rows={[row]} />);
+    const logo = screen.getByRole("rowheader").querySelector("img");
+    expect(logo).toHaveAttribute("src", expect.stringContaining("github.svg"));
+  });
 });

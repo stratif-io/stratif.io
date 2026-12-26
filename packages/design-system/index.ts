@@ -11,6 +11,7 @@ export { Label } from "./components/ui/label";
 export { Separator } from "./components/ui/separator";
 export { Skeleton } from "./components/ui/skeleton";
 export { Spinner } from "./components/ui/spinner";
+export { Value, ValueIcon, type IconName } from "./components/ui/value";
 export {
   Select,
   SelectContent,
@@ -140,3 +141,4 @@ export {
   type Tone,
 } from "./lib/tones";
 export { count, percent } from "./lib/format";
+export { FLAGS, LOGOS } from "./lib/icon-files";

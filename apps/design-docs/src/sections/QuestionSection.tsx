@@ -60,7 +60,7 @@ function SentenceDemo() {
         onChange={([value]) => setUnit(value)}
       />{" "}
       in{" "}
-      <WordPopover name="Place" word="any place" end="?">
+      <WordPopover name="Place" word="France" icon="flags/fr" end="?">
         {(close) => (
           <div className="p-4">
             <p className="mb-3">This word opens anything.</p>

@@ -113,6 +113,21 @@ describe("Rings", () => {
     expect(screen.getByTitle(name)).toHaveTextContent(name);
   });
 
+  it("shows what a value looks like, in place of the ring of its colour", () => {
+    figure({
+      rows: [
+        { ...ring("Mac", [30, 30, 20, 20]), icon: "logos/apple" },
+        ring("Linux", [10, 30, 30, 30]),
+      ],
+    });
+    const [, mac, linux] = screen.getAllByRole("listitem");
+    const logo = mac.querySelector("img");
+    expect(logo).toHaveAttribute("src", expect.stringContaining("apple.svg"));
+    expect([mac, linux].map((row) => row.querySelectorAll("i").length)).toEqual(
+      [0, 1],
+    );
+  });
+
   it("reads one period with the arrow keys", async () => {
     figure();
     await press("{ArrowRight}{ArrowRight}");

@@ -1,5 +1,11 @@
 /** One small story, told by every figure of the catalogue. */
-import type { Cohort, FlowStep, WayNode } from "@stratif-io/design-system";
+import type { ComponentProps } from "react";
+import type {
+  Bars,
+  Cohort,
+  FlowStep,
+  WayNode,
+} from "@stratif-io/design-system";
 
 export const WEEKS = ["Nov 2", "Nov 9", "Nov 16", "Nov 23", "Nov 30", "Dec 7"];
 export const WEEKS_IN_FULL = WEEKS.map((week) => `week of ${week}`);
@@ -52,10 +58,25 @@ export const DAYS = [840, 610, 455, 330, 260, 190, 345].map((value, i) => ({
   value,
 }));
 
-export const SOURCES = [
-  { name: "google", values: [1210, 402], numbers: ["1,210", "402", "33%"] },
-  { name: "newsletter", values: [640, 310], numbers: ["640", "310", "48%"] },
-  { name: "no referrer", values: [420, 96], numbers: ["420", "96", "23%"] },
+export const SOURCES: ComponentProps<typeof Bars>["rows"] = [
+  {
+    name: "google",
+    icon: "logos/google",
+    values: [1210, 402],
+    numbers: ["1,210", "402", "33%"],
+  },
+  {
+    name: "newsletter",
+    icon: "mail",
+    values: [640, 310],
+    numbers: ["640", "310", "48%"],
+  },
+  {
+    name: "direct or unknown",
+    icon: "nothing",
+    values: [420, 96],
+    numbers: ["420", "96", "23%"],
+  },
 ];
 
 export const STEPS: FlowStep[] = [

@@ -1,4 +1,5 @@
 import { cn } from "../../lib/utils";
+import { Value, type IconName } from "../ui/value";
 
 export interface BarsProps {
   /** What the lines are: "referrer". */
@@ -7,6 +8,7 @@ export interface BarsProps {
   heads: string[];
   rows: {
     name: string;
+    icon?: IconName;
     /** One or two of its numbers, to draw: what to compare with, then the result. */
     values: number[];
     /** All of them, as people read them. */
@@ -63,7 +65,7 @@ export function Bars({ name, heads, rows, className }: BarsProps) {
                 className="w-full max-w-0 py-2 text-left font-medium"
               >
                 <span title={row.name} className="block truncate">
-                  {row.name}
+                  <Value icon={row.icon}>{row.name}</Value>
                 </span>
                 <span className="relative mt-1 block h-2.5">
                   {row.values.map((value, i) => (
