@@ -1,6 +1,6 @@
-import { act, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { allowMotion } from "../../test/motion";
+import { renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { allowMotion, wait, withMotion } from "../../test/motion";
 import { useLeaving } from "../use-leaving";
 
 const [MAC, LINUX, PAGE] = ["Mac", "Linux", "/"].map((name) => ({ name }));
@@ -15,17 +15,9 @@ const show = (...first: { name: string }[]) => {
     change: (...items: { name: string }[]) => rerender(items),
   };
 };
-const wait = (time: number) => act(() => void vi.advanceTimersByTime(time));
 
 describe("useLeaving", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    allowMotion();
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
+  withMotion();
 
   it("keeps what is not there any more, as it was", () => {
     const { now, change } = show({ ...MAC, colour: "gold" } as typeof MAC);

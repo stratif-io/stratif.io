@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { withBox } from "../../../test/box";
-import { allowMotion } from "../../../test/motion";
+import { wait, withMotion } from "../../../test/motion";
 import { colourAt } from "../../../lib/tones";
 import { Rings } from "../Rings";
 
@@ -255,7 +255,7 @@ describe("Rings, when nothing separates them", () => {
 
 describe("Rings, when the question changes", () => {
   withBox(1000, 600);
-  beforeEach(() => void allowMotion());
+  withMotion();
   const pages = [ring("/", [30, 30, 20, 20], "green")];
   const heightOf = (fill: string) => numberIn(rings(fill)[0], "cy");
 
@@ -276,7 +276,7 @@ describe("Rings, when the question changes", () => {
   it("open these from nothing", () => {
     const { rerender } = figure();
     rerender(drawn({ rows: pages }));
-    expect(Math.max(...rings("green").map(widthOf))).toBeCloseTo(0, 0);
+    expect(rings("green").map(widthOf)).toEqual([]);
     expect(screen.getByTitle("/").closest("li")).toHaveStyle({ opacity: 0 });
   });
 
@@ -284,7 +284,7 @@ describe("Rings, when the question changes", () => {
     const { rerender } = figure();
     const before = heightOf("violet");
     rerender(drawn({ rows: [ring("Linux", [0, 25, 25, 25], "violet")] }));
-    expect(heightOf("violet")).toBeCloseTo(before, 0);
+    expect(heightOf("violet")).toBe(before);
   });
 
   it("make room for themselves under the curve, that is not replaced", () => {
@@ -309,20 +309,14 @@ describe("Rings, when the question changes", () => {
 
 describe("Rings, under a curve that leaves them its place", () => {
   withBox(1000, 600);
-  beforeEach(() => {
-    vi.useFakeTimers({
-      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
-    });
-    allowMotion();
-  });
-  afterEach(() => void vi.useRealTimers());
+  withMotion();
   const opacityOf = (fill: string) =>
     Number(rings(fill)[0].closest("g")!.style.opacity);
 
   it("are not drawn over it: the last ones come out first", () => {
     const { rerender } = figure({ rows: [] });
     rerender(drawn());
-    act(() => void vi.advanceTimersByTime(80));
+    wait(80);
     expect(opacityOf("gold")).toBe(0);
     expect(opacityOf("violet")).toBeGreaterThan(0.2);
   });
@@ -330,7 +324,7 @@ describe("Rings, under a curve that leaves them its place", () => {
   it("nor are their words", () => {
     const { rerender } = figure({ rows: [] });
     rerender(drawn());
-    act(() => void vi.advanceTimersByTime(130));
+    wait(130);
     const [mac, linux] = ["Mac", "Linux"].map((name) =>
       Number(screen.getByTitle(name).closest("li")!.style.opacity),
     );
@@ -340,21 +334,21 @@ describe("Rings, under a curve that leaves them its place", () => {
   it("are all there at the end", () => {
     const { rerender } = figure({ rows: [] });
     rerender(drawn());
-    act(() => void vi.advanceTimersByTime(1000));
+    wait(1000);
     expect([opacityOf("gold"), opacityOf("violet")]).toEqual([1, 1]);
   });
 });
 
 describe("Rings, on a phone, when the question changes", () => {
   withBox(358, 2000);
-  beforeEach(() => void allowMotion());
+  withMotion();
 
   it("give their place back little by little", () => {
     const height = () => parseInt(screen.getByRole("group").style.minHeight);
     const { rerender } = figure(oneWeek);
     const before = height();
     rerender(drawn({ ...oneWeek, rows: [] }));
-    expect(height()).toBeCloseTo(before, 0);
+    expect(height()).toBe(before);
   });
 });
 

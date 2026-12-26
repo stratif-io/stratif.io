@@ -1,6 +1,6 @@
-import { act, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { allowMotion } from "../../test/motion";
+import { renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { allowMotion, wait, withMotion } from "../../test/motion";
 import { useTween, type Tween } from "../use-tween";
 
 const show = (first: number[][], tween?: Tween) => {
@@ -13,19 +13,9 @@ const show = (first: number[][], tween?: Tween) => {
     change: (target: number[][], tween?: Tween) => rerender([target, tween]),
   };
 };
-const wait = (time: number) => act(() => void vi.advanceTimersByTime(time));
 
 describe("useTween", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({
-      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
-    });
-    allowMotion();
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
+  withMotion();
 
   it("shows the first numbers at once", () => {
     expect(show([[10, 20]]).now()).toEqual([[10, 20]]);
@@ -81,6 +71,20 @@ describe("useTween", () => {
     const [[before]] = now();
     change([[200]], { of: "people" });
     expect(now()).toEqual([[2 * before]]);
+  });
+
+  it("only goes to the last answer, when they come fast", () => {
+    const { change } = show([[0]]);
+    change([[100]]);
+    change([[50]]);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("lets the browser rest once it is there", () => {
+    const { change } = show([[0]]);
+    change([[100]]);
+    wait(1000);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("stays still for people who asked for less motion", () => {

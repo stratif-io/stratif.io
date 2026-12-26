@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { withBox } from "../../../test/box";
-import { allowMotion } from "../../../test/motion";
+import { withMotion } from "../../../test/motion";
 import { count } from "../../../lib/format";
 import { Compare } from "../Compare";
 
@@ -163,16 +163,6 @@ describe("Compare", () => {
     expect(written()).toEqual(["-500", "-250", "0", ...THREE_DAYS.ticks]);
   });
 
-  it("does not jump out of the figure on its way to much smaller numbers", () => {
-    allowMotion();
-    const line = () =>
-      document.querySelector("path[stroke-width='2.25']")!.getAttribute("d");
-    const { rerender } = figure({ now: [1200, 1500], before: undefined });
-    const before = line();
-    rerender(drawn({ now: [12, 15], before: undefined }));
-    expect(line()).toBe(before);
-  });
-
   it("names both lines at their ends", () => {
     figure({ names: ["this period", "the 2 weeks before"] });
     expect(
@@ -246,5 +236,19 @@ describe("Compare, on a phone", () => {
   it("but not one that is far from it", () => {
     figure(flagAt(20));
     expect(screen.getByText("30,000")).toBeInTheDocument();
+  });
+});
+
+describe("Compare, when the numbers change", () => {
+  withBox(900, 300);
+  withMotion();
+
+  it("does not jump out of the figure on its way to much smaller ones", () => {
+    const line = () =>
+      document.querySelector("path[stroke-width='2.25']")!.getAttribute("d");
+    const { rerender } = figure({ now: [1200, 1500], before: undefined });
+    const before = line();
+    rerender(drawn({ now: [12, 15], before: undefined }));
+    expect(line()).toBe(before);
   });
 });

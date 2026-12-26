@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { withBox } from "../../../test/box";
-import { allowMotion } from "../../../test/motion";
+import { withMotion } from "../../../test/motion";
 import { Layers } from "../Layers";
 
 const drawn = (more: Partial<React.ComponentProps<typeof Layers>> = {}) => (
@@ -30,19 +30,6 @@ describe("Layers", () => {
   it("names each layer next to it, the top one first, with its last number", () => {
     figure();
     expect(legend()).toEqual(["Signed up30", "Page viewed300"]);
-  });
-
-  it("does not jump out of the figure on its way to much smaller numbers", () => {
-    allowMotion();
-    const layer = (values: number[]) => ({
-      layers: [{ name: "Signed up", values, fill: "navy" }],
-    });
-    const shape = () =>
-      document.querySelector("path[style]")!.getAttribute("d");
-    const { rerender } = figure(layer([1000, 2000, 3000]));
-    const before = shape();
-    rerender(drawn(layer([10, 20, 30])));
-    expect(shape()).toBe(before);
   });
 
   it("gives the total of the last period", () => {
@@ -130,5 +117,22 @@ describe("Layers on a phone", () => {
     expect(
       [...document.querySelectorAll("svg text")].map((t) => t.textContent),
     ).toEqual(["200", "300", "Sep 14", "Sep 21", "Sep 28"]);
+  });
+});
+
+describe("Layers, when the numbers change", () => {
+  withBox(1000, 500);
+  withMotion();
+
+  it("does not jump out of the figure on its way to much smaller ones", () => {
+    const layer = (values: number[]) => ({
+      layers: [{ name: "Signed up", values, fill: "navy" }],
+    });
+    const shape = () =>
+      document.querySelector("path[style]")!.getAttribute("d");
+    const { rerender } = figure(layer([1000, 2000, 3000]));
+    const before = shape();
+    rerender(drawn(layer([10, 20, 30])));
+    expect(shape()).toBe(before);
   });
 });
