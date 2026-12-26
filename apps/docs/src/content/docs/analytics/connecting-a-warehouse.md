@@ -72,7 +72,7 @@ A warehouse that was asleep needs up to a minute to answer the first test.
 
 stratif.io reads the names of your tables, their columns and their first rows, and proposes a setup. This is done by rules, without any AI: nothing leaves your server, and nothing is written in your database.
 
-The page then shows what this setup gives: how many events and people, the most common events, and what each one says. **Use this setup** keeps it, and opens the pages.
+The page then shows what this setup gives: how many events and people, the most common events, and what each one says. **Use this setup** keeps it, and opens the overview on the whole history. With more than five million events, it starts with the last months only, so that the first answer does not take long.
 
 ### The tools that it knows
 

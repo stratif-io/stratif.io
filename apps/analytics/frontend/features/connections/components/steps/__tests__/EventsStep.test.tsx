@@ -55,13 +55,13 @@ const UMAMI = {
   settings: SETTINGS,
   filters: [{ ref: 'p1', field: '', label: 'Page', icon: '' }],
   preview: {
-    events: 6724,
-    people: 923,
-    first: '2026-04-10T08:12:33',
+    events: 5200,
+    people: 840,
+    first: '2026-04-02T08:12:33',
     last: '2026-12-22T01:00:00',
     actions: [
-      { name: '/pricing', events: 1336, people: 262 },
-      { name: 'signed_up', events: 902, people: 161 },
+      { name: '/pricing', events: 1250, people: 240 },
+      { name: 'signed_up', events: 810, people: 150 },
     ],
     kinds: 77,
   },
@@ -104,7 +104,7 @@ it('looks for the events by itself', async () => {
   const { sent } = open()
   expect(await heading('This is Umami')).toBeInTheDocument()
   expect(
-    screen.getByText(/6,724 events by 923 people, between Apr 10 and Dec 22/)
+    screen.getByText(/5,200 events by 840 people, between Apr 2 and Dec 22/)
   ).toBeInTheDocument()
   expect(sent(DISCOVER)).toEqual([{ answers: {} }])
 })
@@ -113,8 +113,8 @@ it('shows what is most common, and how much more there is', async () => {
   open()
   const most = within(await screen.findByRole('region', { name: 'The most common events' }))
   expect(most.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-    '/pricing1,336',
-    'signed_up902',
+    '/pricing1,250',
+    'signed_up810',
   ])
   expect(most.getByText('and 75 more')).toBeInTheDocument()
 })
@@ -134,17 +134,9 @@ it('is ready to use', async () => {
   expect(sent('/api/connections/shop/filters')).toEqual([{ filter_fields: UMAMI.filters }])
 })
 
-it('opens the pages on the last month, whatever they showed before', async () => {
+it('opens the pages on the whole history, whatever they showed before', async () => {
   const { user, path, words } = open()
   useAppStore.setState({ dateRange: { from: new Date(2024, 3, 1), to: new Date(2024, 3, 30) } })
-  await user.click(await button('Use this setup'))
-  await waitFor(() => expect(path()).toBe('/dashboard'))
-  expect(words()).toEqual({ conn: 'shop', from: '2026-11-24', to: '2026-12-23', per: 'day' })
-})
-
-it('opens the pages on all the events when none is recent', async () => {
-  const preview = { ...UMAMI.preview, first: '2025-01-10T08:00:00', last: '2025-09-01T08:00:00' }
-  const { user, path, words } = open({ [DISCOVER]: { ...UMAMI, preview } })
   await user.click(await button('Use this setup'))
   await waitFor(() => expect(path()).toBe('/dashboard'))
   expect(words()).toEqual({ conn: 'shop', period: 'all', per: 'month' })
