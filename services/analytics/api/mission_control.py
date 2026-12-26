@@ -842,7 +842,7 @@ def _trend_query(
         SELECT
             t.d,
             1.0 * COUNT(DISTINCT CASE WHEN t.d = w.d THEN w.user_id END)
-                / COUNT(DISTINCT w.user_id) AS dau_mau_ratio
+                / NULLIF(COUNT(DISTINCT w.user_id), 0) AS dau_mau_ratio
         FROM (
             SELECT DISTINCT d FROM user_days
             WHERE d >= ? AND d <= ?

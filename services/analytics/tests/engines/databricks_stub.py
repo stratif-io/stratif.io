@@ -49,6 +49,9 @@ MACROS = """
     CREATE TEMP MACRO seconds_of(moment) AS
         CAST(FLOOR(EPOCH(CAST(moment AS TIMESTAMPTZ))) AS BIGINT);
     CREATE TEMP MACRO moment_of(seconds) AS TO_TIMESTAMP(CAST(seconds AS DOUBLE));
+    CREATE TEMP MACRO divided(number, divisor) AS CASE
+        WHEN divisor = 0 THEN error('[DIVIDE_BY_ZERO] Division by zero')
+        ELSE number / divisor END;
     CREATE TEMP MACRO is_object(value) AS
         typeof(value) = 'JSON' AND COALESCE(json_type(to_json(value)) = 'OBJECT', false);
     CREATE TEMP MACRO try_text_of(value) AS CASE
@@ -447,6 +450,10 @@ def _in_duckdb(node: exp.Expr) -> exp.Expr:
             # https://docs.databricks.com/aws/en/sql/language-manual/functions/cast
             attempt = "try_" if isinstance(node, exp.TryCast) else ""
             return exp.func(f"{attempt}text_of", node.this.transform(_in_duckdb))
+        case exp.Div():
+            # https://docs.databricks.com/aws/en/sql/language-manual/functions/slashsign
+            sides = (node.this, node.expression)
+            return exp.func("divided", *(side.transform(_in_duckdb) for side in sides))
         case exp.DateAdd() | exp.TsOrDsAdd():
             days = exp.cast(node.expression, "INT")
             return exp.paren(exp.cast(node.this, "DATE") + days)

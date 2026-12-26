@@ -186,6 +186,8 @@ def _refuse_as_snowflake(patched: pytest.MonkeyPatch) -> None:
             raise ProgrammingError(message, errno=1003, sqlstate="42000")
         if self._conn.settings["WEEK_START"] == 7 and "'week'" in command.lower():
             command = weeks_from_sunday(command)
+        if " / " in command:
+            command = divisions_checked(command)
         return run(self, command, params, **kwargs)
 
     patched.setattr(FakeSnowflakeCursor, "execute", execute)
@@ -264,6 +266,19 @@ def weeks_from_sunday(sql: str) -> str:
         return node
 
     return ";".join(s.transform(shifted).sql("snowflake") for s in parsed(sql))
+
+
+@cache
+def divisions_checked(sql: str) -> str:
+    """https://docs.snowflake.com/en/sql-reference/functions/div0"""
+
+    def checked(node: exp.Expr) -> exp.Expr:
+        if isinstance(node, exp.Div):
+            error = exp.func("ERROR", exp.Literal.string("Division by zero"))
+            return exp.case().when(node.expression.eq(0), error).else_(node.copy())
+        return node
+
+    return ";".join(s.transform(checked).sql("snowflake") for s in parsed(sql))
 
 
 TEXTS = """
