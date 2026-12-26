@@ -42,6 +42,7 @@ const ANALYSES: Analysis[] = [
     words: { unit: { kind: 'unit' }, event: { kind: 'event', any: 'anything', step: 'last' } },
     figure: 'columns',
     counts: 'people',
+    people: { People: 'did {event} during {row} different {unit}s' },
   },
   {
     id: 'lifecycle',
@@ -52,6 +53,7 @@ const ANALYSES: Analysis[] = [
     words: { unit: { kind: 'unit' } },
     figure: 'layers',
     counts: 'people',
+    people: { New: 'came for the first time {row}', Gone: 'did not come {row}' },
   },
   {
     id: 'sources',
@@ -65,6 +67,7 @@ const ANALYSES: Analysis[] = [
     },
     figure: 'ranks',
     counts: 'people',
+    people: { 'New people': 'first came {row}', 'Then did it': 'first came {row} and did {event}' },
   },
 ]
 

@@ -11,6 +11,20 @@ export const counted = (count: number, one: string, many = `${one}s`) =>
 /** "1 person", "2,521 people". */
 export const people = (count: number) => counted(count, 'person', 'people')
 
+const LONGEST = 80 // characters of an address in a sentence
+/** Many tools name the event of a page by its address. */
+const isPage = (event: string) => /^\S*\/\S*$/.test(event)
+
+/** An event in a sentence: "/demo", "“signup”". */
+export function eventName(event: string): string {
+  const short = event.length > LONGEST ? `${event.slice(0, LONGEST)}…` : event
+  return isPage(event) ? short : `“${short}”`
+}
+
+/** What people did, and what they did not: "saw /demo", "do “signup”". */
+export const didEvent = (event: string) => `${isPage(event) ? 'saw' : 'did'} ${eventName(event)}`
+export const doEvent = (event: string) => `${isPage(event) ? 'see' : 'do'} ${eventName(event)}`
+
 /** "events", "events and people", "events, people and visits". */
 export const listed = (words: string[]) =>
   words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words.join()

@@ -6,6 +6,7 @@ import {
   peopleOf,
   readPeople,
   saidPeople,
+  daysWith,
   sewOn,
   writePeople,
   type Followed,
@@ -13,7 +14,7 @@ import {
 
 const day = (text: string) => new Date(`2026-${text}T00:00`)
 const properties = [{ name: 'country', label: 'country', category: 'geography' }]
-const about = { properties, now: new Date(2026, 11, 26, 15) }
+const about = { properties, analyses: [], now: new Date(2026, 11, 26, 15) }
 
 const demo: Stitch = { did: '/demo' }
 const iceland: Stitch = { is: 'country', value: 'IS' }
@@ -101,6 +102,14 @@ describe('a thread that starts on another page', () => {
     expect(sewOn(several, [november])).toEqual({ ...several, thread: [november] })
   })
 
+  it('gives the only event of the page to what an analysis counted, to count the same', () => {
+    const page = { ...ALL, filters: { event_name: '/demo' } }
+    const born: Stitch = { analysis: 'lifecycle', count: 'New', row: '2026-10-01', unit: 'month' }
+    const counted = { ...born, filters: { event_name: '/demo' } }
+    expect(sewOn(page, [born]).thread).toEqual([counted])
+    expect(sewOn(page, [born, november]).thread).toEqual([counted, november, demo])
+  })
+
   it('counts everybody who did an event, and not only those who did it after the others', () => {
     const trends: Stitch = { did: '/trends' }
     const people = writePeople(peopleOf(ALL, [demo]))
@@ -139,6 +148,23 @@ describe('the days of a point', () => {
       to: '2026-12-13',
     })
     expect(daysIn('2026-11-01', 'month', ALL.range)).toEqual(november)
+  })
+})
+
+describe('the days of a thread', () => {
+  const now = new Date(2026, 11, 26, 15)
+
+  it('are those of the page, and those that it needs', () => {
+    expect(daysWith(AUTUMN.range, '2026-10-05', '2026-10-11', now)).toEqual(AUTUMN.range)
+    expect(daysWith(AUTUMN.range, '2026-09-07', '2026-12-20', now)).toEqual({
+      from: day('09-07'),
+      to: day('12-20'),
+    })
+  })
+
+  it('stop today, and stay at any time when the page has no days', () => {
+    expect(daysWith(AUTUMN.range, '2026-12-21', '2026-12-27', now).to).toEqual(day('12-26'))
+    expect(daysWith(ALL.range, '2026-12-21', '2026-12-27', now)).toEqual(ALL.range)
   })
 })
 

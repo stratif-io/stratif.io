@@ -3,39 +3,46 @@ import { bucketNames, openEnds } from '@/lib/buckets'
 import { clock } from '@/lib/period'
 import type { Analysis, AnalysisValue } from '@/types'
 import { subjectsOf, written, type Shown } from '../answer'
+import type { Doors } from '../hooks/useDoors'
 
 interface Props {
-  analysis: Pick<Analysis, 'figure' | 'counts'>
+  analysis: Pick<Analysis, 'figure' | 'counts' | 'people'>
   shown: Shown
+  doors: Doors
 }
 
 /** The rows of an answer, drawn the way its analysis asks for. */
-export function AnalysisFigure({ analysis, shown }: Props) {
+export function AnalysisFigure({ analysis, shown, doors }: Props) {
   if (!shown.rows.length) return null
   const Figure = { columns: AsColumns, layers: AsLayers, ranks: AsRanks }[analysis.figure]
-  return <Figure analysis={analysis} shown={shown} />
+  return <Figure analysis={analysis} shown={shown} doors={doors} />
 }
 
 const HEIGHT = 'max-desk:h-[420px]' // on a small screen, the page leaves it to the figure
 
-function AsColumns({ shown }: Props) {
+function AsColumns({ shown, doors }: Props) {
   const subjects = subjectsOf(shown)
   return (
     <Columns
-      rows={shown.rows.map(([, value], i) => ({ ...subjects[i], value: Number(value) }))}
+      rows={shown.rows.map(([, value], i) => ({
+        ...subjects[i],
+        value: Number(value),
+        onSelect: doors(i, 1),
+      }))}
       scale={shown.columns[0].name}
       className={HEIGHT}
     />
   )
 }
 
-function AsLayers({ analysis, shown }: Props) {
+function AsLayers({ analysis, shown, doors }: Props) {
   const { columns, rows, unit } = shown
   const days = rows.map(([day]) => String(day))
   const isUnder = (values: AnalysisValue[]) => values.some((value) => Number(value) < 0)
   const layers = columns.slice(1).map(({ name }, i) => ({
     name,
     values: rows.map((row) => row[i + 1] as number | null),
+    onSelect: analysis.people[name] ? (at: number) => doors(at, i + 1)?.() : undefined,
   }))
   const above = layers.filter(({ values }) => !isUnder(values))
   return (
@@ -54,7 +61,7 @@ function AsLayers({ analysis, shown }: Props) {
   )
 }
 
-function AsRanks({ shown }: Props) {
+function AsRanks({ shown, doors }: Props) {
   const { columns, rows, by } = shown
   const [first, ...heads] = columns
   const subjects = subjectsOf(shown)
@@ -67,7 +74,10 @@ function AsRanks({ shown }: Props) {
       rows={rows.map(([, ...values], i) => ({
         ...subjects[i],
         values: values.slice(0, drawn).map(Number),
-        numbers: values.map((value, k) => written(value, heads[k].kind)),
+        numbers: values.map((value, k) => {
+          const [text, onSelect] = [written(value, heads[k].kind), doors(i, k + 1)]
+          return onSelect ? { text, onSelect } : text
+        }),
       }))}
     />
   )

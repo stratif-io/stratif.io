@@ -1,4 +1,5 @@
 import {
+  Follow,
   Table,
   TableBody,
   TableCell,
@@ -8,9 +9,10 @@ import {
   Value,
 } from '@stratif-io/design-system'
 import { subjectsOf, written, type Shown } from '../answer'
+import type { Doors } from '../hooks/useDoors'
 
 /** Every number of an answer. */
-export function AnalysisTable({ shown }: { shown: Shown }) {
+export function AnalysisTable({ shown, doors }: { shown: Shown; doors: Doors }) {
   const { rows, by } = shown
   if (!rows.length) return null
   const [first, ...columns] = shown.columns
@@ -33,11 +35,20 @@ export function AnalysisTable({ shown }: { shown: Shown }) {
             <TableCell className="font-medium">
               <Value icon={subjects[i].icon}>{subjects[i].name}</Value>
             </TableCell>
-            {values.map((value, k) => (
-              <TableCell key={k} className="text-right">
-                {written(value, columns[k].kind)}
-              </TableCell>
-            ))}
+            {values.map((value, k) => {
+              const { name, kind } = columns[k]
+              const number = written(value, kind)
+              return (
+                <TableCell key={k} className="text-right">
+                  <Follow
+                    onSelect={doors(i, k + 1)}
+                    label={`${subjects[i].name}, ${name}: ${number}`}
+                  >
+                    {number}
+                  </Follow>
+                </TableCell>
+              )
+            })}
           </TableRow>
         ))}
       </TableBody>

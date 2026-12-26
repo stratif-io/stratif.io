@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { iconsIn, openPage, type Answer } from '@/test/app'
@@ -198,6 +198,84 @@ describe('the table of an analysis', () => {
       ['week of Dec 7', '1,040', '−30'],
       ['week of Dec 14', '12', '–'],
     ])
+  })
+})
+
+describe('the people behind a number', () => {
+  const open = async (path: string, name: string | RegExp, answers?: Record<string, Answer>) => {
+    const opened = page(path, answers)
+    await opened.user.click(await word(name))
+    const { thread, from, to, ...words } = opened.words()
+    const conditions = Object.keys(words).filter((name) => name.startsWith('f_'))
+    return { path: opened.path(), thread: JSON.parse(thread), from, to, conditions }
+  }
+
+  it('are at the end of a thread', async () => {
+    expect(await open('habits', '3: 10')).toMatchObject({
+      path: '/thread',
+      thread: [{ analysis: 'habits', count: 'People', row: '3', unit: 'week' }],
+      from: '2026-09-14',
+      to: '2026-12-13',
+    })
+  })
+
+  it('are those of the question, with its words', async () => {
+    const thread = {
+      analysis: 'sources',
+      count: 'Then did it',
+      row: 'FR',
+      words: { by: 'country', event: 'Upgraded plan' },
+    }
+    expect((await open('sources?view=table', 'France, Then did it: 20')).thread).toEqual([thread])
+    cleanup()
+    expect((await open('sources', '80')).thread).toEqual([{ ...thread, count: 'New people' }])
+  })
+
+  it('can come from the table, where each number has a name', async () => {
+    const { thread } = await open('sources?view=table', 'no country, New people: 20')
+    expect(thread).toMatchObject([{ count: 'New people', row: null }])
+  })
+
+  it('are not there where nobody is, for a percentage, or for all the others together', async () => {
+    const rows = [...SOURCES.rows, ['12 others', 30, 4, 0.13]]
+    page('sources?view=table', { '/api/analyses/sources': { ...SOURCES, rows, has_rest: true } })
+    const table = within(await screen.findByRole('table'))
+    expect(table.getAllByRole('button').map((one) => one.getAttribute('aria-label'))).toEqual([
+      'France, New people: 80',
+      'France, Then did it: 20',
+      'no country, New people: 20',
+    ])
+  })
+
+  it('keep the single event of a page only where the question has none', async () => {
+    const conditions = 'f_event_name=Signed+up&f_country=FR'
+    const habits = await open(`habits?${conditions}`, '3: 10')
+    expect([habits.thread[0].filters, habits.conditions]).toEqual([undefined, ['f_country']])
+    cleanup()
+    const number = 'week of Dec 7, New: 1,040'
+    const lifecycle = await open(`lifecycle?view=table&${conditions}`, number)
+    expect(lifecycle.thread[0].filters).toEqual({ event_name: 'Signed up' })
+    expect(lifecycle.conditions).toEqual(['f_country'])
+  })
+
+  it.each([
+    ['2026-09-14', 'New', '2026-09-14', '2026-12-13'],
+    ['2026-09-14', 'Gone', '2026-09-07', '2026-12-13'], // they came the week before
+    ['2026-12-07', 'Gone', '2026-09-14', '2026-12-13'],
+    ['2026-12-14', 'New', '2026-09-14', '2026-12-20'],
+    ['2026-12-21', 'New', '2026-09-14', '2026-12-23'], // today
+  ])('have the whole week of %s when they are %s', async (week, name, from, to) => {
+    const answer = { ...LIFECYCLE, rows: [[week, 40, -30]] }
+    const number = new RegExp(`, ${name}: `)
+    expect(
+      await open('lifecycle?view=table', number, { '/api/analyses/lifecycle': answer })
+    ).toMatchObject({ from, to })
+  })
+
+  it('have all the days there are when the page has them', async () => {
+    const opened = page('lifecycle?view=table&period=all')
+    await opened.user.click(await word('week of Dec 7, Gone: −30'))
+    expect(opened.words()).toMatchObject({ thread: expect.anything(), period: 'all' })
   })
 })
 

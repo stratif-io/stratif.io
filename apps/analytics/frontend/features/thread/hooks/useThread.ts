@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useAnalyses } from '@/features/analyses/hooks/useAnalyses'
 import { useAsk } from '@/features/question/hooks/useAsk'
 import { useScope } from '@/features/question/hooks/useScope'
 import { useProperties } from '@/features/question/hooks/useWarehouse'
@@ -27,6 +28,7 @@ export function useAbout(): About {
   const { period } = useScope()
   return {
     properties: useProperties(),
+    analyses: useAnalyses().data ?? [],
     now: clock(),
     until: period && !period.open ? period.to : undefined,
   }

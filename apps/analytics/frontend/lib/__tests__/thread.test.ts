@@ -22,7 +22,7 @@ const properties = [
   { name: 'referrer', label: 'referrer', category: 'marketing' },
   { name: 'plan', label: 'plan', category: 'other' },
 ]
-const about = { properties, now: new Date(2026, 11, 26, 15) }
+const about = { properties, analyses: [], now: new Date(2026, 11, 26, 15) }
 
 const demo: Stitch = { did: 'demo.example.com/dashboard' }
 const trends: Stitch = { did: 'demo.example.com/trends' }

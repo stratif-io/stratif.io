@@ -86,7 +86,7 @@ install.sh, Dockerfile, docker-compose.yml
 
 ## Adding an analysis
 
-One file in `services/analytics/analyses/standard/`, that ends with `ANALYSIS = Analysis(...)`: the section of the menu that has it, the question and its words, one query, the sentence that answers with its table, and the figure that draws it (`analysis.py` says what each one expects). Its page, its entry in the menu, its table and its SQL are made from it, and `test_every_analysis.py` compares its answer on every engine. `habits.py` is the shortest one to start from. Then say what it does in `apps/docs/src/content/docs/analytics/more-questions.md`.
+One file in `services/analytics/analyses/standard/`, that ends with `ANALYSIS = Analysis(...)`: the section of the menu that has it, the question and its words, the steps of its query and its last SELECT, the people behind each of its numbers, the sentence that answers with its table, and the figure that draws it (`analysis.py` says what each one expects). Its page, its entry in the menu, its table and its SQL are made from it, a click on a number opens the thread of its people, and `test_every_analysis.py` compares its answer on every engine. `habits.py` is the shortest one to start from. Then say what it does in `apps/docs/src/content/docs/analytics/more-questions.md`.
 
 A page of its own, as below, is for what a figure cannot draw.
 

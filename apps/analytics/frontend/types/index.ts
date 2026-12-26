@@ -319,6 +319,8 @@ export interface Analysis {
   figure: 'columns' | 'layers' | 'ranks'
   /** What the figure counts. */
   counts: string
+  /** What is said of the people behind the numbers of a column, by its name. */
+  people: Record<string, string>
 }
 
 export interface AnalysisColumn {
@@ -335,6 +337,8 @@ export interface AnalysisAnswer {
   title?: string
   detail?: string
   columns?: AnalysisColumn[]
+  /** The last row adds up what has no row of its own. */
+  has_rest?: boolean
 }
 
 export interface MissionControlMetrics {
@@ -405,7 +409,19 @@ export type Stitch = { not?: boolean } & (
   | { days: number; event?: string }
   /** A single event. */
   | { once: true }
+  | Behind
 )
+
+/** The people behind a number of an analysis: a column that counts them, and the first cell of a row. */
+export interface Behind {
+  analysis: string
+  count: string
+  row: string | null
+  /** The question, with the conditions that only it has. A day is the usual unit. */
+  words?: Record<string, string>
+  unit?: Granularity
+  filters?: Record<string, string>
+}
 
 export interface ThreadRow {
   /** Goes on with the people of this row. */

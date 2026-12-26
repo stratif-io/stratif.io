@@ -1,3 +1,4 @@
+import { max, min, parseISO, startOfDay } from 'date-fns'
 import type { DateRange, Granularity, Stitch } from '@/types'
 import { bucketAfter, bucketsBetween } from './buckets'
 import { parsePeriod, writePeriod } from './period'
@@ -51,6 +52,8 @@ export function openThread({ people }: Page) {
 
 /** A figure about a single event counts the values and the days of this event, and no other. */
 function only(event: string, stitch: Stitch): Stitch {
+  if (isPeriod(stitch)) return stitch
+  if ('analysis' in stitch) return { ...stitch, filters: { event_name: event } }
   if ('returned' in stitch) return { days: 2, event, ...(stitch.not && { not: true }) }
   return 'is' in stitch || 'days' in stitch || 'from' in stitch ? { ...stitch, event } : stitch
 }
@@ -66,11 +69,11 @@ export function sewOn(page: Page, stitches: Stitch[]): Page & { thread: Stitch[]
   // A page about a single event is about those who did it: in a thread, it is one more stitch.
   if (did && !did.includes('|')) {
     const at = stitches.map(isPeriod).lastIndexOf(true) + 1
-    const had = stitches
-      .slice(at)
-      .filter((stitch) => idOf(stitch) !== idOf({ did }))
-      .map((stitch) => only(did, stitch))
-    return sewOn({ ...page, filters: others }, [...stitches.slice(0, at), { did }, ...had])
+    const said = stitches.map((stitch) => only(did, stitch))
+    const had = said.slice(at).filter((stitch) => idOf(stitch) !== idOf({ did }))
+    // An analysis has its own conditions: it says the event already.
+    const first = 'analysis' in (had[0] ?? {}) ? [] : [{ did }]
+    return sewOn({ ...page, filters: others }, [...said.slice(0, at), ...first, ...had])
   }
   const last = openThread(page)
   const isSame = last && JSON.stringify(placeOf(last)) === JSON.stringify(placeOf(page))
@@ -85,6 +88,15 @@ export function daysIn(first: string, unit: Granularity, range: DateRange | null
   const { from = first, to = last } = range ? writePeriod(range) : {}
   const day = (moment: string) => moment.slice(0, 10)
   return { from: from > first ? day(from) : first, to: to < last ? day(to) : last }
+}
+
+/** The days of a page, and all those that a thread needs, as a week that its period cuts. */
+export function daysWith({ from, to }: DateRange, first: string, last: string, now: Date) {
+  if (!from || !to) return { from, to }
+  return {
+    from: min([from, parseISO(first)]),
+    to: max([to, min([parseISO(last), startOfDay(now)])]),
+  }
 }
 
 const LONGEST = 90 // characters, in the sentence of a page

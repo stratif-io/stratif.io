@@ -4,6 +4,7 @@ import { asksMore, cameIn, changeOfHabit, chapterOf, onceOf, type Piece } from '
 
 const about = {
   properties: [{ name: 'country', label: 'country', category: 'geography' }],
+  analyses: [],
   now: new Date(2026, 11, 27, 15),
 }
 const month = (number: number) => {

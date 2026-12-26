@@ -5,6 +5,8 @@ description: Where new people come from, how long they take, how often they come
 
 Five more questions, each with its page in the menu: Sources in the section **Audience**, Delays and Signals in **Conversion**, Habits and Lifecycle in **Retention**. They work as the others do: click a word to change it, then read the answer, its table or its SQL.
 
+Every number opens the [thread](/analytics/thread/) of its people: those who came from one place and then bought, those who came last week and not this one. There, you see what makes them different, and what they did next.
+
 ## Sources
 
 > Where do new people come from, by **referrer**, and how many then do **PurchaseCompleted** between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?

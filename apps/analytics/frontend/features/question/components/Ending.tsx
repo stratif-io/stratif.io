@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { WordMenu, WordOptions, WordPopover } from '@stratif-io/design-system'
 import categories from '@/config/dimension-categories.json'
+import { useAbout } from '@/features/thread/hooks/useThread'
 import { useAnalytics } from '@/lib/analytics'
 import { fetchPivot } from '@/lib/api'
 import {
@@ -16,7 +17,6 @@ import {
 import { QUERY_STALE_TIME } from '@/lib/constants'
 import { iconOf } from '@/lib/icons'
 import { readPeople, saidPeople } from '@/lib/people'
-import { clock } from '@/lib/period'
 import { capital, counted, people } from '@/lib/words'
 import { useAsk } from '../hooks/useAsk'
 import { useFollow } from '../hooks/useFollow'
@@ -61,7 +61,7 @@ function PeopleWord({ end }: { end: ReactNode }) {
   const ask = useAsk()
   const { open } = useFollow()
   const { range, people } = useScope()
-  const about = { properties: useProperties(), now: clock() }
+  const about = useAbout()
   return (
     <>
       {' among those who '}

@@ -40,6 +40,10 @@ A number of another page opens the thread of the people behind it. The pointer b
 - **Trends**: a ring, a point of the curve, or the name of a value
 - **Funnel**: the number of a step, or the people who stopped before it
 - **Loyalty**: how many people came on so many days, or how many of them are gone
+- **Cohorts**: the people who arrived in a week, or those of them who came back in another one
+- **Sources**, **Delays**, **Signals**, **Habits** and **Lifecycle**: every number, in the chart and in the table
+
+The thread then says what the page has counted: "1,285 of the 11,636 people did not come in the week of Nov 30 but did the week before".
 
 With the keyboard, the arrows read a chart and Enter follows what you read.
 

@@ -9,19 +9,21 @@ import {
   parseISO,
   startOfDay,
 } from 'date-fns'
-import type { Stitch, ThreadLine, ThreadLook } from '@/types'
+import type { Analysis, Stitch, ThreadLine, ThreadLook } from '@/types'
+import { saidBehind } from './behind'
 import { propertyNamed, saidValues, valueName, withArticle, type Property } from './conditions'
 import { said } from './period'
-import { capital, people } from './words'
+import { capital, didEvent, doEvent, eventName, people } from './words'
 
 /**
  * The words of a thread. Under each number, a whole sentence that only says what is new:
  * "350 of them were in Iceland", "900 of them did not see /trends afterwards".
  */
 
-/** What the words are about: the properties of the connection, and today. */
+/** What the words are about: the properties of the connection, the analyses, and today. */
 export interface About {
   properties: Property[]
+  analyses: Analysis[]
   now: Date
   /** The last day of the page. Nothing when it is today: what people do is not over. */
   until?: Date
@@ -37,11 +39,6 @@ const hasPath = (thread: Stitch[]) =>
 export const isLater = (thread: Stitch[], next: Stitch[]) =>
   hasPath(thread) && !next.some(isPeriod) && next.some((stitch) => 'did' in stitch)
 
-const LONGEST = 80 // characters of an address in a sentence
-const short = (text: string) => (text.length > LONGEST ? `${text.slice(0, LONGEST)}…` : text)
-/** Many tools name the event of a page by its address. */
-const isPage = (event: string) => /^\S*\/\S*$/.test(event)
-
 /** "in November", "on Apr 21", "between Dec 1 and Dec 20". */
 export function daysOf({ from, to }: { from: string; to: string }, now: Date) {
   const [first, last] = [parseISO(from), parseISO(to)]
@@ -56,7 +53,7 @@ export function daysOf({ from, to }: { from: string; to: string }, now: Date) {
 /** What these people did, were or had: it goes after "350 of them" and after "people who". */
 function verb(
   stitch: Stitch,
-  { properties, now }: About,
+  about: About,
   { after = false, by = '', named, one = false }: Around & { one?: boolean } = {}
 ): string {
   const { not } = stitch
@@ -64,13 +61,17 @@ function verb(
     if (not) return `${did(stitch.did, not)}${after ? by || ' afterwards' : ''}`
     return `${after ? 'then ' : ''}${did(stitch.did)}`
   }
+  if ('analysis' in stitch) {
+    const are = saidBehind(stitch, about)
+    return not ? `${one ? 'was' : 'were'} not among those who ${are}` : are
+  }
   if ('is' in stitch) {
-    const property = propertyNamed(stitch.is, properties)
+    const property = propertyNamed(stitch.is, about.properties)
     if (!stitch.event) return being(stitch, property, one)
     return `${did(stitch.event, not, stitch.event === named)} ${having(property, stitch.value)}`
   }
   if ('from' in stitch) {
-    const { before, words } = daysOf(stitch, now)
+    const { before, words } = daysOf(stitch, about.now)
     const came = not ? 'did not come' : 'came'
     const what = stitch.event ? did(stitch.event, not, stitch.event === named) : came
     return `${what} ${before} ${words}`.replace('  ', ' ')
@@ -94,9 +95,8 @@ function verb(
 
 /** "did “signup”", "did not see /demo". It is "it" when it has just been named. */
 function did(event: string, not = false, isNamed = false): string {
-  const [done, undone] = isPage(event) ? ['saw', 'see'] : ['did', 'do']
-  const name = isNamed ? 'it' : isPage(event) ? short(event) : `“${short(event)}”`
-  return not ? `did not ${undone} ${name}` : `${done} ${name}`
+  const said = not ? `did not ${doEvent(event)}` : didEvent(event)
+  return isNamed ? said.replace(eventName(event), 'it') : said
 }
 
 /** What an event had: "in Iceland", "from github.com", "with plan Team". */
@@ -310,6 +310,7 @@ export function rowName(stitch: Stitch, about: About): string {
 /** The people that a row leaves out. Nothing when they have a row of their own. */
 export function restName(stitch: Stitch, about: About): string | undefined {
   if ('returned' in stitch || 'once' in stitch) return undefined
+  if ('analysis' in stitch) return 'The others'
   if ('did' in stitch) return `Without ${rowName(stitch, about)}`
   if ('from' in stitch) {
     // They came on these days, and did something else.
@@ -352,7 +353,7 @@ export function lookOf(stitch: Stitch): string | null {
   if ('is' in stitch) return lookOfProperty(stitch.is)
   if ('from' in stitch) return 'time'
   if ('returned' in stitch) return 'returned'
-  return 'once' in stitch || 'days' in stitch ? null : 'events'
+  return 'did' in stitch || 'stopped' in stitch ? 'events' : null
 }
 
 export function lookName({ kind, property }: ThreadLook, { properties }: About): string {
