@@ -26,6 +26,7 @@ import {
   QueryStudioResponse,
   Stitch,
   Story,
+  Loyalty,
   ThreadLine,
 } from '@/types'
 import { fetchWithSemaphore, type TaskOpts } from './semaphore'
@@ -225,6 +226,9 @@ export const fetchThread = (
 
 export const fetchStory = (scope: Scoped, opts?: TaskOpts) =>
   fetchApi<Story>(addressOf('/api/story', scope), undefined, opts)
+
+export const fetchLoyalty = (scope: Scoped, opts?: TaskOpts) =>
+  fetchApi<Loyalty>(addressOf('/api/loyalty', scope), undefined, opts)
 
 /** The steps of a funnel to start with. None when no event leads to another. */
 export const fetchFirstSteps = async (params: { connection_id?: string; start_date?: string }) => {

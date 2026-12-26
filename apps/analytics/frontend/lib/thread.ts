@@ -71,7 +71,9 @@ function verb(
   }
   if ('from' in stitch) {
     const { before, words } = daysOf(stitch, now)
-    return `${not ? 'did not come' : 'came'} ${before} ${words}`.replace('  ', ' ')
+    const came = not ? 'did not come' : 'came'
+    const what = stitch.event ? did(stitch.event, not, stitch.event === named) : came
+    return `${what} ${before} ${words}`.replace('  ', ' ')
   }
   if ('stopped' in stitch) {
     if (not) return 'went on'
@@ -80,6 +82,12 @@ function verb(
   if ('returned' in stitch) {
     if (!not) return `came back on another day${by}`
     return by ? `did not come back${by}` : 'came on a single day'
+  }
+  if ('days' in stitch) {
+    const { days, event } = stitch
+    const less = days === 2 ? 'a single day' : `${days - 1} days or less`
+    const what = event ? did(event, false, event === named) : 'came'
+    return `${what} on ${not ? less : `${days} days or more`}`
   }
   return not ? 'did more than one thing' : 'did a single thing'
 }
@@ -136,7 +144,7 @@ const since = (before: Stitch[], about: About): Around => ({
 
 function around(before: Stitch[]): Around {
   const last = before.at(-1)
-  const named = last && ('did' in last ? last.did : 'is' in last ? last.event : undefined)
+  const named = last && ('did' in last ? last.did : 'event' in last ? last.event : undefined)
   return { after: hasPath(before), named }
 }
 
@@ -304,6 +312,8 @@ export function restName(stitch: Stitch, about: About): string | undefined {
   if ('returned' in stitch || 'once' in stitch) return undefined
   if ('did' in stitch) return `Without ${rowName(stitch, about)}`
   if ('from' in stitch) {
+    // They came on these days, and did something else.
+    if (stitch.event) return `Without ${stitch.event}`
     const { before, words } = daysOf(stitch, about.now)
     return `Not ${before}${before && ' '}${words}`
   }
@@ -342,7 +352,7 @@ export function lookOf(stitch: Stitch): string | null {
   if ('is' in stitch) return lookOfProperty(stitch.is)
   if ('from' in stitch) return 'time'
   if ('returned' in stitch) return 'returned'
-  return 'once' in stitch ? null : 'events'
+  return 'once' in stitch || 'days' in stitch ? null : 'events'
 }
 
 export function lookName({ kind, property }: ThreadLook, { properties }: About): string {

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { withCondition } from '@/lib/conditions'
 import { openThread, sewOn } from '@/lib/people'
 import { writeThread } from '@/lib/thread'
-import type { Stitch } from '@/types'
+import type { DateRange, Stitch } from '@/types'
 import { useAsk } from './useAsk'
 import { useScope } from './useScope'
 import { EVENT } from './useWarehouse'
@@ -23,6 +23,8 @@ export function useFollow({ every = false } = {}) {
       open: () => go(openThread(page) ?? sewOn(page, [])),
       /** The people of this page who did, were or had this too. */
       sew: (...stitches: Stitch[]) => go(sewOn(page, stitches)),
+      /** The same, in some of the days of this page. */
+      sewIn: (range: DateRange, ...stitches: Stitch[]) => go(sewOn({ ...page, range }, stitches)),
     }
   }, [ask, every, range, filters, people])
 }

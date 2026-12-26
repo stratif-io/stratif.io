@@ -63,6 +63,8 @@ describe('the sentence under each number', () => {
     [without(may), 'of them did not come in May'],
     [returned, 'of them came back on another day'],
     [without(returned), 'of them came on a single day'],
+    [{ days: 7 }, 'of them came on 7 days or more'],
+    [without({ days: 7 }), 'of them came on 6 days or less'],
     [{ once: true }, 'of them did a single thing'],
     [without({ once: true }), 'of them did more than one thing'],
   ] satisfies [Stitch, string][])('says %j', (stitch, words) => {
@@ -77,6 +79,10 @@ describe('the sentence under each number', () => {
     [{ is: 'referrer', value: null }, 'of them did it directly or from an unknown referrer'],
     [{ is: 'plan', value: 'Team' }, 'of them did it with plan Team'],
     [{ is: 'plan', value: null }, 'of them did it with no known plan'],
+    [{ days: 7 }, 'of them did it on 7 days or more'],
+    [without({ days: 30 }), 'of them did it on 29 days or less'],
+    [without({ days: 2 }), 'of them did it on a single day'],
+    [without(may), 'of them did not do it in May'],
   ] satisfies [Stitch, string][])('says what an event had: %j', (stitch, words) => {
     expect(said({ did: 'signup' }, { ...stitch, event: 'signup' } as Stitch)).toBe(words)
   })
@@ -85,6 +91,9 @@ describe('the sentence under each number', () => {
     const there: Stitch = { ...iceland, event: 'signup' }
     expect(said(demo, there)).toBe('of them did “signup” in Iceland')
     expect(said({ did: '/home' }, { ...there, event: '/home' })).toBe('of them saw it in Iceland')
+    const often: Stitch = { days: 7, event: 'signup' }
+    expect(said(often)).toBe('of them did “signup” on 7 days or more')
+    expect(said(often, { ...may, not: true, event: 'signup' })).toBe('of them did not do it in May')
     expect(title([{ did: 'signup' }, there, stopped], [90, 40, 9, 3], about)).toBe(
       '3 of the 9 people who did “signup” in Iceland stopped there'
     )
@@ -378,6 +387,7 @@ describe('the rows', () => {
     [may, 'Not in May'],
     [{ from: '2026-04-21', to: '2026-04-21' }, 'Not on Apr 21'],
     [{ from: '2026-12-26', to: '2026-12-26' }, 'Not today'],
+    [{ from: '2026-05-01', to: '2026-05-31', event: 'Signed up' }, 'Without Signed up'],
     [{ is: 'country', value: null }, 'With a known country'],
     [{ is: 'referrer', value: null }, 'From a known referrer'],
     [stopped, 'Went on'],
@@ -472,6 +482,7 @@ describe('a stitch among the rows', () => {
     [iceland, 'by-country'],
     [may, 'time'],
     [returned, 'returned'],
+    [{ days: 7 }, null], // no line has it as a row
     [{ once: true }, null],
   ] satisfies [Stitch, string | null][])('%j comes from the look %j', (stitch, look) => {
     expect(lookOf(stitch)).toBe(look)

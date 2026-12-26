@@ -32,7 +32,7 @@ const OPTIONS: Option[] = [
     id: 'resurrection-window',
     name: 'resurrectionWindowDays',
     label: 'Resurrection window',
-    help: 'On the overview, “Back after a break” counts the people who did nothing in this many days before the period.',
+    help: 'On the overview, “Back after a break” counts the people who did nothing in this many days before the period. In Loyalty, people are gone after them.',
     unit: 'days',
   },
   {

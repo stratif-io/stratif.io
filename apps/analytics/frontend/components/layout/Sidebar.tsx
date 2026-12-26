@@ -12,6 +12,7 @@ import {
   Table2,
   Terminal,
   TrendingUp,
+  UserCheck,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -81,7 +82,11 @@ const SECTIONS: {
     pages: [['/trends', TrendingUp], ['/paths', Route], ANALYSES],
   },
   { name: 'Conversion', Icon: Funnel, pages: [['/funnel', Funnel], ANALYSES] },
-  { name: 'Retention', Icon: Repeat2, pages: [['/retention', Repeat2], ANALYSES] },
+  {
+    name: 'Retention',
+    Icon: Repeat2,
+    pages: [['/retention', Repeat2], ['/loyalty', UserCheck], ANALYSES],
+  },
   {
     name: 'Data',
     Icon: Table2,

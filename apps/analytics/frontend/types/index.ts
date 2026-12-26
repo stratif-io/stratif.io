@@ -395,12 +395,14 @@ export type Stitch = { not?: boolean } & (
   | { did: string }
   /** `null`: nobody has said it. With an `event`, it is what this event had. */
   | { is: string; value: string | null; event?: string }
-  /** Both days are in it. */
-  | { from: string; to: string }
+  /** Both days are in it. With `not`, they can be the days without an `event`. */
+  | { from: string; to: string; event?: string }
   /** Nothing else after the last event of the thread. */
   | { stopped: true }
   /** On more than one day. */
   | { returned: true }
+  /** On this many days or more. */
+  | { days: number; event?: string }
   /** A single event. */
   | { once: true }
 )
@@ -482,6 +484,28 @@ export type HabitChange = Days & {
   people: number
   of: number
   before: { people: number; of: number }
+}
+
+/** Those who came on `days` days or more, and on less than the next group. */
+export interface LoyaltyGroup {
+  days: number
+  here: number
+  away: number
+  gone: number
+}
+
+/** On how many days people came, and since when they are away. */
+export interface Loyalty {
+  /** The days that count, up to the last one. There are none when nobody came. */
+  first?: string
+  last?: string
+  /** Without coming for so many days, they are gone. */
+  window: number
+  people: number
+  groups: LoyaltyGroup[]
+  /** Some of them when they are many, and the days on which they came. 0 is the first one. */
+  crowd: [person: string, days: number[]][]
+  sql?: string[]
 }
 
 export interface ThreadLine {

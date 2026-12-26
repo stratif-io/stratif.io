@@ -49,6 +49,12 @@ export function openThread({ people }: Page) {
   }
 }
 
+/** A figure about a single event counts the values and the days of this event, and no other. */
+function only(event: string, stitch: Stitch): Stitch {
+  if ('returned' in stitch) return { days: 2, event, ...(stitch.not && { not: true }) }
+  return 'is' in stitch || 'days' in stitch || 'from' in stitch ? { ...stitch, event } : stitch
+}
+
 /**
  * The thread that goes on from a figure of a page, with as many people as the figure says. Those of
  * the page have a thread: the new stitches go at its end, unless the page has other days or other
@@ -63,7 +69,7 @@ export function sewOn(page: Page, stitches: Stitch[]): Page & { thread: Stitch[]
     const had = stitches
       .slice(at)
       .filter((stitch) => idOf(stitch) !== idOf({ did }))
-      .map((stitch) => ('is' in stitch ? { ...stitch, event: did } : stitch))
+      .map((stitch) => only(did, stitch))
     return sewOn({ ...page, filters: others }, [...stitches.slice(0, at), { did }, ...had])
   }
   const last = openThread(page)

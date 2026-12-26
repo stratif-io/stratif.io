@@ -88,6 +88,15 @@ describe('a thread that starts on another page', () => {
       filters,
       thread: [november, demo, there],
     })
+    const often: Stitch[] = [{ days: 7 }, { days: 30, not: true }, { ...november, not: true }]
+    expect(sewOn(page, often).thread).toEqual([
+      demo,
+      ...often.map((stitch) => ({ ...stitch, event: '/demo' })),
+    ])
+    expect(sewOn(page, [{ returned: true, not: true }]).thread).toEqual([
+      demo,
+      { days: 2, event: '/demo', not: true },
+    ])
     const several = { ...ALL, filters: { event_name: '/demo|/home' } }
     expect(sewOn(several, [november])).toEqual({ ...several, thread: [november] })
   })

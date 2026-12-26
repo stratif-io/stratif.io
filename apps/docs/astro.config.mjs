@@ -54,6 +54,7 @@ export default defineConfig({
                 { label: "Trends", slug: "analytics/trends" },
                 { label: "Funnel", slug: "analytics/funnel" },
                 { label: "Cohorts", slug: "analytics/retention" },
+                { label: "Loyalty", slug: "analytics/loyalty" },
                 { label: "Paths", slug: "analytics/paths" },
                 { label: "More questions", slug: "analytics/more-questions" },
                 { label: "People", slug: "analytics/people" },

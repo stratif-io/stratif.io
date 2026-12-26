@@ -48,7 +48,7 @@ describe('the menu', () => {
       'AudienceSources, People',
       'BehaviorTrendsPaths',
       'ConversionFunnel',
-      'RetentionCohorts, Habits, Lifecycle',
+      'RetentionCohorts, Loyalty, Habits, Lifecycle',
       'DataEvents, Pivot, SQL, Setup',
     ])
     expect(link('Trends')).toHaveAttribute('aria-current', 'page')

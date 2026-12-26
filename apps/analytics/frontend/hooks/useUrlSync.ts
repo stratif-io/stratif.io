@@ -12,6 +12,7 @@ const QUESTIONS = [
   '/trends',
   '/funnel',
   '/retention',
+  '/loyalty',
   '/paths',
   '/people',
   '/events',

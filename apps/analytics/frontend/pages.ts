@@ -23,6 +23,9 @@ export const pages = [
   page('/retention', 'Cohorts', () =>
     import('@/features/analytics/retention/RetentionPage').then((m) => m.RetentionPage)
   ),
+  page('/loyalty', 'Loyalty', () =>
+    import('@/features/analytics/loyalty/LoyaltyPage').then((m) => m.LoyaltyPage)
+  ),
   page('/paths', 'Paths', () =>
     import('@/features/analytics/paths/PathsPage').then((m) => m.PathsPage)
   ),
