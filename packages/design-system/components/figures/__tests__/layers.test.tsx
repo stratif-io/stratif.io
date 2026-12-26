@@ -2,21 +2,23 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { withBox } from "../../../test/box";
+import { allowMotion } from "../../../test/motion";
 import { Layers } from "../Layers";
 
-const figure = (more: Partial<React.ComponentProps<typeof Layers>> = {}) =>
-  render(
-    <Layers
-      layers={[
-        { name: "Page viewed", values: [100, 200, 300], fill: "teal" },
-        { name: "Signed up", values: [10, 20, 30], fill: "navy" },
-      ]}
-      labels={["week of Sep 14", "week of Sep 21", "week of Sep 28"]}
-      ticks={["Sep 14", "Sep 21", "Sep 28"]}
-      unit="events"
-      {...more}
-    />,
-  );
+const drawn = (more: Partial<React.ComponentProps<typeof Layers>> = {}) => (
+  <Layers
+    layers={[
+      { name: "Page viewed", values: [100, 200, 300], fill: "teal" },
+      { name: "Signed up", values: [10, 20, 30], fill: "navy" },
+    ]}
+    labels={["week of Sep 14", "week of Sep 21", "week of Sep 28"]}
+    ticks={["Sep 14", "Sep 21", "Sep 28"]}
+    unit="events"
+    {...more}
+  />
+);
+const figure = (more?: Partial<React.ComponentProps<typeof Layers>>) =>
+  render(drawn(more));
 const legend = () =>
   within(screen.getByRole("list"))
     .getAllByRole("listitem")
@@ -28,6 +30,19 @@ describe("Layers", () => {
   it("names each layer next to it, the top one first, with its last number", () => {
     figure();
     expect(legend()).toEqual(["Signed up30", "Page viewed300"]);
+  });
+
+  it("does not jump out of the figure on its way to much smaller numbers", () => {
+    allowMotion();
+    const layer = (values: number[]) => ({
+      layers: [{ name: "Signed up", values, fill: "navy" }],
+    });
+    const shape = () =>
+      document.querySelector("path[style]")!.getAttribute("d");
+    const { rerender } = figure(layer([1000, 2000, 3000]));
+    const before = shape();
+    rerender(drawn(layer([10, 20, 30])));
+    expect(shape()).toBe(before);
   });
 
   it("gives the total of the last period", () => {

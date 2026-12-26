@@ -5,15 +5,17 @@ import {
   baseOf,
   flagOf,
   indexAt,
+  pointsOf,
   scaleFor,
+  sharesOf,
   xOf,
-  yOf,
   type Frame,
   type Point,
 } from "../../lib/geometry";
 import { ringsIn, roundUnder, seatsFor } from "../../lib/rings";
 import { colourAt } from "../../lib/tones";
 import { useBox } from "../../lib/use-box";
+import { useLeaving } from "../../lib/use-leaving";
 import { useReading } from "../../lib/use-reading";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
@@ -33,7 +35,10 @@ export interface RingRow {
 export interface RingsProps {
   /** Everything together: the curve, above the rings. */
   whole: Omit<RingRow, "fill">;
-  /** The biggest first. Those that have no place are drawn together. */
+  /**
+   * The biggest first. Those that have no place are drawn together. Without
+   * any, the curve has all the room.
+   */
   rows: RingRow[];
   /** Each period in full: "week of Sep 14". */
   labels: string[];
@@ -68,6 +73,16 @@ const HOT = "hsl(var(--hot))";
 const within = (value: number, low: number, high: number) =>
   Math.max(low, Math.min(high, value));
 
+/** A row that was not there: it is at its place, with nothing in it. */
+const closed = ([middle, , ...radii]: number[]) => [
+  middle,
+  0,
+  ...radii.map(() => 0),
+];
+
+/** Words come after the rings, when those that they replace are almost gone. */
+const later = (opacity: number) => Math.max(0, 2 * opacity - 1);
+
 const isCut = (i: number, last: number, open?: Open) =>
   Boolean((open?.first && i === 0) || (open?.last && i === last));
 
@@ -100,6 +115,7 @@ export function Rings({
   const { read, setRead, keys } = useReading(labels.length);
   const last = labels.length - 1;
   const small = width < NARROW;
+  const isAlone = !rows.length;
 
   const places = Math.floor((0.73 * height - HEAD - GAP - FOOT) / 55);
   const [shown, others] = seatsFor(
@@ -110,18 +126,20 @@ export function Rings({
   const isRest = others.length > 0 && !apart;
   const lines = isRest ? [...shown, together(others)] : shown;
 
-  // From left to right: the names, the figure, the numbers.
-  const longest = Math.max(...[whole, ...lines].map(({ name }) => name.length));
-  const names = small ? 0 : within(longest * LETTER + 60, 170, 300);
-  const [left, right] = [names + 6, width - (small ? 0 : 92) - 6];
+  // From left to right: the names, the figure, the numbers. The longest name
+  // does not count: the curve stays there when the names change.
+  const names = small ? 0 : within(0.2 * width, 170, 260);
+  const [before, after] = small ? [0, 0] : isAlone ? [46, 4] : [names, 92];
+  const [left, right] = [before + 6, width - after - 6];
   const each = (right - left) / labels.length;
   const isRibbon = each < TIGHT;
 
   // From top to bottom: the curve, a row for each value, the dates.
-  const label = small ? 22 : 0; // on a phone, a name is above its rings
+  const label = small && !isAlone ? 22 : 0; // on a phone, a name is above its rings
   const top = small ? HEAD + label + 16 : HEAD;
-  const curve = small ? 104 : within(0.27 * height, LOW, 210);
-  const free = height - HEAD - curve - GAP - FOOT;
+  const curve = small ? (isAlone ? 320 : 104) : within(0.27 * height, LOW, 210);
+  const gap = isAlone ? 0 : GAP;
+  const free = height - HEAD - curve - gap - FOOT;
   const power = isRibbon ? 1 : 2;
   const { radius, scale, heights } = ringsIn({
     rows: lines.map(({ values }) => values),
@@ -136,13 +154,13 @@ export function Rings({
   // What the rings do not take is for the curve.
   const rest = small ? 0 : free - heights.reduce((sum, one) => sum + one, 0);
   const tall = curve + Math.max(0, rest);
-  const first = top + tall + GAP;
+  const first = top + tall + gap;
   const ends = heights.map((_, i) =>
     heights.slice(0, i + 1).reduce((sum, one) => sum + label + one, first),
   );
   const floor = ends[ends.length - 1] ?? first;
   const middles = heights.map((one, i) => ends[i] - one / 2);
-  const lowest = HEAD + LOW + GAP + THIN * lines.length + FOOT;
+  const lowest = HEAD + LOW + gap + THIN * lines.length + FOOT;
 
   // The rings of both ends stay inside.
   const isRing = (i: number) => !isRibbon || isCut(i, last, open);
@@ -155,27 +173,51 @@ export function Rings({
         ),
       ),
     );
-  const levels = scaleFor(Math.max(...whole.values, 1), small ? 2 : 3);
-  const frame: Frame = {
+  // What is under zero is on the same scale as the rest.
+  const under = Math.min(0, ...whole.values);
+  const levels = scaleFor(
+    Math.max(0, ...whole.values),
+    small ? 2 : 3,
+    false,
+    under,
+  );
+  const place: Frame = {
     left: left + reach(0),
     top,
     width: Math.max(1, right - reach(last) - left - reach(0)),
-    height: tall,
+    height: (tall * levels.top) / (levels.top - under),
     count: labels.length,
     max: levels.top,
   };
-  const wide = { ...frame, left, width: right - left };
-  const step = frame.width / Math.max(1, last);
-  const pointsOf = (values: number[]) =>
-    values.map((v, i): Point => [xOf(frame, i), yOf(frame, v)]);
 
-  const [all, ...drawn] = useTween(
-    [whole, ...lines].map(({ values }) => values),
+  // When the question changes, everything goes from the last answer to this one.
+  const of = JSON.stringify([
+    [whole.name, whole.total, labels.length],
+    ...rows.map(({ name, total }) => [name, total]),
+  ]);
+  const [[x, y, w, h, start, end, bottom, split], shares] = useTween(
+    [
+      [
+        ...[place.left, place.top, place.width, place.height],
+        ...[left, right, floor, isAlone ? 0 : 1],
+      ],
+      sharesOf(whole.values, place),
+    ],
+    { of },
   );
-  const flag =
-    mark && !mark.name
-      ? flagOf(pointsOf(whole.values), mark, frame)
-      : undefined;
+  const chains = useTween(
+    lines.map(({ values }, i) => [middles[i], 1, ...values.map(radius)]),
+    { of, names: lines.map(({ name }) => name), start: closed },
+  );
+  const frame = { ...place, left: x, top: y, width: w, height: h };
+  const wide = { ...frame, left: start, width: end - start };
+  // A row comes out when the curve is gone from its place, and not over it.
+  const ground = y + (h * (levels.top - under)) / levels.top;
+  const seen = (middle: number) => within((middle - ground) / GAP, 0, 1);
+  const step = w / Math.max(1, last);
+  const points = pointsOf(shares, frame);
+
+  const flag = mark && !mark.name ? flagOf(points, mark, frame) : undefined;
   const hotOf = ({ name }: RingRow) => {
     if (!mark || mark.name !== name || read !== null) return undefined;
     // On a phone, the name and the number of the row are on that line too.
@@ -190,6 +232,56 @@ export function Rings({
     `${percent(numberOf(row) / (numberOf(whole) || 1))} of the ${unit}`;
   const one = roundUnder((KEY / scale) ** power);
 
+  const parts = lines.map((line, i) => {
+    const [middle, opacity, ...radii] = chains[i];
+    const { name, fill } = line;
+    return {
+      name,
+      fill,
+      chain: { radii, middle, opacity, frame, read, open, isRibbon },
+      hot: hotOf(line),
+      words: {
+        share: small ? undefined : share(line),
+        number: format(numberOf(line)),
+        at: small ? middle - heights[i] / 2 - label + 2 : middle,
+        wide: names && names - 12,
+        opacity: later(opacity),
+      },
+    };
+  });
+  const all = useLeaving(width > 0 ? parts : []);
+
+  // What only makes sense beside the rows, and leaves with them.
+  const key = {
+    side: left,
+    radius: radius(one),
+    isRibbon,
+    text: `${says(one)} in one ${per}. The ${isRibbon ? "thicker the ribbon" : "bigger the ring"}, the higher the number.`,
+    more:
+      others.length > 0 && apart
+        ? `${others.length} others are not drawn: they overlap, so they cannot be added up.`
+        : undefined,
+  };
+  const [around] = useLeaving(
+    width > 0 && !isAlone
+      ? [
+          {
+            name: "around",
+            whole: {
+              name: whole.name,
+              number: format(numberOf(whole)),
+              at: small ? HEAD : top + tall / 2,
+              wide: names && names - 56,
+              opacity: later(split),
+            },
+            opacity: split,
+            key,
+          },
+        ]
+      : [],
+  );
+  const { side, more, text, ...sample } = around?.key ?? key;
+
   return (
     <div className={cn("flex h-full min-w-0 flex-col", className)}>
       <div
@@ -198,13 +290,13 @@ export function Rings({
         aria-label={`${whole.name} over time. Left and right arrows read each period`}
         {...keys}
         className="relative flex-1"
-        style={{ minHeight: small ? floor + FOOT : lowest }}
+        style={{ minHeight: small ? bottom + FOOT : lowest }}
       >
         {width > 0 && labels.length > 0 && (
           <>
             <svg
               width={width}
-              height={floor + FOOT}
+              height={bottom + FOOT}
               aria-hidden="true"
               className="absolute inset-0 block touch-pan-y overflow-visible"
               onPointerMove={(event) => {
@@ -220,13 +312,13 @@ export function Rings({
                   x={xOf(frame, read) - Math.max(1, step / 2)}
                   y={top - 6}
                   width={Math.max(2, step)}
-                  height={floor - top + 8}
+                  height={bottom - top + 8}
                   rx={Math.min(4, step / 2)}
                   className="fill-foreground/5"
                 />
               )}
               <Levels frame={wide} scale={levels} />
-              <Curve points={pointsOf(all)} base={baseOf(frame)} open={open} />
+              <Curve points={points} base={baseOf(frame)} open={open} />
               <Numbers
                 frame={wide}
                 scale={levels}
@@ -237,62 +329,64 @@ export function Rings({
               {flag && read === null && <Flag {...flag} />}
               {read !== null && (
                 <circle
-                  cx={xOf(frame, read)}
-                  cy={yOf(frame, whole.values[read])}
+                  cx={points[read][0]}
+                  cy={points[read][1]}
                   r={4.5}
                   className="fill-data stroke-background"
                   strokeWidth={2}
                 />
               )}
-              {lines.map((line, i) => (
+              {all.map(({ name, fill, chain, hot, isGone }) => (
                 <Chain
-                  key={line.name}
-                  values={drawn[i] ?? line.values}
-                  fill={line.fill}
-                  middle={middles[i]}
-                  {...{ frame, radius, read, open, isRibbon }}
-                  hot={hotOf(line)}
+                  key={name}
+                  {...chain}
+                  {...{ fill, hot, isGone }}
+                  opacity={chain.opacity * seen(chain.middle)}
                 />
               ))}
               <Dates
-                frame={{ ...frame, height: floor - top }}
+                frame={{ ...frame, height: bottom - y }}
                 ticks={ticks}
                 room={small ? 62 : 84}
                 open={open}
-                sides={[left, right]}
+                sides={[start, end]}
               />
             </svg>
 
             <p
               aria-live="polite"
-              className="absolute right-0 top-0 whitespace-nowrap text-[13px] text-faint"
+              className="absolute top-0 whitespace-nowrap text-[13px] text-faint"
+              style={
+                isAlone && read !== null
+                  ? { left: within(points[read][0] + 12, left, width - 190) }
+                  : { right: 0, opacity: split }
+              }
             >
-              {read === null ? "the whole period" : labels[read]}
+              {read === null ? around && "the whole period" : labels[read]}
               {read !== null && (
-                <span className="sr-only">{`: ${says(whole.values[read])}`}</span>
+                <span
+                  className={
+                    isAlone ? "font-semibold text-foreground" : "sr-only"
+                  }
+                >{`: ${says(whole.values[read])}`}</span>
               )}
             </p>
             <ul className="pointer-events-none">
-              <Name
-                name={whole.name}
-                number={format(numberOf(whole))}
-                at={small ? HEAD : top + tall / 2}
-                wide={names && names - 56}
-              >
-                <i className="mt-2 h-[2.5px] w-[11px] shrink-0 rounded-full bg-data" />
-              </Name>
-              {lines.map((line, i) => (
+              {around && (
+                <Name {...around.whole} isGone={around.isGone}>
+                  <i className="mt-2 h-[2.5px] w-[11px] shrink-0 rounded-full bg-data" />
+                </Name>
+              )}
+              {all.map(({ name, fill, chain, words, isGone }) => (
                 <Name
-                  key={line.name}
-                  name={line.name}
-                  share={small ? undefined : share(line)}
-                  number={format(numberOf(line))}
-                  at={small ? ends[i] - heights[i] - label + 2 : middles[i]}
-                  wide={names && names - 12}
+                  key={name}
+                  {...words}
+                  {...{ name, isGone }}
+                  opacity={words.opacity * seen(chain.middle)}
                 >
                   <i
                     className="mx-px mt-[5px] size-[9px] shrink-0 rounded-full border-[1.5px]"
-                    style={{ borderColor: line.fill }}
+                    style={{ borderColor: fill }}
                   />
                 </Name>
               ))}
@@ -302,18 +396,22 @@ export function Rings({
       </div>
       {width > 0 && (
         <p
-          className="flex flex-wrap items-center gap-x-6 gap-y-1 pt-3 text-xs font-medium text-faint"
-          style={{ paddingLeft: left }}
+          className={cn(
+            "flex flex-wrap items-center gap-x-6 gap-y-1 pt-3 text-xs font-medium text-faint",
+            around?.isGone && "animate-leave",
+          )}
+          style={{
+            paddingLeft: side,
+            opacity: around?.opacity,
+            // It keeps its line: the curve has the same height without it.
+            visibility: around ? undefined : "hidden",
+          }}
         >
           <span className="flex items-center gap-2">
-            <Sample radius={radius(one)} isRibbon={isRibbon} />
-            <span className="first-letter:uppercase">
-              {`${says(one)} in one ${per}. The ${isRibbon ? "thicker the ribbon" : "bigger the ring"}, the higher the number.`}
-            </span>
+            <Sample {...sample} />
+            <span className="first-letter:uppercase">{text}</span>
           </span>
-          {others.length > 0 && apart && (
-            <span>{`${others.length} others are not drawn: they overlap, so they cannot be added up.`}</span>
-          )}
+          {more && <span>{more}</span>}
         </p>
       )}
     </div>
@@ -322,34 +420,38 @@ export function Rings({
 
 /** One value over time: a ring per period, or a ribbon when there are too many. */
 function Chain({
-  values,
+  radii,
   fill,
   middle,
+  opacity,
   frame,
-  radius,
   read,
   open,
   isRibbon,
   hot,
+  isGone,
 }: {
-  values: number[];
+  /** One per period, 0 when there was nothing. */
+  radii: number[];
   fill: string;
   middle: number;
+  opacity: number;
   frame: Frame;
-  radius: (value: number) => number;
   read: number | null;
   open?: Open;
   isRibbon: boolean;
   /** The number of this ring is written, unless there is something else there. */
   hot?: { at: number; text?: string };
+  /** It was in the last answer. */
+  isGone?: boolean;
 }) {
-  const isWhole = (i: number) => !isCut(i, values.length - 1, open);
+  const isWhole = (i: number) => !isCut(i, radii.length - 1, open);
   const side = (way: 1 | -1) =>
-    values
-      .map((v, i): Point => [xOf(frame, i), middle + way * radius(v)])
+    radii
+      .map((r, i): Point => [xOf(frame, i), middle + way * r])
       .filter((_, i) => isWhole(i));
   return (
-    <g>
+    <g style={{ opacity }} className={isGone ? "animate-leave" : undefined}>
       <path
         d={`M${frame.left} ${middle}h${frame.width}`}
         className="stroke-border"
@@ -361,11 +463,11 @@ function Chain({
           fillOpacity={0.3}
         />
       )}
-      {values.map((value, i) => {
-        if (value <= 0) return null;
+      {radii.map((r, i) => {
+        if (r <= 0) return null;
         const isHot = hot?.at === i;
         const isLit = isHot || read === i;
-        const [x, r] = [xOf(frame, i), radius(value)];
+        const x = xOf(frame, i);
         const colour = isHot ? HOT : fill;
         if (isRibbon && isWhole(i))
           return (
@@ -395,7 +497,7 @@ function Chain({
       {hot?.text && (
         <text
           x={xOf(frame, hot.at)}
-          y={middle - radius(values[hot.at]) - 7}
+          y={middle - radii[hot.at] - 7}
           textAnchor="middle"
           className={cn("fill-foreground text-[13px] font-semibold", HALO)}
         >
@@ -413,6 +515,8 @@ function Name({
   number,
   at,
   wide,
+  opacity,
+  isGone,
   children,
 }: {
   name: string;
@@ -421,15 +525,20 @@ function Name({
   at: number;
   /** Nothing on a phone, where the name has the whole line. */
   wide: number;
+  opacity: number;
+  /** It was in the last answer. */
+  isGone?: boolean;
   children: ReactNode;
 }) {
   return (
     <li
+      aria-hidden={isGone}
       className={cn(
         "absolute inset-x-0 flex items-center justify-between gap-3 leading-tight",
         wide && "-translate-y-1/2",
+        isGone && "animate-leave",
       )}
-      style={{ top: at }}
+      style={{ top: at, opacity }}
     >
       <span
         className="flex min-w-0 items-start gap-2"

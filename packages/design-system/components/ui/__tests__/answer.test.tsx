@@ -40,6 +40,11 @@ describe("Answer", () => {
     expect(onView).toHaveBeenCalledWith("sql");
   });
 
+  it("keeps the line of the details when there are none: the figure under it stays there", () => {
+    const { container } = render(<Answer title="4,363 events" />);
+    expect(container.querySelector("p")).toHaveClass("desk:min-h-[1lh]");
+  });
+
   it("keeps its place until it is known", () => {
     render(<Answer title={null} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(

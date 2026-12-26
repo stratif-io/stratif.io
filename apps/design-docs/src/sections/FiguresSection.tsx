@@ -12,6 +12,7 @@ import {
   MiniFlow,
   Ranks,
   Rings,
+  Segmented,
   WayTree,
   Ways,
   YearStrip,
@@ -95,6 +96,33 @@ function YearStripDemo() {
   );
 }
 
+function RingsDemo() {
+  const [by, setBy] = useState("nothing");
+  const rings = ringsOf(PLANS);
+  return (
+    <div className="grid w-full gap-4">
+      <Segmented
+        label="Split"
+        options={[
+          { value: "nothing", label: "All together" },
+          { value: "plan", label: "By plan" },
+        ]}
+        value={by}
+        onChange={setBy}
+        className="justify-self-start"
+      />
+      <Rings
+        {...rings}
+        rows={by === "plan" ? rings.rows : []}
+        labels={WEEKS_IN_FULL}
+        ticks={WEEKS}
+        per="week"
+        className="h-[480px]"
+      />
+    </div>
+  );
+}
+
 export function FiguresSection() {
   return (
     <ComponentSection
@@ -162,6 +190,10 @@ export function FiguresSection() {
             className="flex-1"
           />
         </div>
+      </ComponentRow>
+
+      <ComponentRow label="Rings, with nothing to separate: the curve has all the room. The figure moves from one question to the next">
+        <RingsDemo />
       </ComponentRow>
 
       <ComponentRow label="Layers, with what is gone under the ground">

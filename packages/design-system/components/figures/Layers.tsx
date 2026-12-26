@@ -6,6 +6,7 @@ import {
   dodge,
   indexAt,
   scaleFor,
+  sharesOf,
   xOf,
   yOf,
   type Frame,
@@ -79,7 +80,10 @@ function Bands({
   lit: number | null;
   onLight: (index: number) => void;
 }) {
-  const sides = sidesOf(useTween(layers.map(numbersOf)), frame);
+  const shares = useTween(
+    layers.map((layer) => sharesOf(numbersOf(layer), frame)),
+  );
+  const sides = sidesOf(shares, { ...frame, max: 1 });
   return (
     <g>
       {layers.map((layer, i) => (

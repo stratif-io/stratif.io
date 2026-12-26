@@ -158,6 +158,20 @@ export const yOf = (frame: Frame, value: number) =>
 
 export const baseOf = (frame: Frame) => frame.top + frame.height;
 
+/**
+ * Numbers as shares of the height. They move as shares: on their way to other
+ * numbers, that have another scale, they never leave the figure.
+ */
+export const sharesOf = (values: number[], { max }: Frame) =>
+  values.map((value) => value / max);
+
+/** Where shares are. */
+export const pointsOf = (shares: number[], frame: Frame) =>
+  shares.map((share, i): Point => [
+    xOf(frame, i),
+    baseOf(frame) - share * frame.height,
+  ]);
+
 /** The point under the pointer. */
 export function indexAt(
   frame: Pick<Frame, "left" | "width" | "count">,

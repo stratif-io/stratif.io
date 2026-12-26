@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { withBox } from "../../../test/box";
+import { allowMotion } from "../../../test/motion";
 import { count } from "../../../lib/format";
 import { Compare } from "../Compare";
 
@@ -13,18 +14,19 @@ const THREE_DAYS = {
 const written = () =>
   [...document.querySelectorAll("svg text")].map((text) => text.textContent);
 
-const figure = (more: Partial<React.ComponentProps<typeof Compare>> = {}) =>
-  render(
-    <Compare
-      name="People per week"
-      now={[1200, 1500]}
-      before={[800, 900]}
-      labels={["week of Dec 7", "week of Dec 14"]}
-      ticks={["Dec 7", "Dec 14"]}
-      format={count}
-      {...more}
-    />,
-  );
+const drawn = (more: Partial<React.ComponentProps<typeof Compare>> = {}) => (
+  <Compare
+    name="People per week"
+    now={[1200, 1500]}
+    before={[800, 900]}
+    labels={["week of Dec 7", "week of Dec 14"]}
+    ticks={["Dec 7", "Dec 14"]}
+    format={count}
+    {...more}
+  />
+);
+const figure = (more?: Partial<React.ComponentProps<typeof Compare>>) =>
+  render(drawn(more));
 
 describe("Compare", () => {
   withBox(900, 300);
@@ -159,6 +161,16 @@ describe("Compare", () => {
   it("says how far under zero a number is", () => {
     figure({ ...THREE_DAYS, now: [-100, -700, -300] });
     expect(written()).toEqual(["-500", "-250", "0", ...THREE_DAYS.ticks]);
+  });
+
+  it("does not jump out of the figure on its way to much smaller numbers", () => {
+    allowMotion();
+    const line = () =>
+      document.querySelector("path[stroke-width='2.25']")!.getAttribute("d");
+    const { rerender } = figure({ now: [1200, 1500], before: undefined });
+    const before = line();
+    rerender(drawn({ now: [12, 15], before: undefined }));
+    expect(line()).toBe(before);
   });
 
   it("names both lines at their ends", () => {

@@ -4,11 +4,12 @@ import {
   flagOf,
   indexAt,
   linePath,
+  pointsOf,
   scaleFor,
+  sharesOf,
   xOf,
   yOf,
   type Frame,
-  type Point,
 } from "../../lib/geometry";
 import { useBox } from "../../lib/use-box";
 import { useReading } from "../../lib/use-reading";
@@ -53,8 +54,10 @@ function Lines({
   frame: Frame;
 }) {
   const [current, earlier] = useTween(
-    before ? [now, numbersOf(before)] : [now],
-  ).map((row) => row.map((v, i): Point => [xOf(frame, i), yOf(frame, v)]));
+    [now, ...(before ? [numbersOf(before)] : [])].map((values) =>
+      sharesOf(values, frame),
+    ),
+  ).map((shares) => pointsOf(shares, frame));
   return (
     <>
       {earlier && (
@@ -110,7 +113,7 @@ export function Compare({
   // What is under zero is on the same scale as the rest.
   const share = scale.top / (scale.top - lowest);
   const frame = { ...whole, height: whole.height * share };
-  const points = now.map((v, i): Point => [xOf(frame, i), yOf(frame, v)]);
+  const points = pointsOf(sharesOf(now, frame), frame);
   const flag = mark && points[mark.at] && flagOf(points, mark, frame);
   const then = read === null ? null : (before?.[read] ?? null);
 

@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
+import { allowMotion } from "../../../test/motion";
 import { colourAt } from "../../../lib/tones";
 import { Rings } from "../Rings";
 
@@ -12,22 +13,23 @@ const ring = (name: string, values: number[], fill = "gold") => ({
   total: values.reduce((sum, value) => sum + value, 0),
   fill,
 });
-const figure = (more: Partial<React.ComponentProps<typeof Rings>> = {}) =>
-  render(
-    <Rings
-      whole={{ name: "All events", values: [40, 60, 50, 50], total: 200 }}
-      rows={[
-        ring("Mac", [30, 30, 20, 20]),
-        ring("Linux", [0, 25, 25, 25], "violet"),
-      ]}
-      labels={WEEKS.map((week) => `week of ${week}`)}
-      ticks={WEEKS}
-      unit="events"
-      per="week"
-      says={(value) => `${value} events`}
-      {...more}
-    />,
-  );
+const drawn = (more: Partial<React.ComponentProps<typeof Rings>> = {}) => (
+  <Rings
+    whole={{ name: "All events", values: [40, 60, 50, 50], total: 200 }}
+    rows={[
+      ring("Mac", [30, 30, 20, 20]),
+      ring("Linux", [0, 25, 25, 25], "violet"),
+    ]}
+    labels={WEEKS.map((week) => `week of ${week}`)}
+    ticks={WEEKS}
+    unit="events"
+    per="week"
+    says={(value) => `${value} events`}
+    {...more}
+  />
+);
+const figure = (more?: Partial<React.ComponentProps<typeof Rings>>) =>
+  render(drawn(more));
 const rows = () =>
   within(screen.getByRole("list"))
     .getAllByRole("listitem")
@@ -43,6 +45,12 @@ const widthOf = (circle: Element) => 2 * numberIn(circle, "r");
 const drawing = () => document.querySelector("svg")!;
 const written = () =>
   [...drawing().querySelectorAll("text")].map((text) => text.textContent);
+const curve = () =>
+  drawing()
+    .querySelector("path[stroke-width='2.25']")!
+    .getAttribute("d")!
+    .match(/-?[\d.]+/g)!
+    .map(Number);
 const press = async (keys: string) => {
   await userEvent.tab();
   await userEvent.keyboard(keys);
@@ -89,6 +97,14 @@ describe("Rings", () => {
       numberIn(last, "cx") + numberIn(last, "r"),
     ];
     expect([sides[0] > 170, sides[1] < 908]).toEqual([true, true]);
+  });
+
+  it("leaves the curve where it is, however long the names are", () => {
+    const { rerender } = figure({ rows: [ring("/", [40, 60, 50, 50])] });
+    const before = curve();
+    const long = "A page with a title that is longer than all the others";
+    rerender(drawn({ rows: [ring(long, [40, 60, 50, 50])] }));
+    expect(curve()).toEqual(before);
   });
 
   it("gives the whole of a long name under the pointer", () => {
@@ -208,6 +224,140 @@ describe("Rings", () => {
   });
 });
 
+describe("Rings, when nothing separates them", () => {
+  withBox(1000, 600);
+
+  it("are the curve alone, as wide as it can", () => {
+    figure({ rows: [] });
+    const [[first], last] = [curve(), curve().slice(-2)];
+    expect([first < 70, last[0] > 970]).toEqual([true, true]);
+    expect(screen.queryAllByRole("listitem")).toEqual([]);
+    expect(screen.getByText(/The bigger the ring/)).not.toBeVisible();
+  });
+
+  it("say the number of a period next to it", async () => {
+    figure({ rows: [] });
+    await press("{ArrowRight}{ArrowRight}");
+    const said = screen.getByText("week of Sep 21");
+    expect(said).toHaveTextContent("week of Sep 21: 60 events");
+    expect(parseInt(said.style.left)).toBeLessThan(500);
+  });
+
+  it("keep what is under zero above the dates", () => {
+    const values = [100, -100, 100, 100];
+    figure({ rows: [], whole: { name: "Margin", values, total: 200 } });
+    const lowest = Math.max(...curve().filter((_, i) => i % 2));
+    expect(lowest).toBe(
+      Number(screen.getByText("Sep 21").getAttribute("y")) - 21,
+    );
+  });
+});
+
+describe("Rings, when the question changes", () => {
+  withBox(1000, 600);
+  beforeEach(() => void allowMotion());
+  const pages = [ring("/", [30, 30, 20, 20], "green")];
+  const heightOf = (fill: string) => numberIn(rings(fill)[0], "cy");
+
+  it("let the old values fade away, as they were", () => {
+    const { rerender } = figure();
+    const before = rings("gold").map(widthOf);
+    rerender(drawn({ rows: pages }));
+    expect(rings("gold").map(widthOf)).toEqual(before);
+    expect(screen.getByTitle("Mac").closest("li")).toHaveClass("animate-leave");
+  });
+
+  it("only read the new ones", () => {
+    const { rerender } = figure();
+    rerender(drawn({ rows: pages }));
+    expect(rows()).toEqual(["All events200", "/50% of the events100"]);
+  });
+
+  it("open these from nothing", () => {
+    const { rerender } = figure();
+    rerender(drawn({ rows: pages }));
+    expect(Math.max(...rings("green").map(widthOf))).toBeCloseTo(0, 0);
+    expect(screen.getByTitle("/").closest("li")).toHaveStyle({ opacity: 0 });
+  });
+
+  it("move those that stay from where they were", () => {
+    const { rerender } = figure();
+    const before = heightOf("violet");
+    rerender(drawn({ rows: [ring("Linux", [0, 25, 25, 25], "violet")] }));
+    expect(heightOf("violet")).toBeCloseTo(before, 0);
+  });
+
+  it("make room for themselves under the curve, that is not replaced", () => {
+    const { rerender } = figure({ rows: [] });
+    const before = curve();
+    rerender(drawn());
+    expect(curve()).toEqual(before);
+  });
+
+  it("leave with the words around them, as they were", () => {
+    const key = () => screen.getByText(/in one week/).closest("p")!;
+    const line = () => screen.getByTitle("All events").closest("li")!;
+    const both = () => [key().textContent, line().style.cssText];
+    const { rerender } = figure({ rows: [ring("Mac", [300, 300, 200, 200])] });
+    const before = both();
+    rerender(drawn({ rows: [] }));
+    expect(both()).toEqual(before);
+    expect(key()).toHaveClass("animate-leave");
+    expect(line()).toHaveClass("animate-leave");
+  });
+});
+
+describe("Rings, under a curve that leaves them its place", () => {
+  withBox(1000, 600);
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
+    allowMotion();
+  });
+  afterEach(() => void vi.useRealTimers());
+  const opacityOf = (fill: string) =>
+    Number(rings(fill)[0].closest("g")!.style.opacity);
+
+  it("are not drawn over it: the last ones come out first", () => {
+    const { rerender } = figure({ rows: [] });
+    rerender(drawn());
+    act(() => void vi.advanceTimersByTime(80));
+    expect(opacityOf("gold")).toBe(0);
+    expect(opacityOf("violet")).toBeGreaterThan(0.2);
+  });
+
+  it("nor are their words", () => {
+    const { rerender } = figure({ rows: [] });
+    rerender(drawn());
+    act(() => void vi.advanceTimersByTime(130));
+    const [mac, linux] = ["Mac", "Linux"].map((name) =>
+      Number(screen.getByTitle(name).closest("li")!.style.opacity),
+    );
+    expect([mac, linux > 0.1]).toEqual([0, true]);
+  });
+
+  it("are all there at the end", () => {
+    const { rerender } = figure({ rows: [] });
+    rerender(drawn());
+    act(() => void vi.advanceTimersByTime(1000));
+    expect([opacityOf("gold"), opacityOf("violet")]).toEqual([1, 1]);
+  });
+});
+
+describe("Rings, on a phone, when the question changes", () => {
+  withBox(358, 2000);
+  beforeEach(() => void allowMotion());
+
+  it("give their place back little by little", () => {
+    const height = () => parseInt(screen.getByRole("group").style.minHeight);
+    const { rerender } = figure(oneWeek);
+    const before = height();
+    rerender(drawn({ ...oneWeek, rows: [] }));
+    expect(height()).toBeCloseTo(before, 0);
+  });
+});
+
 describe("Rings, over many periods", () => {
   withBox(1000, 600);
   const days = Array.from({ length: 200 }, (_, i) => `day ${i + 1}`);
@@ -240,7 +390,7 @@ describe("Rings, over many periods", () => {
 
   it("start at the names: a ribbon has no radius on its sides", () => {
     figure(daily);
-    expect(Math.min(...ribbon())).toBe(184);
+    expect(Math.min(...ribbon())).toBe(214);
   });
 
   it("but the day that is not over has its ring, after the ribbon", () => {

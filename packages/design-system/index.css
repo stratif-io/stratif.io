@@ -65,6 +65,14 @@
   --shadow-lift: var(--lift);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
+  /* What the last answer had, and this one does not: lib/use-leaving.ts */
+  --animate-leave: leave 160ms ease-out forwards;
+  @keyframes leave {
+    to {
+      opacity: 0;
+    }
+  }
+
   /* From this width up, things stand side by side */
   --breakpoint-tablet: 640px;
   /* From this width up, the menu stays beside the page */

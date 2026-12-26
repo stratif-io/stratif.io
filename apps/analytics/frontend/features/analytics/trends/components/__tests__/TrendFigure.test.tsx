@@ -9,28 +9,34 @@ const PLAN: Property = { name: 'plan', label: 'plan', category: 'other' }
 const [EVENTS, PEOPLE, AVERAGE, TOTAL] = measuresOf([{ value: 'price', label: 'Price' }], [PLAN])
 const TWENTY = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`Plan ${i + 1}`, 40 - i]))
 
-/** The figure of one week, with a number for each plan. */
-const figure = (measure: typeof EVENTS, byPlan: Record<string, number>, whole?: number) => {
+interface Asked {
+  measure?: typeof EVENTS
+  split?: Property | null
+  whole?: number
+}
+
+/** The answer of one week, with a number for each plan. */
+const answer = (byPlan: Record<string, number>, asked: Asked = {}) => {
+  const { measure = EVENTS, split = PLAN, whole } = asked
   const week = '2026-09-14'
   const rows = Object.entries(byPlan).map(([plan, n]) => ({ week, plan, [measure.column]: n }))
   const trend = trendOf({
     measure,
-    split: PLAN,
+    split,
     unit: 'week',
     period: null,
     now: new Date('2026-12-23T10:02'),
     parts: rows,
     whole: whole === undefined ? undefined : [{ week, [measure.column]: whole }],
   })
-  const { container } = render(
-    <TrendFigure
-      shown={{ measure, split: PLAN, unit: 'week' }}
-      trend={trend}
-      paint={(name) => (name === 'Team' ? 'gold' : 'gray')}
-    />
-  )
+  const paint = (name: string) => (name === 'Team' ? 'gold' : 'gray')
+  return <TrendFigure shown={{ measure, split, unit: 'week' }} trend={trend} paint={paint} />
+}
+/** The colours of the lines, once it is drawn. */
+const figure = (measure: typeof EVENTS, byPlan: Record<string, number>, whole?: number) => {
+  const { container } = render(answer(byPlan, { measure, whole }))
   const lines = container.querySelectorAll<SVGElement>('svg g[style], svg circle[style]')
-  return [...new Set([...lines].map(({ style }) => style.stroke))]
+  return [...new Set([...lines].map(({ style }) => style.stroke).filter(Boolean))]
 }
 const names = () => screen.getAllByRole('listitem').map((item) => item.querySelector('b')?.title)
 
@@ -66,6 +72,21 @@ describe('TrendFigure', () => {
 
   it('draws an empty curve when no value has a number', () => {
     figure(EVENTS, {})
-    expect(screen.getByRole('group', { name: /^Events per week/ })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: /^All events over time/ })).toBeInTheDocument()
+  })
+
+  it('draws the curve alone when nothing separates them', () => {
+    render(answer({ Team: 30 }, { split: null }))
+    expect([screen.getAllByRole('group').length, screen.queryAllByRole('listitem')]).toEqual([
+      1,
+      [],
+    ])
+  })
+
+  it('stays the same figure when the question changes: that is how it can move', () => {
+    const { rerender } = render(answer({ Team: 30 }))
+    const before = screen.getByRole('group')
+    rerender(answer({ Team: 30 }, { split: null }))
+    expect(screen.getByRole('group')).toBe(before)
   })
 })

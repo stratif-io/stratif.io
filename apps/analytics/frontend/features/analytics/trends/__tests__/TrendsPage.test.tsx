@@ -176,7 +176,7 @@ describe('Trends', () => {
 
   it('draws only the curve when nothing separates them', async () => {
     page(`${SEPTEMBER}&by=nothing`)
-    expect(await figures()).toEqual(['Events per week'])
+    expect(await figures()).toEqual(['All events over time'])
   })
 
   it('draws a curve per value for the averages, that have no size', async () => {
