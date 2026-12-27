@@ -18,14 +18,17 @@ class Tool:
     # Whether people choose what the names of the tables start with: "wp_".
     has_prefix: bool = False
 
+    def fits(self, tables: Tables) -> bool:
+        return all(
+            name in tables and columns <= set(tables.table(name, "t"))
+            for name, columns in self.needs.items()
+        )
+
     def found_in(self, tables: Tables) -> Iterator[tuple[str, Tables]]:
         """Each prefix of its tables, and the tables without it."""
         for prefix in self._prefixes(tables):
             mine = tables.after(prefix)
-            if all(
-                name in mine and columns <= set(mine.table(name, "t"))
-                for name, columns in self.needs.items()
-            ):
+            if self.fits(mine):
                 yield prefix, mine
 
     def _prefixes(self, tables: Tables) -> list[str]:
