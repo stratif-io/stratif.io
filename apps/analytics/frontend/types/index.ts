@@ -490,8 +490,6 @@ export interface Story {
   /** From its first event to its last one, or to the ends of the period. */
   days: Days | null
   people: number
-  /** Those with a single event. */
-  once: number
   moments: StoryMoment[]
   change: HabitChange | null
   sql?: string[]

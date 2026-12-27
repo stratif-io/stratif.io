@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lastScope } from '@/features/question/hooks/useScope'
 import { useAppStore } from '@/stores'
-import { iconsIn, openPage, type Answer } from '@/test/app'
+import { ANALYSES, iconsIn, openPage, type Answer } from '@/test/app'
 import type { Break, Story, StoryMoment } from '@/types'
 import { OverviewPage } from '../OverviewPage'
 
@@ -25,7 +25,6 @@ const STORY: Story = {
   unit: 'week',
   days: { from: '2026-09-14', to: '2026-12-13' },
   people: 7520,
-  once: 2632,
   moments: [
     {
       kind: 'rise',
@@ -49,6 +48,42 @@ const STORY: Story = {
   },
   sql: ['SELECT moments', 'SELECT habits'],
 }
+/** Everybody, by country then by device: they are the same people. */
+const ENGAGEMENT: Record<string, object> = {
+  country: {
+    title: '60% of people with country FR did more than one thing, against 40% of the others',
+    rows: [
+      ['FR', 5000, 2000, 2200, 800, 0.6, 0.16],
+      [null, 2520, 1512, 908, 100, 0.4, 0.04],
+    ],
+  },
+  device_type: {
+    title: 'People do about as much whatever their device type',
+    rows: [
+      ['laptop', 6000, 2802, 2480, 718, 0.53, 0.12],
+      ['3 others', 1520, 710, 628, 182, 0.53, 0.12],
+    ],
+    has_rest: true,
+  },
+  plan: {
+    title: 'Everybody has the same plan: Free',
+    rows: [['Free', 7520, 3512, 3108, 900, 0.53, 0.12]],
+  },
+}
+ENGAGEMENT.event_name = { ...ENGAGEMENT.plan, title: 'Everybody has the same first event: Free' }
+const engagement = (asked: URLSearchParams) => ({
+  detail: '',
+  columns: [
+    { name: asked.get('by'), kind: 'text' },
+    { name: 'People', kind: 'number' },
+    { name: 'Did a single thing', kind: 'number' },
+    { name: 'Did more on one day', kind: 'number' },
+    { name: 'Came back on another day', kind: 'number' },
+    { name: 'Share who did more than one thing', kind: 'percent' },
+    { name: 'Share who came back', kind: 'percent' },
+  ],
+  ...ENGAGEMENT[asked.get('by')!],
+})
 const SERVER: Record<string, Answer> = {
   '/api/story': STORY,
   '/api/breaks': { breaks: [] },
@@ -69,6 +104,7 @@ const SERVER: Record<string, Answer> = {
       [null, 20],
     ],
   },
+  '/api/analyses/engagement': engagement,
   '/api/path-funnel': {
     data: [
       { step: 1, event: 'Signed up', users: 100, occurrences: 100 },
@@ -604,7 +640,7 @@ describe('Overview', () => {
     await door(/^Conversion 60/)
     await door(/^Retention 60%/)
     const doors = screen.getAllByRole('link').map(({ textContent }) => textContent)
-    expect(doors).toEqual([
+    expect(doors.slice(1)).toEqual([
       expect.stringMatching(/^Audience80% of new people come from France/),
       expect.stringMatching(/^Behavior100 people did “Signed up”/),
       expect.stringMatching(/^Conversion60 people stop before “Created project”/),
@@ -664,7 +700,7 @@ describe('Overview', () => {
       return list.getAllByRole('listitem').map((chapter) => chapter.textContent)
     }
 
-    it('in chapters, then says what people do', async () => {
+    it('in chapters, then says what people do more', async () => {
       page()
       expect(await chapters()).toEqual([
         'Week of Oct 19, the rise' +
@@ -672,7 +708,6 @@ describe('Overview', () => {
           '400 of them: follow them came on Oct 22, still the busiest day.',
         'Oct 26 to Dec 13, steady' + 'About 950 people a week. 4,100 people: follow them in all.',
       ])
-      expect(screen.getByText(/^35% of the people did a single thing, then left/)).toBeVisible()
       expect(
         screen.getByText(/^New since Nov 2: 20% of the people did “Exported a file”/)
       ).toBeVisible()
@@ -738,7 +773,7 @@ describe('Overview', () => {
     })
 
     it('asks for no story of what did not happen', async () => {
-      page(AUTUMN, { '/api/story': { ...STORY, moments: [], change: null, once: 10 } })
+      page(AUTUMN, { '/api/story': { ...STORY, moments: [], change: null } })
       expect(await door(/^Audience 80%/)).toBeVisible()
       expect(screen.queryByRole('list', { name: 'What happened' })).toBeNull()
       expect(screen.queryByText(/^Asking your warehouse/)).toBeNull()
@@ -767,22 +802,177 @@ describe('Overview', () => {
     })
   })
 
-  describe('with a condition', () => {
-    const chapters = () => screen.findByRole('list', { name: 'What happened' })
-    const once = () => screen.queryByText(/did a single thing/)
+  it('with a condition on what they do, answers for nobody else', async () => {
+    page(`${AUTUMN}&f_event_name=Upgraded plan`)
+    expect(await screen.findByRole('list', { name: 'What happened' })).toBeVisible()
+    expect(screen.queryAllByRole('link')).toEqual([])
+  })
 
-    it('does not say that people left, when it does not see all that they did', async () => {
-      page(`${AUTUMN}&f_country=FR`)
-      await chapters()
-      expect(once()).toBeNull()
-      expect(await door(/^Audience 80%/)).toBeVisible()
+  describe('shows everybody, as if they were a hundred', () => {
+    withBox(900, 300)
+    const thread = (words: Record<string, string>) => JSON.parse(words.thread ?? '[]')
+    const splits = () => screen.findByRole('radiogroup', { name: 'Everybody, or by' })
+    const split = async (name: string) => within(await splits()).getByRole('radio', { name })
+    const packs = () =>
+      screen.getAllByRole('button', { name: / of 100 people/ }).map((pack) => pack.textContent)
+    const title = 'Out of 100 people, 47 did a single thing and 12 came back on another day'
+    const BY_WHAT_THEY_DID = [
+      '47did a single thing',
+      '41did more on one day',
+      '12came back on another day',
+    ]
+
+    it('by what they did', async () => {
+      const { path, user, words } = page()
+      const link = await door(title)
+      expect(await split('Everybody')).toBeChecked()
+      expect(packs()).toEqual(BY_WHAT_THEY_DID)
+      await user.click(link)
+      expect([path(), words()]).toEqual(['/analysis/engagement', { ...SCOPE, by: 'country' }])
     })
 
-    it('on what they do, answers for nobody else', async () => {
-      page(`${AUTUMN}&f_event_name=Upgraded plan`)
-      await chapters()
-      expect(once()).toBeNull()
-      expect(screen.queryAllByRole('link')).toEqual([])
+    it('and those whose country is not in the list', async () => {
+      const [first, others] = (ENGAGEMENT.country as { rows: unknown[][] }).rows
+      const rows = [first, ['12 others', ...others.slice(1)]]
+      page(AUTUMN, {
+        '/api/analyses/engagement': (asked) => ({ ...engagement(asked), rows, has_rest: true }),
+      })
+      expect(await door(title)).toBeVisible()
+      expect(packs()).toEqual(BY_WHAT_THEY_DID)
+      expect(screen.queryByRole('img', { name: /^others/ })).toBeNull()
+    })
+
+    it('and does not say that nobody did what a few people did', async () => {
+      page(AUTUMN, {
+        '/api/analyses/engagement': (asked) => ({
+          ...engagement(asked),
+          rows: [['FR', 5000, 2, 4998, 0, 0.9996, 0]],
+        }),
+      })
+      const title =
+        'Out of 100 people, less than one did a single thing and none came back on another day'
+      expect(await door(title)).toBeVisible()
+      expect(packs()).toEqual(['<1did a single thing', '100did more on one day'])
+    })
+
+    it('then puts the same ones together another way', async () => {
+      const { user, words, asked } = page()
+      await user.click(await split('Country'))
+      const title = '60% of people in France did more than one thing, against 40% of the others'
+      expect(await door(title)).toBeVisible()
+      expect(packs()).toEqual(['66France', '34no country'])
+      expect(words()).toEqual({ ...SCOPE, by: 'country' })
+
+      await user.click(await split('Device'))
+      expect(await door('People do about as much whatever their device type')).toBeVisible()
+      expect(packs()).toEqual(['80laptop'])
+      expect(screen.getByRole('img', { name: /^others: 20 of 100 people/ })).toBeVisible()
+      expect(asked('/api/analyses/engagement').map(({ by }) => by)).toEqual([
+        'device_type',
+        'country',
+      ])
+
+      await user.click(await split('Everybody'))
+      expect(words()).toEqual(SCOPE)
+    })
+
+    it('and leaves them where they are until it knows', async () => {
+      let answer = () => {}
+      const { user } = page(AUTUMN, {
+        '/api/analyses/engagement': (asked) =>
+          asked.get('by') === 'country'
+            ? engagement(asked)
+            : new Promise((resolve) => (answer = () => resolve(engagement(asked)))),
+      })
+      await user.click(await split('Device'))
+      expect(await split('Device')).toBeChecked()
+      expect(packs()).toEqual(BY_WHAT_THEY_DID)
+      answer()
+      expect(await door('People do about as much whatever their device type')).toBeVisible()
+      expect(packs()).toEqual(['80laptop'])
+    })
+
+    it.each([
+      [/^did a single thing: 47 of/, [{ once: true }]],
+      [
+        /^did more on one day: 41 of/,
+        [
+          { once: true, not: true },
+          { returned: true, not: true },
+        ],
+      ],
+      [/^came back on another day: 12 of/, [{ returned: true }]],
+    ])('and leads to the people of a pack: %s', async (name, stitches) => {
+      const { user, words } = page()
+      await user.click(await screen.findByRole('button', { name }))
+      expect(thread(words())).toEqual(stitches)
+    })
+
+    it('or to those who first came from there', async () => {
+      const { user, words } = page(`${AUTUMN}&by=country`)
+      await user.click(await screen.findByRole('button', { name: /^France: 66 of/ }))
+      expect(thread(words())).toEqual([
+        { analysis: 'engagement', count: 'People', row: 'FR', words: { by: 'country' } },
+      ])
+    })
+
+    it('starts with who they are, with a condition: a thread does not see all that they did', async () => {
+      page(`${AUTUMN}&f_country=FR`)
+      expect(await split('Country')).toBeChecked()
+      expect(within(await splits()).queryByRole('radio', { name: 'Everybody' })).toBeNull()
+    })
+
+    it('by any other property, when the address has one', async () => {
+      page(`${AUTUMN}&by=plan`)
+      expect(await split('Plan')).toBeChecked()
+      expect(await door('Everybody has the same plan: Free')).toBeVisible()
+    })
+
+    it('by what they did first, when nothing says where they come from', async () => {
+      const dimensions = [{ value: 'event_name', label: 'Event Name' }]
+      const { user } = page(AUTUMN, {
+        '/api/pivot/options': { dimensions, measures: [], numeric_dimensions: [] },
+      })
+      await user.click(await split('First event'))
+      expect(await door('Everybody has the same first event: Free')).toBeVisible()
+    })
+
+    describe('keeps their place', () => {
+      const waiting = () => screen.queryAllByText('Asking your warehouse')
+      const theRest = async () => {
+        await screen.findByRole('list', { name: 'What happened' })
+        for (const name of [/^Behavior \d/, /^Conversion 60/, /^Retention 60%/]) await door(name)
+      }
+
+      it.each([
+        ['/api/analyses', 2], // with the sources
+        ['/api/analyses/engagement', 1],
+      ])('until %s answers', async (path, count) => {
+        let answer = () => {}
+        const slow = () =>
+          new Promise<object>((_, stop) => (answer = () => stop(new Error('Too slow'))))
+        page(AUTUMN, { [path]: slow })
+        await theRest()
+        expect(waiting()).toHaveLength(count)
+        answer()
+        await waitFor(() => expect(waiting()).toEqual([]))
+      })
+
+      it.each([
+        ['nobody is known', '/api/analyses/engagement', { rows: [], sql: 'SELECT 1' }],
+        ['nobody asks', '/api/analyses', ANALYSES.filter(({ id }) => id !== 'engagement')],
+      ])('but not when %s', async (_, path, answer) => {
+        page(AUTUMN, { [path]: answer })
+        await theRest()
+        await waitFor(() => expect(waiting()).toEqual([]))
+        expect(screen.queryByRole('radiogroup', { name: 'Everybody, or by' })).toBeNull()
+      })
+    })
+
+    it('says so when nobody can tell', async () => {
+      page(AUTUMN, { '/api/analyses/engagement': () => Promise.reject(new Error('Too slow')) })
+      expect(await screen.findByRole('alert')).toHaveTextContent('Too slow')
+      expect(await door(/^Audience 80%/)).toBeVisible()
     })
   })
 

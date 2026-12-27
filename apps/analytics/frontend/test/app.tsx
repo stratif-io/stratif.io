@@ -32,7 +32,7 @@ const EVENTS = [
 ]
 
 /** Five of the analyses that the server knows, one of each figure. */
-const ANALYSES: Analysis[] = [
+export const ANALYSES: Analysis[] = [
   {
     id: 'habits',
     section: 'Retention',

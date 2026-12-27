@@ -36,7 +36,7 @@ This one is about the people who started a checkout. The others are the people t
 
 A number of another page opens the thread of the people behind it. The pointer becomes a needle where you can click:
 
-- **Overview**: a number of the story, a point of the curve, an event, or **Follow these people**
+- **Overview**: a number of the story, a point of the curve, a pack of beads, an event, or **Follow these people**
 - **Trends**: a ring, a point of the curve, or the name of a value
 - **Funnel**: the number of a step, or the people who stopped before it
 - **Loyalty**: how many people came on so many days, or how many of them are gone

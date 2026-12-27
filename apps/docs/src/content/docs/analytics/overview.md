@@ -7,7 +7,7 @@ The first page answers "What happened?". The first time, it tells the history of
 
 > What happened each **week** between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 
-![The overview: the answer, five measures, a curve, the moments of the period, and an answer for each section of the menu](/screenshots/overview.webp)
+![The overview: the answer, five measures, a curve, the moments of the period, and a hundred beads for how much people do](/screenshots/overview.webp)
 
 ## What goes wrong, first
 
@@ -82,13 +82,27 @@ These are months over more than 200 days, weeks from four weeks on, and days for
 
 The last sentence is there when the people of a month are not like those of the others, or when a single day made that month.
 
-Below, two habits are told when there is something to say: how many people did a single thing and left, and what people do more than before, or less. When a share only falls because many more people came, the sentence says that instead.
+Below, a habit is told when there is something to say: what people do more than before, or less. When a share only falls because many more people came, the sentence says that instead.
 
 Put the pointer on a moment to light its part of the curve, or on the curve to find its moment. Every underlined number leads to its people, in a [thread](/analytics/thread/).
 
+## As if they were a hundred
+
+Under the story, your people are a hundred beads:
+
+![A hundred beads for a hundred people: 2 did a single thing, 51 did more on one day, 47 came back on another day](/screenshots/a-hundred-people.webp)
+
+| Colour   | Who they are                          |
+| -------- | ------------------------------------- |
+| **Grey** | They did a single thing in the period |
+| **Teal** | They did more, all on one day         |
+| **Gold** | They came back on another day         |
+
+**Everybody** can also be by source, by country or by device: the same hundred beads gather in packs, and the title names those who do much more than the others, or much less. A click on a pack follows its people in a [thread](/analytics/thread/), and a click on the title opens the page of this question, [Engagement](/analytics/more-questions/#engagement).
+
 ## One answer for each section
 
-The sections of the menu each have an answer already, under the story. Click one to open its page:
+The sections of the menu each have an answer already, under the beads. Click one to open its page:
 
 - **Audience**: where new people come from, with the [sources](/analytics/more-questions/#sources)
 - **Behavior**: the events that most people did, which lead to the [trends](/analytics/trends/). Click one of them to follow its people

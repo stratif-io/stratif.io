@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Stitch, Story, StoryMoment, ThreadLine } from '@/types'
-import { asksMore, cameIn, changeOfHabit, chapterOf, onceOf, type Piece } from '../story'
+import { asksMore, cameIn, changeOfHabit, chapterOf, type Piece } from '../story'
 
 const about = {
   properties: [{ name: 'country', label: 'country', category: 'geography' }],
@@ -299,13 +299,6 @@ describe('what people do', () => {
       'New since March: 60% of the people did “export”, [900 people].'
     )
     expect(read(says({ people: 0 }))).toBe('Since March, nobody saw /pricing.')
-  })
-
-  it('says that many people do a single thing, when they are many', () => {
-    const pieces = onceOf({ people: 2500, once: 1000 })
-    expect(read(pieces)).toBe('40% of the people did a single thing, then left: [1,000 people].')
-    expect(clicks(pieces)).toEqual([[{ once: true }]])
-    expect(onceOf({ people: 2500, once: 500 })).toEqual([])
   })
 })
 

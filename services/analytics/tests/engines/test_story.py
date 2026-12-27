@@ -64,7 +64,6 @@ def test_it_tells_what_happened_since_the_first_event(ask):
         "unit": "month",
         "days": {"from": "2025-01-12", "to": "2025-08-14"},
         "people": 401,
-        "once": 226,
         "moments": [
             {
                 "kind": "start",

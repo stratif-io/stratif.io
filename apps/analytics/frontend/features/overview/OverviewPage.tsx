@@ -13,6 +13,7 @@ import { overviewOf } from './answer'
 import { detailOf, titleOf } from './breaks'
 import { Breaks } from './components/Breaks'
 import { Doors } from './components/Doors'
+import { Engagement } from './components/Engagement'
 import { MeasureCurve } from './components/MeasureCurve'
 import { Measures } from './components/Measures'
 import { MeasureTab } from './components/MeasureTab'
@@ -142,7 +143,12 @@ export function OverviewPage() {
         </div>
         <StoryOf query={story} lit={lit} onLight={setLit} />
         {/* These answers are about everybody: an event has no source, nor a funnel. */}
-        {!filters.event_name && <Doors />}
+        {!filters.event_name && (
+          <>
+            <Engagement />
+            <Doors />
+          </>
+        )}
       </div>
     </QuestionPage>
   )

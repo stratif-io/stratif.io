@@ -153,8 +153,8 @@ function StoryDemo() {
       </Chapters>
       <Habit
         says={[
-          "35% of the people did a single thing, then left: ",
-          follow("2,632 people"),
+          "Since Nov 30, 31% of the people did “Order placed”, against 24% before: ",
+          follow("2,331 people"),
           ".",
         ]}
       />

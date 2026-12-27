@@ -35,8 +35,6 @@ class Counts:
     """How many people came, in all, in each part and in each day."""
 
     everybody: int = 0
-    # Those who have a single event.
-    once: int = 0
     parts: dict[date, int] = field(default_factory=dict)
     days: dict[date, int] = field(default_factory=dict)
     # How many did each thing, in each part.
@@ -128,7 +126,6 @@ def tell(
         "unit": story.unit,
         "days": {"from": str(first), "to": str(last)},
         "people": counts.everybody,
-        "once": counts.once,
         "moments": told,
         "change": next(filter(None, changed), None),
         "sql": [interpolate_sql(query, values), *more],
@@ -233,7 +230,7 @@ def _count(
 
 
 def _nothing() -> dict:
-    story = {"unit": "day", "days": None, "people": 0, "once": 0}
+    story = {"unit": "day", "days": None, "people": 0}
     return {**story, "moments": [], "change": None}
 
 
@@ -246,8 +243,7 @@ def _sql(asked: Asked) -> str:
             SELECT
                 user_id AS story_person,
                 {asked.unit_of_event} AS story_part,
-                event_name AS story_event,
-                COUNT(*) AS story_times
+                event_name AS story_event
             FROM events
             WHERE {is_told}
             GROUP BY user_id, {asked.unit_of_event}, event_name
@@ -259,7 +255,7 @@ def _sql(asked: Asked) -> str:
             GROUP BY user_id, DATE(timestamp)
         ),
         story_people AS (
-            SELECT story_person, SUM(story_times) AS story_times
+            SELECT story_person
             FROM story_did
             GROUP BY story_person
         ),
@@ -272,10 +268,6 @@ def _sql(asked: Asked) -> str:
         )
         SELECT 'all' AS what, '' AS since, '' AS event, COUNT(*) AS people
         FROM story_people
-        UNION ALL
-        SELECT 'once', '', '', COUNT(*)
-        FROM story_people
-        WHERE story_times = 1
         UNION ALL
         SELECT 'part', {part}, '', COUNT(*)
         FROM (
@@ -303,8 +295,6 @@ def _read(rows: list[tuple]) -> Counts:
         match what:
             case "all":
                 counts.everybody = people
-            case "once":
-                counts.once = people
             case "part":
                 counts.parts[day_of(since)] = people
             case "day":

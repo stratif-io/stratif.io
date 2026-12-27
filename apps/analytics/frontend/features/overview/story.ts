@@ -8,7 +8,7 @@ import {
   subDays,
 } from 'date-fns'
 import { against, daysOf, saidLine, verbs, type About } from '@/lib/thread'
-import { capital, people, size } from '@/lib/words'
+import { people, size } from '@/lib/words'
 import type {
   CountedDays,
   Days,
@@ -228,18 +228,6 @@ export function changeOfHabit(change: HabitChange, unit: Unit, about: About): Pi
     ? `${more} people have come since ${start}, and ${percent(share)} of them ${verb}`
     : `Since ${start}, ${percent(share)} of the people ${verb}`
   return [`${since}, against ${percent(usual)} before: `, who, '.']
-}
-
-const MANY = 0.3 // of the people: under this, it is not a habit
-
-/** How many people did a single thing, when they are many. */
-export function onceOf({ people: all, once }: Pick<Story, 'people' | 'once'>): Piece[] {
-  if (!all || once / all < MANY) return []
-  return [
-    `${capital(percent(once / all))} of the people did a single thing, then left: `,
-    number(once, [{ once: true }]),
-    '.',
-  ]
 }
 
 const NUMBERS = [
