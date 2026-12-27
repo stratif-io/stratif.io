@@ -60,6 +60,87 @@ describe('retentionOf', () => {
     expect(retentionOf(rows.reverse(), 'week').since).toBe('2026-04-27')
   })
 
+  describe('when a few rows are not like the others', () => {
+    /** How many arrived each month from May on, and the share of them who came back. */
+    const months = (...rows: [number, number[]][]) =>
+      retentionOf(
+        rows.map(([size, back], k) => cohort(`2026-0${5 + k}-01`, size, back)).reverse(),
+        'month'
+      )
+    const usual: [number, number[]][] = [
+      [700, [31, 22, 20, 18]],
+      [750, [32, 23, 20, 19]],
+      [800, [33, 24, 22, 20]],
+    ]
+
+    it('names the month that is alone', () => {
+      // A campaign brings many people in August, who do not stay. September is like July.
+      const campaign = months(...usual, [3000, [12, 9]], [900, [32]], [900, []])
+      expect(campaign).toMatchObject({
+        title: 'People who arrived in August came back less',
+        detail: 'Two months later, 9% of them were here again, against 23% of the others.',
+        heading: 'These people, and the others',
+        turn: 3,
+        since: undefined,
+        alone: '2026-08-01',
+        sets: [
+          { name: 'the others', kind: 'before' },
+          { name: 'Aug', kind: 'since', shares: [0.12, 0.09] },
+        ],
+      })
+    })
+
+    it('says from when to when, once it is over', () => {
+      const twice = months(...usual, [900, [12, 9]], [900, [13, 9]], [900, [31]], [900, [32]])
+      expect(twice).toMatchObject({
+        title: 'People who arrived between August and September came back less',
+        turn: 3,
+        since: '2026-08-01',
+        alone: undefined,
+        sets: [{ name: 'the others' }, { name: 'Aug to Sep' }],
+      })
+    })
+
+    it('names two weeks', () => {
+      const rows = [60, 61, 59, 20, 21, 60, 61].map((share, k) =>
+        cohort(format(addWeeks(new Date(2026, 9, 5), k), 'yyyy-MM-dd'), 300, [share, share])
+      )
+      expect(retentionOf(rows.reverse(), 'week').title).toBe(
+        'People who arrived between the weeks of Oct 26 and Nov 2 came back less'
+      )
+    })
+
+    it('does not speak of those who had no time to come back yet', () => {
+      const last = months(...usual, [900, [12]], [900, []], [900, []])
+      expect(last).toMatchObject({
+        title: 'People who arrived in August came back less',
+        detail: 'A month later, 12% of them were here again, against 32% of the others.',
+        alone: '2026-08-01',
+      })
+    })
+
+    it('says how long the difference lasts', () => {
+      const first = months([400, [78, 24, 21, 19]], ...usual)
+      expect(first).toMatchObject({
+        title: 'People who arrived in May came back more',
+        detail: 'A month later, 78% of them were here again, against 32% of the others.',
+      })
+    })
+
+    it('goes on until somebody shows that it is over', () => {
+      const few = months(...usual, [900, [12, 9]], [900, [13, 9]], [9, [22]])
+      expect(few.title).toBe('People who arrived since August come back less')
+    })
+  })
+
+  it('does not count on a few people', () => {
+    // Two people of ten came back, once.
+    const back = [1, 1, 0, 2, 1, 20, 0, 1, 2].map((share, k) =>
+      cohort(`2026-12-${String(1 + k).padStart(2, '0')}`, share === 20 ? 10 : 100, [share, share])
+    )
+    expect(retentionOf(back.reverse(), 'day').turn).toBe(-1)
+  })
+
   it('gives each row its people, the first ones to arrive on top', () => {
     const { rows } = retentionOf(autumn, 'week')
     expect([rows[0], rows[9]]).toEqual([

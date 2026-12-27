@@ -26,6 +26,10 @@ export function RetentionPage() {
   const ask = useAsk()
   const { sewIn } = useFollow()
 
+  const seeThem = (start: string, later: number, by: Unit) => {
+    const { thread, first, last } = behind(start, later, by)
+    sewIn(daysWith(range, first, last, clock()), ...thread)
+  }
   const seeTheChange = (since: string, by: Unit) => {
     const day = new Date(`${since}T00:00`)
     ask({
@@ -37,12 +41,14 @@ export function RetentionPage() {
   }
   const next = () => {
     if (!shown || !retention) return undefined
-    if (retention.since)
+    const { alone, since, isNobody } = retention
+    if (alone) return { label: 'See who they are', onSelect: () => seeThem(alone, 0, shown.unit) }
+    if (since)
       return {
         label: 'See what else changed then',
-        onSelect: () => seeTheChange(retention.since, shown.unit),
+        onSelect: () => seeTheChange(since, shown.unit),
       }
-    if (retention.isNobody && isLong(shown.unit) && units.includes('week'))
+    if (isNobody && isLong(shown.unit) && units.includes('week'))
       return { label: 'Ask for each week', onSelect: () => ask({ unit: 'week' }) }
   }
   return (
@@ -74,17 +80,10 @@ export function RetentionPage() {
             rows={retention.rows}
             unit={shown.unit}
             turn={retention.turn}
-            onSelect={(row, later) => {
-              const { thread, first, last } = behind(retention.starts[row], later, shown.unit)
-              sewIn(daysWith(range, first, last, clock()), ...thread)
-            }}
+            onSelect={(row, later) => seeThem(retention.starts[row], later, shown.unit)}
           />
           <div className="max-w-[520px] text-[15px] text-muted-foreground *:[h2]:text-[15px] *:[h2]:font-semibold *:[h2]:text-foreground">
-            <h2>
-              {retention.turn < 0
-                ? `Everybody, ${shown.unit} after ${shown.unit}`
-                : 'Before and since'}
-            </h2>
+            <h2>{retention.heading}</h2>
             <Curves
               sets={retention.sets}
               unit={shown.unit}

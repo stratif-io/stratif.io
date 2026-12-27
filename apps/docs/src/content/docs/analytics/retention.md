@@ -28,6 +28,8 @@ stratif.io looks for a date after which people come back more, or less, than tho
 
 **See what else changed then** opens the [trends](/analytics/trends/) around that date. It is a good time to remember what you shipped.
 
+Sometimes only a few weeks are apart, and those who arrived next are like before: a campaign brought many people who did not stay. The answer then names these weeks, and the chart draws them next to **the others**. When there is a single one, **See who they are** opens the [thread](/analytics/thread/) of its people.
+
 When nothing stands out, the answer is the share of people who come back the week after they arrive, and the chart follows everybody.
 
 When nobody is ever seen from one month to the next, the reason can be the tool: Umami gives everybody a new identity each month. The answer then leads to each week.

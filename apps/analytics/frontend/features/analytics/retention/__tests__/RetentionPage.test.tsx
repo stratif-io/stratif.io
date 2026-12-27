@@ -71,6 +71,25 @@ describe('Retention', () => {
     ])
   })
 
+  it('leads to who they are, when a single week is not like the others', async () => {
+    const [last, ...others] = COHORTS.data.map((row) => ({ ...row, people_series: [100, 60, 60] }))
+    const alone = { ...COHORTS, data: [last, { ...others[0], people_series: [100, 10, 10] }] }
+    const { user, path, words } = page(AUTUMN, {
+      '/api/retention': { ...alone, data: [...alone.data, ...others.slice(1)] },
+    })
+    expect(
+      await screen.findByRole('heading', {
+        name: 'People who arrived in the week of Nov 9 came back less',
+      })
+    ).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'These people, and the others' })).toBeVisible()
+    await user.click(await word('See who they are'))
+    expect(path()).toBe('/thread')
+    expect(JSON.parse(words().thread)).toEqual([
+      { analysis: 'lifecycle', count: 'New', row: '2026-11-09', unit: 'week' },
+    ])
+  })
+
   it('leads to each week when nobody is seen a month later', async () => {
     const lost = COHORTS.data.map((row) => ({ ...row, people_series: [100, 0, 0] }))
     const { user, words } = page('/retention?period=all&per=month', {
