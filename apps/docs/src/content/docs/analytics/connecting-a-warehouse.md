@@ -41,7 +41,22 @@ COPY FROM DATABASE source TO copy;
 - **Database**
 - **User** and **Password**
 
-PostgreSQL 12 or later. The user needs `SELECT` on the tables that hold your events. stratif.io keeps four connections open at most.
+PostgreSQL 12 or later. The user needs `SELECT` on the tables that hold your events. To create one that can only read, and whose queries stop after a minute:
+
+```sql
+CREATE ROLE stratifio_reader LOGIN PASSWORD 'a long password';
+GRANT USAGE ON SCHEMA public TO stratifio_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO stratifio_reader;
+ALTER ROLE stratifio_reader SET statement_timeout = '60s';
+```
+
+When your dates have a time zone (`timestamptz`), the pages show them in the one of this user. It is the one of the server, often UTC, unless you choose:
+
+```sql
+ALTER ROLE stratifio_reader SET timezone = 'Europe/Paris';
+```
+
+stratif.io keeps four connections open at most. In `pg_stat_activity`, their `application_name` is `stratif.io`.
 
 ### ClickHouse
 

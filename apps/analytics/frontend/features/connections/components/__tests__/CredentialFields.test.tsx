@@ -46,6 +46,26 @@ it.each([
   expect(screen.getByLabelText('Password')).toHaveAttribute('placeholder', placeholder)
 })
 
+const ADVICE = /an account that can only read/
+
+it.each<DbType>(['postgresql', 'clickhouse', 'snowflake', 'databricks'])(
+  'advises an account that can only read, for %s',
+  (dbType) => {
+    render(<Form dbType={dbType} />)
+    expect(screen.getByText(ADVICE)).toBeVisible()
+  }
+)
+
+it('has no advice about accounts for a file, which has none', () => {
+  render(<Form dbType="sqlite" />)
+  expect(screen.queryByText(ADVICE)).not.toBeInTheDocument()
+})
+
+it('does not suggest the account that can do everything', () => {
+  render(<Form dbType="postgresql" />)
+  expect(screen.getByLabelText('User')).toHaveAttribute('placeholder', 'stratifio_reader')
+})
+
 it('hides a secret while it is typed, and shows it on demand', async () => {
   render(<Form dbType="databricks" />)
   const token = screen.getByLabelText('Access token')

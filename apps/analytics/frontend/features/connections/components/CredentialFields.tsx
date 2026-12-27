@@ -81,6 +81,7 @@ interface CredentialFieldsProps {
 
 /** What it takes to reach a database. */
 export function CredentialFields({ dbType, saved, typed, onType }: CredentialFieldsProps) {
+  const hasAccounts = fieldsOf(dbType).some(({ isSecret }) => isSecret)
   return (
     <div className="grid grid-cols-6 gap-x-3 gap-y-4">
       {fieldsOf(dbType).map((field) => {
@@ -112,6 +113,11 @@ export function CredentialFields({ dbType, saved, typed, onType }: CredentialFie
           </div>
         )
       })}
+      {hasAccounts && (
+        <p className="col-span-6 text-sm text-muted-foreground">
+          Give it an account that can only read: stratif.io never writes in your database.
+        </p>
+      )}
     </div>
   )
 }

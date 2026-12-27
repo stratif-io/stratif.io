@@ -48,7 +48,7 @@ const FIELDS: Partial<Record<DbType, CredentialField[]>> = {
     { ...HOST, placeholder: 'localhost' },
     { ...PORT, port: 5432 },
     { ...DATABASE, placeholder: 'mydb' },
-    { ...USER, placeholder: 'postgres' },
+    { ...USER, placeholder: 'stratifio_reader' },
     PASSWORD,
   ],
   databricks: [
