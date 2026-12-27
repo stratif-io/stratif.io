@@ -215,6 +215,9 @@ class BigQueryBackend:
     def execute_with_columns(
         self, conn: Any, query: str, params: list | None
     ) -> tuple[list[str], list[tuple]]:
+        if not params and query.endswith(" LIMIT 0"):
+            # Only the names are wanted. The query would be billed as if it had no limit.
+            return [column.name for column in conn.plan(query)], []
         return conn.ask(query, params)
 
     def table_expr(self, name: str) -> str:

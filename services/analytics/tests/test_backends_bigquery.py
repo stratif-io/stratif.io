@@ -283,6 +283,20 @@ def test_the_columns_of_a_query_are_known_before_it_runs(backend, connect, googl
     assert [asked["dryRun"] for asked in google.queries] == [True]
 
 
+def test_only_the_names_of_the_columns_cost_nothing(backend, connect, google):
+    """Google bills "LIMIT 0" as it does the whole table."""
+    google.answers["shop/queries"] = (
+        200,
+        {
+            "jobReference": {"projectId": "shop", "jobId": ""},
+            "schema": {"fields": [{"name": "user_id", "type": "STRING"}]},
+        },
+    )
+    names = "SELECT * FROM events LIMIT 0"
+    assert backend.execute_with_columns(connect(), names, None) == (["user_id"], [])
+    assert [asked.get("dryRun") for asked in google.queries] == [True]
+
+
 PEOPLE = {
     "tableReference": {"projectId": "shop", "datasetId": "sales", "tableId": "people"},
     "type": "TABLE",

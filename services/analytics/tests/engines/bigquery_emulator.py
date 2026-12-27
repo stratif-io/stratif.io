@@ -58,7 +58,8 @@ def stricter() -> Generator[None]:
     def plan_and_run(self, query):
         """A plan has no columns here: those of the query, for no row."""
         plan(self, query)
-        return self._client.query_and_wait(self._whole(f"{query} LIMIT 0", [])).schema
+        for_no_row = f"{query.removesuffix(' LIMIT 0')} LIMIT 0"
+        return self._client.query_and_wait(self._whole(for_no_row, [])).schema
 
     def whole_rows(self, table, columns, limit):
         """Every column comes, whatever was asked."""
