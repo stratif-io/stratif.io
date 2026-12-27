@@ -13,7 +13,7 @@ axes:
   virality: weak
   scale: large
   noise: moderate
-  daily_pattern: always_on
+  daily_pattern: evening_peak
   weekly_pattern: flat
   monthly_seasonality: flat
 

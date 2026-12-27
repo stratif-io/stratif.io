@@ -74,6 +74,18 @@ def test_weekdays_are_preserved(sample):
     assert shifted == original
 
 
+def test_people_sleep_at_night(sample):
+    """In one country, six hours are nearly empty, whatever the clock of the machine."""
+    with duckdb.connect(str(sample), read_only=True) as conn:
+        query = """
+            SELECT hour(timestamp), count(*) FROM events_seed
+            WHERE context ->> '$.country' = 'US' GROUP BY ALL
+        """
+        times = dict(conn.execute(query).fetchall())
+    hours = sorted(times.get(hour, 0) for hour in range(24))
+    assert sum(hours[:6]) < 0.2 * sum(hours[-6:])
+
+
 def test_an_existing_file_is_left_alone(tmp_path):
     path = tmp_path / "sample.duckdb"
     path.write_text("the user's own file")
