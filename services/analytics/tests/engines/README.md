@@ -27,6 +27,10 @@ a single engine.
   same people on every page.
 - `test_story.py`: what happened in a period, and that its numbers are those of the thread.
 - `test_loyalty.py`: on how many days people came, and since when they are away.
+- `test_breaks.py`: what goes wrong without anybody asking, hidden in a few events, and
+  that its numbers are those of the thread.
+- `test_breaks_are_fair.py`: what looks like it and is not: a holiday, a season, a habit,
+  an event that is sent twice, orders that are not loaded yet.
 - `test_properties.py`: events that lack a property, texts that are not numbers.
 - `analyses/`: each question of `analyses/standard/` on a small story, and the same
   answer on every engine.

@@ -1,0 +1,156 @@
+"""Since when a number is lower than it was, and whether it can be chance."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from math import log, sqrt
+
+from services.analytics.breaks.weeks import WEEK
+
+# Weeks at least before a fall. With fewer tries than this, a week is read with the next.
+BEFORE, TRIES = 4, 5
+# One week in this many can already have been as low: a few tries say little.
+EXCEPTION = 10
+# Standard deviations. Hundreds of groups are looked at, on every step: with fewer, chance
+# would find something in each application.
+CERTAIN = 5
+# Almost everybody ends some steps. A part of them can still fail by chance.
+LEAST_SPREAD = 0.25
+# Two shares, before a day and since, say the days much better than a single one. Each
+# day is tried: the best of a hundred always says them a little better.
+CLEAR = 8
+
+# How many times people started, and ended, each day.
+Days = Mapping[date, tuple[int, int]]
+
+
+@dataclass(frozen=True)
+class Fall:
+    week: int
+    # In standard deviations.
+    strength: float
+
+
+def fall_of(
+    started: Sequence[int], ended: Sequence[int], usual: Sequence[float], *, less: float
+) -> Fall | None:
+    """The week from which people end fewer of the things that they start, until now.
+
+    ``usual`` is the share that the others end, each week: what moves for everybody says
+    nothing of some people. A week when nobody else tries says nothing either. There is no
+    fall when they still end more than ``less`` of what is expected.
+    """
+    parts = _parts(started, ended, usual)
+    falls = [_from(parts[:at], parts[at:], less) for at in range(BEFORE, len(parts))]
+    best = max(filter(None, falls), key=lambda fall: fall.strength, default=None)
+    return best if best and best.strength >= CERTAIN else None
+
+
+@dataclass(frozen=True)
+class _Part:
+    """A week, or a few of them when people do not try much."""
+
+    week: int
+    tries: int
+    done: int
+    # How many they would end with the share of the others.
+    would: float
+
+    @property
+    def level(self) -> float:
+        return self.done / self.would
+
+    def __add__(self, other: "_Part") -> "_Part":
+        return _Part(
+            self.week,
+            self.tries + other.tries,
+            self.done + other.done,
+            self.would + other.would,
+        )
+
+
+def _parts(
+    started: Sequence[int], ended: Sequence[int], usual: Sequence[float]
+) -> list[_Part]:
+    parts: list[_Part] = []
+    for week, (tries, done, share) in enumerate(
+        zip(started, ended, usual, strict=True)
+    ):
+        if not share:
+            continue
+        part = _Part(week, tries, done, tries * share)
+        if parts and parts[-1].tries < TRIES:
+            parts[-1] += part
+        else:
+            parts.append(part)
+    if len(parts) > 1 and parts[-1].tries < TRIES:
+        last = parts.pop()
+        parts[-1] += last
+    return parts if parts and parts[0].tries >= TRIES else []
+
+
+def _from(before: Sequence[_Part], since: Sequence[_Part], less: float) -> Fall | None:
+    levels = sorted(part.level for part in before)
+    if max(part.level for part in since) >= levels[len(levels) // EXCEPTION]:
+        return None
+    past, now = sum(before[1:], before[0]), sum(since[1:], since[0])
+    expected = past.level * now.would
+    if now.done > less * expected:
+        return None
+    spread = expected * max(1 - expected / now.tries, LEAST_SPREAD)
+    # What was usual is not known for sure either.
+    spread *= 1 + expected / past.done
+    return Fall(now.week, (expected - now.done) / sqrt(spread + 0.5))
+
+
+def day_of_fall(days: Days, *, less: float) -> date | None:
+    """The day that separates best the days when people ended it from those since.
+
+    There is none when they still end more than ``less`` of what they did, or when a
+    single share says it as well.
+    """
+    known = min(days) + BEFORE * WEEK
+    cuts = [cut for cut in _cuts(days) if cut.day >= known]
+    falls = [cut for cut in cuts if cut.since <= less * cut.before]
+    best = max(falls, key=lambda cut: cut.gain, default=None)
+    return best.day if best and best.gain >= CLEAR else None
+
+
+def is_over(days: Days, since: date, *, less: float) -> bool:
+    """Whether another day separates them later: people end it again since then."""
+    before = [counts for day, counts in days.items() if day < since]
+    usual = sum(done for _, done in before) / sum(tries for tries, _ in before)
+    later = _cuts({day: counts for day, counts in days.items() if day >= since})
+    return any(cut.since > less * usual and cut.gain >= CLEAR for cut in later)
+
+
+@dataclass(frozen=True)
+class _Cut:
+    """A day, the share that people end before it, and since."""
+
+    day: date
+    before: float
+    since: float
+    # How much better these two say the days than a single share.
+    gain: float
+
+
+def _cuts(days: Days) -> list[_Cut]:
+    started = sum(tries for tries, _ in days.values())
+    ended = sum(done for _, done in days.values())
+    alone = _fits(ended, started)
+    tries = done = 0
+    cuts = []
+    for day in sorted(days):
+        if tries and tries < started:
+            left, rest = started - tries, ended - done
+            gain = _fits(done, tries) + _fits(rest, left) - alone
+            cuts.append(_Cut(day, done / tries, rest / left, gain))
+        tries, done = tries + days[day][0], done + days[day][1]
+    return cuts
+
+
+def _fits(done: int, tries: int) -> float:
+    """How well a single share explains these tries: the logarithm of their likelihood."""
+    share = min(max(done / tries, 1e-6), 1 - 1e-6)
+    return done * log(share) + (tries - done) * log(1 - share)

@@ -49,6 +49,7 @@ services/analytics/         The API
   backends/<engine>/        Everything specific to a database engine
   discovery/                Finds the events of a database. `known/`: the tools we know
   analyses/standard/        One file per question: its words, its query, its answer
+  breaks/                   Finds what goes wrong, without a question. `search.py` first
   product_db/               Connections and settings, in SQLite or PostgreSQL
   tests/engines/            The same questions to every engine, see its README
 services/event_simulator/   Sample data and `uv run seed`

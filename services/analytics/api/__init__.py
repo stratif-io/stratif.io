@@ -1,6 +1,7 @@
 """API package for stratif.io Analytics."""
 
 from .analyses import router as analyses_router
+from .breaks import router as breaks_router
 from .connections import router as connections_router
 from .conversion import router as conversion_router
 from .events import router as events_router
@@ -18,6 +19,7 @@ from .thread import router as thread_router
 
 __all__ = [
     "analyses_router",
+    "breaks_router",
     "events_router",
     "retention_router",
     "paths_router",

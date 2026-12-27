@@ -49,6 +49,8 @@ _PERSONAL = re.compile(
     r"|mail|phone|mobile|address|street|birth|passw|secret|token|hash"
     r"|(^|_)(ip|iban|nom|prenom|adresse)(_|$)"
 )
+# Several people share it in a product for companies: it is then the name of theirs.
+_CLIENT = re.compile(r"^(customer|client|account)_?name$|^nom_(client|compte)$")
 _NOT_COUNTED = re.compile(
     r"(^|[^a-z])(test|staff|admin|internal|employee|bot|robot|demo|fake|qa|interne)"
     r"s?([^a-z]|$)",
@@ -130,6 +132,10 @@ def is_amount(column: str) -> bool:
 
 def is_personal(column: str) -> bool:
     return bool(_PERSONAL.search("_".join(words(column))))
+
+
+def is_client_name(column: str) -> bool:
+    return bool(_CLIENT.search("_".join(words(column))))
 
 
 def is_not_counted(text: str) -> bool:
