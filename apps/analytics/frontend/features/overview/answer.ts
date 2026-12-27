@@ -2,8 +2,8 @@ import {
   bucketNames,
   bucketOf,
   buckets,
-  bucketsBetween,
   cutEnds,
+  filled,
   openEnds,
   sameMoment,
 } from '@/lib/buckets'
@@ -76,11 +76,7 @@ interface CurveInput {
 /** One number per unit, and the same moments of the period before. */
 export function curveOf({ rows, before, unit, period, today }: CurveInput) {
   const known = rows.map(({ date }) => bucketOf(date, unit)).sort()
-  const names = period
-    ? buckets(period, unit)
-    : known.length
-      ? bucketsBetween(known[0], known[known.length - 1], unit)
-      : []
+  const names = period ? buckets(period, unit) : filled(known, unit)
   const values = byUnit(rows, unit)
   return {
     /** The first day of each one. */

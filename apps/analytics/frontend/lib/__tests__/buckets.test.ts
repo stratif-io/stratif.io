@@ -6,6 +6,7 @@ import {
   bucketOf,
   buckets,
   cutEnds,
+  filled,
   rangeBetween,
   sameMoment,
 } from '../buckets'
@@ -36,6 +37,22 @@ describe('buckets', () => {
   it('gives 24 hours to the day the clocks change', () => {
     const hours = buckets(period('2026-03-29', '2026-03-29'), 'hour')
     expect([hours.length, hours[2]]).toEqual([24, '2026-03-29T02'])
+  })
+})
+
+describe('filled', () => {
+  it('adds the days when nothing happened', () => {
+    expect(filled(['2026-12-21', '2026-12-23'], 'day')).toEqual([
+      '2026-12-21',
+      '2026-12-22',
+      '2026-12-23',
+    ])
+    expect(filled([], 'day')).toEqual([])
+  })
+
+  it('adds none when a date is wrong: there would be millions of them', () => {
+    const known = ['2026-12-21', '2026-12-23', '9999-12-31']
+    expect(filled(known, 'day')).toEqual(known)
   })
 })
 

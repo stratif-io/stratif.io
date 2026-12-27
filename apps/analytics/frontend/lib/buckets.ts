@@ -87,6 +87,21 @@ export function bucketsBetween(first: string, last: string, unit: Granularity): 
   return names
 }
 
+/** Fifty years of days: more than a page can draw. */
+const MOST = 20_000
+
+/**
+ * From the first of these units to the last one, with those where nothing happened. A date can be
+ * wrong: with one in the year 9999, only those that are known, and not millions of empty ones.
+ */
+export function filled(known: string[], unit: Granularity): string[] {
+  if (known.length === 0) return []
+  const [first, last] = [known[0], known[known.length - 1]]
+  const start = timeOf(first)
+  const isTooMany = (timeOf(last) - start) / (next(start, unit) - start) > MOST
+  return isTooMany ? known : bucketsBetween(first, last, unit)
+}
+
 /** The unit that comes just after this one. */
 export function bucketAfter(bucket: string, unit: Granularity): string {
   return nameOf(next(timeOf(bucket), unit), unit)

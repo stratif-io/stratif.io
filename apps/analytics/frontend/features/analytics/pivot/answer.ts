@@ -1,5 +1,5 @@
 import { count, type IconName } from '@stratif-io/design-system'
-import { COLUMN, bucketNames, bucketOf, buckets, bucketsBetween, partOf } from '@/lib/buckets'
+import { COLUMN, bucketNames, bucketOf, buckets, filled, partOf } from '@/lib/buckets'
 import { valueName, type Property } from '@/lib/conditions'
 import { iconOf } from '@/lib/icons'
 import type { Period } from '@/lib/period'
@@ -82,7 +82,7 @@ function whole(
   const unit = first && UNITS[first.name]
   if (!unit || others.length > 0 || rows.length === 0 || rows.length >= most) return rows
   const known = rows.map((row) => bucketOf(row[first.name], unit)).sort()
-  const all = period ? buckets(period, unit) : bucketsBetween(known[0], known.at(-1)!, unit)
+  const all = period ? buckets(period, unit) : filled(known, unit)
   if (all.length > most) return rows
   const nothing = Object.fromEntries(
     measures.map(({ column, isLevel }) => [column, isLevel ? null : 0])

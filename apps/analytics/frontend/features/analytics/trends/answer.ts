@@ -4,8 +4,8 @@ import {
   bucketNames,
   bucketOf,
   buckets,
-  bucketsBetween,
   cutEnds,
+  filled,
   openEnds,
   partOf,
 } from '@/lib/buckets'
@@ -60,9 +60,7 @@ export function trendOf(input: TrendInput) {
   const known = [...new Set(parts.map((row) => bucketOf(row[COLUMN[unit]], unit)))].sort()
   const names = period
     ? [...new Set([...buckets(period, unit), ...known])].sort()
-    : known.length
-      ? bucketsBetween(known[0], known[known.length - 1], unit)
-      : []
+    : filled(known, unit)
   const { labels, ticks } = bucketNames(names, unit)
   const open = period ? cutEnds(period, unit, now) : openEnds(names, unit, now)
 
