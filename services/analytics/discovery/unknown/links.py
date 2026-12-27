@@ -107,13 +107,15 @@ class Links:
         return None
 
     def _declared(self, name: str) -> Iterator[Link]:
-        """What the foreign keys say, of the columns that can be read."""
+        """What the foreign keys say."""
         table = self._tables.table(name, "t")
         for column, (target, key) in table.info.links.items():
             link = Link(column.lower(), last_name(target), key.lower())
             if link.column not in table or link.table not in self._tables:
                 continue
-            if link.key in self._tables.table(link.table, "t"):
+            other = self._tables.table(link.table, "o")
+            # Another schema can have a table of the same name.
+            if other.info.name.lower() == target.lower() and link.key in other:
                 yield link
 
     def _said_in(self, name: str) -> Iterator[Link]:

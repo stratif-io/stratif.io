@@ -83,11 +83,11 @@ def test_nobody_did_what_a_loader_did(questions):
 
 
 class Restricted(DuckDBBackend):
-    """As a role of PostgreSQL that has no right to one of the columns."""
+    """A database that gives an error for one of the columns."""
 
     def execute(self, conn, query, params):
         if '"customer_id"' in query:
-            raise duckdb.PermissionException("permission denied")
+            raise duckdb.ConversionException("it makes no text")
         return super().execute(conn, query, params)
 
 

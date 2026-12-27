@@ -202,3 +202,25 @@ def test_what_is_nested_is_read_beside_another_table(api, filled, engine):
     rows = api.get("/api/pivot", params={"connection_id": connection, **asked}).json()
     people = {row["device"]: row["unique_users"] for row in rows["data"]}
     assert people == {"phone": 1, "laptop": 1, None: 1}
+
+
+TWO_SCHEMAS = """
+    CREATE SCHEMA auth;
+    CREATE TABLE auth.accounts (uid INTEGER PRIMARY KEY);
+    CREATE TABLE accounts (id INTEGER PRIMARY KEY, created_at TIMESTAMP);
+    CREATE TABLE orders (
+        account_id INTEGER REFERENCES auth.accounts (uid), paid_at TIMESTAMP);
+    INSERT INTO auth.accounts VALUES (1), (2);
+    INSERT INTO accounts VALUES (1, '2026-01-01'), (2, '2026-01-02');
+    INSERT INTO orders VALUES (1, '2026-01-03'), (2, '2026-01-04')
+"""
+
+
+@pytest.mark.xdist_group("postgresql")
+def test_a_key_leads_to_a_table_of_the_same_name_in_another_schema(api, filled):
+    """The other engines keep no key between two schemas, or our imitation does not."""
+    accounts = filled("postgresql", TWO_SCHEMAS)
+    found = api.post(f"/api/connections/{accounts}/discover", json={})
+    assert found.status_code == 200, found.text
+    actions = {one["name"] for one in found.json()["preview"]["actions"]}
+    assert actions == {"account created", "order paid"}
