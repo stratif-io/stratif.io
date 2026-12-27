@@ -4,6 +4,7 @@ import { cn } from "../../lib/utils";
 import { Segmented } from "./segmented";
 import { Skeleton } from "./skeleton";
 
+const LAST = /\S.{0,7}$/su; // letters: the arrow of a link never starts a line alone
 const VIEWS = { chart: "Chart", table: "Table", sql: "SQL" } as const;
 export type View = keyof typeof VIEWS;
 
@@ -35,6 +36,7 @@ export function Answer({
   old = false,
 }: AnswerProps) {
   const fade = cn("transition-opacity duration-200", old && "opacity-40");
+  const last = next?.label.match(LAST)?.[0] ?? "";
   return (
     <div className="mt-[18px] max-desk:mt-3.5">
       <div className="flex items-end justify-between gap-6 max-tablet:block">
@@ -83,12 +85,14 @@ export function Answer({
               onClick={next.onSelect}
               className="text-left font-semibold text-foreground underline decoration-mark decoration-[1.5px] underline-offset-[5px] transition-colors hover:decoration-foreground max-desk:py-1.5"
             >
-              {next.label}
-              {/* It takes no room, so that it never starts a line alone. */}
-              <ArrowRight
-                aria-hidden="true"
-                className="-mr-[18px] ml-1 inline size-3.5 align-[-2px]"
-              />
+              {next.label.slice(0, next.label.length - last.length)}
+              <span className="whitespace-nowrap">
+                {last}
+                <ArrowRight
+                  aria-hidden="true"
+                  className="ml-1 inline size-3.5 align-[-2px]"
+                />
+              </span>
             </button>
           )}
         </p>

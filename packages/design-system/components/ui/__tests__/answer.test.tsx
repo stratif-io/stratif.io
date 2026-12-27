@@ -26,6 +26,20 @@ describe("Answer", () => {
     expect(onSelect).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["See that week day by day", "y by day"],
+    ["See them week by week", "by week"],
+    ["See their ways to “an_event_with_a_very_long_name”", "ng_name”"],
+    ["Again", "Again"],
+  ])("keeps the arrow of a link with its last letters: %s", (label, end) => {
+    const next = { label, onSelect: vi.fn() };
+    const { container } = render(<Answer title="7,520 people" next={next} />);
+    const last = container.querySelector("svg")?.parentElement;
+    expect(last?.textContent).toBe(end);
+    expect(last).toHaveClass("whitespace-nowrap");
+    expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+  });
+
   it("can be read in several ways", async () => {
     const onView = vi.fn();
     render(

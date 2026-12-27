@@ -43,6 +43,11 @@ describe("WordMenu", () => {
     expect(word().parentElement).toHaveClass("whitespace-nowrap");
   });
 
+  it("breaks a word that is longer than the line, not the page", () => {
+    menu({ word: "https://shop.example/a/very/long/address" });
+    expect(word()).toHaveClass("wrap-anywhere");
+  });
+
   it("offers the other words, each with its number", async () => {
     const { user } = menu();
     await user.click(word());

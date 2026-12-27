@@ -89,6 +89,11 @@ describe("Flow", () => {
         "Invited teammate200500 stopped29% of the step before",
       ]);
     });
+
+    it("breaks a name that is longer than the page", () => {
+      render(<Flow steps={STEPS} worst={2} />);
+      expect(screen.getByText("Signed up")).toHaveClass("wrap-anywhere");
+    });
   });
 });
 

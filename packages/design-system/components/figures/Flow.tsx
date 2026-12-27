@@ -126,7 +126,7 @@ function StepList({ steps, worst, onSelect }: Drawn) {
       {steps.map((step, k) => (
         <li key={k}>
           <p className="flex items-baseline justify-between gap-4 text-base font-semibold">
-            <span>{step.name}</span>
+            <span className="min-w-0 wrap-anywhere">{step.name}</span>
             <b className="type-number !text-2xl">
               <Reached {...{ steps, k, onSelect }} />
             </b>
