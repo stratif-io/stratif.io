@@ -70,6 +70,46 @@ def test_there_is_a_way_when_nothing_is_done_only_once():
     assert way_through(seen(events, before)) == ["open", "play"]
 
 
+def test_what_always_follows_is_no_step():
+    """Each order has its invoice: nobody can be lost there, and nothing is learnt."""
+    events = {
+        **{"product viewed": (5200, 12_000), "cart started": (600, 740)},
+        **{"order confirmed": (540, 800), "invoice issued": (536, 780)},
+    }
+    before = {
+        **{
+            ("product viewed", "cart started"): 300,
+            ("cart started", "order confirmed"): 350,
+        },
+        **{
+            ("product viewed", "order confirmed"): 165,
+            ("product viewed", "invoice issued"): 164,
+        },
+        **{
+            ("cart started", "invoice issued"): 348,
+            ("order confirmed", "invoice issued"): 536,
+        },
+    }
+    assert way_through(seen(events, before)) == [
+        "product viewed",
+        "cart started",
+        "order confirmed",
+    ]
+
+
+def test_what_always_follows_is_better_than_no_way():
+    events = {"order": (300, 300), "invoice": (300, 300)}
+    before = {("order", "invoice"): 300}
+    assert way_through(seen(events, before)) == ["order", "invoice"]
+
+
+def test_what_always_follows_is_a_step_when_there_are_only_two():
+    """Everybody who opens the game plays: it still says what they do before they buy."""
+    events = {"open": (900, 9000), "play": (890, 8000), "buy": (250, 600)}
+    before = {("open", "play"): 890, ("open", "buy"): 250, ("play", "buy"): 250}
+    assert way_through(seen(events, before)) == ["open", "play", "buy"]
+
+
 def test_two_events_that_nobody_does_one_after_the_other_make_no_way():
     events = {"open": (500, 5000), "close": (400, 400)}
     assert way_through(seen(events, {})) == []

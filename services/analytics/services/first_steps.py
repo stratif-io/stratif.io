@@ -8,6 +8,7 @@ STEPS = 4
 EVENTS = 25  # the most common ones: the others make no way
 PEOPLE = 20_000  # enough to know what comes before what
 SHARE = 0.05  # of the people of a step, who come from the one before
+ALWAYS = 0.95  # of them: an invoice follows its order, and this step says nothing
 ONCE = 2  # times for each person: more often than that, it marks no progress
 # To undo something, or to fail, is nowhere to lead people.
 UNDONE = re.compile(
@@ -72,6 +73,15 @@ def way_through(rows: list[tuple]) -> list[str]:
         enough = SHARE * max(people[a, a], people[b, b])
         return comes_first(a, b) and people[a, b] >= enough
 
+    def is_an_echo(event: str) -> bool:
+        """Everybody who did another one did it next, and nobody else."""
+        return any(
+            comes_first(one, event)
+            and people[one, event]
+            >= ALWAYS * max(people[one, one], people[event, event])
+            for one in each
+        )
+
     def way(events: list[str]) -> list[str]:
         once = [event for event in events if each[event] < ONCE] or events
         steps = [max(once, key=lambda event: people[event, event])] if once else []
@@ -89,4 +99,7 @@ def way_through(rows: list[tuple]) -> list[str]:
     rarest = sorted(each, key=lambda event: (each[event], -people[event, event], event))
     goals = [event for event in rarest if not UNDONE.search(event)]
     # Again and again: an order is rare among visitors, not among those with a cart.
-    return way(goals * STEPS) or way(rarest * STEPS)
+    telling = way([event for event in goals if not is_an_echo(event)] * STEPS)
+    if len(telling) > 2:
+        return telling
+    return way(sorted(goals * STEPS, key=is_an_echo)) or way(rarest * STEPS)
