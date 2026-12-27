@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { withCondition, type Filters } from '@/lib/conditions'
-import { openThread, sewOn } from '@/lib/people'
+import { openThread, peopleOf, sewOn, writePeople } from '@/lib/people'
 import { writeThread } from '@/lib/thread'
 import type { DateRange, Stitch } from '@/types'
 import { useAsk } from './useAsk'
@@ -29,6 +29,8 @@ export function useFollow({ every = false } = {}) {
       sewIn: (range: DateRange, ...stitches: Stitch[]) => sewWhere(range, {}, ...stitches),
       /** The same, where more conditions are true. */
       sewWhere,
+      /** The same people, for the address of another page. */
+      peopleWho: (...stitches: Stitch[]) => writePeople(peopleOf(page, stitches)),
     }
   }, [ask, every, range, filters, people])
 }

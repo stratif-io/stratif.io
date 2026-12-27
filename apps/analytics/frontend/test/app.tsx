@@ -1,9 +1,9 @@
 import { TooltipProvider } from '@stratif-io/design-system'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { vi } from 'vitest'
 import { useUrlSync } from '@/hooks'
 import { useAppStore } from '@/stores'
@@ -162,9 +162,11 @@ export function openAt(address: string, page: ReactNode, answers: Record<string,
   )
 
   let here = ''
+  let go: ReturnType<typeof useNavigate>
   function Address() {
     const { pathname, search } = useLocation()
     here = pathname + search
+    go = useNavigate()
     return null
   }
   const { unmount } = render(
@@ -185,6 +187,8 @@ export function openAt(address: string, page: ReactNode, answers: Record<string,
     /** The words of the address. */
     words: () => Object.fromEntries(new URL(here, 'http://localhost').searchParams),
     path: () => here.split('?')[0],
+    /** The button of the browser. */
+    back: () => act(() => void go(-1)),
     /** What the server was asked, the last question first. */
     asked: (path: string) =>
       questions

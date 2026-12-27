@@ -3,6 +3,13 @@
 export const count = (value: number) =>
   Math.round(value).toLocaleString("en-US");
 
+const SHORT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+/** "890K", "6.5M": where there is no room for the whole number. */
+export const short = (value: number) => SHORT.format(value);
+
 /** "1 person", "2,014 people". */
 export const inPeople = (number: number) =>
   number === 1 ? "1 person" : `${count(number)} people`;

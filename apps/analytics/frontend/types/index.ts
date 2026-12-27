@@ -92,13 +92,33 @@ export interface FunnelStepData {
   overall_conversion_rate: number
   dropoff_rate: number
   dropoff_users: number
+  /** People can go without it from the step before to the next one: these did it on the way. */
+  optional?: boolean
+  /** How many of them got to the next one. */
+  went_on?: number
 }
 
+/** How far some people go. */
+export interface FunnelGoing {
+  /** How many did each step. */
+  users: number[]
+  /** At the place of a step that people can skip, how many did it and then the next one. */
+  went_on?: (number | null)[]
+}
+/** The people whose first step says the same of them. */
+export interface FunnelGroup extends FunnelGoing {
+  value: string | null
+}
 export interface PathFunnelResponse {
   sql?: string | string[]
   events: string[]
   total_steps: number
   data: FunnelStepData[]
+  /** By a property: the biggest groups first, then how far the people of the others go. */
+  groups?: FunnelGroup[]
+  others?: ({ groups: number } & FunnelGoing) | null
+  /** What sets a group apart, the most certain first: from a step to another. The first is 1. */
+  apart?: { group: string | null; from_step: number; to_step: number }[]
 }
 
 export interface DimensionOption {
@@ -402,9 +422,20 @@ export interface QueryStudioResponse {
  * who came in these days… `not` keeps the others.
  */
 export type Stitch = { not?: boolean } & (
-  | { did: string }
-  /** `null`: nobody has said it. With an `event`, it is what this event had. */
-  | { is: string; value: string | null; event?: string }
+  | {
+      did: string
+      /** They had not done this other one yet, after the last step of the thread. */
+      before?: string
+    }
+  | {
+      is: string
+      /** `null`: nobody has said it. */
+      value: string | null
+      /** It is what this event had. */
+      event?: string
+      /** It is what the last step of the thread had, that time. */
+      step?: true
+    }
   /** Both days are in it. With `not`, they can be the days without an `event`. */
   | { from: string; to: string; event?: string }
   /** Nothing else after the last event of the thread. */

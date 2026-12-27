@@ -99,6 +99,35 @@ describe('the sentence under each number', () => {
     )
   })
 
+  it.each([
+    [iceland, 'of them did it in Iceland the first time'],
+    [without(iceland), 'of them did not do it in Iceland the first time'],
+    [{ is: 'country', value: null }, 'of them did it with no known country the first time'],
+  ] satisfies [Stitch, string][])('says how the last step was: %j', (stitch, words) => {
+    expect(said({ did: 'signup' }, { ...stitch, step: true } as Stitch)).toBe(words)
+  })
+
+  it('names a step and how it was in one go', () => {
+    const there: Stitch = { ...iceland, step: true }
+    expect(said(demo, there)).toBe('of them saw it in Iceland the first time')
+    expect(title([{ did: 'signup' }, there, demo], [90, 40, 9, 3], about)).toBe(
+      '3 of the 9 people who did “signup” in Iceland the first time then saw demo.example.com/dashboard'
+    )
+    // An address can say anything: the server refuses it, and the page still has words.
+    expect(said(there)).toMatch(/in Iceland the first time$/)
+  })
+
+  it('says what came before something else', () => {
+    const refused: Stitch = { did: 'refused', before: 'paid' }
+    expect(said(demo, refused)).toBe('of them then did “refused” before any “paid”')
+    expect(said(demo, without(refused))).toBe('of them did not do “refused” before “paid”')
+    const again: Stitch = { did: 'signup', before: 'paid' }
+    expect(said({ did: 'signup' }, again)).toBe('of them then did it again before any “paid”')
+    expect(said({ did: 'signup' }, without(again))).toBe(
+      'of them did not do it again before “paid”'
+    )
+  })
+
   it('says what comes after', () => {
     expect(said(demo, trends)).toBe('of them then saw demo.example.com/trends')
     expect(said(demo, without(trends))).toBe(
@@ -220,6 +249,16 @@ describe('the sentence of the page', () => {
       '1 of the 500 people who came in May was in Iceland'
     )
     expect(title([may], [3000, 0], about)).toBe('None of the 3,000 people came in May')
+  })
+
+  it('does not count twice a person who is alone', () => {
+    const thread: Stitch[] = [{ did: 'signup' }, iceland]
+    expect(title(thread, [3000, 1, 1], about)).toBe(
+      'The only person who did “signup” was in Iceland'
+    )
+    expect(title(thread, [3000, 1, 0], about)).toBe(
+      'The only person who did “signup” was not in Iceland'
+    )
   })
 })
 

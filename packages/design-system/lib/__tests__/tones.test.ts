@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LOGOS } from "../icon-files";
-import { colourAt, colourOf, heat, tone, toneAt } from "../tones";
+import { colourAt, colourOf, distinct, heat, tone, toneAt } from "../tones";
 
 describe("toneAt", () => {
   it("goes from the deepest tone to the lightest", () => {
@@ -56,6 +56,32 @@ describe("colourOf", () => {
 
   it("has nothing for a flag: too many are blue or red", () => {
     expect([colourOf("flags/fr"), colourOf()]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("distinct", () => {
+  const share = (fill: string) => Number(/(\d+)%/.exec(fill)?.[1] ?? 100) / 100;
+
+  it("keeps the colours that are alone", () => {
+    expect(distinct(["red", "green"])).toEqual(["red", "green"]);
+  });
+
+  it("makes a colour lighter each time it comes back", () => {
+    const [ink, green, second, third] = distinct([
+      "ink",
+      "green",
+      "ink",
+      "ink",
+    ]);
+    expect([ink, green]).toEqual(["ink", "green"]);
+    expect(second).toBe("color-mix(in oklab, ink 60%, hsl(var(--background)))");
+    expect(share(third)).toBeLessThan(share(second));
+  });
+
+  it("never makes it so light that nobody sees it", () => {
+    const shares = distinct(Array<string>(6).fill("grey")).map(share);
+    expect(new Set(shares).size).toBe(6);
+    expect(Math.min(...shares)).toBeGreaterThanOrEqual(0.29);
   });
 });
 

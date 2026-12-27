@@ -32,6 +32,14 @@ export interface WordOption {
   group?: string;
 }
 
+/** Something else to do, at the bottom of a menu: "Remove this step". */
+export interface WordAction {
+  label: string;
+  /** For what is true or not: "People can skip it". */
+  isOn?: boolean;
+  onSelect: () => void;
+}
+
 interface WordPopoverProps {
   /** What the word stands for: "Country". */
   name: string;
@@ -99,8 +107,7 @@ export interface WordMenuProps {
   open?: boolean;
   /** Somebody else does the search, and changes the options. */
   onSearch?: (query: string) => void;
-  /** Something else to do, at the bottom: "Remove this step". */
-  last?: { label: string; onSelect: () => void };
+  last?: WordAction[];
 }
 
 const MANY = 8; // from here on, searching is faster than reading
@@ -130,7 +137,7 @@ export function WordOptions({
   loading = false,
   open = false,
   onSearch,
-  last,
+  last = [],
   close,
 }: WordOptionsProps) {
   const isOn = (value: string) =>
@@ -242,19 +249,28 @@ export function WordOptions({
           </CommandGroup>
         ))}
       </CommandList>
-      {last && (
-        <button
-          type="button"
-          onClick={() => {
-            last.onSelect();
-            close();
-          }}
-          onKeyDown={keepPress}
-          className="mx-1.5 mb-1.5 flex min-h-[34px] items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-desk:min-h-11"
-        >
-          <X className="size-4" aria-hidden="true" />
-          {last.label}
-        </button>
+      {last.length > 0 && (
+        <div className="mx-1.5 mb-1.5 grid" onKeyDown={keepPress}>
+          {last.map(({ label, isOn, onSelect }) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={isOn}
+              onClick={() => {
+                onSelect();
+                close();
+              }}
+              className="flex min-h-[34px] items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-desk:min-h-11"
+            >
+              {isOn === undefined ? (
+                <X className="size-4" aria-hidden="true" />
+              ) : (
+                <Tick on={isOn} />
+              )}
+              {label}
+            </button>
+          ))}
+        </div>
       )}
     </Command>
   );
@@ -285,16 +301,22 @@ function Box({
       }}
       className="-my-2 -ml-2.5 grid shrink-0 cursor-pointer place-items-center py-2 pl-2.5"
     >
-      <span
-        className={cn(
-          "grid size-4 place-items-center rounded-[4px] border-[1.5px] transition-colors",
-          on
-            ? "border-foreground bg-foreground text-background"
-            : "border-mark hover:border-foreground",
-        )}
-      >
-        {on && <Check className="size-3" strokeWidth={3} aria-hidden="true" />}
-      </span>
+      <Tick on={on} />
+    </span>
+  );
+}
+
+function Tick({ on }: { on: boolean }) {
+  return (
+    <span
+      className={cn(
+        "grid size-4 place-items-center rounded-[4px] border-[1.5px] transition-colors",
+        on
+          ? "border-foreground bg-foreground text-background"
+          : "border-mark hover:border-foreground",
+      )}
+    >
+      {on && <Check className="size-3" strokeWidth={3} aria-hidden="true" />}
     </span>
   );
 }

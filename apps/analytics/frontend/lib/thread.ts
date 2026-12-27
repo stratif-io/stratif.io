@@ -47,6 +47,14 @@ const stepsOf = (thread: Stitch[]) =>
     .map(({ did }) => did)
 const hasPath = (thread: Stitch[]) => stepsOf(thread).length > 0
 
+/** What can be said of an event: where, when, on how many days. */
+type Told = Extract<Stitch, { event?: string }>
+const isTold = (stitch: Stitch): stitch is Told =>
+  'is' in stitch || 'from' in stitch || 'days' in stitch
+/** The event that it is said of: the last step of the thread, or one that it names. */
+const eventOf = (stitch: Told, steps: string[] = []) =>
+  'step' in stitch && stitch.step ? steps.at(-1) : stitch.event
+
 /** After other events, a new one has to come later: it leaves out those who only did it before. */
 export const isLater = (thread: Stitch[], next: Stitch[]) =>
   hasPath(thread) && !next.some(isPeriod) && next.some((stitch) => 'did' in stitch)
@@ -70,21 +78,26 @@ function verb(
 ): string {
   const { not } = stitch
   if ('did' in stitch) {
+    const { before } = stitch
     const what = did(stitch.did, not, stitch.did === named)
     if (!steps.length) return what
-    if (steps.includes(stitch.did)) return `${not ? '' : 'then '}${what} again${not ? by : ''}`
+    const again = steps.includes(stitch.did) ? ' again' : ''
+    // "Before any": some of them never did the other one.
+    if (before)
+      return `${not ? '' : 'then '}${what}${again} before ${not ? '' : 'any '}${eventName(before)}`
+    if (again) return `${not ? '' : 'then '}${what}${again}${not ? by : ''}`
     return not ? `${what}${by || ' afterwards'}` : `then ${what}`
   }
   if ('analysis' in stitch) {
     const are = saidBehind(stitch, about)
     return not ? `${one ? 'was' : 'were'} not among those who ${are}` : are
   }
-  if ('is' in stitch && !stitch.event)
+  if ('is' in stitch && !stitch.event && !stitch.step)
     return being(stitch, propertyNamed(stitch.is, about.properties), one)
-  if ('is' in stitch || 'from' in stitch || 'days' in stitch) {
+  if (isTold(stitch)) {
     // "On 6 days or less" says already that it is not on 7 days.
     const isNot = not && !('days' in stitch)
-    const { event } = stitch
+    const event = eventOf(stitch, steps)
     const came = isNot ? 'did not come' : 'came'
     return `${event ? did(event, isNot, event === named) : came} ${how(stitch, about)}`
   }
@@ -99,9 +112,12 @@ function verb(
   return not ? 'did more than one thing' : 'did a single thing'
 }
 
-/** "in Iceland", "in May", "on 7 days or more": it goes after "came", or "did “signup”". */
-function how(stitch: Extract<Stitch, { event?: string }>, about: About): string {
-  if ('is' in stitch) return having(propertyNamed(stitch.is, about.properties), stitch.value)
+/** "in Iceland", "in May", "on 7 days or more": it goes after "came", or after "did “signup”". */
+function how(stitch: Told, about: About): string {
+  if ('is' in stitch) {
+    const words = having(propertyNamed(stitch.is, about.properties), stitch.value)
+    return stitch.step ? `${words} the first time` : words
+  }
   if ('from' in stitch) {
     const { before, words } = daysOf(stitch, about.now)
     return `${before} ${words}`.trim()
@@ -178,11 +194,12 @@ export function verbs(thread: Stitch[], about: About): string[] {
   const said: string[] = []
   thread.forEach((stitch, i) => {
     const last = thread[i - 1]
-    const event = 'event' in stitch && !stitch.not && stitch.event
+    const before = around(thread.slice(0, i))
+    const did = last && isStep(last) && last.did
     // Who did it in Iceland did it: it is said once.
-    if (event && last && isStep(last) && last.did === event)
+    if (did && !stitch.not && isTold(stitch) && eventOf(stitch, before.steps) === did)
       said.push(`${said.pop()} ${how(stitch, about)}`)
-    else said.push(verb(stitch, about, around(thread.slice(0, i))))
+    else said.push(verb(stitch, about, before))
   })
   return said
 }
@@ -220,10 +237,12 @@ export function title(
     return `${people(last)} came, and ${back ? count(back.people) : 'none'} of them ${again}`
   }
   const before = thread.slice(0, -1)
-  const who = saidWho(before, about)
-  const all = `the ${people(above)}${who && ` who ${who}`}`
-  const what = verb(stitch, about, { ...since(before, about), one: last === 1 })
-  return `${last ? count(last) : 'None'} of ${all} ${what}`
+  const said = (stitch: Stitch, one: boolean) =>
+    verb(stitch, about, { ...since(before, about), one })
+  const did = saidWho(before, about)
+  const who = did && ` who ${did}`
+  if (above === 1) return `The only person${who} ${said(last ? stitch : opposite(stitch), true)}`
+  return `${last ? count(last) : 'None'} of the ${people(above)}${who} ${said(stitch, last === 1)}`
 }
 
 /**

@@ -6,7 +6,8 @@ import { useAnalyses } from '@/features/analyses/hooks/useAnalyses'
 import { useAnalysis } from '@/features/analyses/hooks/useAnalysis'
 import { analysisPath } from '@/features/analyses/path'
 import { useFunnel } from '@/features/analytics/funnel/hooks/useFunnel'
-import { useSteps, WORD } from '@/features/analytics/funnel/hooks/useSteps'
+import { useSteps } from '@/features/analytics/funnel/hooks/useSteps'
+import { wordsOf } from '@/features/analytics/funnel/steps'
 import { useRetention } from '@/features/analytics/retention/hooks/useRetention'
 import { cohortUnit, cohortUnits, isLong } from '@/features/analytics/retention/units'
 import { PEOPLE } from '@/features/analytics/trends/measures'
@@ -75,9 +76,9 @@ function Behavior() {
 }
 
 function Conversion() {
-  const { steps, query: search } = useSteps()
+  const { all: steps, query: search } = useSteps()
   const { query, funnel } = useFunnel(steps, search)
-  const way = useWay({ path: '/funnel', words: steps?.length ? { [WORD]: steps.join() } : {} })
+  const way = useWay({ path: '/funnel', words: steps?.length ? wordsOf(steps) : {} })
   const answer = query.error
     ? MISSING
     : steps?.length === 0

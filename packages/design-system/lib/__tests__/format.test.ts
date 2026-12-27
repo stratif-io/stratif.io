@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { average, inPeople, percent } from "../format";
+import { average, inPeople, percent, short } from "../format";
 
 it("knows one person from several", () => {
   expect([1, 2014, 0].map(inPeople)).toEqual([
     "1 person",
     "2,014 people",
     "0 people",
+  ]);
+});
+
+it("has a short number for a small place", () => {
+  expect([950, 90_010, 890_010, 6_455_700].map(short)).toEqual([
+    "950",
+    "90K",
+    "890K",
+    "6.5M",
   ]);
 });
 

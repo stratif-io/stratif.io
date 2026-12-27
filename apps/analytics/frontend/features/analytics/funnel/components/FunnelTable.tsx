@@ -7,9 +7,8 @@ import {
   TableRow,
   cn,
   count,
-  percent,
 } from '@stratif-io/design-system'
-import type { Funnel } from '../answer'
+import { countsOf, goingOf, shareOf, type Funnel } from '../answer'
 
 const COLUMNS = [
   'People',
@@ -21,7 +20,6 @@ const COLUMNS = [
 
 /** Every number of the funnel. */
 export function FunnelTable({ steps, worst }: Funnel) {
-  const share = (users: number, before: number) => percent(before ? users / before : 0)
   return (
     <Table>
       <TableHeader>
@@ -35,20 +33,23 @@ export function FunnelTable({ steps, worst }: Funnel) {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {steps.map(({ name, users, lost, times }, k) => (
-          <TableRow key={k}>
-            <TableCell className="whitespace-nowrap font-medium">{name}</TableCell>
-            <TableCell className="text-right font-semibold">{count(users)}</TableCell>
-            <TableCell className="text-right">
-              {k > 0 && share(users, steps[k - 1].users)}
-            </TableCell>
-            <TableCell className="text-right">{share(users, steps[0].users)}</TableCell>
-            <TableCell className={cn('text-right', k === worst && 'font-semibold text-hot-ink')}>
-              {k > 0 && count(lost)}
-            </TableCell>
-            <TableCell className="text-right">{count(times)}</TableCell>
-          </TableRow>
-        ))}
+        {countsOf(steps, goingOf(steps)).map(({ name, users, of, step }, k) => {
+          const { lost, times, optional } = steps[step ?? 0]
+          return (
+            <TableRow key={k}>
+              <TableCell className="whitespace-nowrap font-medium">{name}</TableCell>
+              <TableCell className="text-right font-semibold">{count(users)}</TableCell>
+              <TableCell className="text-right">{k > 0 && shareOf(users, of)}</TableCell>
+              <TableCell className="text-right">{shareOf(users, steps[0].users)}</TableCell>
+              <TableCell
+                className={cn('text-right', step === worst && 'font-semibold text-hot-ink')}
+              >
+                {k > 0 && step !== undefined && !optional && count(lost)}
+              </TableCell>
+              <TableCell className="text-right">{step !== undefined && count(times)}</TableCell>
+            </TableRow>
+          )
+        })}
       </TableBody>
     </Table>
   )

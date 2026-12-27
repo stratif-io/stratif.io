@@ -17,6 +17,7 @@ import {
   MiniCohorts,
   MiniFlow,
   Ranks,
+  RingFlow,
   Rings,
   Segmented,
   Thread,
@@ -30,6 +31,7 @@ import {
   percent,
   tone,
   toneAt,
+  type Direction,
   type Paint,
   type Tone,
 } from "@stratif-io/design-system";
@@ -47,6 +49,7 @@ import {
   HOURS,
   LIFECYCLE,
   MONTHS,
+  PAYING,
   PEOPLE,
   PEOPLE_BEFORE,
   PLANS,
@@ -159,6 +162,22 @@ function RingsDemo() {
         className="h-[480px]"
       />
     </div>
+  );
+}
+
+function RingFlowDemo() {
+  const [chosen, setChosen] = useState<string>();
+  const [direction, setDirection] = useState<Direction>();
+  return (
+    <RingFlow
+      {...PAYING}
+      chosen={chosen}
+      onChoose={setChosen}
+      direction={direction}
+      onDirection={setDirection}
+      onSelect={() => {}}
+      className="w-full"
+    />
   );
 }
 
@@ -420,6 +439,10 @@ export function FiguresSection() {
         <div className="w-full desk:h-[450px]">
           <Flow steps={STEPS} worst={2} onSelect={() => {}} />
         </div>
+      </ComponentRow>
+
+      <ComponentRow label="RingFlow, for the same steps when people are not all alike. A click on a group looks at it. It goes from left to right, or from top to bottom">
+        <RingFlowDemo />
       </ComponentRow>
 
       <ComponentRow label="Thread, from some people to a part of them. A click on a row goes on with its people">

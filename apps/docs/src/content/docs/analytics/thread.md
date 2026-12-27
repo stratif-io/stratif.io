@@ -38,7 +38,7 @@ A number of another page opens the thread of the people behind it. The pointer b
 
 - **Overview**: a number of the story, a point of the curve, a pack of beads, an event, or **Follow these people**
 - **Trends**: a ring, a point of the curve, or the name of a value
-- **Funnel**: the number of a step, or the people who stopped before it
+- **Funnel**: the number of a step, for everybody or for one group. When it is not made of rings, the people who stopped before a step too
 - **Loyalty**: how many people came on so many days, or how many of them are gone
 - **Cohorts**: the people who arrived in a week, or those of them who came back in another one
 - **Engagement**, **Sources**, **Hours**, **Delays**, **Signals**, **Habits** and **Lifecycle**: every number, in the chart and in the table
@@ -61,5 +61,6 @@ The sentence of that page then says so: "among those who did “AddToCart” and
 - After a choice in **Time**, only these days count in the lines that follow.
 - A property is true when at least one event has it. **No country** means that none of their events has one.
 - From a page about a single event, only this event counts: "did it from newsletter" is about the purchase, and not about another visit.
+- From a funnel by OS, "did it on iOS the first time" is about its first step: what people do later on a computer changes nothing.
 
 **Table** has every line with its share of the one above, and **SQL** has the query of the last one. The address of the page has the whole thread: send it, and others see the same people.

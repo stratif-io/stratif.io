@@ -123,6 +123,12 @@ export { Compare, type CompareProps } from "./components/figures/Compare";
 export { Rings, type RingsProps } from "./components/figures/Rings";
 export { Flow, MiniFlow, type FlowStep } from "./components/figures/Flow";
 export {
+  RingFlow,
+  type RingFlowProps,
+  type RingGroup,
+} from "./components/figures/RingFlow";
+export type { Direction, RingStep } from "./lib/ring-flow";
+export {
   Cohorts,
   MiniCohorts,
   type Cohort,

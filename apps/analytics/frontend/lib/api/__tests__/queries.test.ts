@@ -68,7 +68,11 @@ describe('every question', () => {
     ['people', () => fetchUserList({ ...scope, search: '' }), {}],
     ['retention', () => fetchRetention({ ...scope, granularity: 'week' }), { granularity: 'week' }],
     ['paths', () => fetchPathAnalysis({ ...scope, top_n: 5 }), { top_n: '5' }],
-    ['funnel', () => fetchPathFunnel({ ...scope, events: ['a', 'b'] }), { events: 'a,b' }],
+    [
+      'funnel',
+      () => fetchPathFunnel({ ...scope, events: ['a', 'b', 'c'], by: 'plan', optional: [2] }),
+      { events: 'a,b,c', by: 'plan', optional: '2' },
+    ],
     [
       'pivot',
       () => fetchPivot({ ...scope, row_dimensions: ['plan', 'week'], measures: ['count_events'] }),

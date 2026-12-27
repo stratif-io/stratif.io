@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { WordMenu, WordOptions, WordPopover } from '@stratif-io/design-system'
+import { WordMenu, WordOptions, WordPopover, type WordMenuProps } from '@stratif-io/design-system'
 import categories from '@/config/dimension-categories.json'
 import { useAbout } from '@/features/thread/hooks/useThread'
 import { useAnalytics } from '@/lib/analytics'
@@ -72,7 +72,7 @@ function PeopleWord({ end }: { end: ReactNode }) {
         options={[{ value: 'thread', label: 'Open their thread' }]}
         values={[]}
         onChange={open}
-        last={{ label: 'Everybody again', onSelect: () => ask({ people: null }) }}
+        last={[{ label: 'Everybody again', onSelect: () => ask({ people: null }) }]}
       />
     </>
   )
@@ -101,10 +101,12 @@ function ConditionWord({ property, values, end }: Condition & { end: ReactNode }
             last={
               isAlwaysSaid(property)
                 ? undefined
-                : {
-                    label: 'Remove this condition',
-                    onSelect: () => ask({ filters: withCondition(filters, property, []) }),
-                  }
+                : [
+                    {
+                      label: 'Remove this condition',
+                      onSelect: () => ask({ filters: withCondition(filters, property, []) }),
+                    },
+                  ]
             }
           />
         )}
@@ -141,9 +143,8 @@ function NewCondition({ properties, close }: { properties: Property[]; close: ()
   )
 }
 
-interface ValuesProps extends Condition {
+interface ValuesProps extends Condition, Pick<WordMenuProps, 'last'> {
   close: () => void
-  last?: { label: string; onSelect: () => void }
 }
 
 /** The values that are there in this period, the most common first. */

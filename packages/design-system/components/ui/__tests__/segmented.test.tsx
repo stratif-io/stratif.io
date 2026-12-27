@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ArrowDown, ArrowRight } from "lucide-react";
 import { Segmented } from "../segmented";
 
 const options = [
@@ -105,6 +106,26 @@ describe("Segmented", () => {
     await user.hover(screen.getByRole("radio", { name: "A" }));
     expect(
       await screen.findByRole("tooltip", { name: "Alpha" }),
+    ).toBeInTheDocument();
+  });
+
+  it("can show an icon, whose name comes under the pointer", async () => {
+    const user = userEvent.setup();
+    render(
+      <Segmented
+        options={[
+          { value: "across", label: "Left to right", icon: ArrowRight },
+          { value: "down", label: "Top to bottom", icon: ArrowDown },
+        ]}
+        value="across"
+        onChange={() => {}}
+      />,
+    );
+    const down = screen.getByRole("radio", { name: "Top to bottom" });
+    expect(down).toHaveTextContent(/^$/);
+    await user.hover(down);
+    expect(
+      await screen.findByRole("tooltip", { name: "Top to bottom" }),
     ).toBeInTheDocument();
   });
 });

@@ -172,7 +172,7 @@ describe("WordMenu", () => {
 
   it("can end with something else to do", async () => {
     const onSelect = vi.fn();
-    const { user } = menu({ last: { label: "Remove this step", onSelect } });
+    const { user } = menu({ last: [{ label: "Remove this step", onSelect }] });
     await user.click(word());
     await user.click(screen.getByRole("button", { name: "Remove this step" }));
     expect([onSelect.mock.calls.length, screen.queryByRole("listbox")]).toEqual(
@@ -184,14 +184,25 @@ describe("WordMenu", () => {
     "does it from the keyboard, and changes nothing else: %j",
     async (key) => {
       const onSelect = vi.fn();
-      const last = { label: "Remove this step", onSelect };
+      const last = [{ label: "Remove this step", onSelect }];
       const { user, onChange } = menu({ last, several: true, values: ["FR"] });
       await user.click(word());
       await user.tab();
-      expect(screen.getByRole("button", { name: last.label })).toHaveFocus();
+      expect(screen.getByRole("button", { name: last[0].label })).toHaveFocus();
       await user.keyboard(key);
       expect(onSelect).toHaveBeenCalledOnce();
       expect(onChange).not.toHaveBeenCalled();
     },
   );
+
+  it("and with what is true or not", async () => {
+    const onSelect = vi.fn();
+    const label = "People can skip it";
+    const { user } = menu({ last: [{ label, isOn: true, onSelect }] });
+    await user.click(word());
+    const button = screen.getByRole("button", { name: label });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await user.click(button);
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
 });

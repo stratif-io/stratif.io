@@ -252,8 +252,15 @@ export const fetchFirstSteps = async (params: { connection_id?: string; start_da
   return steps
 }
 
-export const fetchPathFunnel = (params: Scoped & { events: string[] }, opts?: TaskOpts) =>
-  fetchApi<PathFunnelResponse>(addressOf('/api/path-funnel', params), undefined, opts)
+export const fetchPathFunnel = (
+  params: Scoped & {
+    events: string[]
+    by?: string
+    /** The numbers of the steps that people can skip. The first step is 1. */
+    optional?: number[]
+  },
+  opts?: TaskOpts
+) => fetchApi<PathFunnelResponse>(addressOf('/api/path-funnel', params), undefined, opts)
 
 export const fetchPivotOptions = (connection_id?: string, opts?: TaskOpts) =>
   fetchApi<PivotOptionsResponse>(

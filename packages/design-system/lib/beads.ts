@@ -1,5 +1,7 @@
 /** A hundred people, one bead each: how many each pack has, and where they are. */
 
+import { linesOf } from "./names";
+
 const HUNDRED = 100;
 
 const sum = (numbers: number[]) => numbers.reduce((all, n) => all + n, 0);
@@ -113,7 +115,7 @@ const reachOf = (counts: number[], radius: number) =>
 // On a phone, the beads are as big as they can be for a single line.
 const SMALL = [6.2, 5.8, 5.4, 5];
 const LETTER = 8; // the width of one in a short name, at most
-const [ICON, SPACE] = [22, 4];
+const ICON = 22;
 const SPILL = 8; // a name can be a bit wider than its pack
 const LINES = 3; // of a name, at most
 const [NUMBER, LINE, UNDER] = [39, 18, 22]; // heights: a line of the name is between the others
@@ -123,16 +125,6 @@ const wordsOf = ({ name, icon }: Standing) =>
   name
     .split(" ")
     .map((word, i) => word.length * LETTER + (icon && !i ? ICON : 0));
-
-/** How many lines a name takes. */
-function linesOf(pack: Standing, wide: number) {
-  let [lines, taken] = [1, 0];
-  for (const word of wordsOf(pack)) {
-    if (taken && taken + SPACE + word > wide) [lines, taken] = [lines + 1, 0];
-    taken += word + (taken && SPACE);
-  }
-  return Math.min(LINES, lines);
-}
 
 /** Every pack is a sunflower, with its last kind in the middle. They stand in lines. */
 export function layOut(packs: Standing[], width: number) {
@@ -169,7 +161,9 @@ export function layOut(packs: Standing[], width: number) {
   let top = 0;
   for (const line of lines) {
     const tall = Math.max(0, ...line.map((pack) => pack.radius));
-    const names = line.map(({ i, wide }) => linesOf(packs[i], wide + SPILL));
+    const names = line.map(({ i, wide }) =>
+      Math.min(LINES, linesOf(wordsOf(packs[i]), wide + SPILL)),
+    );
     // A line alone takes the whole width. Several of them start together.
     const free = width - sum(line.map(({ wide }) => wide));
     const gap = lines.length === 1 ? free / line.length : apart;

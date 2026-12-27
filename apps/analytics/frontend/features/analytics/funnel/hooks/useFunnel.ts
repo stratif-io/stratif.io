@@ -6,25 +6,38 @@ import { EVENT } from '@/features/question/hooks/useWarehouse'
 import { fetchPathFunnel } from '@/lib/api'
 import { withCondition } from '@/lib/conditions'
 import { funnelOf } from '../answer'
+import type { Step } from '../steps'
 
-/** How many people did each step, in this order. `search` is what the steps wait for. */
-export function useFunnel(steps: string[] | undefined, search: UseQueryResult) {
+/**
+ * How many people did each step, in this order, and how many of each group with a property to
+ * separate them. `search` is what the steps wait for.
+ */
+export function useFunnel(steps: Step[] | undefined, search: UseQueryResult, by?: string) {
   const { asked } = useScope()
   // To keep a single event would empty the other steps.
   const about = { ...asked, filters: withCondition(asked.filters, EVENT, []) }
   const query = useAnswer(
     'funnel',
-    [steps],
+    [steps, by],
     async (question) => {
-      const { data, sql } = await fetchPathFunnel(
-        { ...question, events: steps! },
-        { meta: { cardName: 'Funnel', querySnippet: steps!.join(', then ') } }
+      const events = steps!.map(({ name }) => name)
+      const { sql, ...answer } = await fetchPathFunnel(
+        {
+          ...question,
+          events,
+          by,
+          optional: steps!.flatMap(({ optional }, k) => (optional ? k + 1 : [])),
+        },
+        { meta: { cardName: 'Funnel', querySnippet: events.join(', then ') } }
       )
-      return { data, sql: [sql ?? []].flat()[0] } // the others count the last step again
+      // The question goes with its answer: the page may already be asking the next one.
+      return { ...answer, by, sql: [sql ?? []].flat()[0] } // the others count the last step again
     },
     steps && steps.length > 1 ? about : null
   )
-  const rows = query.data?.data
-  const funnel = useMemo(() => rows && funnelOf(rows), [rows])
-  return { query: steps ? query : search, sql: query.data?.sql, funnel }
+  const shown = query.data
+  const funnel = useMemo(() => shown && funnelOf(shown.data), [shown])
+  return { query: steps ? query : search, sql: shown?.sql, funnel, shown }
 }
+
+export type Shown = ReturnType<typeof useFunnel>['shown']

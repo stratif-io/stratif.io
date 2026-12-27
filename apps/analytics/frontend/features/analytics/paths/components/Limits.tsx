@@ -13,10 +13,9 @@ const NONE = {
 export function Limits({ question }: { question: PathsQuestion }) {
   const { start, end, least, most, pause, oneVisit } = question
   const ask = useAsk()
-  const without = (words: Record<string, null>) => ({
-    label: 'Remove this limit',
-    onSelect: () => ask({ words }),
-  })
+  const without = (words: Record<string, null>) => [
+    { label: 'Remove this limit', onSelect: () => ask({ words }) },
+  ]
   const others = (
     [
       ['at least 3 steps', { min: '3' }, start && end && !least && most > 2],

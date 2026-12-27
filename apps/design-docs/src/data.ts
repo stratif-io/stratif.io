@@ -1,5 +1,6 @@
 /** One small story, told by every figure of the catalogue. */
 import type { ComponentProps } from "react";
+import { colourAt, colourOf } from "@stratif-io/design-system";
 import type {
   Bars,
   BeadsPack,
@@ -9,6 +10,7 @@ import type {
   CrowdPerson,
   FlowStep,
   HillPoint,
+  RingFlowProps,
   ThreadPart,
   Told,
   WayNode,
@@ -157,6 +159,28 @@ export const STEPS: FlowStep[] = [
   { name: "Invited teammate", users: 1511, lost: 2521 },
   { name: "Upgraded plan", users: 919, lost: 592 },
 ];
+
+/** The same steps, for each phone and each computer. A payment can be refused before it goes. */
+export const PAYING: Pick<RingFlowProps, "steps" | "groups"> = {
+  steps: [
+    { name: "Added to cart" },
+    { name: "Opened checkout" },
+    { name: "Payment refused", optional: true },
+    { name: "Paid" },
+  ],
+  groups: [
+    ["iPhone", "apple", 338, 164, 98, 71, 14],
+    ["Windows", "windows", 329, 222, 8, 205, 3],
+    ["Android", "android", 247, 117, 6, 105, 2],
+    ["Mac", "apple", 204, 133, 10, 116, 5],
+    ["iPad", "apple", 59, 44, 5, 41, 1],
+  ].map(([name, logo, ...users]) => ({
+    name: String(name),
+    fill: colourOf(`logos/${logo}`) ?? colourAt(-1),
+    users: users.slice(0, 4).map(Number),
+    onward: { 2: Number(users[4]) },
+  })),
+};
 
 /** Who these people are, then who a part of them are. */
 export const BY_PLAN: ThreadPart[] = [
