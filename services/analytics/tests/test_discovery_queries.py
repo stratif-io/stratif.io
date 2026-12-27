@@ -80,3 +80,26 @@ def test_it_finds_what_leads_to_the_people(size, questions):
 def test_nobody_did_what_a_loader_did(questions):
     actions = {option.value for option in questions["actions"].options}
     assert not [action for action in actions if "airbyte" in action]
+
+
+class Restricted(DuckDBBackend):
+    """As a role of PostgreSQL that has no right to one of the columns."""
+
+    def execute(self, conn, query, params):
+        if '"customer_id"' in query:
+            raise duckdb.PermissionException("permission denied")
+        return super().execute(conn, query, params)
+
+
+def test_a_key_that_cannot_be_read_leads_nowhere():
+    with duckdb.connect() as conn:
+        conn.execute("""
+            CREATE TABLE customers (id INTEGER PRIMARY KEY, created_at TIMESTAMP);
+            CREATE TABLE orders (
+                customer_id INTEGER REFERENCES customers (id), paid_at TIMESTAMP);
+            INSERT INTO customers VALUES (1, '2026-01-01'), (2, '2026-01-02');
+            INSERT INTO orders VALUES (1, '2026-01-03'), (2, '2026-01-04')
+        """)
+        asked = search(Restricted(), conn, {})
+    assert asked
+    assert asked.found.notes == ["orders.customer_id cannot be read, and is left out."]

@@ -4,11 +4,11 @@ import contextlib
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import batched
 
 from services.analytics.backends._utils import infer_type
-from services.analytics.backends.base import DatabaseBackend, TableInfo
+from services.analytics.backends.base import ColumnInfo, DatabaseBackend, TableInfo
 
 # Enough rows to know what a column holds, and few enough to read them at once.
 FIRST_ROWS = 10_000
@@ -126,25 +126,52 @@ class Tables:
         return found
 
     def forget_unreadable(self) -> list[str]:
-        """Leaves out the tables that give an error: a view on a table that is gone."""
+        """Leaves out what gives an error: a view on a table that is gone, or a column
+        that makes no text, such as a VECTOR of Snowflake."""
         # The widest first: its columns give their types to those of the others.
         by_width = sorted(self, key=lambda name: -len(self._infos[name].columns))
         for some in batched(by_width, MANY_SAMPLES):
             # One that gives an error leaves the others for later, one by one.
             with contextlib.suppress(Exception):
                 self._read(some)
-        unreadable = []
-        for name in self:
+        left_out = []
+        for name in list(self):
             try:
                 self.sample(name)
             except Exception:
                 # This gives an error too, when the database is what does not answer.
                 self.rows("SELECT 1")
-                unreadable.append(name)
+                left_out += self._forget_in(name)
                 # Without a table to read, the reason is worth more than their names.
-                if len(unreadable) == len(self):
+                if not self:
                     raise
-        return [self._infos.pop(name).name for name in unreadable]
+        return left_out
+
+    def _forget_in(self, name: str) -> list[str]:
+        """The names of the columns that give an error, or else the one of the table."""
+        info = self._infos[name]
+        with contextlib.suppress(Exception):
+            self.rows(f"SELECT 1 FROM {self.table(name, 't')} LIMIT 1")
+            if readable := self._readable(info, info.columns):
+                self._infos[name] = replace(info, columns=readable)
+                self._read([name])
+                left_out = [one.name for one in info.columns if one not in readable]
+                return [f"{info.name}.{column}" for column in left_out]
+        del self._infos[name]
+        return [info.name]
+
+    def _readable(self, info: TableInfo, columns: list[ColumnInfo]) -> list[ColumnInfo]:
+        """Those that give no error, by halves: a table can have hundreds of them."""
+        name, half = last_name(info.name), len(columns) // 2
+        self._infos[name] = replace(info, columns=columns)
+        try:
+            self._read([name])
+            return columns
+        except Exception:
+            if not half:
+                return []
+        first, last = columns[:half], columns[half:]
+        return [*self._readable(info, first), *self._readable(info, last)]
 
     def sample(self, name: str) -> dict[str, Sample]:
         """What each column of a table holds, read once."""

@@ -55,6 +55,30 @@ def test_a_table_that_cannot_be_read_is_left_out(found):
     assert notes == ["broken cannot be read, and is left out."]
 
 
+# Some types make no text, such as a VECTOR of Snowflake. The same for a text that is
+# not a number, or not a JSON.
+VISITS = """
+    CREATE TABLE log (user_id INTEGER, page VARCHAR, seen_at TIMESTAMP) {end};
+    INSERT INTO log VALUES (1, 'home', '2026-01-10 10:00:00'),
+        (2, 'shop', '2026-01-11 10:00:00'), (2, 'home', '2026-01-12 10:00:00');
+    CREATE VIEW visits AS
+        SELECT user_id, {error} AS size, seen_at, page, {error} AS weight FROM log
+"""
+ERRORS = {"sqlite": "json(page)"}
+
+
+def test_a_column_that_cannot_be_read_does_not_take_its_table(api, filled, engine):
+    error = ERRORS.get(engine, "CAST(page AS INTEGER)")
+    script = VISITS.format(end=MEMORY.get(engine, ""), error=error)
+    visits = filled(engine, script)
+    found = api.post(f"/api/connections/{visits}/discover", json={}).json()
+    notes = [note.lower() for note in found["notes"]]
+    left_out = "visits.size, visits.weight"
+    assert notes == [f"these cannot be read, and are left out: {left_out}."]
+    actions = {one["name"]: one["events"] for one in found["preview"]["actions"]}
+    assert actions == {"log seen": 3, "visit seen": 3}
+
+
 def test_a_row_counts_once_for_each_date_that_it_has(found):
     """One has no kind, and two were never returned: 1970 is the zero of computers."""
     actions = {one["name"]: one["events"] for one in found["preview"]["actions"]}

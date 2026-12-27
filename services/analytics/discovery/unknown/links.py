@@ -107,11 +107,14 @@ class Links:
         return None
 
     def _declared(self, name: str) -> Iterator[Link]:
-        """What the foreign keys say."""
-        declared = self._tables.table(name, "t").info.links
-        for column, (target, key) in declared.items():
-            if last_name(target) in self._tables:
-                yield Link(column.lower(), last_name(target), key.lower())
+        """What the foreign keys say, of the columns that can be read."""
+        table = self._tables.table(name, "t")
+        for column, (target, key) in table.info.links.items():
+            link = Link(column.lower(), last_name(target), key.lower())
+            if link.column not in table or link.table not in self._tables:
+                continue
+            if link.key in self._tables.table(link.table, "t"):
+                yield link
 
     def _said_in(self, name: str) -> Iterator[Link]:
         """What the names of the columns say: ``customer_id``."""
