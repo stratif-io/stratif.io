@@ -441,18 +441,32 @@ async def open_analytics_db(
 
     _iq = backend.identifier_quote_char
 
-    _identity_field_keys = (
-        "email_field",
-        "first_name_field",
-        "last_name_field",
-        "date_of_birth_field",
-        "phone_field",
-    )
+    # The columns that say who people are: only filters read them, and no page shows them.
+    _identity_columns: dict[str, str] = {
+        f"${key}": column
+        for key in (
+            "email_field",
+            "first_name_field",
+            "last_name_field",
+            "date_of_birth_field",
+            "phone_field",
+        )
+        if schema_config and (column := getattr(schema_config, key, None))
+    }
+    _system_columns = {
+        "$user_id_field": uid_f,
+        "$event_name_field": en_f,
+        "$timestamp_field": ts_f,
+        **_identity_columns,
+    }
+    _src_to_std_name = {uid_f: "user_id", ts_f: "timestamp", en_f: "event_name"}
 
     _resolve_expr = getattr(backend, "resolve_prop_expr", None)
     _get_col_types = getattr(backend, "get_column_types", None)
 
     def _resolve(path: str, col_types: dict[str, str]) -> str:
+        if path in _src_to_std_name:
+            return _src_to_std_name[path]
         if _resolve_expr is not None:
             return _resolve_expr(path, col_types)
         column, _, key = path.partition(".")
@@ -468,20 +482,7 @@ async def open_analytics_db(
             for p in custom_props
             if "name" in p and "path" in p
         }
-        if schema_config:
-            for _key in _identity_field_keys:
-                _col = getattr(schema_config, _key, None)
-                if _col:
-                    prop_exprs[_col] = _resolve(_col, col_types)
-
-        _src_to_std_name = {uid_f: "user_id", ts_f: "timestamp", en_f: "event_name"}
         f_exprs: dict[str, str] = {}
-
-        _identity_key_to_col = (
-            {key: getattr(schema_config, key, None) for key in _identity_field_keys}
-            if schema_config
-            else {}
-        )
 
         _prop_by_id: dict[str, dict] = {p["id"]: p for p in custom_props if "id" in p}
 
@@ -491,23 +492,8 @@ async def open_analytics_db(
 
             if ref.startswith("$"):
                 # System field: "$user_id_field" → schema_config.user_id_field → col name
-                schema_key = ref[1:]
-                if schema_key in (
-                    "user_id_field",
-                    "event_name_field",
-                    "timestamp_field",
-                ):
-                    col = (
-                        getattr(schema_config, schema_key, None)
-                        if schema_config
-                        else None
-                    )
-                    if col:
-                        f_exprs[ref] = _src_to_std_name.get(col, f"{_iq}{col}{_iq}")
-                elif schema_key in _identity_field_keys:
-                    col = _identity_key_to_col.get(schema_key)
-                    if col:
-                        f_exprs[ref] = prop_exprs.get(col) or _resolve(col, col_types)
+                if ref in _system_columns:
+                    f_exprs[ref] = _resolve(_system_columns[ref], col_types)
             elif ref and ref in _prop_by_id:
                 # UUID ref: look up custom property by id
                 prop = _prop_by_id[ref]
@@ -516,18 +502,16 @@ async def open_analytics_db(
                 # Legacy fallback: use field string (old path-based lookup)
                 if not field:
                     continue  # stale ref — custom property deleted, skip
-                if field in prop_exprs:
-                    f_exprs[field] = prop_exprs[field]
-                elif field in (uid_f, ts_f, en_f):
-                    f_exprs[field] = (
-                        _src_to_std_name[field] if needs_remap else f"{_iq}{field}{_iq}"
-                    )
-                else:
-                    f_exprs[field] = _resolve(field, col_types)
+                f_exprs[field] = prop_exprs.get(field) or _resolve(field, col_types)
         return prop_exprs, f_exprs
 
+    _filtered = [
+        {"path": _identity_columns[ff["ref"]]}
+        for ff in filter_fields
+        if ff["ref"] in _identity_columns
+    ]
     events_cte = (
-        backend.build_events_cte(source, uid_f, ts_f, en_f, custom_props)
+        backend.build_events_cte(source, uid_f, ts_f, en_f, custom_props + _filtered)
         if needs_remap
         else None
     )

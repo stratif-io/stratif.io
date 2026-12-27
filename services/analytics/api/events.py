@@ -26,14 +26,15 @@ def _properties(db: AnalyticsDatabase) -> dict[str, str]:
     """SQL of the properties of an event, by name.
 
     Those of the connection, and the fields that are only filters. The other filters
-    are already there: they have the id of a property instead of a name.
+    are already there: they have the id of a property instead of a name. Those that say
+    who people are, as ``$email_field``, are on no page.
     """
     exprs = db.get_custom_prop_exprs()
     selected = {*SORTS, *exprs.values()}
     only_filters = {
         field: expr
         for field, expr in db.get_filter_exprs().items()
-        if not {field, expr} & selected
+        if not field.startswith("$") and not {field, expr} & selected
     }
     return {**exprs, **only_filters}
 
