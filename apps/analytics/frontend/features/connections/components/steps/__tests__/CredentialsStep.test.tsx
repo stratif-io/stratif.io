@@ -65,6 +65,22 @@ it('saves what was typed, once the typing stops, then tests again', async () => 
   expect(await screen.findByTestId('save-status')).toHaveTextContent('Saved')
 })
 
+it('says that a new address does not answer, after one that did', async () => {
+  let isUp = true
+  const { user } = open({
+    [TESTS]: () => {
+      if (!isUp) throw new Error('could not translate host name')
+      return { ok: true }
+    },
+  })
+  await isConnected()
+  isUp = false
+  await user.type(screen.getByLabelText('Host'), 'nowhere')
+  await waitFor(() => expect(state()).toHaveTextContent('Connection failed'))
+  expect(state()).toHaveTextContent('could not translate host name')
+  expect(next()).toBeDisabled()
+})
+
 it('saves at once what was typed when the page is left', async () => {
   const { user, close, saved } = open()
   await isConnected()

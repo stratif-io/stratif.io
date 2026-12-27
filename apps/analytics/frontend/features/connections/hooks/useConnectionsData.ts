@@ -109,18 +109,21 @@ export function useTestConnection() {
 export type TestStatus = 'testing' | 'connected' | 'failed'
 
 /** Whether a warehouse answers, and why it does not. New credentials are tested by themselves. */
-export function useConnectionTest(id: string) {
+export function useConnectionTest(id: string, isWanted = true) {
   const { data, error, isFetching, refetch } = useQuery({
     queryKey: ['connections', id, 'test'],
     queryFn: () =>
       testConnection(id, {
         meta: { cardName: 'Connection', querySnippet: 'testing connection', auxiliary: true },
       }),
+    enabled: isWanted,
     retry: false,
     staleTime: QUERY_STALE_TIME.never,
     gcTime: 0, // another visit is another test
   })
-  const status: TestStatus = isFetching ? 'testing' : data?.ok ? 'connected' : 'failed'
+  // After a test that worked, `data` is still there when the next one fails.
+  const isConnected = data?.ok && !error
+  const status: TestStatus = isFetching ? 'testing' : isConnected ? 'connected' : 'failed'
   return { status, reason: error?.message ?? data?.error, test: () => void refetch() }
 }
 
