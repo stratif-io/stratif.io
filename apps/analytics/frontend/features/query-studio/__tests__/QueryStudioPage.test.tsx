@@ -124,6 +124,18 @@ describe('SQL', () => {
 })
 
 describe('the editor', () => {
+  it('says that there can be more rows than the thousand that it asked for', async () => {
+    const thousand = Array.from({ length: 1000 }, (_, i) => ['Signed up', i])
+    const { user } = open({ [RUN]: { ...rows, rows: thousand } })
+    await user.click(await button('Run'))
+    expect(
+      await screen.findByText('The first 1,000 rows, in 12 ms. There can be more.')
+    ).toBeVisible()
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(await button('Run'))
+    expect(await screen.findByText('1,000 rows in 12 ms')).toBeVisible()
+  })
+
   it('takes the names of the tables and of the columns where the cursor is', async () => {
     const { user } = open()
     write('SELECT  FROM events')

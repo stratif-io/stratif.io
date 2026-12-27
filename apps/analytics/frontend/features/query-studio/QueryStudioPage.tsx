@@ -22,7 +22,7 @@ export function QueryStudioPage() {
   const { track } = useAnalytics()
   useEffect(() => track('sql_studio_opened'), [track])
 
-  const { sql, origin, write, last, takeAgain, result, isRunning, run } = useQueryStudio()
+  const { sql, origin, write, last, takeAgain, result, isCut, isRunning, run } = useQueryStudio()
   const editor = useRef<Editor>(null)
   const [isLimited, setLimited] = useState(true)
   const limit = useId()
@@ -87,7 +87,7 @@ export function QueryStudioPage() {
             </span>
           </div>
           <div className="mt-5 flex flex-1 flex-col">
-            <ResultsPanel result={result} isRunning={isRunning} />
+            <ResultsPanel result={result} isCut={isCut} isRunning={isRunning} />
           </div>
         </div>
       </div>

@@ -5,7 +5,7 @@ import { useScope } from '@/features/question/hooks/useScope'
 import { executeQueryStudio } from '@/lib/api'
 import { useAppStore } from '@/stores'
 import type { QueryStudioResponse } from '@/types'
-import { dedent, firstQuery, limited } from '../sql'
+import { MOST, dedent, firstQuery, limited } from '../sql'
 
 const LAST = 20 // queries
 
@@ -36,6 +36,7 @@ export function useQueryStudio() {
   const setSent = useAppStore((state) => state.setPendingQueryStudioSql)
   const { sql: written, origin, last } = useDraft()
   const [result, setResult] = useState<QueryStudioResponse>()
+  const [isCut, setCut] = useState(false)
 
   // Another page sent its query here.
   useEffect(() => {
@@ -55,7 +56,10 @@ export function useQueryStudio() {
       const others = last.filter((one) => one !== sql)
       useDraft.setState({ last: [sql, ...others].slice(0, LAST) })
     },
-    onSuccess: setResult,
+    onSuccess: (result, { isLimited }) => {
+      setResult(result)
+      setCut(isLimited && result.rows.length === MOST)
+    },
     onError: (error) => setResult(failed(error.message)),
   })
 
@@ -66,6 +70,8 @@ export function useQueryStudio() {
     last,
     takeAgain: (sql: string) => useDraft.setState({ sql, origin: 'proposal' }),
     result,
+    /** It has as many rows as we asked for: there can be more. */
+    isCut,
     isRunning: isPending,
     run: (isLimited: boolean) => {
       if (sql.trim() && !isPending) mutate({ sql: sql.trim(), isLimited })

@@ -21,12 +21,14 @@ const isName = (column: string) => /(^|_)(id|year|code)$/i.test(column)
 
 interface ResultsPanelProps {
   result?: QueryStudioResponse
+  /** There can be more rows. */
+  isCut?: boolean
   /** These rows are those of the query before. */
   isRunning: boolean
 }
 
 /** What a query found, or why it did not. */
-export function ResultsPanel({ result, isRunning }: ResultsPanelProps) {
+export function ResultsPanel({ result, isCut, isRunning }: ResultsPanelProps) {
   const [page, setPage] = useState(1)
   useEffect(() => setPage(1), [result])
 
@@ -44,11 +46,12 @@ export function ResultsPanel({ result, isRunning }: ResultsPanelProps) {
 
   const { columns, rows, execution_time_ms } = result
   const isNumber = columns.map((_, i) => rows.some((row) => typeof row[i] === 'number'))
+  const howMany = counted(rows.length, 'row')
+  const time = execution_time_ms ? brief(execution_time_ms) : 'under 1 ms'
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <p role="status" className={cn('text-sm text-muted-foreground', fade)}>
-        {counted(rows.length, 'row')} in{' '}
-        {execution_time_ms ? brief(execution_time_ms) : 'under 1 ms'}
+        {isCut ? `The first ${howMany}, in ${time}. There can be more.` : `${howMany} in ${time}`}
       </p>
       {rows.length > 0 && (
         <>
