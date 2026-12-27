@@ -48,6 +48,38 @@ function TableDemo() {
   );
 }
 
+/** Its edge says that there are other weeks. */
+function WideTableDemo() {
+  const weeks = EVENTS[0].values.map((_, i) => `Week ${i + 1}`);
+  return (
+    <div className="w-[420px]">
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            {["Event", ...weeks].map((name) => (
+              <TableHead key={name} className="whitespace-nowrap">
+                {name}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {EVENTS.map(({ name, values }) => (
+            <TableRow key={name}>
+              <TableCell className="whitespace-nowrap font-medium">
+                {name}
+              </TableCell>
+              {values.map((value, i) => (
+                <TableCell key={i}>{count(value)}</TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
 function PaginationDemo() {
   const [page, setPage] = useState(1);
   return (
@@ -66,6 +98,10 @@ export function TablesSection() {
     <ComponentSection id="tables" title="Tables and SQL">
       <ComponentRow label="Table, SortHead">
         <TableDemo />
+      </ComponentRow>
+
+      <ComponentRow label="Table, wider than its place">
+        <WideTableDemo />
       </ComponentRow>
 
       <ComponentRow label="Follow, a number that takes the people behind it">
