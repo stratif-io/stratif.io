@@ -187,6 +187,40 @@ describe("Compare", () => {
     expect(written().slice(-2)).toEqual(["Dec 22", "not over yet"]);
   });
 
+  describe("over months", () => {
+    const over = (months: string[]) =>
+      figure({
+        now: months.map((_, i) => 800 + 10 * i),
+        before: undefined,
+        labels: months,
+        ticks: months,
+        open: { first: false, last: true, isNow: true },
+      });
+
+    it("names the last whole one, beside the one that is going on", () => {
+      const whole = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug"];
+      over([...whole, "Sep"]);
+      expect(written().slice(-9)).toEqual([...whole, "not over yet"]);
+    });
+
+    it("says the year once, then again where it changes", () => {
+      const last = ["Oct 2025", "Nov 2025", "Dec 2025"];
+      over([...last, ...["Jan", "Feb", "Mar", "Apr"].map((m) => `${m} 2026`)]);
+      expect(written().slice(-7)).toEqual([
+        ...["Oct 2025", "Nov", "Dec", "Jan 2026", "Feb", "Mar"],
+        "not over yet",
+      ]);
+    });
+
+    it("says it once for the weeks too", () => {
+      over(["Dec 14, 2025", "Dec 21, 2025", "Jan 4, 2026", "Jan 11, 2026"]);
+      expect(written().slice(-4)).toEqual([
+        ...["Dec 14, 2025", "Dec 21", "Jan 4, 2026"],
+        "not over yet",
+      ]);
+    });
+  });
+
   it("does not date a first period that is not whole", () => {
     figure({
       ...THREE_DAYS,

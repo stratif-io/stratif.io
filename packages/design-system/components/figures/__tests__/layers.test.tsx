@@ -55,6 +55,17 @@ describe("Layers", () => {
     expect(screen.getByText("not over yet")).toBeInTheDocument();
   });
 
+  it("names the last whole one, beside it", () => {
+    const months = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+    figure({
+      layers: [{ name: "New", values: Array(9).fill(100), fill: "teal" }],
+      labels: [...months, "Dec"],
+      ticks: [...months, "Dec"],
+      open: { first: false, last: true, isNow: true },
+    });
+    expect(screen.getByText("Nov")).toBeInTheDocument();
+  });
+
   it("fades it, but never everything", () => {
     const veils = (ticks: string[]) => {
       const { container, unmount } = figure({

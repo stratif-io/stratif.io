@@ -101,7 +101,19 @@ export function Numbers({
 }
 
 const LETTER = 6.7; // the width of one, on average
-const NOW = "not over yet";
+const widthOf = (text: string) => text.length * LETTER;
+const NOW = { text: "not over yet", width: 68 };
+const APART = 12; // between a date and these words
+
+/** Says the year once, then again where it changes: "Dec 2025", "Jan 2026", "Feb". */
+function withYearOnce(texts: string[]) {
+  const years = texts.map((text) => text.match(/,? (\d{4})$/));
+  return texts.map((text, i) =>
+    years[i] && years[i][1] === years[i - 1]?.[1]
+      ? text.slice(0, years[i].index)
+      : text,
+  );
+}
 
 /**
  * Dates along the bottom, as many as fit. The first period has none when it is
@@ -124,15 +136,19 @@ export function Dates({
   const last = ticks.length - 1;
   const isNow = last > 0 && open?.last && open.isNow;
   const from = last > 0 && open?.first ? 1 : 0;
-  const widthOf = (text: string) => text.length * LETTER;
   const [left, right] = sides;
   // The first one can start at the edge, and the next one is centred.
   const each = Math.max(room, 1.5 * Math.max(...ticks.map(widthOf)) + 8);
   const wide = xOf(frame, last) - xOf(frame, from);
-  const dates = spacedIndexes(last - from + 1, wide, each)
-    .map((i) => ({ x: xOf(frame, i + from), text: ticks[i + from] }))
-    .filter(({ x }) => !isNow || x < right - widthOf(NOW) - each / 2);
-  if (isNow) dates.push({ x: right, text: NOW });
+  const shown = spacedIndexes(last - from + 1, wide, each).map((i) => i + from);
+  const texts = withYearOnce(shown.map((i) => ticks[i]));
+  const dates = shown
+    .map((i, k) => ({ x: xOf(frame, i), text: texts[k] }))
+    .filter(
+      ({ x, text }) =>
+        !isNow || x + widthOf(text) / 2 + APART < right - NOW.width,
+    );
+  if (isNow) dates.push({ x: right, text: NOW.text });
   return (
     <g>
       {dates.map(({ x, text }) => {
@@ -141,7 +157,7 @@ export function Dates({
         const isLast = x + half > right;
         return (
           <text
-            key={text}
+            key={x}
             x={x}
             y={baseOf(frame) + 21}
             textAnchor={
