@@ -142,6 +142,18 @@ export function openEnds(names: string[], unit: Granularity, now: Date) {
   return { first: true, last: isNow, isNow }
 }
 
+/**
+ * What to say of a unit that is not whole: it is still going on, or the period cuts it. Nobody
+ * knows when "all the time" really started.
+ */
+export function partOf(name: string, period: Period | null, unit: Granularity, now: Date): string {
+  const at = (date: Date) => nameOf(startOf(onTheWall(date), unit), unit)
+  if (!period) return name === at(now) ? 'so far' : ''
+  const { first, last, isNow } = cutEnds(period, unit, now)
+  if (last && name === at(period.to)) return isNow ? 'so far' : 'in part'
+  return first && name === at(period.from) ? 'in part' : ''
+}
+
 const say = (time: number, options: Intl.DateTimeFormatOptions) =>
   new Date(time).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' })
 

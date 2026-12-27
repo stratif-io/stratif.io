@@ -6,6 +6,7 @@ import { TIMES, usePivotOptions, useProperties } from '@/features/question/hooks
 import { fetchPivot } from '@/lib/api'
 import { COLUMN } from '@/lib/buckets'
 import { propertyNamed, type Property } from '@/lib/conditions'
+import { clock } from '@/lib/period'
 import { EVENTS, measureNamed, measuresOf } from '../../trends/measures'
 import { MOST, pivotOf } from '../answer'
 import { readPivot } from '../question'
@@ -66,6 +67,9 @@ export function usePivot({ names, named }: ReturnType<typeof usePivotWords>) {
     }
   })
   const shown = query.data
-  const pivot = useMemo(() => shown && pivotOf({ ...shown, ...named(shown.names) }), [shown, named])
+  const pivot = useMemo(
+    () => shown && pivotOf({ ...shown, ...named(shown.names), now: clock() }),
+    [shown, named]
+  )
   return { query, shown, pivot }
 }

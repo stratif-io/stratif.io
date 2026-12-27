@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Property } from '@/lib/conditions'
+import { periodOf } from '@/lib/period'
 import { measuresOf } from '../../trends/measures'
 import { MOST, arranged, pivotOf, type PivotInput } from '../answer'
 
+/** Long after every event of these tests: each of their weeks is over. */
+const NOW = new Date(2027, 0, 20, 10)
 const [EVENTS, PEOPLE, AVERAGE] = measuresOf([{ value: 'price', label: 'Price' }], [])
 const WEEK: Property = { name: 'week', label: 'week', category: 'time' }
 const WEEKDAY: Property = { name: 'day_of_week', label: 'day of the week', category: 'time' }
@@ -21,6 +24,7 @@ function pivot(input: Partial<PivotInput> = {}) {
     byColumn: [],
     cells: [],
     period: null,
+    now: NOW,
     ...input,
   })
   return { ...table, detail: arranged(table, null).detail }
@@ -83,10 +87,10 @@ describe('the answer', () => {
   it('says when there was too much to show', () => {
     const byRow = Array.from({ length: MOST.rows }, (_, i) => ({
       country: `${i}`,
-      count_events: 1,
+      count_events: MOST.rows - i,
     }))
     expect(pivot({ rows: [COUNTRY], byRow }).detail).toBe(
-      'The top country is 0, with 1 event. Only the top 5,000 are here.'
+      'The top country is 0, with 5,000 events. Only the top 5,000 are here.'
     )
   })
 })
@@ -161,7 +165,7 @@ describe('the table', () => {
   describe('when nothing happened on some days', () => {
     const DAY: Property = { name: 'date', label: 'day', category: 'time' }
     const HOURS: Property = { name: 'hour_bucket', label: 'hour', category: 'time' }
-    const period = { from: new Date(2026, 11, 21), to: new Date(2026, 11, 25, 23, 59) }
+    const period = periodOf({ from: new Date(2026, 11, 21), to: new Date(2026, 11, 25) }, NOW)
     const days = [
       { date: '2026-12-21', count_events: 5, unique_users: 2 },
       { date: '2026-12-23', count_events: 9, unique_users: 3 },
@@ -193,7 +197,7 @@ describe('the table', () => {
     })
 
     it('has only the days that count, when there are more than the table can hold', () => {
-      const quarter = { from: new Date(2026, 9, 1), to: new Date(2026, 11, 31, 23, 59) }
+      const quarter = periodOf({ from: new Date(2026, 9, 1), to: new Date(2026, 11, 31) }, NOW)
       const input = { rows: [COUNTRY], byRow: [], columns: [DAY], byColumn: days, period: quarter }
       expect(titles(pivot(input))).toEqual([undefined, 'All', 'Dec 21', 'Dec 23'])
     })
@@ -278,6 +282,40 @@ describe('the sentence of another order', () => {
     expect(said('-FR count_events', byCountry())).toBe(
       'The top week is Nov 30, with 110 events for France.'
     )
+  })
+
+  it('has nothing to say of a table without rows', () => {
+    const nothing = bySource({ byRow: [] })
+    expect(arranged(nothing, '-count_events')).toEqual({ lines: [], detail: '' })
+  })
+
+  it('names no single one when several have the same number', () => {
+    const [facebook, newsletter] = [
+      { source: 'facebook', avg_price: 40, count_events: 9 },
+      { source: 'newsletter', avg_price: 40, count_events: 9 },
+    ]
+    const google = { source: 'google', avg_price: 10, count_events: 200 }
+    const table = bySource({ byRow: [facebook, newsletter, google] })
+    expect([said(null, table), said('count_events', table), said('-count_events', table)]).toEqual([
+      'One of the 2 highest is facebook, with an average price of 40.',
+      'One of the 2 lowest is facebook, with 9 events.',
+      'The top source is google, with 200 events.',
+    ])
+    expect(said('count_events', bySource({ byRow: [facebook, newsletter] }))).toBe('')
+  })
+
+  it('says that a week is not over', () => {
+    const now = new Date(2026, 11, 23, 10)
+    const weeks = [
+      { week: '2026-12-14', count_events: 102, unique_users: 20 },
+      { week: '2026-12-21', count_events: 31, unique_users: 9 },
+    ]
+    const table = pivot({ byRow: weeks, now })
+    expect(table.lines.map(({ names }) => names)).toEqual([['Dec 21 so far'], ['Dec 14']])
+    expect(said('count_events', table)).toBe('The lowest week is Dec 21 so far, with 31 events.')
+    const period = periodOf({ from: new Date(2026, 11, 16), to: now }, now)
+    const inPart = pivot({ byRow: weeks, now, period })
+    expect(inPart.lines.map(({ names }) => names)).toEqual([['Dec 21 so far'], ['Dec 14 in part']])
   })
 
   it('does not put first what is only first among those that are here', () => {

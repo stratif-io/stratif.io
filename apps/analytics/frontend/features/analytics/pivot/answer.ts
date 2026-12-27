@@ -1,5 +1,5 @@
 import { count, type IconName } from '@stratif-io/design-system'
-import { COLUMN, bucketNames, bucketOf, buckets, bucketsBetween } from '@/lib/buckets'
+import { COLUMN, bucketNames, bucketOf, buckets, bucketsBetween, partOf } from '@/lib/buckets'
 import { valueName, type Property } from '@/lib/conditions'
 import { iconOf } from '@/lib/icons'
 import type { Period } from '@/lib/period'
@@ -16,7 +16,8 @@ export const MOST = { rows: 5000, columns: 50, cells: 10_000 }
 
 export interface PivotInput {
   /** Nothing for all the time there is. */
-  period: Pick<Period, 'from' | 'to'> | null
+  period: Period | null
+  now: Date
   measures: Measure[]
   rows: Property[]
   columns: Property[]
@@ -91,7 +92,7 @@ function whole(
 }
 
 /** How people read the values of these properties. */
-function readerOf(rows: Row[], properties: Property[]) {
+function readerOf(rows: Row[], properties: Property[], { period, now }: PivotInput) {
   const readers = properties.map((property) => {
     const { name } = property
     if (!(name in UNITS)) return (value: unknown) => valueName(property, value)
@@ -100,7 +101,12 @@ function readerOf(rows: Row[], properties: Property[]) {
     // An axis goes from one hour to the next. Here nobody sees where a day ends.
     const isOneDay = new Set(dates.map((date) => date.slice(0, 10))).size === 1
     const names = UNITS[name] === 'hour' && !isOneDay ? labels : ticks
-    const said = new Map(dates.map((date, i) => [date, names[i]]))
+    const said = new Map(
+      dates.map((date, i) => {
+        const part = partOf(date, period, UNITS[name], now)
+        return [date, part ? `${names[i]} ${part}` : names[i]]
+      })
+    )
     return (value: unknown) => said.get(bucketOf(value, UNITS[name]))!
   })
   return (row: Row) => properties.map(({ name }, i) => readers[i](row[name]))
@@ -108,6 +114,19 @@ function readerOf(rows: Row[], properties: Property[]) {
 
 const iconsOf = (row: Row, properties: Property[]) =>
   properties.map((property) => iconOf(property, row[property.name]))
+
+/** The row that comes first when a number puts them in order, and how many have the same one. */
+function saidFirst(
+  way: 'top' | 'lowest',
+  kind: string,
+  name: string,
+  number: string,
+  same: number
+) {
+  const place = way === 'top' ? 'highest' : way
+  const which = same > 1 ? `One of the ${count(same)} ${place}` : `The ${way} ${kind}`
+  return `${which} is ${name}, with ${number}.`
+}
 
 /** The numbers of a pivot, in a table and in a sentence. */
 export function pivotOf(input: PivotInput) {
@@ -130,7 +149,7 @@ export function pivotOf(input: PivotInput) {
   )
   const missing = numbersOf(undefined)
 
-  const namesOf = readerOf(down, rows)
+  const namesOf = readerOf(down, rows, input)
   const lines = inTime(down, rows, true).map((row): Line => {
     const names = namesOf(row)
     return {
@@ -146,7 +165,7 @@ export function pivotOf(input: PivotInput) {
     }
   })
 
-  const titlesOf = readerOf(across, columns)
+  const titlesOf = readerOf(across, columns, input)
   const groups = [
     { key: '', name: 'All', icon: undefined },
     ...across.map((column) => ({
@@ -169,7 +188,9 @@ export function pivotOf(input: PivotInput) {
   const [measure] = measures
   const [top] = byRow
   const kind = listed(rows.map(({ label }) => label))
-  const isComparable = byRow.length > 1 && top[measure.column] !== null
+  const same = byRow.filter((row) => row[measure.column] === top[measure.column]).length
+  // With the same number everywhere, none of them comes first.
+  const isComparable = byRow.length > same && top[measure.column] !== null
   return {
     title: capital(
       measures
@@ -182,7 +203,13 @@ export function pivotOf(input: PivotInput) {
     kind,
     /** The first row, by the first measure. */
     top: isComparable
-      ? `The top ${kind} is ${namesOf(top).join(', ')}, with ${saidMeasure(measure, Number(top[measure.column]))}.`
+      ? saidFirst(
+          'top',
+          kind,
+          namesOf(top).join(', '),
+          saidMeasure(measure, Number(top[measure.column])),
+          same
+        )
       : '',
     /** What is not here. */
     left: [
@@ -220,12 +247,15 @@ export function arranged({ heads, lines, kind, top, left }: Pivot, word: string 
   })
 
   const { key, name, group = name, measure } = heads[at]
-  const first = measure && valueOf(sorted[0])
+  const first = sorted.length > 0 ? valueOf(sorted[0]) : null
   // By a name, or among a part of the rows only, the first line is not the highest of them all.
-  if (!top || left || !measure || first === null) return { lines: sorted, detail: detailOf(top) }
+  if (left || !measure || first === null) return { lines: sorted, detail: detailOf(top) }
+  const same = sorted.filter((line) => valueOf(line) === first).length
+  if (same === sorted.length) return { lines: sorted, detail: '' }
   const place = key === measure.value ? '' : ` for ${group}`
+  const number = `${saidMeasure(measure, Number(first))}${place}`
   return {
     lines: sorted,
-    detail: `The ${way < 0 ? 'top' : 'lowest'} ${kind} is ${sorted[0].names.join(', ')}, with ${saidMeasure(measure, Number(first))}${place}.`,
+    detail: saidFirst(way < 0 ? 'top' : 'lowest', kind, sorted[0].names.join(', '), number, same),
   }
 }

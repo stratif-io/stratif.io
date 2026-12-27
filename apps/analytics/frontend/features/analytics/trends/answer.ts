@@ -7,6 +7,7 @@ import {
   bucketsBetween,
   cutEnds,
   openEnds,
+  partOf,
 } from '@/lib/buckets'
 import { allOf, isMissing, valueName, withArticle, type Property } from '@/lib/conditions'
 import { iconOf } from '@/lib/icons'
@@ -119,11 +120,8 @@ export function trendOf(input: TrendInput) {
     labels,
     ticks,
     open,
-    /** What to say of a unit that is not whole. Nobody knows when "all the time" really started. */
-    partly: names.map((_, i) => {
-      if (i === names.length - 1 && open.last) return open.isNow ? 'so far' : 'in part'
-      return i === 0 && open.first && period ? 'in part' : ''
-    }),
+    /** What to say of a unit that is not whole. */
+    partly: names.map((name) => partOf(name, period, unit, now)),
     series,
     all,
     total,
