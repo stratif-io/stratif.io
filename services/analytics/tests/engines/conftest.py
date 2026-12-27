@@ -275,10 +275,11 @@ def filled(api, request, tmp_path_factory) -> Iterator[Callable[[str, str], str]
         if "file_path" in credentials:
             return {"file_path": str(tmp_path_factory.mktemp(engine) / name)}
         place = "SCHEMA" if "schema" in credentials else "DATABASE"
-        run(engine, credentials, f"DROP {place} IF EXISTS {name}")
+        # With its tables: somebody can have stopped the tests before their end.
+        whole = "CASCADE" if place == "SCHEMA" else ""
+        run(engine, credentials, f"DROP {place} IF EXISTS {name} {whole}")
         run(engine, credentials, f"CREATE {place} {name}")
-        cascade = "CASCADE" if place == "SCHEMA" else ""
-        undo.append((engine, credentials, f"DROP {place} {name} {cascade}"))
+        undo.append((engine, credentials, f"DROP {place} {name} {whole}"))
         return {**credentials, place.lower(): name}
 
     def run(engine: str, credentials: dict, script: str) -> None:

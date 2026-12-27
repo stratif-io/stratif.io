@@ -43,6 +43,7 @@ def test_table_exists_false(backend_and_conn):
 
 def test_a_view_is_proposed_as_a_table(backend_and_conn):
     backend, conn = backend_and_conn
+    backend.execute(conn, "DROP VIEW IF EXISTS test_view", None)
     backend.execute(conn, "CREATE VIEW test_view AS SELECT * FROM test_events", None)
     try:
         assert "test_view" in [name.lower() for name in backend.get_tables(conn)]
@@ -103,8 +104,11 @@ def elsewhere(engine, request):
     backend, conn = get_backend(engine), request.getfixturevalue(f"{engine}_conn")
     schema = "DATABASE" if engine == "clickhouse" else "SCHEMA"
     options = "ENGINE = Memory" if engine == "clickhouse" else ""
+    whole = "" if engine == "clickhouse" else "CASCADE"
+    dropped = f"DROP {schema} IF EXISTS test_elsewhere {whole}"
     tables = {"orders": "id INTEGER", "test_events": "code INTEGER"}
     for sql in (
+        dropped,
         f"CREATE {schema} test_elsewhere",
         *(
             f"CREATE TABLE test_elsewhere.{name} ({columns}) {options}"
@@ -115,17 +119,16 @@ def elsewhere(engine, request):
     ):
         backend.execute(conn, sql, None)
     yield backend, conn
-    for sql in (
-        *(f"DROP TABLE test_elsewhere.{name}" for name in tables),
-        f"DROP {schema} test_elsewhere",
-    ):
-        backend.execute(conn, sql, None)
+    backend.execute(conn, dropped, None)
 
 
 @pytest.fixture
 def linked(engine, request):
     backend, conn = get_backend(engine), request.getfixturevalue(f"{engine}_conn")
+    tables = ("orders", "people", "tickets", "seats")
+    dropped = [f"DROP TABLE IF EXISTS test_{table}" for table in tables]
     for sql in (
+        *dropped,
         "CREATE TABLE test_people (id INTEGER PRIMARY KEY)",
         "CREATE TABLE test_orders (buyer INTEGER REFERENCES test_people(id), "
         "payer INTEGER REFERENCES test_people, n INTEGER)",
@@ -135,8 +138,8 @@ def linked(engine, request):
     ):
         backend.execute(conn, sql, None)
     yield backend, conn
-    for table in ("orders", "people", "tickets", "seats"):
-        backend.execute(conn, f"DROP TABLE test_{table}", None)
+    for sql in dropped:
+        backend.execute(conn, sql, None)
 
 
 @on("duckdb", "sqlite", "postgresql", "databricks")
