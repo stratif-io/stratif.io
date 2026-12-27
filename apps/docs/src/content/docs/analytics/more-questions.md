@@ -52,6 +52,8 @@ Every number opens the [thread](/analytics/thread/) of its people: those who cam
 
 A week that is not over has nobody gone: those who are missing can still come.
 
+When everybody is new and then gone, month after month, the reason can be the tool: Umami gives everybody a new identity each month. Ask about weeks instead.
+
 Drag across some weeks to look closer: they become the [period](/analytics/asking-a-question/#the-period) of the question.
 
 ## Signals

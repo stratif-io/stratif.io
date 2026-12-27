@@ -13,9 +13,9 @@ from services.analytics.tests.conftest import _make_test_db
 def answer():
     """What an analysis says of these rows: ``answer("signals", rows, event="buy")``."""
 
-    def answer(name: str, rows: list[tuple], **words: str):
+    def answer(name: str, rows: list[tuple], unit: str = "day", **words: str):
         with _make_test_db() as db:
-            return ANALYSES[name].answer(Asked(db, words), rows)
+            return ANALYSES[name].answer(Asked(db, words, unit=unit), rows)
 
     return answer
 
@@ -129,6 +129,32 @@ def test_regular_people_can_be_those_of_more_than_a_month(answer, monkeypatch):
     )
     habits = answer("habits", [(1, 10), (31, 1), (40, 2)], event=None)
     assert habits.detail == "2 people of 13 came on 35 days or more."
+
+
+NEW_IDENTITY = "Some tools, like Umami, give everybody a new identity each month."
+
+
+@pytest.mark.parametrize(
+    ("unit", "back", "is_said"),
+    [("month", 0, True), ("month", 1, False), ("week", 0, False)],
+)
+def test_nobody_seen_again_may_come_from_the_tool(answer, unit, back, is_said):
+    """Everybody is new and then gone, as with a tool that forgets them."""
+    first, second = {
+        "month": ("2026-01-01", "2026-02-01"),
+        "week": ("2026-01-05", "2026-01-12"),
+    }[unit]
+    rows = [(first, 0, 0, 40, 0), (second, 0, back, 30, 40)]
+    detail = answer("lifecycle", rows, unit=unit).detail
+    assert detail.endswith(NEW_IDENTITY) == is_said
+
+
+def test_a_first_month_lost_nobody_yet(answer):
+    lifecycle = answer("lifecycle", [("2026-01-01", 0, 0, 40, 0)], unit="month")
+    assert lifecycle.detail == (
+        "In January 2026, 40 people were new, 0 were back, 0 were here again and 0 "
+        "were gone."
+    )
 
 
 @pytest.mark.parametrize(

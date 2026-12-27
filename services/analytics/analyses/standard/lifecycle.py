@@ -6,7 +6,7 @@ from statistics import median
 
 from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import Asked
-from services.analytics.analyses.units import day_of, is_over, said_unit
+from services.analytics.analyses.units import LONGEST, day_of, is_over, said_unit
 from services.analytics.analyses.words import Unit, people
 
 NOBODY = (0, 0, 0, 0)
@@ -20,6 +20,7 @@ ARE = {
     "New": ("arrived = 1", "came for the first time {row}"),
     "Gone": ("here < just_before", "did not come {row} but did the {unit} before"),
 }
+NEW_IDENTITY = "Some tools, like Umami, give everybody a new identity each month."
 
 
 def steps(asked: Asked) -> str:
@@ -76,10 +77,10 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
     # People are gone from a unit where nobody came, but not after the last event.
     came = [unit for unit, counts in known.items() if any(counts[:3])]
     units = {unit: known.get(unit, NOBODY) for unit in asked.units(came)}
-    whole = [unit for unit in units if is_over(asked.unit, unit)]
+    whole = {day: units[day] for day in units if is_over(asked.unit, day)}
     return Answer(
-        title=_title(asked.unit, [units[unit] for unit in whole]),
-        detail=_detail(asked.unit, whole[-1], units[whole[-1]]) if whole else "",
+        title=_title(asked.unit, list(whole.values())),
+        detail=_detail(asked.unit, whole),
         columns=[
             Column(asked.unit.capitalize(), "day"),
             *map(Column, ARE),
@@ -103,14 +104,20 @@ def _title(unit: str, counts: list[tuple[int, ...]]) -> str:
     return f"A typical {unit} gains {people(gained)} and loses {lost:,}"
 
 
-def _detail(unit: str, day: date, counts: tuple[int, ...]) -> str:
-    again, back, new, gone = counts
+def _detail(unit: str, whole: dict[date, tuple[int, ...]]) -> str:
+    """What the last one was."""
+    if not whole:
+        return ""
+    day, (again, back, new, gone) = list(whole.items())[-1]
     when = f"{'On' if unit == 'day' else 'In'} {said_unit(unit, day)}"
     were = {False: "were", True: "was"}
-    return (
+    said = (
         f"{when}, {people(new)} {were[new == 1]} new, {back:,} {were[back == 1]} back, "
         f"{again:,} {were[again == 1]} here again and {gone:,} {were[gone == 1]} gone."
     )
+    # As many are gone as were there: in months, the tool can be the reason.
+    is_lost = gone and not any(again or back for again, back, *_ in whole.values())
+    return f"{said} {NEW_IDENTITY}" if is_lost and LONGEST[unit] > 7 else said
 
 
 ANALYSIS = Analysis(
