@@ -41,9 +41,10 @@ function Audience() {
 function Sources({ analysis }: { analysis: Analysis }) {
   const last = useAppStore((state) => state.pageWords[SOURCES])
   const chosen = useMemo(() => new URLSearchParams(last), [last])
-  const { words, query, shown } = useAnalysis(analysis, chosen)
+  const { words, query, shown, isEmpty } = useAnalysis(analysis, chosen)
   const way = useWay({ path: SOURCES, words })
-  const answer = query.error ? MISSING : shown ? said(shown.title, shown) : null
+  const nobody = isEmpty ? 'Nobody new came' : null
+  const answer = query.error ? MISSING : shown ? said(shown.title, shown) : nobody
   const subjects = shown && subjectsOf(shown)
   return (
     <Door about="Audience" answer={answer} old={query.isPlaceholderData} {...way}>

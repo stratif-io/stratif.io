@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lastScope } from '@/features/question/hooks/useScope'
 import { useAppStore } from '@/stores'
 import { iconsIn, openPage, type Answer } from '@/test/app'
-import type { Story } from '@/types'
+import type { Story, StoryMoment } from '@/types'
 import { OverviewPage } from '../OverviewPage'
 
 const AUTUMN = '/dashboard?from=2026-09-14&to=2026-12-13&per=week'
@@ -320,6 +320,45 @@ describe('Overview', () => {
       expect(title).not.toHaveClass('text-data')
     })
 
+    it('the shortest one, when a point of the curve is in two of them', async () => {
+      const [first, last] = [
+        { from: '2026-10-05', to: '2026-10-11', people: 500 },
+        { from: '2026-12-07', to: '2026-12-13', people: 1500 },
+      ]
+      const { user } = page(AUTUMN, {
+        '/api/story': {
+          ...STORY,
+          moments: [
+            { kind: 'climb', from: first.from, to: last.to, first, last },
+            { kind: 'record', ...last, before: { ...LATE_OCTOBER, people: 900 } },
+          ],
+        },
+      })
+      await chapters()
+      act(() => screen.getByRole('group', { name: /^People per week/ }).focus())
+      await user.keyboard('{ArrowLeft}')
+      expect(screen.getByRole('heading', { name: /the record$/ })).toHaveClass('text-data')
+      expect(screen.getByRole('heading', { name: /the climb$/ })).not.toHaveClass('text-data')
+    })
+
+    it('and says what a rise has that was not there before', async () => {
+      const asked: (string | null)[][] = []
+      const [{ day: _, ...rise }] = STORY.moments as [Extract<StoryMoment, { day?: unknown }>]
+      page(AUTUMN, {
+        '/api/story': { ...STORY, moments: [rise] },
+        '/api/thread': (words) => {
+          asked.push(['thread', 'start_date', 'end_date'].map((word) => words.get(word)))
+          const stitch = { is: 'country', value: 'IS' }
+          const rows = [{ stitch, people: 300, others: 0, stands_out: true }]
+          const look = { kind: 'property', property: 'country', values: 1, rows, first: true }
+          return { people: 900, others: 2000, split: LATE_OCTOBER, looks: [look], sql: '' }
+        },
+      })
+      expect(await screen.findByText(/were in Iceland: 33%, against none before\.$/)).toBeVisible()
+      // A campaign lasts a few weeks: those that come next can have it too.
+      expect(asked).toEqual([[JSON.stringify([LATE_OCTOBER]), '2026-09-14', '2026-10-25']])
+    })
+
     it('asks for no story of what did not happen', async () => {
       page(AUTUMN, { '/api/story': { ...STORY, moments: [], change: null, once: 10 } })
       expect(await door(/^Audience 80%/)).toBeVisible()
@@ -350,6 +389,25 @@ describe('Overview', () => {
     })
   })
 
+  describe('with a condition', () => {
+    const chapters = () => screen.findByRole('list', { name: 'What happened' })
+    const once = () => screen.queryByText(/did a single thing/)
+
+    it('does not say that people left, when it does not see all that they did', async () => {
+      page(`${AUTUMN}&f_country=FR`)
+      await chapters()
+      expect(once()).toBeNull()
+      expect(await door(/^Audience 80%/)).toBeVisible()
+    })
+
+    it('on what they do, answers for nobody else', async () => {
+      page(`${AUTUMN}&f_event_name=Upgraded plan`)
+      await chapters()
+      expect(once()).toBeNull()
+      expect(screen.queryAllByRole('link')).toEqual([])
+    })
+  })
+
   it('leads to the page of an answer, with its question', async () => {
     const { user, path, words } = page()
     await user.click(await door(/^Audience 80%/))
@@ -369,6 +427,11 @@ describe('Overview', () => {
     const { asked } = page()
     act(() => useAppStore.getState().remember(lastScope(), '/analysis/sources', 'by=plan'))
     await waitFor(() => expect(asked('/api/analyses/sources')[0].by).toBe('plan'))
+  })
+
+  it('says that nobody is new, instead of waiting for them', async () => {
+    page(AUTUMN, { '/api/analyses/sources': { rows: [], sql: 'SELECT 4' } })
+    expect(await door('Audience Nobody new came')).toBeVisible()
   })
 
   it.each([
