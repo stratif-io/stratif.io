@@ -32,6 +32,8 @@ def loyalty(
     last = min(day_of(end) if end else newest, date.today())
     if first > last:
         return nothing
+    if newest > last and not end:  # nobody has come yet after today
+        asked = Asked(db, {}, start_date, str(last), filters)
 
     queries = [_groups(asked, last, window), _crowd(asked)]
     counted, days = (asked.query(sql) for sql in queries)

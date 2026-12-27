@@ -153,8 +153,8 @@ def get_retention(
 
     rows = db.execute(query, params)
     covered = date.today()  # every day before this one is over, and in the data
-    if rows:
-        covered = min(covered, _as_date(rows[0][4]) + timedelta(days=1))
+    if rows and (last := _as_date(rows[0][4])) < covered:
+        covered = last + timedelta(days=1)
 
     cohorts: dict[date, tuple[int, dict[int, int]]] = {}
     for first_day, size, unit, people, _ in rows:
@@ -165,7 +165,7 @@ def get_retention(
     for cohort, (size, came_back) in cohorts.items():
         series = [
             came_back.get(unit, 0)
-            if _start_of_unit(cohort, unit + 1, gran) <= covered
+            if cohort <= covered and _start_of_unit(cohort, unit + 1, gran) <= covered
             else None
             for unit in range(MAX_UNITS[gran] + 1)
         ]

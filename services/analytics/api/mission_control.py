@@ -3,13 +3,14 @@
 import json
 from collections import defaultdict
 from collections.abc import Iterator
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from inspect import cleandoc
 from statistics import mean
 from typing import NamedTuple
 
 from fastapi import APIRouter, HTTPException, Query
 
+from services.analytics.analyses.units import LATEST
 from services.analytics.api.events_db import EventsDb
 from services.analytics.services import query_cache
 from services.analytics.services.connection_executor import AnalyticsDatabase
@@ -908,7 +909,11 @@ def get_mission_control_trend(
         if not events:
             sql = interpolate_sql(bounds, filter_params)
             return {"sql": sql, "metric": metric, "data": []}
-        first, last = (datetime.fromisoformat(str(day)) for day in days)
+        today = datetime.combine(date.today(), time())
+        first, last = (
+            day if day.date() <= LATEST else today
+            for day in map(datetime.fromisoformat, map(str, days))
+        )
         period = Period(first, last + timedelta(hours=23, minutes=59, seconds=59))
 
     query, params = _trend_query(

@@ -68,6 +68,15 @@ class Asked:
         return self._all(*self.db.between(start, end, column))
 
     @property
+    def until_now(self) -> str:
+        """SQL condition: without an end, the period goes until today.
+
+        A later date is no moment: many programs write 9999-12-31 for "never".
+        """
+        _, end = self._period
+        return ALWAYS if end else self.between(None, str(date.today()))
+
+    @property
     def fits(self) -> str:
         """SQL condition: the event has the conditions of the question."""
         return self._all(*self.db.build_filter_clauses(dict(self._filters)))

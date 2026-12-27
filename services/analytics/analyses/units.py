@@ -5,6 +5,9 @@ from datetime import date, timedelta
 # From the first day of a unit, this many days later is in the next one.
 LONGEST = {"day": 1, "week": 7, "month": 31, "quarter": 92, "year": 366}
 
+# A later date is no moment: many programs write 9999-12-31 for "never".
+LATEST = date(2099, 12, 30)
+
 
 def day_of(value: object) -> date:
     """The day of a date or a timestamp, which SQLite gives as text."""
@@ -29,6 +32,8 @@ def next_unit(unit: str, first_day: date) -> date:
 
 
 def last_day(unit: str, first_day: date) -> date:
+    if date.max - first_day < timedelta(days=LONGEST[unit]):
+        return date.max  # nothing comes next
     return next_unit(unit, first_day) - timedelta(days=1)
 
 

@@ -28,7 +28,7 @@ def steps(asked: Asked) -> str:
         active AS (
             SELECT DISTINCT user_id, {asked.unit_of_event} AS unit
             FROM {asked.events}
-            WHERE {asked.fits}
+            WHERE {asked.fits} AND {asked.until_now}
         ),
         marks AS (
             SELECT user_id, unit, 1 AS here, 0 AS was_here, 0 AS arrives FROM active
