@@ -1,5 +1,5 @@
-import { startOfDay } from 'date-fns'
-import type { Granularity } from '@/types'
+import { max, min, startOfDay, subDays, subSeconds } from 'date-fns'
+import type { DateRange, Granularity } from '@/types'
 import type { Period } from './period'
 
 /**
@@ -96,6 +96,26 @@ export function bucketAfter(bucket: string, unit: Granularity): string {
 export function buckets({ from, to }: Pick<Period, 'from' | 'to'>, unit: Granularity): string[] {
   const start = (date: Date) => nameOf(startOf(onTheWall(date), unit), unit)
   return bucketsBetween(start(from), start(to), unit)
+}
+
+/** When a bucket starts, for the clock of the browser. */
+const startsAt = (bucket: string) =>
+  new Date(bucket.length > 10 ? `${bucket}:00` : `${bucket}T00:00`)
+
+/** The days of a page from one bucket to another one, both whole, or the hours between them. */
+export function rangeBetween(
+  first: string,
+  last: string,
+  unit: Granularity,
+  page: Period | null,
+  now: Date
+): DateRange {
+  const from = page ? max([startsAt(first), page.from]) : startsAt(first)
+  const to = page?.to ?? now
+  const after = startsAt(bucketAfter(last, unit))
+  return unit === 'hour'
+    ? { from, to: min([to, subSeconds(after, 1)]) }
+    : { from: startOfDay(from), to: min([startOfDay(to), subDays(after, 1)]) }
 }
 
 /** The unit that was going on at the same moment, some days earlier. */

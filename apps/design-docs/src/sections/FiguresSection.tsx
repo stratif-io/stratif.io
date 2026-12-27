@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Bars,
+  Button,
   Cohorts,
   Columns,
   Compare,
@@ -147,8 +148,38 @@ function RingsDemo() {
         ticks={WEEKS}
         per="week"
         onSelect={() => {}}
+        onStretch={() => {}}
         className="h-[480px]"
       />
+    </div>
+  );
+}
+
+function ZoomDemo() {
+  const all = [0, DATES.length - 1];
+  const [[first, last], setDays] = useState(all);
+  const days = DATES.slice(first, last + 1);
+  return (
+    <div className="grid w-full gap-4">
+      <div className="h-[260px]">
+        <Compare
+          name="Events per day"
+          now={ringsOf(PLANS_BY_DAY).whole.values.slice(first, last + 1)}
+          labels={days}
+          ticks={days}
+          format={count}
+          onStretch={(from, to) => setDays([first + from, first + to])}
+        />
+      </div>
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={days.length === DATES.length}
+        onClick={() => setDays(all)}
+        className="justify-self-start"
+      >
+        All the days
+      </Button>
     </div>
   );
 }
@@ -275,6 +306,7 @@ export function FiguresSection() {
             ticks={WEEKS}
             unit="people"
             open={{ first: false, last: true, isNow: true }}
+            onStretch={() => {}}
           />
         </div>
       </ComponentRow>
@@ -310,6 +342,10 @@ export function FiguresSection() {
             onSelect={() => {}}
           />
         </div>
+      </ComponentRow>
+
+      <ComponentRow label="Compare, to look closer at some days: drag across them. Rings and Layers do it too">
+        <ZoomDemo />
       </ComponentRow>
 
       <ComponentRow label="Compare, for one curve, with the one thing to look at">

@@ -1,6 +1,7 @@
 import { Compare } from '@stratif-io/design-system'
 import { Failed } from '@/features/question/components/Failed'
 import { useFollow } from '@/features/question/hooks/useFollow'
+import { useZoom } from '@/features/question/hooks/useZoom'
 import { daysIn } from '@/lib/people'
 import { unitsFor } from '@/lib/period'
 import type { Days, Granularity } from '@/types'
@@ -29,6 +30,7 @@ export function MeasureCurve<Moment extends Days>({
 }: Props<Moment>) {
   const settings = useSettings()
   const { sew } = useFollow()
+  const zoom = useZoom()
   if (query.error) return <Failed query={query} />
   if (!shown || !curve)
     return (
@@ -75,6 +77,7 @@ export function MeasureCurve<Moment extends Days>({
             ? (at) => sew(daysIn(starts[at], unit, period))
             : undefined
         }
+        onStretch={zoom(starts, unit, period, shortest && SHORTER[shortest])}
         className="flex-1 max-desk:h-[230px] max-desk:flex-none"
       />
     </>

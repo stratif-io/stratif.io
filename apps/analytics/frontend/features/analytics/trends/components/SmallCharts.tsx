@@ -8,10 +8,11 @@ interface SmallChartsProps {
   trend: Trend
   measure: Measure
   paint: (name: string) => string
+  onStretch: (first: number, last: number) => void
 }
 
 /** One curve per value, for the numbers that have no size: an average, a loss. */
-export function SmallCharts({ trend, measure, paint }: SmallChartsProps) {
+export function SmallCharts({ trend, measure, paint, onStretch }: SmallChartsProps) {
   const { series, labels, ticks, open } = trend
   return (
     <div className="grid auto-rows-fr grid-cols-4 gap-x-9 gap-y-7 max-[1180px]:grid-cols-2 max-desk:grid-cols-1">
@@ -32,6 +33,7 @@ export function SmallCharts({ trend, measure, paint }: SmallChartsProps) {
             open={open}
             format={measure.format}
             colour={paint(name)}
+            onStretch={onStretch}
             className="min-h-[120px] flex-1 max-desk:h-[150px] max-desk:flex-none"
           />
         </section>

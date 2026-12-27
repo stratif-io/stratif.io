@@ -18,11 +18,12 @@ import { colourAt } from "../../lib/tones";
 import { useBox } from "../../lib/use-box";
 import { useLeaving } from "../../lib/use-leaving";
 import { useReading } from "../../lib/use-reading";
+import { RELEASE, ZOOM, useStretch } from "../../lib/use-stretch";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
 import { Follow } from "../ui/follow";
 import { ValueIcon, type IconName } from "../ui/value";
-import { Dates, HALO, Levels, Numbers, type Open } from "./Axes";
+import { Band, Dates, HALO, Levels, Numbers, type Open } from "./Axes";
 import { Curve, Flag } from "./Curve";
 
 export interface RingRow {
@@ -64,6 +65,8 @@ export interface RingsProps {
   open?: Open;
   /** Takes the people of a period, those of a row, or both where they cross. */
   onSelect?: (choice: { at?: number; id?: string }) => void;
+  /** Looks closer at some periods, those that the pointer goes over while it is held down. */
+  onStretch?: (first: number, last: number) => void;
   className?: string;
 }
 
@@ -119,12 +122,18 @@ export function Rings({
   mark,
   open,
   onSelect,
+  onStretch,
   className,
 }: RingsProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
-  const { read, setRead, keys } = useReading(labels.length, {
+  const { setRead, keys, ...reading } = useReading(labels.length, {
     onTake: (at) => take(at, -1),
   });
+  const periodAt = ({ currentTarget, clientX }: MouseEvent) =>
+    indexAt(frame, clientX - currentTarget.getBoundingClientRect().left);
+  const { stretch, hold } = useStretch(periodAt, onStretch);
+  const read = stretch ? null : reading.read;
+  const noted = stretch ? stretch[0] : read; // where the words are
   const [aimed, setAimed] = useState(-1); // the row under the pointer, or the curve
   const last = labels.length - 1;
   const small = width < NARROW;
@@ -227,7 +236,6 @@ export function Rings({
   // A row comes out when the curve is gone from its place, and not over it.
   const ground = y + (h * (levels.top - under)) / levels.top;
   const seen = (middle: number) => within((middle - ground) / GAP, 0, 1);
-  const step = w / Math.max(1, last);
   const points = pointsOf(shares, frame);
 
   const flag = mark && !mark.name ? flagOf(points, mark, frame) : undefined;
@@ -252,16 +260,26 @@ export function Rings({
     if (choice) onSelect?.(choice);
   }
   /** What is under the pointer: a period, and a row or the curve. */
-  const placeOf = ({ currentTarget, ...pointer }: MouseEvent) => {
-    const box = currentTarget.getBoundingClientRect();
-    const [x, y] = [pointer.clientX - box.left, pointer.clientY - box.top];
+  const placeOf = (event: MouseEvent) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const [x, y] = [event.clientX - box.left, event.clientY - box.top];
     const isIn = x >= left - 6 && x <= right + 6;
     const row = ends.findIndex(
       (end, i) => y >= end - heights[i] - label && y < end,
     );
-    return [isIn ? indexAt(frame, x) : null, row] as const;
+    return [isIn ? periodAt(event) : null, row] as const;
   };
   const choice = choiceAt(read, aimed);
+  /** What the pointer can do there. */
+  const hintsOf = () => {
+    if (stretch) return [RELEASE];
+    if (small || read === null) return [];
+    const row = lines[aimed] ? `${lines[aimed].name}: ` : "";
+    return [
+      ...(choice ? [`${row}${FOLLOW}`] : []),
+      ...(onStretch ? [ZOOM] : []),
+    ];
+  };
 
   const numberOf = ({ values, total }: Pick<RingRow, "values" | "total">) =>
     read === null ? total : values[read];
@@ -342,9 +360,11 @@ export function Rings({
               height={bottom + FOOT}
               aria-hidden="true"
               className={cn(
-                "absolute inset-0 block touch-pan-y overflow-visible",
+                "absolute inset-0 block touch-pan-y select-none overflow-visible",
                 choice && "cursor-needle",
+                stretch && "cursor-ew-resize",
               )}
+              {...hold}
               onPointerMove={(event) => {
                 const [at, row] = placeOf(event);
                 setRead(at);
@@ -356,14 +376,12 @@ export function Rings({
               }}
               onClick={(event) => take(...placeOf(event))}
             >
-              {read !== null && (
-                <rect
-                  x={xOf(frame, read) - Math.max(1, step / 2)}
-                  y={top - 6}
-                  width={Math.max(2, step)}
-                  height={bottom - top + 8}
-                  rx={Math.min(4, step / 2)}
-                  className="fill-foreground/5"
+              {(stretch || read !== null) && (
+                <Band
+                  frame={{ ...frame, top, height: bottom - top }}
+                  stretch={stretch ?? [read!, read!]}
+                  sides={[left - 6, right + 6]}
+                  isHeld={Boolean(stretch)}
                 />
               )}
               <Levels frame={wide} scale={levels} />
@@ -375,7 +393,7 @@ export function Rings({
                 small={small}
                 covered={small ? flag?.covered : undefined}
               />
-              {flag && read === null && <Flag {...flag} />}
+              {flag && !stretch && read === null && <Flag {...flag} />}
               {read !== null && (
                 <circle
                   cx={points[read][0]}
@@ -402,38 +420,45 @@ export function Rings({
               />
             </svg>
 
-            <p
-              aria-live="polite"
-              className="absolute top-0 whitespace-nowrap text-[13px] text-faint"
-              style={
-                isAlone && read !== null
-                  ? {
-                      left: within(
-                        points[read][0] + 12,
-                        left,
-                        width - (choice && !small ? 390 : 190),
-                      ),
-                    }
-                  : { right: 0, opacity: split }
-              }
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 flex justify-end whitespace-nowrap text-[13px] text-faint"
+              style={{ opacity: isAlone && noted !== null ? 1 : split }}
             >
-              {read === null ? around && "the whole period" : labels[read]}
-              {read !== null && (
-                <span
-                  className={
-                    isAlone ? "font-semibold text-foreground" : "sr-only"
-                  }
-                >{`: ${says(whole.values[read])}`}</span>
+              {isAlone && noted !== null && (
+                // The words are next to their period, or as near as they fit.
+                <i style={{ width: points[noted][0] + 12 }} />
               )}
-              {choice && !small && (
-                <span
-                  aria-hidden="true"
-                  className="before:mx-1.5 before:content-['·']"
-                >
-                  {`${lines[aimed] ? `${lines[aimed].name}: ` : ""}${FOLLOW}`}
-                </span>
-              )}
-            </p>
+              <p
+                aria-live="polite"
+                className={cn(
+                  "shrink-0",
+                  isAlone && noted !== null && "mr-auto",
+                )}
+              >
+                {stretch && `${labels[stretch[0]]} to ${labels[stretch[1]]}`}
+                {noted === null && around && "the whole period"}
+                {read !== null && labels[read]}
+                {read !== null && (
+                  <span
+                    className={
+                      isAlone ? "font-semibold text-foreground" : "sr-only"
+                    }
+                  >{`: ${says(whole.values[read])}`}</span>
+                )}
+                {hintsOf().map((hint) => (
+                  <span
+                    key={hint}
+                    aria-hidden="true"
+                    className={cn(
+                      "before:mx-1.5 before:content-['·']",
+                      hint === ZOOM && "pointer-coarse:hidden",
+                    )}
+                  >
+                    {hint}
+                  </span>
+                ))}
+              </p>
+            </div>
             <ul className="pointer-events-none">
               {around && (
                 <Name

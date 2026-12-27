@@ -7,6 +7,7 @@ import { UnitWord } from '@/features/question/components/UnitWord'
 import { useAsk, type Question } from '@/features/question/hooks/useAsk'
 import { useFollow } from '@/features/question/hooks/useFollow'
 import { useSqlWords } from '@/features/question/hooks/useSqlWords'
+import { useZoom } from '@/features/question/hooks/useZoom'
 import { EVENT } from '@/features/question/hooks/useWarehouse'
 import { optionOf } from '@/features/question/options'
 import { useAnalytics } from '@/lib/analytics'
@@ -44,6 +45,7 @@ export function TrendsPage() {
   const { query, shown, trend, paint } = useTrend(measure, split)
   const ask = useAsk()
   const { sew } = useFollow()
+  const zoom = useZoom()
   const next = shown && trend && nextOf(shown, trend)
   const words = useSqlWords({
     Measure: measure === EVENTS ? ['COUNT(*)'] : [measure.column, 'COUNT(DISTINCT user_id)'],
@@ -120,7 +122,7 @@ export function TrendsPage() {
         </>
       }
     >
-      {shown && trend && <TrendFigure {...{ shown, trend, paint, sew }} />}
+      {shown && trend && <TrendFigure {...{ shown, trend, paint, sew, zoom }} />}
     </QuestionPage>
   )
 }

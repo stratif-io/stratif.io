@@ -19,6 +19,8 @@ Click the dates to change them. You can:
 - move the window over the curve of all your events, or pull its sides
 - write the exact days, with hours if you need them
 
+Or drag across a chart over time, on the Overview, in Trends or in Lifecycle: the days that you went over become the period, and are cut in smaller units when there are any. **Back**, in your browser, returns to the former period.
+
 The first time, a page asks about the last seven days.
 
 ## The unit

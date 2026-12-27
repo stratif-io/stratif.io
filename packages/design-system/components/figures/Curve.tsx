@@ -5,12 +5,10 @@ import {
   type flagOf,
   type Point,
 } from "../../lib/geometry";
+import type { Stretch } from "../../lib/use-stretch";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
 import { HALO, type Open } from "./Axes";
-
-/** From one period to another, both included. */
-export type Stretch = [first: number, last: number];
 
 interface CurveProps {
   points: Point[];

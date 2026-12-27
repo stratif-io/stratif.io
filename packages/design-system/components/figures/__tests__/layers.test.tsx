@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
+import { hold } from "../../../test/hold";
 import { withMotion } from "../../../test/motion";
 import { Layers } from "../Layers";
 
@@ -110,6 +111,39 @@ describe("Layers with people behind", () => {
     expect(doors.map(({ textContent }) => textContent)).toEqual(["300"]);
     await userEvent.click(doors[0]);
     expect(take).toHaveBeenCalledWith(2);
+  });
+});
+
+describe("Layers to look at closer", () => {
+  withBox(1000, 500);
+  const [FIRST, SECOND] = [52, 417]; // pixels
+  const held = () => {
+    const takes = { onStretch: vi.fn(), onSelect: vi.fn() };
+    const { onSelect, onStretch } = takes;
+    figure({
+      layers: [{ name: "New", values: [10, 20, 30], fill: "teal", onSelect }],
+      onStretch,
+    });
+    return {
+      ...takes,
+      release: hold(document.querySelector("svg")!, FIRST, SECOND),
+    };
+  };
+
+  it("takes the periods that the pointer goes over", () => {
+    const { release, onStretch, onSelect } = held();
+    release();
+    expect(onStretch.mock.calls).toEqual([[0, 1]]);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("says which ones meanwhile, without a number of another one", () => {
+    held();
+    expect(screen.getByText(/^week of Sep 14 to/)).toHaveTextContent(
+      "week of Sep 14 to week of Sep 21release to zoom in",
+    );
+    expect(document.querySelector("[data-held]")).toBeInTheDocument();
+    expect(legend()).toEqual(["New"]);
   });
 });
 

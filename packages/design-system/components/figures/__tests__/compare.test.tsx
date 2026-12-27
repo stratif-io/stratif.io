@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
+import { hold } from "../../../test/hold";
 import { withMotion } from "../../../test/motion";
 import { count } from "../../../lib/format";
 import { Compare } from "../Compare";
@@ -67,6 +68,50 @@ describe("Compare", () => {
       figure({ onSelect, now: [1200, 0] });
       fireEvent.click(drawing(), { clientX: 700 });
       expect(onSelect).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("with periods to look at closer", () => {
+    const WEEKS = ["Nov 2", "Nov 9", "Nov 16", "Nov 23"];
+    const weeks = () => {
+      const takes = { onStretch: vi.fn(), onSelect: vi.fn() };
+      figure({
+        ...{ now: [30, 40, 50, 60], before: undefined, ticks: WEEKS },
+        labels: WEEKS.map((week) => `week of ${week}`),
+        ...takes,
+      });
+      return takes;
+    };
+    const [SECOND, LAST] = [331, 890]; // pixels
+    const drawing = () => document.querySelector("svg")!;
+
+    it("takes those that the pointer goes over", () => {
+      const { onStretch, onSelect } = weeks();
+      const release = hold(drawing(), LAST, SECOND);
+      expect(screen.getByRole("status")).toHaveTextContent(
+        /^week of Nov 9 to week of Nov 23release to zoom in$/,
+      );
+      release();
+      expect(onStretch.mock.calls).toEqual([[1, 3]]);
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("shows them behind the curve, inside the figure", () => {
+      weeks();
+      hold(drawing(), SECOND, LAST);
+      const { x, width } = document.querySelector("[data-held]")!
+        .attributes as unknown as Record<string, Attr>;
+      expect([x, width].map(({ value }) => Math.round(Number(value)))).toEqual([
+        192, 698,
+      ]);
+    });
+
+    it("says that they can be held, and a click is still one", () => {
+      const { onSelect } = weeks();
+      fireEvent.pointerMove(drawing(), { clientX: SECOND });
+      expect(screen.getByRole("status")).toHaveTextContent(/drag to zoom in$/);
+      hold(drawing(), SECOND, SECOND + 5)();
+      expect(onSelect.mock.calls).toEqual([[1]]);
     });
   });
 

@@ -1,4 +1,5 @@
 import {
+  bandOf,
   baseOf,
   spacedIndexes,
   xOf,
@@ -6,6 +7,7 @@ import {
   type Frame,
   type Scale,
 } from "../../lib/geometry";
+import type { Stretch } from "../../lib/use-stretch";
 import { cn } from "../../lib/utils";
 
 const TEXT = "fill-faint text-xs font-medium";
@@ -31,6 +33,36 @@ export function Levels({ frame, scale }: { frame: Frame; scale: Scale }) {
         />
       ))}
     </g>
+  );
+}
+
+/** Some periods, behind the data. */
+export function Band({
+  frame,
+  stretch: [first, last],
+  sides = [frame.left, frame.left + frame.width],
+  isHeld = false,
+}: {
+  frame: Frame;
+  stretch: Stretch;
+  /** It stays between them. */
+  sides?: [left: number, right: number];
+  /** The pointer holds them. */
+  isHeld?: boolean;
+}) {
+  const [start, end] = bandOf(frame, first, last);
+  const left = Math.max(sides[0], start);
+  const width = Math.min(sides[1], end) - left;
+  return (
+    <rect
+      data-held={isHeld || undefined}
+      x={left}
+      y={frame.top - 6}
+      width={width}
+      height={frame.height + 8}
+      rx={Math.min(4, width / 2)}
+      className={isHeld ? "fill-foreground/[0.07]" : "fill-foreground/5"}
+    />
   );
 }
 

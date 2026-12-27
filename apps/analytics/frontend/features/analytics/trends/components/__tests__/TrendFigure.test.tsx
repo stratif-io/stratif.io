@@ -33,7 +33,7 @@ const answer = (byPlan: Record<string, number>, asked: Asked = {}) => {
   })
   const paint = (name: string) => (name === 'Team' ? 'gold' : 'gray')
   const shown = { measure, split, unit, period: null }
-  return <TrendFigure shown={shown} trend={trend} paint={paint} sew={sew} />
+  return <TrendFigure {...{ shown, trend, paint, sew }} zoom={() => vi.fn()} />
 }
 const sew = vi.fn()
 /** The colours of the lines, once it is drawn. */

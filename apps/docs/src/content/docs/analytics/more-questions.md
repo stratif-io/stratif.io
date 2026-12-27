@@ -52,6 +52,8 @@ Every number opens the [thread](/analytics/thread/) of its people: those who cam
 
 A week that is not over has nobody gone: those who are missing can still come.
 
+Drag across some weeks to look closer: they become the [period](/analytics/asking-a-question/#the-period) of the question.
+
 ## Signals
 
 > What do people do before **PurchaseCompleted**, more than the others, between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?

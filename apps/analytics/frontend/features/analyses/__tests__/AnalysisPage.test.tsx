@@ -1,3 +1,5 @@
+import { hold } from '@stratif-io/design-system/test/hold'
+import { withBox } from '@stratif-io/design-system/test/box'
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -338,5 +340,32 @@ describe('an analysis without an answer', () => {
     page('happiness')
     expect(await title('There is no analysis named “happiness”')).toBeVisible()
     expect(within(document.body).queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('what is held under the pointer', () => {
+  withBox(1000, 500)
+
+  it('is the new period of its question', async () => {
+    const { words } = page('lifecycle?f_country=FR')
+    const figure = await screen.findByRole('group', { name: /^people over time/ })
+    hold(figure.querySelector('svg')!, 60, 780)()
+    expect(words()).toEqual({
+      ...{ conn: 'one', from: '2026-12-07', to: '2026-12-13', per: 'day' },
+      f_country: 'FR',
+    })
+  })
+
+  it('is never seen by the hour: nobody is gone for an hour', async () => {
+    const rows = [
+      ['2026-12-10', 40, -3],
+      ['2026-12-11', 12, -5],
+    ]
+    const { words } = page('lifecycle?per=day', {
+      '/api/analyses/lifecycle': { ...LIFECYCLE, rows },
+    })
+    const figure = await screen.findByRole('group', { name: /^people over time/ })
+    hold(figure.querySelector('svg')!, 60, 780)()
+    expect(words()).toMatchObject({ from: '2026-12-10', to: '2026-12-11', per: 'day' })
   })
 })

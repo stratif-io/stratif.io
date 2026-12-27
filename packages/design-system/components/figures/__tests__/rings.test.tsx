@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
+import { hold } from "../../../test/hold";
 import { wait, withMotion } from "../../../test/motion";
 import { colourAt } from "../../../lib/tones";
 import { Rings } from "../Rings";
@@ -309,6 +310,38 @@ describe("Rings, whose people can be followed", () => {
   });
 });
 
+describe("Rings, to look at closer", () => {
+  withBox(1000, 600);
+  const held = () => {
+    const takes = { onStretch: vi.fn(), onSelect: vi.fn() };
+    figure(takes);
+    const [, second, third] = rings("gold").map((one) => numberIn(one, "cx"));
+    return { ...takes, release: hold(drawing(), second, third) };
+  };
+
+  it("take the periods that the pointer goes over, and nobody behind them", () => {
+    const { release, onStretch, onSelect } = held();
+    release();
+    expect(onStretch.mock.calls).toEqual([[1, 2]]);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("say which ones meanwhile, with the numbers of the whole period", () => {
+    held();
+    expect(screen.getByText(/^week of Sep 21 to/)).toHaveTextContent(
+      "week of Sep 21 to week of Sep 28release to zoom in",
+    );
+    expect(document.querySelector("[data-held]")).toBeInTheDocument();
+    expect(rows()[1]).toBe("Mac50% of the events100");
+  });
+
+  it("say that they can be", () => {
+    figure({ onStretch: vi.fn() });
+    fireEvent.pointerMove(drawing(), { clientX: 500, clientY: 60 });
+    expect(screen.getByText("drag to zoom in")).toBeInTheDocument();
+  });
+});
+
 describe("Rings, when nothing separates them", () => {
   withBox(1000, 600);
 
@@ -325,7 +358,10 @@ describe("Rings, when nothing separates them", () => {
     await press("{ArrowRight}{ArrowRight}");
     const said = screen.getByText("week of Sep 21");
     expect(said).toHaveTextContent("week of Sep 21: 60 events");
-    expect(parseInt(said.style.left)).toBeLessThan(500);
+    const { width } = (said.previousElementSibling as HTMLElement).style;
+    expect(parseFloat(width) - 12).toBeCloseTo(
+      numberIn(document.querySelector("circle.fill-data")!, "cx"),
+    );
   });
 
   it("keep what is under zero above the dates", () => {

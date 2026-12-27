@@ -1,3 +1,5 @@
+import { hold } from '@stratif-io/design-system/test/hold'
+import { withBox } from '@stratif-io/design-system/test/box'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lastScope } from '@/features/question/hooks/useScope'
@@ -168,6 +170,33 @@ describe('Overview', () => {
     })
     expect(await screen.findByText(/took more than 0.05 seconds, so it was stopped/)).toBeVisible()
     expect(await tabs()).toHaveLength(5)
+  })
+
+  describe('with weeks that are held under the pointer', () => {
+    withBox(900, 300)
+
+    it('looks at them only, and compares them with those before', async () => {
+      const { words, asked } = page(`${AUTUMN}&f_country=FR`)
+      const curve = await screen.findByRole('group', { name: /^People per week/ })
+      hold(curve.querySelector('svg')!, 890, 760)()
+      expect(words()).toEqual({
+        ...{ conn: 'one', from: '2026-11-23', to: '2026-12-13', per: 'day' },
+        f_country: 'FR',
+      })
+      await waitFor(() =>
+        expect(asked('/api/mission-control/metric')[0]).toMatchObject({ start_date: '2026-11-23' })
+      )
+    })
+
+    it.each([
+      ['unique_users', /^People per day/, 'hour'],
+      ['dau_mau_ratio', /per day/, 'day'],
+    ])('sees two days by the hour when the number has hours: %s', async (measure, name, per) => {
+      const { words } = page(`/dashboard?from=2026-12-01&to=2026-12-13&per=day&measure=${measure}`)
+      const curve = await screen.findByRole('group', { name })
+      hold(curve.querySelector('svg')!, 890, 830)()
+      expect(words()).toMatchObject({ from: '2026-12-12', to: '2026-12-13', per })
+    })
   })
 
   it('goes from one to the other with the arrows', async () => {

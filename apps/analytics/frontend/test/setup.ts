@@ -33,6 +33,8 @@ Object.defineProperty(window, 'scrollTo', {
 })
 
 Element.prototype.scrollIntoView = vi.fn()
+// The pointer of a test is not a real one, that an element could keep.
+Element.prototype.setPointerCapture = vi.fn()
 
 // What a test leaves there is gone for the next one.
 const kept = new Map<string, string>()

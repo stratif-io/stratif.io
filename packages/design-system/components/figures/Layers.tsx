@@ -15,10 +15,11 @@ import {
 import { FOLLOW } from "../../lib/sew";
 import { useBox } from "../../lib/use-box";
 import { useReading } from "../../lib/use-reading";
+import { RELEASE, ZOOM, useStretch } from "../../lib/use-stretch";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
 import { Follow } from "../ui/follow";
-import { Dates, Levels, Numbers, OpenEnds, type Open } from "./Axes";
+import { Band, Dates, Levels, Numbers, OpenEnds, type Open } from "./Axes";
 
 export interface Layer {
   name: string;
@@ -41,6 +42,8 @@ export interface LayersProps {
   unit: string;
   format?: (value: number) => string;
   open?: Open;
+  /** Looks closer at some periods, those that the pointer goes over while it is held down. */
+  onStretch?: (first: number, last: number) => void;
   className?: string;
 }
 
@@ -129,11 +132,18 @@ export function Layers({
   unit,
   format = count,
   open,
+  onStretch,
   className,
 }: LayersProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
   const last = labels.length - 1;
-  const { read, setRead, keys } = useReading(labels.length, { shown: last });
+  const { setRead, keys, ...reading } = useReading(labels.length, {
+    shown: last,
+  });
+  const periodAt = ({ currentTarget, clientX }: MouseEvent) =>
+    indexAt(frame, clientX - currentTarget.getBoundingClientRect().left);
+  const { stretch, hold } = useStretch(periodAt, onStretch);
+  const read = stretch ? null : reading.read;
   const [lit, setLit] = useState<number | null>(null);
 
   const small = width < NARROW;
@@ -180,6 +190,9 @@ export function Layers({
   );
   const places = layers.map((_, i) => heights[order.indexOf(i)]);
 
+  const canHold = read !== null && onStretch && !small;
+  const hint = stretch ? RELEASE : canHold ? ZOOM : undefined;
+
   const leave = () => {
     setRead(null);
     setLit(null);
@@ -199,21 +212,26 @@ export function Layers({
             width={width}
             height={height}
             aria-hidden="true"
-            className="absolute inset-0 block touch-pan-y overflow-visible"
+            className={cn(
+              "absolute inset-0 block touch-pan-y select-none overflow-visible",
+              stretch && "cursor-ew-resize",
+            )}
+            {...hold}
             onPointerMove={(event) => {
               const box = event.currentTarget.getBoundingClientRect();
               const x = event.clientX - box.left;
               if (x < frame.left - 10 || x > right + 12) return leave();
-              setRead(indexAt(frame, x));
+              setRead(periodAt(event));
             }}
             onPointerLeave={leave}
           >
+            {stretch && <Band isHeld frame={whole} stretch={stretch} />}
             <Levels frame={frame} scale={scale} />
             <Bands
               layers={layers}
               frame={frame}
               read={read}
-              lit={lit}
+              lit={stretch ? null : lit}
               onLight={setLit}
             />
             <OpenEnds frame={whole} open={open} />
@@ -251,14 +269,32 @@ export function Layers({
             <p
               aria-live="polite"
               className={cn(
-                "whitespace-nowrap text-[13px] text-faint",
-                small ? "mb-1.5" : "absolute left-7 top-0",
+                "text-[13px] text-faint",
+                small ? "mb-1.5" : "absolute left-7 right-0 top-0",
+                !stretch && "whitespace-nowrap",
               )}
             >
-              <b className="text-[15px] font-[640] text-foreground">
-                {format(totals[at])}
-              </b>{" "}
-              <span>{`${unit}, ${labels[at]}`}</span>
+              {stretch ? (
+                `${labels[stretch[0]]} to ${labels[stretch[1]]}`
+              ) : (
+                <>
+                  <b className="text-[15px] font-[640] text-foreground">
+                    {format(totals[at])}
+                  </b>{" "}
+                  <span>{`${unit}, ${labels[at]}`}</span>
+                </>
+              )}
+              {hint && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    small ? "before:mx-1.5 before:content-['·']" : "block",
+                    hint === ZOOM && "pointer-coarse:hidden",
+                  )}
+                >
+                  {hint}
+                </span>
+              )}
             </p>
             {!small && (
               <svg
@@ -299,11 +335,13 @@ export function Layers({
                       style={{ background: layer.fill }}
                     />
                     <span className="truncate">{layer.name}</span>
-                    <b className="ml-auto font-medium text-muted-foreground">
-                      <Follow onSelect={doorOf(layer, at)}>
-                        {value === null ? "–" : format(Math.abs(value ?? 0))}
-                      </Follow>
-                    </b>
+                    {!stretch && (
+                      <b className="ml-auto font-medium text-muted-foreground">
+                        <Follow onSelect={doorOf(layer, at)}>
+                          {value === null ? "–" : format(Math.abs(value ?? 0))}
+                        </Follow>
+                      </b>
+                    )}
                   </li>
                 );
               })}

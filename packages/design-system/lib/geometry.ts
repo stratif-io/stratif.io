@@ -172,6 +172,12 @@ export const pointsOf = (shares: number[], frame: Frame) =>
     baseOf(frame) - share * frame.height,
   ]);
 
+/** The sides of some periods: halfway to the one before, and halfway to the next one. */
+export function bandOf(frame: Frame, first: number, last: number) {
+  const half = Math.max(1, frame.width / Math.max(1, frame.count - 1) / 2);
+  return [xOf(frame, first) - half, xOf(frame, last) + half] as const;
+}
+
 /** The point under the pointer. */
 export function indexAt(
   frame: Pick<Frame, "left" | "width" | "count">,

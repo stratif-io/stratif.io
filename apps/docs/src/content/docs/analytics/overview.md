@@ -40,6 +40,8 @@ The 30 minutes, the 30 days and the 4 days are [settings of the connection](/ana
 
 For the numbers that are about everybody, a click on a point follows the people of that day, week or month in a [thread](/analytics/thread/). **Follow these people**, under the answer, starts from all of them.
 
+Drag across the chart to look closer at some days: they become the [period](/analytics/asking-a-question/#the-period) of the page, which then answers for them only.
+
 On the chart, each point is the number of its own day, week or month. For **People who left** by week, a point counts the people who were here the week before, and not in that week. The same person can be in several points, so they do not add up to the number above.
 
 ## What happened, in a few moments

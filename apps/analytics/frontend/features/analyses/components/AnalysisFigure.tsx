@@ -1,4 +1,6 @@
 import { Bars, Columns, Layers, tone, toneAt } from '@stratif-io/design-system'
+import { useScope } from '@/features/question/hooks/useScope'
+import { useZoom } from '@/features/question/hooks/useZoom'
 import { bucketNames, openEnds } from '@/lib/buckets'
 import { clock } from '@/lib/period'
 import type { Analysis, AnalysisValue } from '@/types'
@@ -36,6 +38,8 @@ function AsColumns({ shown, doors }: Props) {
 }
 
 function AsLayers({ analysis, shown, doors }: Props) {
+  const { period } = useScope()
+  const zoom = useZoom()
   const { columns, rows, unit } = shown
   const days = rows.map(([day]) => String(day))
   const isUnder = (values: AnalysisValue[]) => values.some((value) => Number(value) < 0)
@@ -56,6 +60,7 @@ function AsLayers({ analysis, shown, doors }: Props) {
       {...bucketNames(days, unit)}
       unit={analysis.counts}
       open={{ ...openEnds(days, unit, clock()), first: false }}
+      onStretch={zoom(days, unit, period, ['hour'])}
       className={HEIGHT}
     />
   )

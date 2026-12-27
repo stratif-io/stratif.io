@@ -38,6 +38,10 @@ A person can use two devices in the same week. They are then in both rows, and o
 
 An average has no size, and neither has a number under zero. stratif.io then draws a small chart for each value, with its own scale.
 
+## Look closer
+
+Drag across some weeks, on the curve or on the rings: they become the [period](/analytics/asking-a-question/#the-period) of the question, and you see them day by day.
+
 ## Follow the people behind a number
 
 Click a ring to follow its people in a [thread](/analytics/thread/): "in France, the week of Nov 23". A click on the curve takes everybody of that week, and a click on the name of a value takes its people over the whole period. With the keyboard, Enter takes the week that you are reading.

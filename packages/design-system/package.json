@@ -7,7 +7,8 @@
     ".": "./index.ts",
     "./index.css": "./index.css",
     "./hooks/*": "./hooks/*.ts",
-    "./lib/*": "./lib/*.ts"
+    "./lib/*": "./lib/*.ts",
+    "./test/*": "./test/*.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

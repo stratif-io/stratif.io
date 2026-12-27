@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MouseEvent } from "react";
 import {
+  bandOf,
   baseOf,
   dodge,
   flagOf,
@@ -15,10 +16,11 @@ import {
 import { FOLLOW, FOLLOW_KEY } from "../../lib/sew";
 import { useBox } from "../../lib/use-box";
 import { useReading } from "../../lib/use-reading";
+import { RELEASE, ZOOM, useStretch, type Stretch } from "../../lib/use-stretch";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
-import { Dates, Levels, Numbers, type Open } from "./Axes";
-import { Curve, Flag, type Stretch } from "./Curve";
+import { Band, Dates, Levels, Numbers, type Open } from "./Axes";
+import { Curve, Flag } from "./Curve";
 
 export interface CompareProps {
   /** What the line counts, for people who cannot see it: "People per week". */
@@ -44,6 +46,8 @@ export interface CompareProps {
   onRead?: (at: number | null) => void;
   /** Takes the people of a period. */
   onSelect?: (at: number) => void;
+  /** Looks closer at some periods, those that the pointer goes over while it is held down. */
+  onStretch?: (first: number, last: number) => void;
   className?: string;
 }
 
@@ -104,13 +108,20 @@ export function Compare({
   lit,
   onRead,
   onSelect,
+  onStretch,
   className,
 }: CompareProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
   const canTake = (at: number | null) =>
     Boolean(onSelect && at !== null && now[at]);
   const take = (at: number) => canTake(at) && onSelect!(at);
-  const { read, setRead, keys } = useReading(now.length, { onTake: take });
+  const { setRead, keys, ...reading } = useReading(now.length, {
+    onTake: take,
+  });
+  const periodAt = ({ currentTarget, clientX }: MouseEvent) =>
+    indexAt(frame, clientX - currentTarget.getBoundingClientRect().left);
+  const { stretch, hold } = useStretch(periodAt, onStretch);
+  const read = stretch ? null : reading.read;
   const said = useRef<number | null>(null);
   useEffect(() => {
     if (said.current === read) return;
@@ -138,8 +149,21 @@ export function Compare({
   const points = pointsOf(sharesOf(now, frame), frame);
   const flag = mark && points[mark.at] && flagOf(points, mark, frame);
   const then = read === null ? null : (before?.[read] ?? null);
-  const periodAt = ({ currentTarget, clientX }: MouseEvent) =>
-    indexAt(frame, clientX - currentTarget.getBoundingClientRect().left);
+  /** Where the words are: beside the line, or in the band. */
+  const noteAt = () => {
+    if (stretch)
+      return {
+        top: whole.top + 2,
+        left: Math.min(
+          width - 230,
+          Math.max(left, bandOf(frame, ...stretch)[0]) + 8,
+        ),
+      };
+    if (read === null) return undefined;
+    return {
+      left: Math.min(width - 190, Math.max(left, xOf(frame, read) + 12)),
+    };
+  };
 
   return (
     <div
@@ -155,13 +179,16 @@ export function Compare({
           height={height}
           aria-hidden="true"
           className={cn(
-            "absolute inset-0 block touch-pan-y overflow-visible",
+            "absolute inset-0 block touch-pan-y select-none overflow-visible",
             canTake(read) && "cursor-needle",
+            stretch && "cursor-ew-resize",
           )}
+          {...hold}
           onPointerMove={(event) => setRead(periodAt(event))}
           onPointerLeave={() => setRead(null)}
           onClick={(event) => take(periodAt(event))}
         >
+          {stretch && <Band isHeld frame={whole} stretch={stretch} />}
           <Levels frame={frame} scale={scale} />
           <Lines {...{ now, before, frame, open, colour, lit }} />
           <Numbers
@@ -180,7 +207,7 @@ export function Compare({
           {names && !small && (
             <Ends names={names} now={now} before={before} frame={frame} />
           )}
-          {flag && read === null && <Flag {...flag} />}
+          {flag && !stretch && read === null && <Flag {...flag} />}
           {read !== null && (
             <g className="pointer-events-none">
               <path
@@ -221,19 +248,16 @@ export function Compare({
         role="status"
         className={cn(
           "pointer-events-none absolute top-1 whitespace-nowrap rounded-md bg-background px-2 py-1 text-[13px]",
-          read === null && "opacity-0",
+          !stretch && read === null && "opacity-0",
         )}
-        style={
-          read === null
-            ? undefined
-            : {
-                left: Math.min(
-                  width - 190,
-                  Math.max(left, xOf(frame, read) + 12),
-                ),
-              }
-        }
+        style={noteAt()}
       >
+        {stretch && (
+          <>
+            {`${labels[stretch[0]]} to ${labels[stretch[1]]}`}
+            <span className="block text-faint">{RELEASE}</span>
+          </>
+        )}
         {read !== null && (
           <>
             <b className="font-[640]">{format(now[read])}</b> {labels[read]}
@@ -244,6 +268,11 @@ export function Compare({
             )}
             {canTake(read) && (
               <span className="block text-faint max-desk:hidden">{FOLLOW}</span>
+            )}
+            {onStretch && (
+              <span className="block text-faint max-desk:hidden pointer-coarse:hidden">
+                {ZOOM}
+              </span>
             )}
           </>
         )}

@@ -1,4 +1,6 @@
 import { colourAt } from '@stratif-io/design-system'
+import { hold } from '@stratif-io/design-system/test/hold'
+import { withBox } from '@stratif-io/design-system/test/box'
 import { act, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { iconsIn, openPage, type Answer } from '@/test/app'
@@ -147,6 +149,32 @@ describe('Trends', () => {
       await sized(`${SEPTEMBER}&by=plan`, { '/api/pivot?week,plan': unknown })
       expect(await screen.findByTitle('no plan')).toBeVisible()
       expect(screen.queryByRole('button', { name: 'no plan' })).not.toBeInTheDocument()
+    })
+  })
+
+  describe('that are held under the pointer', () => {
+    withBox(1000, 600)
+    const release = async (address: string, answers?: Record<string, Answer>) => {
+      const opened = page(address, answers)
+      const [figure] = await screen.findAllByRole('group', { name: /arrows read each period/ })
+      const right = 990
+      hold(figure.querySelector('svg')!, right, right / 2)()
+      return opened
+    }
+
+    it('are the new period, day by day, and the question stays', async () => {
+      const { words } = await release(`${SEPTEMBER}&by=plan&f_country=FR`)
+      expect(words()).toEqual({
+        ...{ conn: 'one', from: '2026-09-21', to: '2026-10-11', per: 'day' },
+        ...{ by: 'plan', f_country: 'FR' },
+      })
+    })
+
+    it('are taken from any of the small curves', async () => {
+      const { words } = await release(`${SEPTEMBER}&measure=avg:price`, {
+        '/api/pivot?event_name': EVENTS,
+      })
+      expect(words()).toMatchObject({ from: '2026-09-21', to: '2026-10-11', per: 'day' })
     })
   })
 
