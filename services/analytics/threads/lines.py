@@ -18,6 +18,7 @@ from fastapi import HTTPException
 
 from services.analytics.analyses import ANALYSES
 from services.analytics.analyses.asked import Asked
+from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.threads.stitches import (
     Behind,
     Came,
@@ -33,6 +34,7 @@ from services.analytics.threads.stitches import (
 
 @dataclass(frozen=True)
 class Line:
+    db: AnalyticsDatabase
     # SQL condition: this event counts.
     within: str
     # What is written after FROM, and the first word of the name of each step.
@@ -71,7 +73,7 @@ class Line:
         return f"{self.events} JOIN {self.name} ON user_id = line_person"
 
     def then(self, sql: str) -> "Line":
-        return replace(self, steps=(*self.steps, f"{self.name} AS ({sql})"))
+        return replace(self, steps=(*self.steps, self.db.step(self.name, sql)))
 
 
 def lines(
@@ -84,7 +86,7 @@ def lines(
 ) -> Line:
     """The last line of a thread."""
     within = f"{asked.in_period} AND {asked.fits}"
-    line = Line(within, events, word)
+    line = Line(asked.db, within, events, word)
     line = line.then(f"""
             SELECT
                 user_id AS line_person,
@@ -181,10 +183,21 @@ def _in_these_days(
 def _keeps(asked: Asked, above: Line, stitch: Stitch) -> str:
     """SQL condition about all the events of a person."""
     match stitch:
+        case Did(did=event, before=str(other)):
+            first, end = [
+                f"MIN(CASE WHEN {_next(asked, above, one)} THEN timestamp END)"
+                for one in (event, other)
+            ]
+            # As one condition, that is never NULL: it can be turned into its opposite.
+            return f"COALESCE(CASE WHEN {first} <= COALESCE({end}, {first}) THEN 1 END, 0) = 1"
         case Did(did=event):
             return f"{_times(_next(asked, above, event))} > 0"
         case Stopped():
             return f"{_times(went_on(asked, above))} = 0"
+        case Is(property=name, value=value, step=True):
+            that_time = f"timestamp = {above.since} AND event_name = {asked.value(above.path[-1])}"
+            text = f"MIN(CASE WHEN {that_time} THEN {asked.text_of(name)} END)"
+            return f"COALESCE({text}, '') = {asked.value(value or '')}"
         case Is(property=name, value=None, event=event):
             count = f"COUNT({_only(asked, event, asked.text_of(name))}) = 0"
             did = f"{_times(f'event_name = {asked.value(event)}')} > 0"
@@ -228,7 +241,7 @@ def _of_an_analysis(
     - ``GROUP BY``: PostgreSQL expects 200 people, then reads the events once for each.
     """
     chosen = f"{line.word}_chosen_{line.number}"
-    steps = (*line.steps, f"{chosen} AS ({_behind(asked, above, stitch)})")
+    steps = (*line.steps, line.db.step(chosen, _behind(asked, above, stitch)))
     is_there = "MAX(line_is_behind) OVER (PARTITION BY line_person)"
     return replace(line, steps=steps).then(f"""
             SELECT line_person, {line.since}, {line.returned}{", line_kept" if split else ""}

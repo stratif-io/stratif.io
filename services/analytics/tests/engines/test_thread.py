@@ -1,6 +1,7 @@
 """A thread: each stitch keeps a part of the people that the line above has."""
 
 import json
+import time
 from collections.abc import Callable, Iterator
 
 import pytest
@@ -36,6 +37,7 @@ EVENTS = [
 NOVEMBER = {"from": "2026-11-01", "to": "2026-11-30"}
 NOT_ICELAND = {"is": "country", "value": IS, "not": True}
 NOT_TRENDS = {"did": "trends", "not": True}
+HOME_AND_STEP = {"event": "home", "step": True}
 
 
 @pytest.fixture(scope="module")
@@ -205,6 +207,52 @@ def test_a_value_can_be_the_one_of_an_event(pull):
     assert pull(home, {**is_(US), "event": "home", "not": True})["people"] == 16
     assert pull(home, {**is_(None), "event": "home"})["people"] == 2
     assert pull({**is_(None), "event": "trends"})["people"] == 0
+
+
+def test_a_value_can_be_the_one_of_a_step(ask, connected):
+    """That time, whatever the event had the next times: one of several at that moment."""
+    events = [
+        EventRow(
+            user_id=who,
+            timestamp=f"2026-10-05 {hour}:00:00",
+            event_name=what,
+            properties=json.dumps({"device": device} if device else {}),
+        )
+        for who, hour, what, device in (
+            ("ann", 10, "cart", "phone"),
+            ("ann", 11, "cart", "laptop"),
+            ("ann", 12, "pay", "laptop"),
+            ("bob", 10, "cart", "laptop"),
+            ("bob", 11, "cart", "phone"),
+            ("cat", 10, "cart", None),
+            ("cat", 10, "cart", "phone"),
+            # Another event of this moment says something else.
+            ("dan", 10, "cart", None),
+            ("dan", 10, "visit", "laptop"),
+            ("dan", 11, "cart", "phone"),
+            ("eve", 10, "pay", "phone"),
+        )
+    ]
+    cart, pay = {"did": "cart"}, {"did": "pay"}
+
+    def with_(device: str | None, **more: bool) -> dict:
+        return {"is": "device", "value": device, "step": True, **more}
+
+    with connected("test_thread_steps", events) as connection:
+
+        def pull(*stitches: dict) -> tuple[int, int]:
+            thread = json.dumps(stitches)
+            line = ask("thread", thread=thread, connection_id=connection)
+            return line["people"], line["others"]
+
+        assert pull(cart, with_("phone")) == (2, 2)
+        assert pull(cart, with_("laptop")) == (1, 3)
+        assert pull(cart, with_(None)) == (1, 3)
+        # Without some people, the others are still those of the step before: Eve.
+        assert pull(cart, with_("phone", **{"not": True})) == (2, 1)
+        assert pull(cart, with_("phone"), pay) == (1, 1)
+        # The second time of each one: Ann on a laptop, Bob and Dan on a phone.
+        assert pull(cart, cart, with_("laptop")) == (1, 2)
 
 
 def test_people_come_back_on_another_day(pull):
@@ -397,6 +445,12 @@ def test_the_sql_page_reads_the_events_of_these_people(api, connection):
         {"thread": '[{"analysis": "habits", "count": "People", "row": null}]'},
         {"thread": '[{"analysis": "delays", "count": "People", "row": "soon"}]'},
         {"thread": '[{"analysis": "lifecycle", "count": "New", "row": "in May"}]'},
+        # A value of the last step, where no step is the last one.
+        {"thread": '[{"is": "country", "value": "FR", "step": true}]'},
+        {"thread": json.dumps([NOT_TRENDS, {**is_(FR), "step": True}])},
+        {"thread": json.dumps([{"did": "home"}, NOVEMBER, {**is_(FR), "step": True}])},
+        {"thread": json.dumps([{"did": "home"}, {**is_(FR), **HOME_AND_STEP}])},
+        {"people": '[{"thread": [{"is": "country", "value": "FR", "step": true}]}]'},
         {"people": '[{"thread": [{"analysis": "sources", "count": "New people"}]}]'},
         {"people": '[{"from": "yesterday"}]'},
         {"people": '{"thread": []}'},
@@ -443,3 +497,12 @@ def test_the_names_of_the_table_and_of_its_columns_do_not_matter(api, filled, en
     only = {"people": json.dumps([{"thread": buyers}])}
     page = api.get("/api/users", params={**asked, **only})
     assert [row["user_id"] for row in page.json()["data"]] == ["bob"]
+
+
+def test_duckdb_answers_a_long_thread_at_once(api, reference):
+    """It looked for its best way through all the lines: each one doubled the time."""
+    thread = json.dumps([{"did": "home"}, {"did": "demo"}] * 9)
+    start = time.monotonic()
+    line = api.get("/api/thread", params={"connection_id": reference, "thread": thread})
+    assert line.json()["people"] == 0
+    assert time.monotonic() - start < 5

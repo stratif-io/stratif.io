@@ -271,6 +271,10 @@ class AnalyticsDatabase:
         """SQL number of the day of the week: 0 for Sunday, 6 for Saturday."""
         return self._backend.extract_day_of_week(column)
 
+    def step(self, name: str, sql: str) -> str:
+        """SQL of a step of a WITH in a long chain, where each one reads the one before."""
+        return self._backend.step(name, sql)
+
     def get_filter_exprs(self) -> dict[str, str]:
         return self._filter_exprs
 

@@ -317,6 +317,9 @@ class SnowflakeBackend:
             return q[: m.end()] + cte_def + ", " + q[m.end() :]
         return f"WITH {cte_def} {q}"
 
+    def step(self, name: str, sql: str) -> str:
+        return f"{name} AS ({sql})"
+
     def date_trunc(self, unit: str, col: str) -> str:
         return f"DATE_TRUNC('{unit}', {col})"
 

@@ -16,7 +16,7 @@ class MockDB(AnalyticsDatabase):
     """
 
     def __init__(self, results):
-        self._backend = DuckDBBackend()
+        super().__init__(conn=None, backend=DuckDBBackend(), events_cte=None)
         self.results = results
         self.call_count = 0
 
@@ -32,7 +32,7 @@ class CapturingDB(AnalyticsDatabase):
     """MockDB variant that also records every (query, params) pair passed to execute()."""
 
     def __init__(self, results):
-        self._backend = DuckDBBackend()
+        super().__init__(conn=None, backend=DuckDBBackend(), events_cte=None)
         self.results = results
         self.call_count = 0
         self.calls: list[tuple[str, list]] = []

@@ -292,6 +292,23 @@ def test_a_group_can_also_do_less_than_the_others(engagement):
     )
 
 
+def test_few_people_come_back_and_twice_as_many_of_a_group(engagement):
+    groups = [("google", 5_000, 2_500, 100), ("newsletter", 5_000, 2_500, 200)]
+    assert engagement(groups).title == (
+        "4% of people with utm source newsletter came back on another day, "
+        "against 2% of the others"
+    )
+
+
+def test_most_people_are_compared_with_the_others_not_with_everybody(engagement):
+    """32% of everybody came back: it is close to the 30%, and it is not in the sentence."""
+    groups = [("google", 900, 450, 270), ("newsletter", 50, 25, 25), (None, 50, 25, 25)]
+    assert engagement(groups).title == (
+        "30% of people with utm source google came back on another day, "
+        "against 50% of the others"
+    )
+
+
 def test_nobody_may_know_who_sets_themselves_apart(engagement):
     groups = [("google", 400, 230, 20), (None, 300, 30, 15), ("bing", 300, 180, 15)]
     assert engagement(groups).title == (
@@ -311,10 +328,14 @@ def test_of_two_groups_the_one_that_does_more_is_told(engagement):
 @pytest.mark.parametrize(
     ("google", "newsletter"),
     [
-        pytest.param((45, 40, 2), (15, 0, 15), id="too few people"),
+        pytest.param((51, 46, 2), (9, 0, 9), id="too few people"),
         pytest.param((1_000, 570, 50), (40, 0, 40), id="too few of the people"),
-        pytest.param((1_000, 570, 50), (9_000, 4_500, 450), id="only a bit more"),
-        pytest.param((1_000, 570, 50), (15_000, 8_550, 450), id="hardly ever, both"),
+        pytest.param(
+            (100_000, 53_000, 5_000), (100_000, 50_000, 5_000), id="only a bit more"
+        ),
+        pytest.param(
+            (100_000, 57_000, 1_000), (100_000, 57_000, 100), id="hardly ever, both"
+        ),
         pytest.param((1_000, 570, 50), (60, 27, 5), id="chance can do it"),
     ],
 )

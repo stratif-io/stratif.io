@@ -267,6 +267,9 @@ class SQLiteBackend:
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         return _EVENTS_REF_RE.sub(lambda m: f"{m.group(1)} {cte_body}", query.strip())
 
+    def step(self, name: str, sql: str) -> str:
+        return f"{name} AS ({sql})"
+
     def date_trunc(self, unit: str, col: str) -> str:
         _map = {
             "hour": f"STRFTIME('%Y-%m-%d %H:00:00', {col})",

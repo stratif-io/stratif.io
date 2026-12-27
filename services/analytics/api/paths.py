@@ -1,10 +1,11 @@
 """Paths API endpoints."""
 
 import json
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from services.analytics.analyses.funnel import funnel
 from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
 from services.analytics.services import generate_path_analysis_query
@@ -194,125 +195,53 @@ def get_path_funnel(
     filters: str | None = Query(
         None, description="JSON dict of active dimension filters"
     ),
+    by: Annotated[
+        str | None, Query(description="A property, to have a funnel for each value")
+    ] = None,
+    optional: Annotated[
+        str | None,
+        Query(description="The numbers of the steps that people can skip: 3 or 2,4"),
+    ] = None,
 ) -> dict[str, Any]:
     """Calculate conversion funnel for a specific sequence of events.
 
     Users must complete events in the EXACT order specified. Two events of the same
     moment follow each other, unless they are the same one: once is not twice.
-    Uses parameterised queries for all user-supplied scalar values.
+
+    A step can be `optional`: its `users` did it on the way, after the step before and
+    before the next one, and `went_on` says how many of them got to this next one. The
+    other steps are the same with and without it.
+
+    With `by`, `groups` has the `users` of each step for each value of this property, the
+    biggest group first. People are in the group of their first step. `others` adds up
+    the values that have no row.
     """
     event_list = [e.strip() for e in events.split(",") if e.strip()]
     if len(event_list) < 2:
         return {"error": "At least 2 events are required for a funnel", "data": []}
+    conditions = json.loads(filters or "{}")
+    return funnel(
+        db,
+        event_list,
+        start_date,
+        end_date,
+        conditions,
+        skipped=_skipped(event_list, optional),
+        device_type=device_type,
+        by=by,
+    )
 
-    # Date / device / dimension filters are collected as (clause, param) pairs
-    # so that all values go through parameterised binding — never inline SQL.
-    filter_clauses, filter_params = db.between(start_date, end_date)
-    if device_type:
-        filter_clauses.append("device_type = ?")
-        filter_params.append(device_type)
-    if filters:
-        dim_clauses, dim_params = db.build_filter_clauses(json.loads(filters))
-        filter_clauses.extend(dim_clauses)
-        filter_params.extend(dim_params)
 
-    extra_sql = (" AND " + " AND ".join(filter_clauses)) if filter_clauses else ""
-
-    cte_parts: list[str] = []
-    step_cte_names: list[str] = []
-    # All params accumulated for the funnel query (each step re-uses filter_params)
-    all_params: list = []
-
-    for i, event_name in enumerate(event_list):
-        if i == 0:
-            cte_name = f"step{i}"
-            cte_parts.append(f"""
-            {cte_name} AS (
-                SELECT user_id, MIN(timestamp) AS t{i}
-                FROM events
-                WHERE event_name = ?{extra_sql}
-                GROUP BY user_id
-            )""")
-            all_params.append(event_name)
-            all_params.extend(filter_params)
-            step_cte_names.append(cte_name)
-        else:
-            prev_cte = step_cte_names[-1]
-            cte_name = f"step{i}"
-            after = ">" if event_name in event_list[:i] else ">="
-            prev_time_selects = ", ".join(f"prev.t{j}" for j in range(i))
-            prev_time_groups = ", ".join(f"prev.t{j}" for j in range(i))
-            cte_parts.append(f"""
-            {cte_name} AS (
-                SELECT
-                    prev.user_id,
-                    {(prev_time_selects + ", ") if prev_time_selects else ""}MIN(e.timestamp) AS t{i}
-                FROM {prev_cte} prev
-                JOIN (
-                    SELECT user_id, timestamp
-                    FROM events
-                    WHERE event_name = ?{extra_sql}
-                ) e ON prev.user_id = e.user_id
-                WHERE e.timestamp {after} prev.t{i - 1}
-                GROUP BY prev.user_id{(", " + prev_time_groups) if prev_time_groups else ""}
-            )""")
-            all_params.append(event_name)
-            all_params.extend(filter_params)
-            step_cte_names.append(cte_name)
-
-    count_selects = [
-        f"(SELECT COUNT(*) FROM {step_cte_names[i]}) AS step{i}_users"
-        for i in range(len(event_list))
-    ]
-    funnel_query = f"WITH {', '.join(cte_parts)} SELECT {', '.join(count_selects)}"
-    result = db.execute(funnel_query, all_params)[0]
-
-    occ_query = f"SELECT COUNT(*) FROM events WHERE event_name = ?{extra_sql}"
-    occurrences_results = []
-    for event_name in event_list:
-        occ_params: list = [event_name] + filter_params
-        occ_result = db.execute(occ_query, occ_params)
-        occurrences_results.append(occ_result[0][0] if occ_result else 0)
-
-    steps_data: list[dict] = []
-    for i, event_name in enumerate(event_list):
-        users = result[i] if result[i] else 0
-        occurrences = occurrences_results[i]
-        step_conversion_rate = 100.0
-        overall_conversion_rate = 100.0
-        prev_users = steps_data[-1]["users"] if steps_data else None
-
-        if prev_users is not None and prev_users > 0:
-            step_conversion_rate = round((users / prev_users) * 100, 2)
-        if i > 0 and steps_data:
-            first_step_users = steps_data[0]["users"]
-            if first_step_users > 0:
-                overall_conversion_rate = round((users / first_step_users) * 100, 2)
-
-        dropoff_rate = (
-            round(100 - step_conversion_rate, 2) if prev_users is not None else 0
-        )
-        dropoff_users = prev_users - users if prev_users is not None else 0
-
-        steps_data.append(
-            {
-                "step": i + 1,
-                "event": event_name,
-                "occurrences": occurrences,
-                "users": users,
-                "step_conversion_rate": step_conversion_rate,
-                "overall_conversion_rate": overall_conversion_rate,
-                "dropoff_rate": dropoff_rate,
-                "dropoff_users": dropoff_users,
-            }
-        )
-
-    return {
-        "sql": [
-            interpolate_sql(funnel_query, all_params),
-            interpolate_sql(occ_query, occ_params),
-        ],
-        "events": event_list,
-        "total_steps": len(event_list),
-        "data": steps_data,
-    }
+def _skipped(steps: list[str], numbers: str | None) -> set[int]:
+    """The steps that people can skip: each one is between two that nobody can."""
+    if not numbers:
+        return set()
+    try:
+        skipped = {int(number) for number in numbers.split(",")}
+    except ValueError:
+        raise HTTPException(400, f"Not the numbers of steps: {numbers!r}") from None
+    for number in skipped:
+        is_between = 1 < number < len(steps) and number + 1 not in skipped
+        if not is_between or steps[number - 1] == steps[number]:
+            raise HTTPException(400, f"Nobody can skip the step {number}")
+    return skipped

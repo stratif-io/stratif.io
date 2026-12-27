@@ -5,7 +5,7 @@ from typing import Literal, NamedTuple
 
 from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import EVENT_NAME, Asked
-from services.analytics.analyses.chance import strength
+from services.analytics.analyses.chance import Compared, differences
 from services.analytics.analyses.words import (
     Property,
     counted,
@@ -15,12 +15,7 @@ from services.analytics.analyses.words import (
 )
 
 MOST = 50  # groups in the answer
-# To be compared, a group has this share of the people, and this many of them. So do
-# the others.
-SHARE, LEAST = 0.05, 20
-# It sets itself apart with five people more out of a hundred, or fewer, when it is this
-# many times more too. Many groups are looked at: chance goes far, in standard deviations.
-POINTS, TIMES, CERTAIN = 0.05, 1.25, 3
+SEEN = 0.05  # of the people: less than that is too few of the hundred beads
 ONCE, MORE = "did a single thing", "did more than one thing"
 ONE_DAY, BACK = "did more on one day", "came back on another day"
 
@@ -183,19 +178,19 @@ def _said(value: str | None, by: str, label: str) -> str:
 
 def _all_apart(groups: Sequence[Group], everybody: Group) -> Iterator[Apart]:
     """What cannot be chance, and is worth telling."""
-    for group in groups:
-        others = everybody.people - group.people
-        if min(group.people, others) < max(LEAST, SHARE * everybody.people):
-            continue
+    looks = [
+        (did, group, Compared(group.people, here, everybody.people, all))
+        for group in groups
+        if SEEN <= group.people / everybody.people <= 1 - SEEN
         for did, here, all in (
             (MORE, group.more, everybody.more),
             (BACK, group.back, everybody.back),
-        ):
-            share, usual = here / group.people, (all - here) / others
-            low, high = sorted((share, usual))
-            certain = abs(strength(group.people, here, everybody.people, all))
-            if high - low >= POINTS and high >= TIMES * low and certain >= CERTAIN:
-                yield Apart(certain, share, usual, did, group)
+        )
+    ]
+    far = differences([one for *_, one in looks])
+    for (did, group, one), certain in zip(looks, far, strict=True):
+        if certain:
+            yield Apart(certain, one.share, one.share_of_others, did, group)
 
 
 ANALYSIS = Analysis(

@@ -1,9 +1,10 @@
 """What can be sewn: each stitch keeps the people for whom it is true."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import HTTPException
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -24,6 +25,8 @@ class Did(Stitch):
     """They did it, after the events that the thread already has."""
 
     did: str
+    # And before the first time that they did this one from there, if they ever did.
+    before: str | None = None
 
 
 class Is(Stitch):
@@ -33,6 +36,14 @@ class Is(Stitch):
     value: str | None
     # Only this event counts: those who did it, with this value.
     event: str | None = None
+    # Only the last step of the thread counts, and that time: not the next ones.
+    step: bool = False
+
+    @model_validator(mode="after")
+    def _is_about_one_of_them(self) -> "Is":
+        if self.event and self.step:
+            raise ValueError("The last step is one event: it has its name already")
+        return self
 
 
 class Came(Stitch):
@@ -91,7 +102,20 @@ class Behind(Stitch):
     filters: dict[str, str] = {}
 
 
-Stitches = list[Did | Is | Came | Stopped | Returned | Often | Once | Behind]
+def _have_their_step(stitches: list[Stitch]) -> list[Stitch]:
+    has_step = False
+    for one in stitches:
+        if isinstance(one, Did | Came) and not one.no:
+            has_step = isinstance(one, Did)
+        if isinstance(one, Is) and one.step and not has_step:
+            raise ValueError("The value of a step comes after this step")
+    return stitches
+
+
+Stitches = Annotated[
+    list[Did | Is | Came | Stopped | Returned | Often | Once | Behind],
+    AfterValidator(_have_their_step),
+]
 
 
 class Thread(BaseModel):

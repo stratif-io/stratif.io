@@ -276,6 +276,10 @@ class DuckDBBackend:
             return q[: m.end()] + cte_def + ", " + q[m.end() :]
         return f"WITH {cte_def} {q}"
 
+    def step(self, name: str, sql: str) -> str:
+        # Written into the next one, each step would double the time to plan the query.
+        return f"{name} AS MATERIALIZED ({sql})"
+
     def date_trunc(self, unit: str, col: str) -> str:
         return f"DATE_TRUNC('{unit}', {col})"
 
