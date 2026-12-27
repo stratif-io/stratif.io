@@ -23,6 +23,8 @@ Or drag across a chart over time, on the Overview, in Trends or in Lifecycle: th
 
 The first time, a page asks about the last seven days.
 
+Days and hours are those of your warehouse, on every page. stratif.io converts nothing: when your warehouse keeps the time in UTC, "13:00" is 13:00 in UTC.
+
 ## The unit
 
 **per week** is how the period is cut: by hour, day, week, month, quarter or year. The menu only has the units that make sense for the period, and weeks start on Monday.

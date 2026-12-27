@@ -46,6 +46,12 @@ describe('PeriodWord', () => {
     expect(words()).toMatchObject({ from: '2026-12-01T09:30', to: '2026-12-02' })
   })
 
+  it('says whose days and hours they are', async () => {
+    const { user } = page()
+    await user.click(word(/^Period/))
+    expect(await screen.findByText(/^Days and hours are those of your warehouse/)).toBeVisible()
+  })
+
   it('refuses a period that ends before it starts', async () => {
     const { user } = page()
     await user.click(word(/^Period/))
