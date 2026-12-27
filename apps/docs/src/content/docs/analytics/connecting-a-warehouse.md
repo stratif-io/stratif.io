@@ -99,7 +99,7 @@ This is a guess, so everything is asked. Each question has a first answer, and y
 
 - **Who are the people?** It can be another table, when a database has customers and employees.
 - **What do they do?** Untick what a program does by itself, or what happens to people without them.
-- **Who does not count?** The staff, the tests, or somebody who does more than everybody else.
+- **Who does not count?** The staff, the tests, or somebody who does more than everybody else. Only the small groups are ticked for you: in a tool for teams, the admins are those who pay.
 
 The search reads whole tables to count what they hold. On a very large warehouse, it can take a while.
 

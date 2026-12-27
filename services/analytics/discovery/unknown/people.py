@@ -11,8 +11,11 @@ from services.analytics.discovery.unknown.base import Base
 from services.analytics.discovery.unknown.links import Link
 
 MANY_ROLES = 8
-# Somebody who does more than this alone is a shared account, or a robot.
+# Somebody who does more than this alone is a shared account, a robot, or a big client.
 SHARE = 0.05
+# A group with more people than this, and than 5% of them, is never left out by itself:
+# in a tool for teams, the admins are those who pay.
+FEW = 5
 
 
 @dataclass(frozen=True)
@@ -82,7 +85,10 @@ def _detail(base: Base, people: People) -> str:
 
 
 def leave_out(base: Base, people: People, crowd: Crowd, ask: Ask) -> str:
-    """SQL condition: the staff, the tests and the shared accounts."""
+    """SQL condition: the staff, the tests and the shared accounts.
+
+    We only answer for the few whose name says it. The others are proposed.
+    """
     groups = [*_groups(base, people), *_busiest(base, crowd)]
     if not groups:
         return ""
@@ -101,6 +107,7 @@ def _groups(base: Base, people: People) -> Iterator[tuple[Option, str, bool]]:
     if not people.table:
         return
     person, sample = base.table(people.table, "p"), base.tables.sample(people.table)
+    few = max(FEW, SHARE * base.count(people.table))
     for column in person:
         name, kind = person.name_of(column), person.type_of(column)
         said = " ".join(names.words(name))
@@ -108,16 +115,14 @@ def _groups(base: Base, people: People) -> Iterator[tuple[Option, str, bool]]:
         if names.is_not_counted(said) and _is_yes_or_no(kind, sample[column]):
             yes = person[column] if kind == "boolean" else f"{person[column]} = 1"
             if count := base.count(people.table, yes, "p"):
-                yield Option(value=column, label=said, detail=_people(count)), yes, True
+                option = Option(value=column, label=said, detail=_people(count))
+                yield option, yes, count <= few
         if kind == "string" and names.is_email(name):
             of_test = _says_test(text)
             if count := base.count(people.table, of_test, "p"):
                 label = f"{said} of a test"
-                yield (
-                    Option(value=column, label=label, detail=_people(count)),
-                    of_test,
-                    True,
-                )
+                option = Option(value=column, label=label, detail=_people(count))
+                yield option, of_test, count <= few
         is_list = 1 < sample[column].values <= MANY_ROLES
         if kind == "string" and names.is_role(name) and is_list:
             for value, count in base.values(people.table, column, MANY_ROLES):
@@ -127,7 +132,7 @@ def _groups(base: Base, people: People) -> Iterator[tuple[Option, str, bool]]:
                     detail=_people(count),
                 )
                 sql = f"{text} = {base.write.text(value)}"
-                yield option, sql, names.is_not_counted(value)
+                yield option, sql, names.is_not_counted(value) and count <= few
 
 
 def _is_yes_or_no(kind: str, seen: Sample) -> bool:
@@ -154,7 +159,7 @@ def _busiest(base: Base, crowd: Crowd) -> Iterator[tuple[Option, str, bool]]:
             detail=f"{count / crowd.actions:.0%} of all the actions",
         )
         sql = f"a.{base.tables.quoted('person')} = {base.write.text(person)}"
-        yield option, sql, True
+        yield option, sql, False
 
 
 def _people(count: int) -> str:
