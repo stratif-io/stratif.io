@@ -1,5 +1,7 @@
 """Which events make a way, from how many people do one before the other."""
 
+import pytest
+
 from services.analytics.services.first_steps import way_through
 
 
@@ -28,6 +30,30 @@ def test_what_almost_nobody_does_is_no_step():
     events = {"terms": (12, 12), "home": (766, 1000), "sign up": (92, 95)}
     before = {("terms", "home"): 12, ("home", "sign up"): 91}
     assert way_through(seen(events, before)) == ["home", "sign up"]
+
+
+@pytest.mark.parametrize(
+    "undone",
+    [
+        "subscription_cancelled",
+        "Refund issued",
+        "payment-failed",
+        "signedOut",
+        "Résilié",
+    ],
+)
+def test_to_undo_something_is_nowhere_to_lead_people(undone):
+    """Nobody wants more people to go all the way to a cancellation."""
+    events = {"sign up": (900, 900), "subscribe": (300, 300), undone: (120, 120)}
+    before = {("sign up", "subscribe"): 300, ("subscribe", undone): 120}
+    before[("sign up", undone)] = 120
+    assert way_through(seen(events, before)) == ["sign up", "subscribe"]
+
+
+def test_what_failed_is_a_step_when_there_is_nothing_else():
+    events = {"upload": (900, 900), "upload failed": (120, 120)}
+    before = {("upload", "upload failed"): 120}
+    assert way_through(seen(events, before)) == ["upload", "upload failed"]
 
 
 def test_two_events_that_nobody_does_one_after_the_other_make_no_way():

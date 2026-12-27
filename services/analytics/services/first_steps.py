@@ -1,5 +1,7 @@
 """The steps of a funnel to start with: a way that many people really take."""
 
+import re
+
 from services.analytics.services.analytics_db import AnalyticsDatabase
 
 STEPS = 4
@@ -7,6 +9,13 @@ EVENTS = 25  # the most common ones: the others make no way
 PEOPLE = 20_000  # enough to know what comes before what
 SHARE = 0.05  # of the people of a step, who come from the one before
 ONCE = 2  # times for each person: more often than that, it marks no progress
+# To undo something, or to fail, is nowhere to lead people.
+UNDONE = re.compile(
+    r"cancel|refund|unsubscri|delet|remov|churn|fail|error|expir|reject|refus|declin"
+    r"|abandon|uninstall|(log|sign)(ged|ed)?[ _-]?out|annul|r[ée]sili|rembours|supprim"
+    r"|d[ée](sabonn|sinstall|connex|connect)|[ée]ch(ou|ec)|erreur",
+    re.IGNORECASE,
+)
 
 
 def first_steps(db: AnalyticsDatabase, start_date: str | None = None) -> list[str]:
@@ -63,16 +72,19 @@ def way_through(rows: list[tuple]) -> list[str]:
         enough = SHARE * max(people[a, a], people[b, b])
         return comes_first(a, b) and people[a, b] >= enough
 
+    def way(events: list[str]) -> list[str]:
+        once = [event for event in events if each[event] < ONCE] or events[:1]
+        steps = [max(once, key=lambda event: people[event, event])] if once else []
+        for event in events:
+            if event in steps:
+                continue
+            place = sum(comes_first(step, event) for step in steps)
+            longer = [*steps[:place], event, *steps[place:]]
+            if all(leads_to(a, b) for a, b in zip(longer, longer[1:], strict=False)):
+                steps = longer
+            if len(steps) == STEPS:
+                break
+        return steps if len(steps) > 1 else []
+
     rarest = sorted(each, key=lambda event: (each[event], -people[event, event], event))
-    once = [event for event in rarest if each[event] < ONCE] or rarest[:1]
-    way = [max(once, key=lambda event: people[event, event])] if once else []
-    for event in rarest:
-        if event in way:
-            continue
-        place = sum(comes_first(step, event) for step in way)
-        longer = [*way[:place], event, *way[place:]]
-        if all(leads_to(a, b) for a, b in zip(longer, longer[1:], strict=False)):
-            way = longer
-        if len(way) == STEPS:
-            break
-    return way if len(way) > 1 else []
+    return way([event for event in rarest if not UNDONE.search(event)]) or way(rarest)
