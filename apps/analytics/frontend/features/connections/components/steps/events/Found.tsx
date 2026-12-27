@@ -60,12 +60,21 @@ interface UseProps {
   found: Discovery
   settings: SchemaForm
   isOld: boolean
+  /** Asks first, when something would be lost. */
+  replacing?: (act: () => void) => void
   onUsed: (found: Discovery) => void
   onNext: () => void
 }
 
 /** Saves the setup and opens the pages, or goes on with the one that is saved. */
-export function UseIt({ found, settings, isOld, onUsed, onNext }: UseProps) {
+export function UseIt({
+  found,
+  settings,
+  isOld,
+  replacing = (act) => act(),
+  onUsed,
+  onNext,
+}: UseProps) {
   const { form, adopt, upsert } = settings
   if (form.eventsQuery === found.settings.events_query && !upsert.isPending)
     return <Button onClick={onNext}>Next</Button>
@@ -73,7 +82,7 @@ export function UseIt({ found, settings, isOld, onUsed, onNext }: UseProps) {
     <Button
       disabled={isOld}
       loading={upsert.isPending}
-      onClick={() => adopt(found, { onSuccess: () => onUsed(found) })}
+      onClick={() => replacing(() => adopt(found, { onSuccess: () => onUsed(found) }))}
     >
       Use this setup
     </Button>

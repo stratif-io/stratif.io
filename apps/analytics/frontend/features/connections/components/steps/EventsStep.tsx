@@ -8,6 +8,7 @@ import { summaryOf } from '../../utils/summaryOf'
 import { Problem, Step } from '../Step'
 import { Found, UseIt } from './events/Found'
 import { Questions } from './events/Questions'
+import { Replace } from './events/Replace'
 import { TableStep } from './TableStep'
 
 /** The search does everything. By hand, the events come from a table or from a query. */
@@ -38,6 +39,12 @@ export function EventsStep({ settings, ...step }: EventsStepProps) {
   const { form, saveNow, upsert } = settings
   const [way, setWay] = useState(() => wayOf(form))
   const [query, setQuery] = useState(form.eventsQuery)
+  const [replace, setReplace] = useState<() => void>()
+  const isMine = wayOf(form) === 'query'
+  const replacing = (act: () => void) => (isMine ? setReplace(() => act) : act())
+  const question = (
+    <Replace query={form.eventsQuery} replace={replace} onClose={() => setReplace(undefined)} />
+  )
 
   const go = (next: Way) => (
     <Button variant="ghost" className="text-muted-foreground" onClick={() => setWay(next)}>
@@ -46,18 +53,23 @@ export function EventsStep({ settings, ...step }: EventsStepProps) {
   )
   if (way === 'table')
     return (
-      <TableStep
-        connId={step.connId}
-        currentTable={form.eventsTable}
-        save={upsert}
-        onConfirm={(table) => saveNow(withTable(form, table), { onSuccess: step.onNext })}
-        others={
-          <>
-            {go('search')}
-            {go('query')}
-          </>
-        }
-      />
+      <>
+        <TableStep
+          connId={step.connId}
+          currentTable={form.eventsTable}
+          save={upsert}
+          onConfirm={(table) =>
+            replacing(() => saveNow(withTable(form, table), { onSuccess: step.onNext }))
+          }
+          others={
+            <>
+              {go('search')}
+              {go('query')}
+            </>
+          }
+        />
+        {question}
+      </>
     )
   if (way === 'query')
     return (
@@ -74,26 +86,32 @@ export function EventsStep({ settings, ...step }: EventsStepProps) {
       />
     )
   return (
-    <Searched
-      {...step}
-      settings={settings}
-      onEdit={(found) => {
-        setQuery(found)
-        setWay('query')
-      }}
-      others={go('table')}
-    />
+    <>
+      <Searched
+        {...step}
+        settings={settings}
+        replacing={replacing}
+        onEdit={(found) => {
+          setQuery(found)
+          setWay('query')
+        }}
+        others={go('table')}
+      />
+      {question}
+    </>
   )
 }
 
 interface SearchedProps extends EventsStepProps {
+  /** Asks first, when a query that somebody wrote would be lost. */
+  replacing: (act: () => void) => void
   /** Goes on by hand, from the query that was found. */
   onEdit: (query: string) => void
   others: ReactNode
 }
 
 /** The search, and what it asks. */
-function Searched({ connId, settings, onEdit, others, ...then }: SearchedProps) {
+function Searched({ connId, settings, replacing, onEdit, others, ...then }: SearchedProps) {
   const [given, setGiven] = useState(settings.form.answers)
   const search = useDiscovery(connId, { answers: given })
   const { data: found, error, isPlaceholderData: isOld } = search
@@ -110,7 +128,11 @@ function Searched({ connId, settings, onEdit, others, ...then }: SearchedProps) 
       }
       saves={[settings.upsert, settings.upsertFilter]}
       onRetry={settings.retry}
-      action={found && <UseIt {...then} found={found} settings={settings} isOld={isOld} />}
+      action={
+        found && (
+          <UseIt {...then} found={found} settings={settings} isOld={isOld} replacing={replacing} />
+        )
+      }
     >
       {error && <Problem>{error.message}</Problem>}
       {found && (

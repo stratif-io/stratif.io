@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 import { openAt, type Answer } from '@/test/app'
@@ -295,6 +295,58 @@ it('opens on the query when it was written by hand', async () => {
   await heading('The query of your events')
   expect(await button('Next')).toBeInTheDocument()
   expect(sent(DISCOVER)).toEqual([{ query: SETTINGS.events_query }])
+})
+
+describe('a query written by hand', () => {
+  const MINE = { ...SETTINGS, events_query: 'SELECT mine', answers: {} }
+  const question = () => screen.findByRole('dialog', { name: 'Replace your query?' })
+
+  it('is not replaced by what is found without a question', async () => {
+    const { user, path, sent } = open({}, MINE)
+    await user.click(await button('Search the whole database'))
+    await user.click(await button('Use this setup'))
+    await question()
+    await user.click(await button('Keep my query'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(sent(SCHEMA)).toEqual([])
+    await user.click(await button('Use this setup'))
+    await user.click(await button('Replace it'))
+    await waitFor(() => expect(path()).toBe('/dashboard'))
+    expect(sent(SCHEMA)).toEqual([expect.objectContaining(SETTINGS)])
+  })
+
+  it('is not replaced by a table without a question', async () => {
+    const { user, sent } = open({}, MINE)
+    await user.click(await button('Choose a table'))
+    await user.click(await button('orders'))
+    await user.click(await button('Confirm table'))
+    await question()
+    expect(sent(SCHEMA)).toEqual([])
+  })
+
+  it('can be copied before it is lost', async () => {
+    const { user } = open({}, MINE)
+    await user.click(await button('Search the whole database'))
+    await user.click(await button('Use this setup'))
+    await user.click(await button('Copy my query'))
+    expect(await button('Copied')).toBeVisible()
+    await user.click(await button('Keep my query'))
+    await user.click(await button('Edit the query'))
+    const query = screen.getByRole('textbox', { name: 'Query' })
+    await user.clear(query)
+    await user.paste()
+    expect(query).toHaveValue('SELECT mine')
+  })
+
+  it('is not said to be copied when the browser refuses', async () => {
+    const { user } = open({}, MINE)
+    // eslint-disable-next-line no-restricted-properties
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('Not allowed'))
+    await user.click(await button('Search the whole database'))
+    await user.click(await button('Use this setup'))
+    await user.click(await button('Copy my query'))
+    expect(await button('Your browser did not copy it')).toBeVisible()
+  })
 })
 
 it('reads the same query again after a failure', async () => {
