@@ -2,6 +2,7 @@
 
 import contextlib
 import re
+import textwrap
 from datetime import datetime
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
@@ -21,6 +22,16 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 log = structlog.get_logger(__name__)
+
+SAID = 300  # letters of what a warehouse answers: some repeat the whole query
+
+
+def refused(error: Exception) -> HTTPException:
+    """What a page says when the warehouse does not run its query: its own words."""
+    # Then comes the line of a query that nobody has in front of them.
+    words = re.split(r"\n\s*\n|\n\s*LINE \d", str(error).strip(), maxsplit=1)[0]
+    said = textwrap.shorten(words, SAID, placeholder="…")
+    return HTTPException(400, f"Your warehouse did not run this query: {said}")
 
 
 class AnalyticsDatabase:
@@ -114,7 +125,15 @@ class AnalyticsDatabase:
                 raise HTTPException(
                     status_code=503, detail="Connection lost — please retry."
                 ) from exc
-            raise
+            log.error("query_refused", error=str(exc))
+            raise refused(exc) from exc
+
+    def columns(self) -> list[str]:
+        """The names that a query on ``events`` can read."""
+        try:
+            return self.execute_with_columns("SELECT * FROM events LIMIT 0")[0]
+        except Exception as exc:
+            raise refused(exc) from exc
 
     def execute_with_columns(
         self, query: str, params: list | None = None

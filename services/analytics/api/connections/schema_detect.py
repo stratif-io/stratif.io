@@ -4,13 +4,16 @@ import difflib
 import re
 
 from fastapi import APIRouter, HTTPException
+from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
 from services.analytics.backends._utils import validate_identifier
 from services.analytics.backends.base import SchemaInfo
 from services.analytics.product_db.deps import DBSession
+from services.analytics.product_db.models import ConnectionSchemaConfig
+from services.analytics.services.analytics_db import source_of_events
 
-from .warehouse import get_warehouse
+from .warehouse import explained, get_warehouse
 
 router = APIRouter()
 
@@ -244,6 +247,26 @@ def infer_category(name: str) -> str:
 def assign_categories(proposed: list[dict]) -> list[dict]:
     """Return a copy of proposed custom properties with `category` set."""
     return [{**p, "category": infer_category(p["name"])} for p in proposed]
+
+
+@router.get("/{conn_id}/schema/columns")
+async def list_event_columns(conn_id: str, session: DBSession) -> dict[str, list[str]]:
+    """Every column that a setup can use: those of its table, or of its query."""
+    warehouse = await get_warehouse(conn_id, session)
+    saved = await session.execute(
+        select(
+            ConnectionSchemaConfig.events_table, ConnectionSchemaConfig.events_query
+        ).where(ConnectionSchemaConfig.connection_id == conn_id)
+    )
+    table, query = saved.one_or_none() or ("", "")
+    source = source_of_events(warehouse.backend, table or "events", query)
+
+    def read() -> list[str]:
+        with explained("Reading the columns"), warehouse.connect_alone() as conn:
+            everything = f"SELECT * FROM {source} LIMIT 0"
+            return warehouse.backend.execute_with_columns(conn, everything, None)[0]
+
+    return {"columns": await run_in_threadpool(read)}
 
 
 @router.get("/{conn_id}/schema/detect")

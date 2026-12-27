@@ -58,7 +58,7 @@ def describe_events(db: EventsDb) -> EventColumns:
         is_simple = _SIMPLE.fullmatch(name) and not _WORDS_OF_SQL.fullmatch(name)
         return name if is_simple else db.quote(name)
 
-    names, _ = db.execute_with_columns("SELECT * FROM events LIMIT 0")
+    names = db.columns()
     known = {name.lower() for name in names}
     properties = db.get_custom_prop_exprs().items()
     return EventColumns(
