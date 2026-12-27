@@ -14,11 +14,9 @@ interface QueryErrorProps {
 
 function reason(error: unknown, timeoutSeconds?: number) {
   if (isTimeoutError(error))
-    return `The query took ${
-      timeoutSeconds
-        ? `more than ${timeoutSeconds} seconds`
-        : "longer than the connection allows"
-    }, so it was stopped. A shorter period, or fewer conditions, will be faster.`;
+    return `No answer came in ${
+      timeoutSeconds ? `${timeoutSeconds} seconds` : "time"
+    }, so this page stopped waiting. A shorter period, or fewer conditions, will be faster.`;
   if (error instanceof Error) return error.message;
   return "The server did not say why.";
 }

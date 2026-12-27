@@ -163,13 +163,29 @@ describe('Overview', () => {
     expect(await screen.findByText(text)).toBeVisible()
   })
 
-  it('stops a query that takes longer than the connection allows', async () => {
-    page(AUTUMN, {
+  describe('when an answer takes longer than the connection allows', () => {
+    const LATE = {
       '/api/connections/one/schema': { query_timeout_seconds: 0.05 },
-      '/api/mission-control/trend': () => new Promise(() => {}),
+      '/api/mission-control/trend': () => new Promise<never>(() => {}),
+    }
+
+    it('stops waiting', async () => {
+      page(AUTUMN, { ...LATE, '/api/connections/one/test': { ok: true } })
+      expect(await screen.findByText(/^No answer came in 0.05 seconds/)).toHaveTextContent(
+        'A shorter period, or fewer conditions, will be faster.'
+      )
+      expect(await tabs()).toHaveLength(5)
     })
-    expect(await screen.findByText(/took more than 0.05 seconds, so it was stopped/)).toBeVisible()
-    expect(await tabs()).toHaveLength(5)
+
+    it('does not blame the question when the warehouse is not there', async () => {
+      const refuse = () => {
+        throw new Error('timeout expired')
+      }
+      page(AUTUMN, { ...LATE, '/api/connections/one/test': refuse })
+      const said = 'Your warehouse does not answer: timeout expired'
+      expect(await screen.findByText(said)).toBeVisible()
+      expect(screen.queryByText(/shorter period/)).not.toBeInTheDocument()
+    })
   })
 
   describe('with weeks that are held under the pointer', () => {

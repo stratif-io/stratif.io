@@ -66,13 +66,19 @@ def test_the_last_week_has_data(demo):
         ("DELETE", "/api/connections/any"),
         ("PUT", "/api/connections/any/schema"),
         ("PUT", "/api/connections/any/filters"),
-        ("POST", "/api/connections/any/test"),
     ],
 )
 def test_visitors_cannot_change_the_connection(demo, method, path):
     response = demo.request(method, path, json={})
     assert response.status_code == 403
     assert response.json() == {"detail": "The demo is read-only"}
+
+
+def test_the_app_can_ask_whether_the_sample_answers(demo):
+    """It does after a question that took too long, and that changes nothing."""
+    [sample] = demo.get("/api/connections/").json()
+    answer = demo.post(f"/api/connections/{sample['id']}/test")
+    assert (answer.status_code, answer.json()["ok"]) == (200, True)
 
 
 @pytest.mark.parametrize(

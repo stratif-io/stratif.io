@@ -25,14 +25,16 @@ describe("QueryError", () => {
     const err = new DOMException("Query timeout", "TimeoutError");
     render(<QueryError error={err} timeoutSeconds={10} onRetry={() => {}} />);
     expect(
-      screen.getByText(/took more than 10 seconds, so it was stopped/),
+      screen.getByText(
+        "No answer came in 10 seconds, so this page stopped waiting. A shorter period, or fewer conditions, will be faster.",
+      ),
     ).toBeInTheDocument();
   });
 
   it("treats AbortError as a timeout too", () => {
     const err = new DOMException("aborted", "AbortError");
     render(<QueryError error={err} timeoutSeconds={5} />);
-    expect(screen.getByText(/took more than 5 seconds/)).toBeInTheDocument();
+    expect(screen.getByText(/came in 5 seconds/)).toBeInTheDocument();
   });
 
   it("invokes onRetry when the retry button is clicked", () => {
