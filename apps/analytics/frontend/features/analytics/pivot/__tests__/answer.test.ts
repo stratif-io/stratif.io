@@ -8,8 +8,8 @@ const WEEK: Property = { name: 'week', label: 'week', category: 'time' }
 const WEEKDAY: Property = { name: 'day_of_week', label: 'day of the week', category: 'time' }
 const COUNTRY: Property = { name: 'country', label: 'country', category: 'geography' }
 
-const pivot = (input: Partial<PivotInput> = {}) =>
-  pivotOf({
+function pivot(input: Partial<PivotInput> = {}) {
+  const table = pivotOf({
     measures: [EVENTS, PEOPLE],
     rows: [WEEK],
     columns: [],
@@ -22,6 +22,8 @@ const pivot = (input: Partial<PivotInput> = {}) =>
     cells: [],
     ...input,
   })
+  return { ...table, detail: arranged(table, null).detail }
+}
 
 /** Events per week and per country: nothing in Spain in the week of Dec 7. */
 const byCountry = (input: Partial<PivotInput> = {}) =>
@@ -168,7 +170,8 @@ describe('the table', () => {
 })
 
 describe('another order', () => {
-  const order = (word: string | null) => arranged(byCountry(), word).map((line) => line.names[0])
+  const order = (word: string | null) =>
+    arranged(byCountry(), word).lines.map((line) => line.names[0])
 
   it('goes by any column, both ways', () => {
     expect([order('ES count_events'), order('-ES count_events')]).toEqual([
@@ -183,5 +186,50 @@ describe('another order', () => {
 
   it('stays as it was for a column that is not there', () => {
     expect(order('-IT count_events')).toEqual(['Dec 7', 'Nov 30'])
+  })
+})
+
+describe('the sentence of another order', () => {
+  const SOURCE: Property = { name: 'source', label: 'source', category: 'marketing' }
+  const bySource = (input: Partial<PivotInput> = {}) =>
+    pivot({
+      measures: [AVERAGE, EVENTS],
+      rows: [SOURCE],
+      byRow: [
+        { source: 'facebook', avg_price: 40, count_events: 9 },
+        { source: 'newsletter', avg_price: 30, count_events: 200 },
+      ],
+      ...input,
+    })
+  const said = (word: string | null, table = bySource()) => arranged(table, word).detail
+
+  it('names the first line of the table', () => {
+    expect([said(null), said('-avg:price'), said('-count_events'), said('count_events')]).toEqual([
+      'The top source is facebook, with an average price of 40.',
+      'The top source is facebook, with an average price of 40.',
+      'The top source is newsletter, with 200 events.',
+      'The lowest source is facebook, with 9 events.',
+    ])
+  })
+
+  it('stays the same when the lines go by their name', () => {
+    expect(said('source')).toBe('The top source is facebook, with an average price of 40.')
+  })
+
+  it('says of which column the number is', () => {
+    expect(said('-FR count_events', byCountry())).toBe(
+      'The top week is Nov 30, with 110 events for France.'
+    )
+  })
+
+  it('does not put first what is only first among those that are here', () => {
+    const byRow = Array.from({ length: MOST.rows }, (_, i) => ({
+      source: `${i}`,
+      avg_price: MOST.rows - i,
+      count_events: i,
+    }))
+    expect(said('-count_events', bySource({ byRow }))).toBe(
+      'The top source is 0, with an average price of 5,000. Only the top 5,000 are here.'
+    )
   })
 })

@@ -116,6 +116,7 @@ describe('Pivot', () => {
     expect((await table()).map(([name]) => name)).toEqual(['Week', 'All', 'Nov 30', 'Dec 7'])
     await user.click(within(await column()).getByRole('button'))
     expect(words().sort).toBe('count_events')
+    expect(await screen.findByText(/^The lowest week is Dec 7, with/)).toBeVisible()
   })
 
   it('starts over', async () => {

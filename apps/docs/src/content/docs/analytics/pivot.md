@@ -20,7 +20,7 @@ Each of these words takes several choices:
 
 With two properties in rows, there is a row for each pair that exists.
 
-Click the head of a column to sort by it.
+Click the head of a column to sort by it. The sentence above the table then names its first row.
 
 ## Totals you can trust
 

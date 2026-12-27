@@ -37,7 +37,7 @@ export function PivotPage() {
   const { measures, rows, columns } = words.named(names)
   const { query, shown, pivot } = usePivot(words)
   const sort = address.get(SORT)
-  const lines = useMemo(() => pivot && arranged(pivot, sort), [pivot, sort])
+  const table = useMemo(() => pivot && arranged(pivot, sort), [pivot, sort])
 
   /** The usual words are not worth saying. */
   const say = (word: (typeof WORDS)[number], next: string[], usual: string) =>
@@ -49,17 +49,17 @@ export function PivotPage() {
     <QuestionPage
       chart="pivot"
       query={query}
-      answer={pivot}
+      answer={pivot && { title: pivot.title, detail: table?.detail }}
       isEmpty={pivot?.isEmpty}
       views={['table', 'sql']}
       table={
         pivot &&
-        lines && (
+        table && (
           <PivotTable
             key={address.toString()}
             heads={pivot.heads}
             total={pivot.total}
-            lines={lines}
+            lines={table.lines}
             sort={sort}
             onSort={(next) => ask({ words: { [SORT]: next }, replace: true })}
           />
@@ -89,16 +89,16 @@ export function PivotPage() {
               Start over
             </Button>
           )}
-          {pivot && lines && !pivot.isEmpty && (
+          {pivot && table && !pivot.isEmpty && (
             <DownloadMenu
               name="pivot"
-              note={lines.length > 1 ? `All ${count(lines.length)} rows` : 'This table'}
+              note={table.lines.length > 1 ? `All ${count(table.lines.length)} rows` : 'This table'}
               sheet={() => [
                 pivot.heads.map(({ group, name }) =>
                   group ? `${group}, ${name.toLowerCase()}` : name
                 ),
                 [...rows.map((_, i) => (i === 0 ? 'All' : '')), ...pivot.total],
-                ...lines.map((line) => [...line.names, ...line.numbers]),
+                ...table.lines.map((line) => [...line.names, ...line.numbers]),
               ]}
             />
           )}

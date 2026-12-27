@@ -139,7 +139,8 @@ export function pivotOf(input: PivotInput) {
 
   const [measure] = measures
   const [top] = byRow
-  const highest = byRow.length > 1 && top[measure.column] !== null
+  const kind = listed(rows.map(({ label }) => label))
+  const isComparable = byRow.length > 1 && top[measure.column] !== null
   return {
     title: capital(
       measures
@@ -148,9 +149,14 @@ export function pivotOf(input: PivotInput) {
         .map((one) => saidMeasure(one, Number(total[one.column])))
         .join(' and ')
     ),
-    detail: [
-      highest &&
-        `The top ${listed(rows.map(({ label }) => label))} is ${namesOf(top).join(', ')}, with ${saidMeasure(measure, Number(top[measure.column]))}.`,
+    /** What a row is: "country and device". */
+    kind,
+    /** The first row, by the first measure. */
+    top: isComparable
+      ? `The top ${kind} is ${namesOf(top).join(', ')}, with ${saidMeasure(measure, Number(top[measure.column]))}.`
+      : '',
+    /** What is not here. */
+    left: [
       byRow.length >= MOST.rows && `Only the top ${count(MOST.rows)} are here.`,
       byColumn.length >= MOST.columns && `Only the top ${MOST.columns} columns are here.`,
       isCut && 'The smallest numbers are left out.',
@@ -166,16 +172,31 @@ export function pivotOf(input: PivotInput) {
 
 export type Pivot = ReturnType<typeof pivotOf>
 
-/** The lines by one of the columns: "week", or "-week" for the last one first. */
-export function arranged({ heads, lines }: Pick<Pivot, 'heads' | 'lines'>, word: string | null) {
+/**
+ * The lines by one of the columns, "week", or "-week" for the last one first, and the sentence
+ * that goes with them.
+ */
+export function arranged({ heads, lines, kind, top, left }: Pivot, word: string | null) {
+  const detailOf = (first: string) => [first, left].filter(Boolean).join(' ')
   const at = heads.findIndex(({ key }) => key === word?.replace(/^-/, ''))
-  if (at < 0) return lines
+  if (at < 0) return { lines, detail: detailOf(top) }
+
   const way = word!.startsWith('-') ? -1 : 1
   const valueOf = ({ ranks, numbers }: Line) => [...ranks, ...numbers][at]
-  return [...lines].sort((a, b) => {
+  const sorted = [...lines].sort((a, b) => {
     const [x, y] = [valueOf(a), valueOf(b)]
     // What nobody knows comes last, both ways.
     if (x === null || y === null) return Number(x === null) - Number(y === null)
     return way * compare(x, y)
   })
+
+  const { key, name, group = name, measure } = heads[at]
+  const first = measure && valueOf(sorted[0])
+  // By a name, or among a part of the rows only, the first line is not the highest of them all.
+  if (!top || left || !measure || first === null) return { lines: sorted, detail: detailOf(top) }
+  const place = key === measure.value ? '' : ` for ${group}`
+  return {
+    lines: sorted,
+    detail: `The ${way < 0 ? 'top' : 'lowest'} ${kind} is ${sorted[0].names.join(', ')}, with ${saidMeasure(measure, Number(first))}${place}.`,
+  }
 }
