@@ -4,69 +4,52 @@ They are in the database of WordPress, whose tables have a prefix. Read in the c
 WooCommerce in December 2026.
 """
 
-from services.analytics.discovery.ask import Ask, Option
-from services.analytics.discovery.found import Found, Property
+from services.analytics.discovery.acts import Act, People, write_setup
+from services.analytics.discovery.ask import Ask
+from services.analytics.discovery.found import Found
 from services.analytics.discovery.tables import Tables
 from services.analytics.discovery.tool import Tool
 
-# The reports of WooCommerce do not count them either.
-NOT_AN_ORDER = "'wc-auto-draft', 'wc-checkout-draft', 'wc-trash'"
+CUSTOMERS = People(
+    "wc_customer_lookup",
+    key="customer_id",
+    name="{customer_id}",
+    says={"country": "{country}"},
+)
+ORDER = {
+    "status": "REPLACE({status}, 'wc-', '')",
+    "total": "{total_sales}",
+    "items": "{num_items_sold}",
+}
+# The reports of WooCommerce do not count the others either.
+COUNTS = "{status} NOT IN ('wc-auto-draft', 'wc-checkout-draft', 'wc-trash')"
+# A refund is a row too: it has the order for a parent, and takes the money back.
+IS_ORDER, IS_REFUND = (
+    f"{COUNTS} AND {{parent_id}} = 0",
+    f"{COUNTS} AND {{parent_id}} <> 0",
+)
+
+
+def _order(name: str, when: str, only: str = IS_ORDER) -> Act:
+    return Act(name, "wc_order_stats", "customer_id", when, only, ORDER)
+
+
+ACTS = [
+    _order("order created", "date_created"),
+    _order("order paid", "date_paid"),
+    _order("order completed", "date_completed"),
+    _order("order refunded", "date_created", IS_REFUND),
+    Act("account created", "wc_customer_lookup", "customer_id", "date_registered"),
+]
 
 
 def find(tables: Tables, ask: Ask) -> Found:
-    write, quoted = tables.backend, tables.quoted
-    order = tables.table("wc_order_stats", "o")
-    customer = tables.table("wc_customer_lookup", "c")
-    counts = f"{order['status']} NOT IN ({NOT_AN_ORDER})"
-    # A refund is a row too: it has the order for a parent, and takes the money back.
-    is_order = [counts, f"{order['parent_id']} = 0"]
-    is_refund = [counts, f"{order['parent_id']} <> 0"]
-    dates = {
-        "order created": (order, "date_created", is_order),
-        "order paid": (order, "date_paid", is_order),
-        "order completed": (order, "date_completed", is_order),
-        "order refunded": (order, "date_created", is_refund),
-        "account created": (customer, "date_registered", []),
-    }
-    of_order = {
-        "status": f"REPLACE({order['status']}, 'wc-', '')",
-        "total": order["total_sales"],
-        "items": order["num_items_sold"],
-    }
-    options, branches = [], {}
-    for name, (table, date, is_one) in dates.items():
-        # Some versions write a date full of zeros for "never".
-        tests = " AND ".join([*is_one, f"{table[date]} > '1970-01-02'"])
-        clauses = f"FROM {table}", f"WHERE {tests}"
-        count = tables.rows(f"SELECT COUNT(*) {' '.join(clauses)}")[0][0]
-        if count:
-            options.append(Option(value=name, label=name, detail=f"{count:,}"))
-        said = of_order if table is order else dict.fromkeys(of_order, "NULL")
-        columns = {"customer": table["customer_id"], "timestamp": table[date]}
-        columns |= {"event_name": write.text(name), **said}
-        branches[name] = tables.select(columns, *clauses)
-    everything = [option.value for option in options] or [*branches]
-    chosen = ask.several("counted", "What counts?", options, everything)
-
-    union = "\nUNION ALL\n".join(branches[name] for name in chosen)
-    rows = union.replace("\n", "\n  ")
-    names = ("timestamp", "event_name", *of_order)
-    return Found(
-        query=tables.select(
-            {
-                "user_id": write.cast_to_text(customer["customer_id"]),
-                **{name: f"e.{quoted(name)}" for name in names},
-                "country": f"NULLIF({customer['country']}, '')",
-            },
-            f"FROM (\n  {rows}\n) AS e",
-            f"JOIN {customer} ON {customer['customer_id']} = e.{quoted('customer')}",
-        ),
-        properties=[
-            Property("status", "string", "status"),
-            Property("total", "number", "total"),
-            Property("items", "number", "items"),
-            Property("country", "string", "country"),
-        ],
+    return write_setup(
+        tables,
+        ask,
+        CUSTOMERS,
+        ACTS,
+        numbers=["total", "items"],
         filters=["status", "country"],
         notes=["The dates are in the time zone of the shop."],
     )

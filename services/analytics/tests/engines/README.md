@@ -31,6 +31,7 @@ a single engine.
 - `test_first_steps.py`: the funnel that is proposed first.
 - `test_events_query.py`: events that come from a query, and not from a table.
 - `known/`: the tables of each tool that we know, as the tool creates them.
+- `test_acts.py`: a tool that says what its people do, one line each.
 - `test_unknown_database.py`, `test_misleading_database.py`, `test_tracking_database.py`:
   what the search guesses of a shop, of names that say something else, and of a table
   that names its events.
