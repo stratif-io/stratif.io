@@ -67,24 +67,26 @@ WITH_PEOPLE = f"""
     CREATE TABLE events ({{who}}, event_name VARCHAR, created_at TIMESTAMP) {{end}};
     INSERT INTO users VALUES
         {", ".join(f"({n}, 'u{n}', '{'pro' if n % 5 else 'free'}')" for n in range(1, 51))};
-    INSERT INTO events VALUES
-        {", ".join(f"('{{u}}{n}', '{did}', '2026-01-05 09:00:00')" for n, did in DID)}
+    INSERT INTO events VALUES {{events}}
 """
 
 
 @pytest.mark.parametrize(
-    ("who", "same"),
+    ("who", "written", "same"),
     [
-        ("user_id INTEGER", "p.id = a.person"),
-        ("login VARCHAR", "p.login = a.person"),
-        ("user_id VARCHAR", None),
+        ("user_id INTEGER", "{}", "p.id = a.person"),
+        ("login VARCHAR", "'u{}'", "p.login = a.person"),
+        ("user_id VARCHAR", "'{}'", None),
     ],
 )
-def test_people_are_joined_as_the_events_name_them(api, filled, engine, who, same):
+def test_people_are_joined_as_the_events_name_them(
+    api, filled, engine, who, written, same
+):
     """Some databases compare each event with everybody when both sides are computed."""
     end = "ENGINE = Memory" if engine == "clickhouse" else ""
-    login = "u" if "login" in who else ""
-    connection = filled(engine, WITH_PEOPLE.format(who=who, u=login, end=end))
+    did = [f"({written.format(n)}, '{did}', '2026-01-05 09:00:00')" for n, did in DID]
+    script = WITH_PEOPLE.format(who=who, events=", ".join(did), end=end)
+    connection = filled(engine, script)
     found = api.post(f"/api/connections/{connection}/discover", json={}).json()
     [left_out] = [one for one in found["questions"] if one["id"] == "left_out"]
     assert left_out["answer"] == ["person=7"]
