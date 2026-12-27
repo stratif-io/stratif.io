@@ -1,5 +1,5 @@
 import { count, percent } from '@stratif-io/design-system'
-import { people } from '@/lib/words'
+import { didEvent, eventName, people } from '@/lib/words'
 import type { FunnelStepData } from '@/types'
 
 type Row = Pick<FunnelStepData, 'event' | 'users' | 'occurrences'>
@@ -26,7 +26,7 @@ function say(steps: { name: string; users: number; lost: number }[], worst: numb
   const finished = steps[steps.length - 1].users
   if (!started)
     return {
-      title: `Nobody did “${steps[0].name}” here`,
+      title: `Nobody ${didEvent(steps[0].name)} here`,
       detail: 'Take a longer period, fewer conditions, or another first step.',
     }
   if (worst < 0)
@@ -36,7 +36,7 @@ function say(steps: { name: string; users: number; lost: number }[], worst: numb
   const share = percent(lost / steps[worst - 1].users)
   const end = percent(finished / started, 1)
   return {
-    title: `${people(lost)} ${lost === 1 ? 'stops' : 'stop'} before “${name}”`,
+    title: `${people(lost)} ${lost === 1 ? 'stops' : 'stop'} before ${eventName(name)}`,
     detail: `That is ${share} of those who got that far. ${count(finished)} of ${count(started)} go all the way, ${end}.`,
   }
 }

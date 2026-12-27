@@ -4,7 +4,7 @@ import pytest
 
 from services.analytics.analyses import ANALYSES
 from services.analytics.analyses.asked import Asked
-from services.analytics.analyses.words import duration, percent
+from services.analytics.analyses.words import did, do, duration, percent
 from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.tests.conftest import _make_test_db
 
@@ -114,6 +114,53 @@ def test_a_source_that_does_as_well_as_the_others_is_not_the_best(answer):
     rows = [("google", 11_050, 5_830, *totals), ("instagram", 950, 510, *totals)]
     sources = answer("sources", rows, by="referrer", event="buy")
     assert sources.detail == "6,340 people of 12,000 then did “buy”: 53%."
+
+
+@pytest.mark.parametrize(
+    "event, done, seen",
+    [
+        ("sign up", "did “sign up”", "do “sign up”"),
+        ("/demo", "saw /demo", "see /demo"),
+        ("shop.example/", "saw shop.example/", "see shop.example/"),
+        ("and/or used", "did “and/or used”", "do “and/or used”"),
+    ],
+)
+def test_a_page_is_seen_and_anything_else_is_done(event, done, seen):
+    assert (did(event), do(event)) == (done, seen)
+
+
+def test_a_long_address_is_cut():
+    assert did(f"/{'a' * 100}") == f"saw /{'a' * 79}…"
+
+
+def test_the_signals_of_a_page(answer):
+    totals = 200, 20
+    signals = answer("signals", [("/pricing", 50, 15, *totals)], event="/buy")
+    assert signals.title == "30% of those who see /pricing then see /buy"
+    assert signals.detail.startswith("Only 3% of the others see it.")
+
+    signals = answer("signals", [("/pricing", 50, 20, *totals)], event="/buy")
+    assert signals.detail.startswith("Nobody sees it without /pricing.")
+
+
+def test_the_sources_that_lead_to_a_page(answer):
+    rows = [("/home", 700, 14, 2, 1_000, 60), ("/pricing", 300, 46, 2, 1_000, 60)]
+    sources = answer("sources", rows, by="event_name", event="/buy")
+    assert sources.title == "70% of new people start with /home"
+    assert sources.detail == (
+        "60 people of 1,000 then saw /buy: 6%. "
+        "Those who start with /pricing see it the most: 15%."
+    )
+
+
+def test_how_often_people_see_a_page(answer):
+    habits = answer("habits", [(1, 3), (2, 1)], event="/demo")
+    assert habits.title == "75% of the people saw /demo on one day only"
+
+
+def test_the_time_from_a_page_to_another(answer):
+    delays = answer("delays", [(-1, 4, None)], start="/demo", end="/buy")
+    assert delays.title == "Nobody saw /buy after /demo"
 
 
 def test_what_comes_after_a_month_of_days_is_one_column(answer):

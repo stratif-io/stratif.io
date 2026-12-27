@@ -1,7 +1,7 @@
 import { count, percent } from '@stratif-io/design-system'
 import type { Value } from '@/features/question/hooks/useWarehouse'
 import { sum } from '@/lib/numbers'
-import { people } from '@/lib/words'
+import { eventName, people } from '@/lib/words'
 import type { PathAnalysisData } from '@/types'
 import type { PathsQuestion } from './question'
 
@@ -83,7 +83,7 @@ export function listOf(ways: Way[], question: PathsQuestion, events: Value[]) {
   const common = commonStep(ways, question, events)
   let title = `${isPeople ? people(all) : `${count(all)} times`}, ${ways.length} different ways`
   if (straight > SHARED * all) title = say(straight, 'straight from one to the other')
-  else if (common) title = say(common.times, `through “${common.name}”`)
+  else if (common) title = say(common.times, `through ${eventName(common.name)}`)
 
   const [lead, first] =
     ways.length === 1 ? ['One way leads', 'It'] : [`${ways.length} ways lead`, 'The first one']
@@ -92,7 +92,7 @@ export function listOf(ways: Way[], question: PathsQuestion, events: Value[]) {
     title,
     detail:
       `${cut ? `This counts the ${ways.length} most common ways` : lead} ` +
-      `from “${start}” to “${end}” in ${most} steps or fewer, counting every event. ` +
+      `from ${eventName(start!)} to ${eventName(end!)} in ${most} steps or fewer, counting every event. ` +
       `${first} is taken by ${people(ways[0].people)}.`,
   }
 }

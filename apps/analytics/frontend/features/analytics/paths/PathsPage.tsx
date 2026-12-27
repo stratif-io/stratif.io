@@ -8,6 +8,7 @@ import { QuestionPage } from '@/features/question/components/QuestionPage'
 import { useAsk } from '@/features/question/hooks/useAsk'
 import { literal, useSqlWords } from '@/features/question/hooks/useSqlWords'
 import { EVENT, useEvents, usePaint } from '@/features/question/hooks/useWarehouse'
+import { eventName } from '@/lib/words'
 import { isCut, type Way } from './answer'
 import { Limits } from './components/Limits'
 import { WaysTable } from './components/WaysTable'
@@ -53,7 +54,7 @@ export function PathsPage() {
     const other = start ? steps?.[steps.length - 1] : first
     return other && other !== (start ?? end)
       ? {
-          label: `See the ways that ${start ? 'end' : 'start'} with “${other}”`,
+          label: `See the ways that ${start ? 'end' : 'start'} with ${eventName(other)}`,
           onSelect: () => ask({ words: { [start ? 'end' : 'start']: other } }),
         }
       : undefined

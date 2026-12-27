@@ -81,6 +81,12 @@ describe('the page of an analysis', () => {
     ])
   })
 
+  it('knows that a page is seen, not done', async () => {
+    page('habits?event=/demo')
+    await title(HABITS.title)
+    expect(sentence()).toMatch(/^During how many weeks did people see \/demo between Sep 14/)
+  })
+
   it('asks again when a word changes', async () => {
     const { user, words, asked } = page('habits')
     await user.click(await word('Event: anything'))

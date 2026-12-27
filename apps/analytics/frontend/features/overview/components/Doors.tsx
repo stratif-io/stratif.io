@@ -14,7 +14,7 @@ import { useAddressOf, type Question } from '@/features/question/hooks/useAsk'
 import { useFollow } from '@/features/question/hooks/useFollow'
 import { useScope } from '@/features/question/hooks/useScope'
 import { bestUnit } from '@/lib/period'
-import { people } from '@/lib/words'
+import { didEvent, people } from '@/lib/words'
 import { useAppStore } from '@/stores'
 import type { Analysis } from '@/types'
 import { useTopEvents } from '../hooks/useTopEvents'
@@ -66,7 +66,7 @@ function Behavior() {
   const first = data?.[0]
   const answer = error
     ? MISSING
-    : data && (first ? `${people(first.value)} did “${first.name}”` : 'Nothing yet')
+    : data && (first ? `${people(first.value)} ${didEvent(first.name)}` : 'Nothing yet')
   return (
     <Door about="Behavior" answer={answer ?? null} old={isPlaceholderData} {...way}>
       {first && <Ranks rows={data} onSelect={(did) => sew({ did })} />}

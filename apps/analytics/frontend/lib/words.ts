@@ -21,9 +21,15 @@ export function eventName(event: string): string {
   return isPage(event) ? short : `“${short}”`
 }
 
+const SEEN = { did: 'saw', do: 'see', done: 'seen' }
+
+/** People see a page, and do anything else. */
+export const verbOf = (event: string | undefined, said: keyof typeof SEEN) =>
+  event && isPage(event) ? SEEN[said] : said
+
 /** What people did, and what they did not: "saw /demo", "do “signup”". */
-export const didEvent = (event: string) => `${isPage(event) ? 'saw' : 'did'} ${eventName(event)}`
-export const doEvent = (event: string) => `${isPage(event) ? 'see' : 'do'} ${eventName(event)}`
+export const didEvent = (event: string) => `${verbOf(event, 'did')} ${eventName(event)}`
+export const doEvent = (event: string) => `${verbOf(event, 'do')} ${eventName(event)}`
 
 /** "events", "events and people", "events, people and visits". */
 export const listed = (words: string[]) =>

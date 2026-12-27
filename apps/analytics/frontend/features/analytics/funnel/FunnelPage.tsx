@@ -8,11 +8,18 @@ import { useAsk } from '@/features/question/hooks/useAsk'
 import { useFollow } from '@/features/question/hooks/useFollow'
 import { literal, useSqlWords } from '@/features/question/hooks/useSqlWords'
 import { useAnalytics } from '@/lib/analytics'
+import { eventName, verbOf } from '@/lib/words'
 import { FunnelTable } from './components/FunnelTable'
 import { useFunnel } from './hooks/useFunnel'
 import { WORD, useLastSteps, useSteps } from './hooks/useSteps'
 
 const MOST = 10
+
+/** "then ", or "then saw " when the step before was not a page. */
+function then(name: string, before: string) {
+  const verb = verbOf(name, 'did')
+  return verb === verbOf(before, 'did') ? 'then ' : `then ${verb} `
+}
 
 export function FunnelPage() {
   const [address] = useSearchParams()
@@ -49,7 +56,7 @@ export function FunnelPage() {
           next:
             funnel.steps[0].users > 0
               ? {
-                  label: `See the ways from “${first}” to “${last}”`,
+                  label: `See the ways from ${eventName(first)} to ${eventName(last)}`,
                   onSelect: () => ask({ path: '/paths', words: { start: first, end: last } }),
                 }
               : undefined,
@@ -64,10 +71,10 @@ export function FunnelPage() {
       )}
       sentence={
         <>
-          How many people did{' '}
+          How many people {verbOf(first, 'did')}{' '}
           {names.map((name, k) => (
             <Fragment key={k}>
-              {k > 0 && 'then '}
+              {k > 0 && then(name, names[k - 1])}
               <EventWord
                 name={`Step ${k + 1}`}
                 value={name}

@@ -3,7 +3,15 @@
 from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import Asked
 from services.analytics.analyses.chance import CHANCE, strength
-from services.analytics.analyses.words import Event, people, percent
+from services.analytics.analyses.words import (
+    Event,
+    did,
+    do,
+    named,
+    people,
+    percent,
+    verb,
+)
 
 MOST = 20
 ENOUGH = 10, 0.2  # people, or a share of them all where there are few
@@ -65,18 +73,18 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
     enough = min(ENOUGH[0], ENOUGH[1] * everybody)
     if 0 < all_reached < enough:
         return Answer(
-            title=f"Only {people(all_reached)} did “{goal}”",
+            title=f"Only {people(all_reached)} {did(goal)}",
             detail="This is too few to say what goes with it.",
             columns=COLUMNS,
             rows=[],
         )
     for event, *numbers in rows:
-        did, reached, *_ = map(int, numbers)
-        others, others_reached = everybody - did, all_reached - reached
-        weight = strength(did, reached, everybody, all_reached)
+        done, reached, *_ = map(int, numbers)
+        others, others_reached = everybody - done, all_reached - reached
+        weight = strength(done, reached, everybody, all_reached)
         # What one person does is chance too.
-        if weight > CHANCE and did >= enough:
-            row = [event, others_reached / others, reached / did, did]
+        if weight > CHANCE and done >= enough:
+            row = [event, others_reached / others, reached / done, done]
             signals.append((weight, row))
     signals.sort(key=lambda signal: -signal[0])
     best = [row for _, row in signals[:MOST]]
@@ -90,18 +98,18 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
 
 def _title(goal: str | None, signals: list[list]) -> str:
     if not signals:
-        return f"Nothing tells those who do “{goal}” from the others"
+        return f"Nothing tells those who {do(goal)} from the others"
     event, _, share, _ = signals[0]
-    return f"{percent(share, 1)} of those who do “{event}” then do “{goal}”"
+    return f"{percent(share, 1)} of those who {do(event)} then {do(goal)}"
 
 
 def _detail(goal: str | None, signals: list[list]) -> str:
     if not signals:
-        return f"No other event comes before “{goal}” more often than without it."
+        return f"No other event comes before {named(goal)} more often than without it."
     event, others, *_ = signals[0]
     if not others:
-        return f"Nobody does it without “{event}”. {WARNING}"
-    return f"Only {percent(others, 1)} of the others do it. {WARNING}"
+        return f"Nobody {verb(goal, 'does')} it without {named(event)}. {WARNING}"
+    return f"Only {percent(others, 1)} of the others {verb(goal, 'do')} it. {WARNING}"
 
 
 ANALYSIS = Analysis(

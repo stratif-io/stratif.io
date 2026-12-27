@@ -2,7 +2,7 @@
 
 from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import Asked
-from services.analytics.analyses.words import Event, Unit, counted, people, percent
+from services.analytics.analyses.words import Event, Unit, counted, did, people, percent
 
 MOST = 31  # columns: those who came more often are in the last one
 
@@ -43,14 +43,14 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
     everybody = sum(counts)
 
     event = asked.words["event"]
-    did = f"did “{event}”" if event else "came"
+    came = did(event) if event else "came"
     unit = asked.unit
     on = "on" if unit == "day" else "in"
     if most > 1:
         once = percent(counts[0], everybody)
-        title = f"{once} of the people {did} {on} one {unit} only"
+        title = f"{once} of the people {came} {on} one {unit} only"
     else:
-        title = f"Nobody {did} {on} more than one {unit}"
+        title = f"Nobody {came} {on} more than one {unit}"
 
     regular = asked.db.get_power_user_threshold_days()
     often = counted(regular, unit)
@@ -58,7 +58,7 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
     who = f"{people(count)} of {everybody:,}" if count else "Nobody"
     return Answer(
         title=title,
-        detail=f"{who} {did} {on} {often} or more.",
+        detail=f"{who} {came} {on} {often} or more.",
         columns=[Column(f"{unit.capitalize()}s", "text"), Column("People")],
         rows=[
             [f"{times} or more" if times == MOST < most else str(times), count]

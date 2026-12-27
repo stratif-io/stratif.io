@@ -1,5 +1,5 @@
 import { count, percent, type WayNode } from '@stratif-io/design-system'
-import { capital, people } from '@/lib/words'
+import { capital, didEvent, eventName, people, verbOf } from '@/lib/words'
 import { sum } from '@/lib/numbers'
 import { isCut, isOnce, type Counts, type Way } from './answer'
 import { saidPause, type PathsQuestion } from './question'
@@ -71,23 +71,24 @@ export function treeOf(ways: Way[], question: PathsQuestion, root: Counts) {
   const tree = grow(from, trunk, 1)
 
   const [around, go, again, nothing] = backwards
-    ? ['before', 'come from', 'had already done it', 'nothing before it']
-    : ['after', 'go to', 'do it again', 'nothing more']
+    ? ['before', 'come from', `had already ${verbOf(from, 'done')} it`, 'nothing before it']
+    : ['after', 'go to', `${verbOf(from, 'do')} it again`, 'nothing more']
   const once = isOnce(root)
   const first = tree.next.find(({ name, kind }) => !kind && name !== OTHERS)
-  let title = `Nobody does anything ${around} “${from}”`
-  if (ways.length) title = `${capital(around)} “${from}”, people go many different ways`
+  const where = `${around} ${eventName(from)}`
+  let title = `Nobody does anything ${where}`
+  if (ways.length) title = `${capital(where)}, people go many different ways`
   if (first) {
     const share = percent(first.count / tree.count)
-    const then = first.name === from ? again : `${go} “${first.name}”`
+    const then = first.name === from ? again : `${go} ${eventName(first.name)}`
     title =
-      `${capital(around)} “${from}”, ` +
-      (once ? `${share} ${then}` : `people ${then} ${share} of the time`)
+      `${capital(where)}, ` + (once ? `${share} ${then}` : `people ${then} ${share} of the time`)
   }
 
   const limits = [oneVisit && 'in the same visit', pause && `within ${saidPause(pause)}`]
   const when = limits.filter(Boolean).join(', ') || 'in this period'
-  let detail = `${people(root.people)} did “${from}”${once ? '' : `, ${count(root.events)} times`}.`
+  const times = once ? '' : `, ${count(root.events)} times`
+  let detail = `${people(root.people)} ${didEvent(from)}${times}.`
   if (trunk.stopped > small / 3)
     detail +=
       ` ${cut ? 'At most ' : ''}${count(trunk.stopped)} ${once ? 'of them' : 'times, they'} ` +

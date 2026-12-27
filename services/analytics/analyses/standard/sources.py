@@ -9,8 +9,11 @@ from services.analytics.analyses.words import (
     Event,
     Property,
     counted,
+    did,
+    named,
     people,
     percent,
+    verb,
 )
 
 MOST = 50  # places in the answer
@@ -70,24 +73,25 @@ def who_reached(asked: Asked, place: str | None) -> str:
 
 def answer(asked: Asked, rows: list[tuple]) -> Answer:
     event, by = asked.words["event"], (asked.words["by"] or "").replace("_", " ")
-    come, those = "come from {}", "Those from {}"
+    come, those, said = "come from", "Those from", str
     if asked.words["by"] == EVENT_NAME:
-        by, come, those = "event", "start with “{}”", "Those who start with “{}”"
+        by, come, those, said = "event", "start with", "Those who start with", named
     places = [(place, int(count), int(reached)) for place, count, reached, *_ in rows]
     number, everybody, all_reached = map(int, rows[0][3:])
 
     first, count, _ = places[0]
     share = percent(count, everybody)
     title = (
-        f"{share} of new people {come.format(first)}"
+        f"{share} of new people {come} {said(first)}"
         if first
         else f"{share} of new people come with no {by}"
     )
-    then = f"{people(all_reached)} of {everybody:,} then did “{event}”"
+    then = f"{people(all_reached)} of {everybody:,} then {did(event)}"
     detail = f"{then}: {percent(all_reached, everybody)}."
     if best := _best(places, everybody, all_reached):
         rate = percent(best[2], best[1])
-        detail += f" {those.format(best[0])} do it the most: {rate}."
+        most = f"{those} {said(best[0])} {verb(event, 'do')} it the most"
+        detail += f" {most}: {rate}."
     if not first and REFERRER.search(by):
         title = f"{share} of new people come from an unknown place"
         detail = (

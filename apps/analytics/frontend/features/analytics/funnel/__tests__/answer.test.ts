@@ -41,4 +41,12 @@ describe('funnelOf', () => {
       worst: -1,
     })
   })
+
+  it.each([
+    [[3, 2], '1 person stops before /pricing'],
+    [[0, 0], 'Nobody saw /demo here'],
+  ])('knows that a page is seen, not done: %j', (users, title) => {
+    const pages = rows(...users).map((row, i) => ({ ...row, event: ['/demo', '/pricing'][i] }))
+    expect(funnelOf(pages).title).toBe(title)
+  })
 })

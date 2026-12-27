@@ -2,7 +2,14 @@
 
 from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import Asked
-from services.analytics.analyses.words import Event, duration, people, percent
+from services.analytics.analyses.words import (
+    Event,
+    did,
+    duration,
+    named,
+    people,
+    percent,
+)
 
 # Seconds, and what is under them.
 STEPS = [
@@ -91,8 +98,8 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
     return Answer(
         title=f"Half of them take {duration(min(halves))} or less"
         if halves
-        else f"Nobody did “{end}” after “{start}”",
-        detail=f"{people(done)} of the {began:,} who did “{start}” then did “{end}”: "
+        else f"Nobody {did(end)} after {named(start)}",
+        detail=f"{people(done)} of the {began:,} who {did(start)} then {did(end)}: "
         f"{percent(done, began)}.",
         columns=[Column("Time", "text"), Column("People")],
         rows=[[name, counts.get(step, 0)] for step, name in enumerate(NAMES)]

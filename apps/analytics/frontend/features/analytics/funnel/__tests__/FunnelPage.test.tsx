@@ -33,6 +33,14 @@ describe('Funnel', () => {
     )
   })
 
+  it('knows that a page is seen, not done', async () => {
+    page(`/funnel?${AUTUMN}&events=/demo,/pricing,Signed+up,/welcome`)
+    await screen.findByText(/^That is 40%/)
+    expect(sentence()).toMatch(
+      /^How many people saw \/demo, then \/pricing, then did Signed up, then saw \/welcome /
+    )
+  })
+
   it('asks about the steps of the address', async () => {
     const { asked } = page(`/funnel?${AUTUMN}&events=Signed+up,Opened+project`)
     await screen.findByText(/^That is 40%/)

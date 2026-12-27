@@ -25,7 +25,7 @@ export function AnalysisSentence({ analysis, words, unit, units, hasEvent }: Pro
   const properties = useProperties().filter(({ name }) => name !== 'user_id')
   return (
     <>
-      {piecesOf(analysis.question).map((piece, i) => {
+      {piecesOf(analysis.question, words).map((piece, i) => {
         if (typeof piece === 'string') return <Fragment key={i}>{piece}</Fragment>
         const word = analysis.words[piece.word]
         const value = words[piece.word]
