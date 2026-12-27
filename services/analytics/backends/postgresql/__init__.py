@@ -67,6 +67,8 @@ class PostgreSQLBackend:
             "user": creds.user,
             "password": creds.password,
             "connect_timeout": CONNECT_SECONDS,
+            # Whoever looks after the server sees who sends these queries.
+            "application_name": "stratif.io",
         }
         if creds.sslmode:
             kwargs["sslmode"] = creds.sslmode

@@ -68,6 +68,15 @@ class TestPostgreSQLCredentials:
         assert {key[0] for key in keys} == {"c1"}
 
 
+class TestPostgreSQLConnection:
+    def test_the_database_knows_who_asks(self, backend, monkeypatch):
+        connect = MagicMock()
+        monkeypatch.setattr("psycopg2.connect", connect)
+        creds = PostgreSQLCredentials(host="h", database="d", user="u", password="p")
+        backend.open(creds)
+        assert connect.call_args.kwargs["application_name"] == "stratif.io"
+
+
 class TestPostgreSQLExecution:
     def test_execute_no_params(self, backend):
         conn, cursor = _make_conn([(42,)])
