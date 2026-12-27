@@ -117,6 +117,16 @@ describe('QuestionPage', () => {
       expect(words()).toMatchObject({ from: '2026-11-02', to: '2026-12-01' })
     })
 
+    it('goes back to the first event when nothing happened for two years', async () => {
+      const { user, words } = openPage(<Counter />, '/trends?from=2026-12-20&to=2026-12-22', {
+        '/api/pivot?': total(0),
+        '/api/pivot?date': { data: [] },
+      })
+      const all = { name: /See everything since the first event/ }
+      await user.click(await screen.findByRole('button', all))
+      expect(words()).toMatchObject({ period: 'all' })
+    })
+
     it('looks at the conditions when the period has events', async () => {
       const { user, words } = openPage(
         <Counter />,
