@@ -174,4 +174,19 @@ describe("WordMenu", () => {
       [1, null],
     );
   });
+
+  it.each(["{Enter}", " "])(
+    "does it from the keyboard, and changes nothing else: %j",
+    async (key) => {
+      const onSelect = vi.fn();
+      const last = { label: "Remove this step", onSelect };
+      const { user, onChange } = menu({ last, several: true, values: ["FR"] });
+      await user.click(word());
+      await user.tab();
+      expect(screen.getByRole("button", { name: last.label })).toHaveFocus();
+      await user.keyboard(key);
+      expect(onSelect).toHaveBeenCalledOnce();
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
 });

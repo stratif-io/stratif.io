@@ -249,6 +249,7 @@ export function WordOptions({
             last.onSelect();
             close();
           }}
+          onKeyDown={keepPress}
           className="mx-1.5 mb-1.5 flex min-h-[34px] items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-desk:min-h-11"
         >
           <X className="size-4" aria-hidden="true" />
@@ -257,6 +258,11 @@ export function WordOptions({
       )}
     </Command>
   );
+}
+
+/** The list takes the option that is lit with these keys. Here, they press the button. */
+function keepPress(event: KeyboardEvent) {
+  if (event.key === "Enter" || event.key === " ") event.stopPropagation();
 }
 
 /** Adds the value to the others, where a click on its line would replace them. */
