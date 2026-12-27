@@ -20,6 +20,7 @@ function pivot(input: Partial<PivotInput> = {}) {
     ],
     byColumn: [],
     cells: [],
+    period: null,
     ...input,
   })
   return { ...table, detail: arranged(table, null).detail }
@@ -155,6 +156,63 @@ describe('the table', () => {
       'Dec 7',
       'Dec 7',
     ])
+  })
+
+  describe('when nothing happened on some days', () => {
+    const DAY: Property = { name: 'date', label: 'day', category: 'time' }
+    const HOURS: Property = { name: 'hour_bucket', label: 'hour', category: 'time' }
+    const period = { from: new Date(2026, 11, 21), to: new Date(2026, 11, 25, 23, 59) }
+    const days = [
+      { date: '2026-12-21', count_events: 5, unique_users: 2 },
+      { date: '2026-12-23', count_events: 9, unique_users: 3 },
+    ]
+    const titles = ({ heads }: ReturnType<typeof pivot>) => [
+      ...new Set(heads.map(({ group }) => group)),
+    ]
+
+    it('has a row for each of them', () => {
+      const shown = pivot({ rows: [DAY], byRow: days, measures: [EVENTS, AVERAGE], period })
+      expect(table(shown)).toEqual([
+        ['Dec 25', 0, null],
+        ['Dec 24', 0, null],
+        ['Dec 23', 9, null],
+        ['Dec 22', 0, null],
+        ['Dec 21', 5, null],
+      ])
+      expect(shown.detail).toBe('The top day is Dec 21, with 5 events.')
+    })
+
+    it('has a column for each of them, from the first event when the period is everything', () => {
+      const columns = { rows: [COUNTRY], byRow: [], columns: [DAY], byColumn: days }
+      expect(titles(pivot({ ...columns, period }))).toEqual([
+        ...[undefined, 'All', 'Dec 21', 'Dec 22', 'Dec 23', 'Dec 24', 'Dec 25'],
+      ])
+      expect(titles(pivot({ ...columns, period: null }))).toEqual([
+        ...[undefined, 'All', 'Dec 21', 'Dec 22', 'Dec 23'],
+      ])
+    })
+
+    it('has only the days that count, when there are more than the table can hold', () => {
+      const quarter = { from: new Date(2026, 9, 1), to: new Date(2026, 11, 31, 23, 59) }
+      const input = { rows: [COUNTRY], byRow: [], columns: [DAY], byColumn: days, period: quarter }
+      expect(titles(pivot(input))).toEqual([undefined, 'All', 'Dec 21', 'Dec 23'])
+    })
+
+    it('says the day of an hour, unless they are all of the same day', () => {
+      const hours = (...times: string[]) =>
+        titles(
+          pivot({
+            rows: [COUNTRY],
+            byRow: [],
+            columns: [HOURS],
+            byColumn: times.map((hour_bucket) => ({ hour_bucket, count_events: 1 })),
+          })
+        ).slice(2)
+      expect(hours('2026-12-26T22:00:00', '2026-12-27T00:00:00')).toEqual([
+        ...['Dec 26, 22:00', 'Dec 26, 23:00', 'Dec 27, 00:00'],
+      ])
+      expect(hours('2026-12-27T06:00:00', '2026-12-27T07:00:00')).toEqual(['06:00', '07:00'])
+    })
   })
 
   it('does not take what it was not told for nothing', () => {

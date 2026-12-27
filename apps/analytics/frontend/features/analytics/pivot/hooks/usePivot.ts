@@ -37,6 +37,7 @@ export function usePivotWords() {
 
 /** The numbers of each row and of each column, and of all of them together. */
 export function usePivot({ names, named }: ReturnType<typeof usePivotWords>) {
+  const { period } = useScope()
   const query = useAnswer('pivot', [names], async (asked) => {
     const ask = async (dimensions: string[], limit?: number, measures = names.measures) => {
       const { data, sql } = await fetchPivot(
@@ -54,7 +55,9 @@ export function usePivot({ names, named }: ReturnType<typeof usePivotWords>) {
       rows.length && columns.length ? ask([...rows, ...columns], MOST.cells) : nothing,
     ])
     return {
+      // The question goes with its answer: the page may already be asking the next one.
       names,
+      period,
       total: total.data[0] ?? {},
       byRow: byRow.data,
       byColumn: byColumn.data,

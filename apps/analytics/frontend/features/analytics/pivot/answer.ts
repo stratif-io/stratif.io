@@ -1,7 +1,8 @@
 import { count, type IconName } from '@stratif-io/design-system'
-import { COLUMN, bucketNames, bucketOf } from '@/lib/buckets'
+import { COLUMN, bucketNames, bucketOf, buckets, bucketsBetween } from '@/lib/buckets'
 import { valueName, type Property } from '@/lib/conditions'
 import { iconOf } from '@/lib/icons'
+import type { Period } from '@/lib/period'
 import { capital, listed } from '@/lib/words'
 import type { Granularity } from '@/types'
 import { saidMeasure, type Measure } from '../trends/measures'
@@ -14,6 +15,8 @@ type Cell = number | null
 export const MOST = { rows: 5000, columns: 50, cells: 10_000 }
 
 export interface PivotInput {
+  /** Nothing for all the time there is. */
+  period: Pick<Period, 'from' | 'to'> | null
   measures: Measure[]
   rows: Property[]
   columns: Property[]
@@ -65,14 +68,39 @@ function inTime(rows: Row[], [first]: Property[], isLastFirst = false): Row[] {
   return [...rows].sort((a, b) => way * compare(time(a), time(b)))
 }
 
+/**
+ * With the days when nothing happened, which the server does not give. As they are when the table
+ * cannot hold them all: a day that is not there may only be too small.
+ */
+function whole(
+  rows: Row[],
+  [first, ...others]: Property[],
+  { period, measures }: Pick<PivotInput, 'period' | 'measures'>,
+  most: number
+): Row[] {
+  const unit = first && UNITS[first.name]
+  if (!unit || others.length > 0 || rows.length === 0 || rows.length >= most) return rows
+  const known = rows.map((row) => bucketOf(row[first.name], unit)).sort()
+  const all = period ? buckets(period, unit) : bucketsBetween(known[0], known.at(-1)!, unit)
+  if (all.length > most) return rows
+  const nothing = Object.fromEntries(
+    measures.map(({ column, isLevel }) => [column, isLevel ? null : 0])
+  )
+  const missing = all.filter((bucket) => !known.includes(bucket))
+  return [...rows, ...missing.map((bucket) => ({ ...nothing, [first.name]: bucket }))]
+}
+
 /** How people read the values of these properties. */
 function readerOf(rows: Row[], properties: Property[]) {
   const readers = properties.map((property) => {
     const { name } = property
     if (!(name in UNITS)) return (value: unknown) => valueName(property, value)
     const dates = [...new Set(rows.map((row) => bucketOf(row[name], UNITS[name])))]
-    const { ticks } = bucketNames(dates, UNITS[name])
-    const said = new Map(dates.map((date, i) => [date, ticks[i]]))
+    const { labels, ticks } = bucketNames(dates, UNITS[name])
+    // An axis goes from one hour to the next. Here nobody sees where a day ends.
+    const isOneDay = new Set(dates.map((date) => date.slice(0, 10))).size === 1
+    const names = UNITS[name] === 'hour' && !isOneDay ? labels : ticks
+    const said = new Map(dates.map((date, i) => [date, names[i]]))
     return (value: unknown) => said.get(bucketOf(value, UNITS[name]))!
   })
   return (row: Row) => properties.map(({ name }, i) => readers[i](row[name]))
@@ -85,6 +113,7 @@ const iconsOf = (row: Row, properties: Property[]) =>
 export function pivotOf(input: PivotInput) {
   const { measures, rows, columns, total, byRow, byColumn, cells } = input
   const isCut = cells.length >= MOST.cells
+  const down = whole(byRow, rows, input, MOST.rows)
 
   /** An event that never happened counts for 0, but nobody knows its price. */
   const numbersOf = (row: Row | undefined): Cell[] =>
@@ -95,14 +124,14 @@ export function pivotOf(input: PivotInput) {
 
   const placeOf = (properties: Property[], row: Row) =>
     JSON.stringify(properties.map(({ name }) => row[name]))
-  const across = inTime(byColumn, columns)
+  const across = inTime(whole(byColumn, columns, input, MOST.columns), columns)
   const cellAt = new Map(
     cells.map((row) => [placeOf(rows, row) + placeOf(columns, row), numbersOf(row)])
   )
   const missing = numbersOf(undefined)
 
-  const namesOf = readerOf(byRow, rows)
-  const lines = inTime(byRow, rows, true).map((row): Line => {
+  const namesOf = readerOf(down, rows)
+  const lines = inTime(down, rows, true).map((row): Line => {
     const names = namesOf(row)
     return {
       names,
@@ -117,7 +146,7 @@ export function pivotOf(input: PivotInput) {
     }
   })
 
-  const titlesOf = readerOf(byColumn, columns)
+  const titlesOf = readerOf(across, columns)
   const groups = [
     { key: '', name: 'All', icon: undefined },
     ...across.map((column) => ({
