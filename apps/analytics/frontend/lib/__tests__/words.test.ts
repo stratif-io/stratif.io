@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brief, changeOf, comingBack, duration, often, signed, versus } from '../words'
+import { brief, changeOf, comingBack, duration, eventName, often, signed, versus } from '../words'
 
 describe('often', () => {
   it.each([
@@ -12,6 +12,13 @@ describe('often', () => {
     [0, 'day', 'nobody'],
   ])('%s on average each %s is "%s"', (average, day, words) => {
     expect(often(average, day)).toBe(words)
+  })
+})
+
+describe('eventName', () => {
+  it('leaves the numbers of a sentence where they are, whatever the way it is written', () => {
+    expect(eventName('Signed up')).toBe('“Signed up”')
+    expect(eventName('دفع')).toBe('“\u2068دفع\u2069”')
   })
 })
 

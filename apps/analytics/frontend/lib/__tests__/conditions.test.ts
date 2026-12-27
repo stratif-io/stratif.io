@@ -67,6 +67,8 @@ describe('a condition in the sentence', () => {
     [person, ['miles_ellison'], 'by', 'miles_ellison'],
     [country, ['FR'], 'in', 'France'],
     [country, ['US', 'NL'], 'in', 'the United States or the Netherlands'],
+    // From right to left: it keeps its order between two marks that nobody sees.
+    [plan, ['פרו'], 'with plan', '\u2068פרו\u2069'],
   ])('%j is %j: "%s %s"', (property, values, before, words) => {
     expect(saidValues(property, values)).toEqual({ before, words })
   })

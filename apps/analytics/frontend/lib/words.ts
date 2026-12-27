@@ -22,13 +22,17 @@ export function often(number: number, day = 'day'): string {
   return day === 'day' ? `${who} a day` : `${who} on a ${day}`
 }
 
+const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/ // in Hebrew, or in Arabic
+/** A name between two marks that nobody sees: it does not move the numbers next to it. */
+export const inPlace = (name: string) => (RIGHT_TO_LEFT.test(name) ? `\u2068${name}\u2069` : name)
+
 const LONGEST = 80 // characters of an address in a sentence
 /** Many tools name the event of a page by its address. */
 const isPage = (event: string) => /^\S*\/\S*$/.test(event)
 
 /** An event in a sentence: "/demo", "“signup”". */
 export function eventName(event: string): string {
-  const short = event.length > LONGEST ? `${event.slice(0, LONGEST)}…` : event
+  const short = inPlace(event.length > LONGEST ? `${event.slice(0, LONGEST)}…` : event)
   return isPage(event) ? short : `“${short}”`
 }
 

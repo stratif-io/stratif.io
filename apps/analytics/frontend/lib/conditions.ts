@@ -1,5 +1,6 @@
 import type { DimensionOption, FilterField } from '@/types'
 import { categoryOf } from './categories'
+import { inPlace } from './words'
 
 /** Something a question can be about: "in France", "on mobile", "with plan Team". */
 export interface Property {
@@ -143,7 +144,7 @@ export function saidValues(
   values: string[]
 ): { before: string; words: string } {
   const { name, label, category } = property
-  const names = values.map((value) => withArticle(valueName(property, value)))
+  const names = values.map((value) => inPlace(withArticle(valueName(property, value))))
   const some = values.length > 2 ? `${values.length} ${plural(label)}` : names.join(' or ')
   if (name === 'user_id') return { before: 'by', words: some || 'anybody' }
   if (name === 'event_name' && some) return { before: 'only', words: some }
