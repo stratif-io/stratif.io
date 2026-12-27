@@ -135,6 +135,8 @@ Every page then asks its question to this query, as if it were a table.
 
 This is where you say which column holds what. **Detect from schema** reads the names of your columns. It adds the properties that it finds, and proposes a column for each field, which you accept or not.
 
+The lists offer the columns that your events have, and no other. When one of them goes away later, the pages repeat what your warehouse says of it, and the field map shows where it was used.
+
 ### Required fields
 
 | Field          | What it holds                    | Names that are recognized                     |

@@ -13,11 +13,16 @@ import {
 } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 
+/** What a field says of a column that the events do not have. */
+export const NOT_THERE = 'not in your events'
+
 interface ColumnComboboxProps {
   /** What the column is for, when nothing next to it says so. */
   label?: string
   value: string
   detectedColumns: string[]
+  /** Whether the events have a column of that name. Without it, any name will do. */
+  isColumn?: (name: string) => boolean
   onChange: (column: string) => void
   placeholder?: string
   className?: string
@@ -30,6 +35,7 @@ export function ColumnCombobox({
   label,
   value,
   detectedColumns,
+  isColumn = () => true,
   onChange,
   placeholder = 'Select column…',
   className,
@@ -41,7 +47,8 @@ export function ColumnCombobox({
   const others = [...new Set(detectedColumns)].filter((column) => column && column !== value)
   const options = [...(value ? [value] : []), ...others.sort((a, b) => a.localeCompare(b))]
   const typed = search.trim()
-  const isNew = typed && !options.some((column) => column.toLowerCase() === typed.toLowerCase())
+  const isListed = options.some((column) => column.toLowerCase() === typed.toLowerCase())
+  const isNew = typed && !isListed && isColumn(typed)
 
   function toggle(isOpen: boolean) {
     setOpen(isOpen)
@@ -82,7 +89,7 @@ export function ColumnCombobox({
           <CommandList className="max-h-60">
             {!isNew && (
               <CommandEmpty>
-                {options.length === 0 ? 'Type a column name to set it.' : 'No column found.'}
+                {typed ? `Your events have no column “${typed}”.` : 'Type a column name to set it.'}
               </CommandEmpty>
             )}
             <CommandGroup>

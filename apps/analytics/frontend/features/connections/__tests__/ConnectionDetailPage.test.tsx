@@ -216,3 +216,18 @@ it('says that a connection is not there', async () => {
   await user.click(screen.getByRole('button', { name: 'Back to connections' }))
   expect(path()).toBe('/connections')
 })
+
+it('says which columns the events do not have, until another one is chosen', async () => {
+  const { user } = open('/fieldmap', {
+    '/api/connections/shop/schema/columns': { columns: ['uid', 'event', 'at', 'plan'] },
+  })
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Your events have no columns called “traits.plan” and “traits.email”.'
+  )
+  await user.click(screen.getByRole('button', { name: 'Column of plan: traits.plan' }))
+  await user.click(await screen.findByRole('option', { name: 'plan' }))
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Your events have no column called “traits.email”.'
+  )
+  expect(screen.getByRole('button', { name: 'Column of plan: plan' })).toBeInTheDocument()
+})

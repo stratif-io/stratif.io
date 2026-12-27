@@ -20,6 +20,7 @@ import {
   fetchFilterConfig,
   fetchSchemaConfig,
   fetchSchemaDetect,
+  fetchSetupColumns,
   testConnection,
   updateConnection,
   upsertFilterConfig,
@@ -194,6 +195,20 @@ export function useUpsertFilterConfig(connId: string) {
 export function useDetectSchema(connId: string) {
   return useMutation({
     mutationFn: (eventsTable?: string) => fetchSchemaDetect(connId, eventsTable),
+  })
+}
+
+/** The columns that a setup can use. Other events have others: a setup that is saved asks again. */
+export function useSetupColumns(connId: string, isShown: boolean) {
+  return useQuery({
+    queryKey: ['setup-columns', connId],
+    queryFn: () =>
+      fetchSetupColumns(connId, {
+        meta: { cardName: 'Connection', querySnippet: 'reading the columns', auxiliary: true },
+      }),
+    enabled: isShown,
+    retry: false,
+    staleTime: QUERY_STALE_TIME.default,
   })
 }
 

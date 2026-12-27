@@ -10,7 +10,12 @@ import { CredentialsStep } from './components/steps/CredentialsStep'
 import { EventsStep } from './components/steps/EventsStep'
 import { FieldMapStep } from './components/steps/FieldMapStep'
 import { engineName } from './engines'
-import { useConnection, useConnectionTest, useSchemaConfig } from './hooks/useConnectionsData'
+import {
+  useConnection,
+  useConnectionTest,
+  useSchemaConfig,
+  useSetupColumns,
+} from './hooks/useConnectionsData'
 import { useSchemaForm } from './hooks/useSchemaForm'
 import { stepAt, stepsDone, type ConnectionStep } from './steps'
 import { firstAddress } from './utils/firstAddress'
@@ -25,6 +30,7 @@ function Settings({ connection }: { connection: Connection }) {
   const settings = useSchemaForm(id)
 
   const step = stepAt(tab, saved)
+  const { data: events } = useSetupColumns(id, step === 'fieldmap')
   const open = (next: ConnectionStep) => navigate(`/connections/${id}/${next}`)
 
   return (
@@ -48,7 +54,13 @@ function Settings({ connection }: { connection: Connection }) {
           onNext={() => open('fieldmap')}
         />
       )}
-      {step === 'fieldmap' && <FieldMapStep settings={settings} onNext={() => open('advanced')} />}
+      {step === 'fieldmap' && (
+        <FieldMapStep
+          settings={settings}
+          columns={events?.columns}
+          onNext={() => open('advanced')}
+        />
+      )}
       {step === 'advanced' && (
         <AdvancedStep settings={settings} onDone={() => navigate('/connections')} />
       )}

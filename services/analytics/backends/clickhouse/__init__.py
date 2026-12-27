@@ -123,10 +123,15 @@ class ClickHouseBackend:
         result = conn.query("SHOW TABLES")
         return [row[0] for row in result.result_rows]
 
+    def _described(self, conn: Any, table: str) -> list[tuple[str, str]]:
+        """The columns with their types, computed ones too: ``*`` leaves them out."""
+        described = conn.query(f"DESCRIBE TABLE {table}").result_rows
+        # An ephemeral one is only there to be written: no query can read it.
+        return [(name, typ) for name, typ, kind, *_ in described if kind != "EPHEMERAL"]
+
     def get_columns_for_browse(self, conn: Any, table: str) -> list[str]:
         try:
-            result = conn.query(f"SELECT * FROM {self.table_expr(table)} LIMIT 0")
-            return list(result.column_names) if result.column_names else []
+            return [name for name, _ in self._described(conn, self.table_expr(table))]
         except Exception:
             return []
 
@@ -148,7 +153,8 @@ class ClickHouseBackend:
         columns = conn.query(
             "SELECT database, table, name, type FROM system.columns WHERE database "
             "NOT IN ('system', 'INFORMATION_SCHEMA', 'information_schema') "
-            "AND NOT startsWith(table, '.inner') ORDER BY database, table, position"
+            "AND NOT startsWith(table, '.inner') AND default_kind <> 'EPHEMERAL' "
+            "ORDER BY database, table, position"
         ).result_rows
         here = conn.query("SELECT currentDatabase()").result_rows[0][0]
         return tables_of(columns, [], here)
@@ -165,8 +171,7 @@ class ClickHouseBackend:
                 proposed_custom_properties=[],
             )
 
-        result = conn.query(f"DESCRIBE TABLE `{events_table}`")
-        all_rows = [(r[0], r[1]) for r in result.result_rows]
+        all_rows = self._described(conn, f"`{events_table}`")
 
         # Only top-level columns (no dots) form the schema columns list.
         top_level = [(name, typ) for name, typ in all_rows if "." not in name]

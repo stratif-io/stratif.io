@@ -1,10 +1,11 @@
 import { X } from 'lucide-react'
 import { Button, Input } from '@stratif-io/design-system'
+import { cn } from '@/lib/utils'
 import type { CustomProperty, PropertyType } from '@/types'
 import { propertyName } from '../../../utils/schema'
 import { CATEGORIES, OTHER } from './categories'
 import { Choice } from './Choice'
-import { ColumnCombobox } from './ColumnCombobox'
+import { ColumnCombobox, NOT_THERE } from './ColumnCombobox'
 import { FilterSwitch } from './FilterSwitch'
 
 const TYPES = (['string', 'number', 'boolean', 'timestamp'] satisfies PropertyType[]).map(
@@ -32,6 +33,8 @@ export function PropertyHeads() {
 interface PropertyRowProps {
   property: CustomProperty
   colNames: string[]
+  /** Whether the events have a column of that name. */
+  isColumn: (name: string) => boolean
   isFilter: boolean
   onChange: (patch: Partial<CustomProperty>) => void
   onFilterToggle: () => void
@@ -42,6 +45,7 @@ interface PropertyRowProps {
 export function PropertyRow({
   property,
   colNames,
+  isColumn,
   isFilter,
   onChange,
   onFilterToggle,
@@ -50,6 +54,7 @@ export function PropertyRow({
   const { name, path, type, category } = property
   const isNew = !name && !path
   const label = propertyName(property) || 'the new property'
+  const isMissing = !!path && !isColumn(path)
 
   return (
     <div
@@ -67,8 +72,10 @@ export function PropertyRow({
         label={`Column of ${label}`}
         value={path}
         detectedColumns={colNames}
+        isColumn={isColumn}
         onChange={(column) => onChange({ path: column })}
-        className="max-desk:col-span-3 max-desk:row-start-2"
+        aria-describedby={isMissing ? `${property.id}-state` : undefined}
+        className={cn('max-desk:col-span-3 max-desk:row-start-2', isMissing && 'text-hot-ink')}
       />
       <Choice
         label={`Type of ${label}`}
@@ -92,6 +99,14 @@ export function PropertyRow({
       >
         <X className="size-4" aria-hidden="true" />
       </Button>
+      {isMissing && (
+        <p
+          id={`${property.id}-state`}
+          className="col-start-2 -mt-1 pl-3 text-xs text-hot-ink max-desk:col-span-3 max-desk:col-start-1"
+        >
+          {NOT_THERE}
+        </p>
+      )}
     </div>
   )
 }

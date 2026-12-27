@@ -116,3 +116,33 @@ def test_the_links_between_the_tables_are_read(engine, linked):
         "payer": ("test_people", "id"),
     }
     assert tables["test_people"].links == {}
+
+
+COMPUTED = """
+    CREATE TABLE deeds (
+        person String, moment DateTime, deed String, typed String EPHEMERAL,
+        city String MATERIALIZED 'Paris', day Date ALIAS toDate(moment)
+    ) ENGINE = Memory
+"""
+
+
+@pytest.mark.parametrize(
+    "engine", [pytest.param("clickhouse", marks=pytest.mark.xdist_group("clickhouse"))]
+)
+def test_the_setup_knows_the_columns_that_a_table_computes(api, filled, engine):
+    """ClickHouse leaves them out of ``*``, and reads them by their name.
+
+    ``typed`` is only there to be written: no query can read it.
+    """
+    url = f"/api/connections/{filled(engine, COMPUTED)}/schema"
+    settings = {
+        "events_table": "deeds",
+        "user_id_field": "person",
+        "timestamp_field": "moment",
+        "event_name_field": "deed",
+    }
+    assert api.put(url, json=settings).status_code == 200
+    known = ["person", "moment", "deed", "city", "day"]
+    assert api.get(f"{url}/columns").json()["columns"] == known
+    detected = api.get(f"{url}/detect", params={"events_table": "deeds"}).json()
+    assert [column["name"] for column in detected["columns"]] == known

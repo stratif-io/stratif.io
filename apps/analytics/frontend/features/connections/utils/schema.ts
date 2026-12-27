@@ -61,6 +61,14 @@ export const propertyName = ({ name, path }: Pick<CustomProperty, 'name' | 'path
 export const columnOf = ({ userIdentityFields, ...form }: SchemaFormState, field: string) =>
   ({ ...form, ...userIdentityFields })[field as UserIdentityKey | 'userIdField']
 
+/** Whether one of these columns is there, or holds it: traits for traits.plan. */
+export function hasColumn(columns: string[], path: string) {
+  const wanted = path.toLowerCase()
+  return columns
+    .map((column) => column.toLowerCase())
+    .some((column) => wanted === column || wanted.startsWith(`${column}.`))
+}
+
 /** The columns that a field of its own already holds: they are no properties. */
 export const mappedColumns = (form: SchemaFormState) =>
   new Set<string | null>([

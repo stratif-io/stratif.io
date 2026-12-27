@@ -319,6 +319,10 @@ export const upsertFilterConfig = (connId: string, body: FilterConfigBody) =>
     body: JSON.stringify(body),
   })
 
+/** Every column of the events of a connection, with its own name. */
+export const fetchSetupColumns = (connId: string, opts?: TaskOpts) =>
+  fetchApi<{ columns: string[] }>(`/api/connections/${connId}/schema/columns`, undefined, opts)
+
 export const fetchSchemaDetect = (connId: string, eventsTable?: string) => {
   const qs = eventsTable ? `?events_table=${encodeURIComponent(eventsTable)}` : ''
   return fetchApi<SchemaDetectResponse>(`/api/connections/${connId}/schema/detect${qs}`)

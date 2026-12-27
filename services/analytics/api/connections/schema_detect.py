@@ -258,13 +258,16 @@ async def list_event_columns(conn_id: str, session: DBSession) -> dict[str, list
             ConnectionSchemaConfig.events_table, ConnectionSchemaConfig.events_query
         ).where(ConnectionSchemaConfig.connection_id == conn_id)
     )
-    table, query = saved.one_or_none() or ("", "")
-    source = source_of_events(warehouse.backend, table or "events", query)
+    table, query = saved.one_or_none() or ("events", "")
+    source = source_of_events(warehouse.backend, table, query)
 
     def read() -> list[str]:
+        backend = warehouse.backend
         with explained("Reading the columns"), warehouse.connect_alone() as conn:
+            listed = [] if query else backend.get_columns_for_browse(conn, table)
+            # Nothing is listed of a table that cannot be read: this one says why.
             everything = f"SELECT * FROM {source} LIMIT 0"
-            return warehouse.backend.execute_with_columns(conn, everything, None)[0]
+            return listed or backend.execute_with_columns(conn, everything, None)[0]
 
     return {"columns": await run_in_threadpool(read)}
 
