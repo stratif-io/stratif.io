@@ -113,6 +113,24 @@ describe("Curves", () => {
     ).toEqual(["text", "text", "text", "text"]);
   });
 
+  it.each([
+    [
+      [0, 0],
+      ["1%", "2%", "3%"],
+    ],
+    [[0.07, 0.02], ["5%"]],
+    [
+      [0.45, 0.4],
+      ["20%", "40%"],
+    ],
+  ])("writes round numbers beside %j", (shares, numbers) => {
+    render(
+      <Curves unit="week" sets={[{ name: "all", kind: "before", shares }]} />,
+    );
+    const said = screen.getAllByText(/%$/).map((text) => text.textContent);
+    expect(said).toEqual(numbers);
+  });
+
   it("writes a number under its line when a curve ends just above it", () => {
     render(
       <Curves

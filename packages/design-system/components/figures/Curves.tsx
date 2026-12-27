@@ -20,20 +20,24 @@ export interface CurvesProps {
 }
 
 const NAMES = 96;
+const LEAST = 3; // percents, when almost nobody comes back
 const TEXT = "fill-faint text-xs font-medium";
 
 /** Two groups of people, unit after unit. */
 export function Curves({ sets, unit, className }: CurvesProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
   const units = Math.max(1, ...sets.map((set) => set.shares.length));
-  const scale = scaleFor(Math.max(0.01, ...sets.flatMap((s) => s.shares)), 3);
+  const highest = 100 * Math.max(...sets.flatMap(({ shares }) => shares));
+  // In percents: half of one would be written as the next one.
+  const scale = scaleFor(Math.max(LEAST, highest), 3);
+  const levels = scale.at.map((percents) => percents / 100);
   const frame: Frame = {
     left: 0,
     top: 14,
     width: Math.max(1, width - NAMES),
     height: Math.max(1, height - 40),
     count: units,
-    max: scale.top,
+    max: scale.top / 100,
   };
   const base = baseOf(frame);
   const lines = sets
@@ -74,7 +78,7 @@ export function Curves({ sets, unit, className }: CurvesProps) {
           height={height}
           className="absolute inset-0 block overflow-visible"
         >
-          {scale.at.map((share) => (
+          {levels.map((share) => (
             <g key={share}>
               <path
                 d={`M0 ${yOf(frame, share)}h${frame.width}`}
