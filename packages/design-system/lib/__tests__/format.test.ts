@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { percent } from "../format";
+import { average, percent } from "../format";
+
+describe("average", () => {
+  it("has a decimal when it is small, and says when there is hardly anybody", () => {
+    const said = [1234.4, 41.2, 9.96, 2.44, 2, 0.24, 0.01, 0].map(average);
+    expect(said).toEqual([
+      "1,234",
+      "41",
+      "10",
+      "2.4",
+      "2",
+      "0.2",
+      "under 0.1",
+      "0",
+    ]);
+  });
+});
 
 describe("percent", () => {
   it("rounds", () => {

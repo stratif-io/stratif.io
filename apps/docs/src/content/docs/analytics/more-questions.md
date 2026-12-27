@@ -1,9 +1,9 @@
 ---
-title: Sources, delays, habits, lifecycle and signals
-description: Where new people come from, how long they take, how often they come, who leaves, and what goes with a purchase. Five analyses computed on your own data warehouse.
+title: Sources, hours, delays, habits, lifecycle and signals
+description: Where new people come from, at what time they come, how long they take, how often they come, who leaves, and what goes with a purchase. Six analyses computed on your own data warehouse.
 ---
 
-Five more questions, each with its page in the menu: Sources in the section **Audience**, Delays and Signals in **Conversion**, Habits and Lifecycle in **Retention**. They work as the others do: click a word to change it, then read the answer, its table or its SQL.
+Six more questions, each with its page in the menu: Sources in the section **Audience**, Hours in **Behavior**, Delays and Signals in **Conversion**, Habits and Lifecycle in **Retention**. They work as the others do: click a word to change it, then read the answer, its table or its SQL.
 
 Every number opens the [thread](/analytics/thread/) of its people: those who came from one place and then bought, those who came last week and not this one. There, you see what makes them different, and what they did next.
 
@@ -17,6 +17,19 @@ Every number opens the [thread](/analytics/thread/) of its people: those who cam
 - **direct or unknown** is everybody whose browser did not say where they came from. They typed the address, or used a bookmark, or a link in an app or an email. Robots are there too.
 - The light bar is how many they are. The dark one is how many of them then did the event, before the end of the period.
 - When the people of one place do it more than the others, and chance does not explain it, the answer names this place.
+
+## Hours
+
+> At what time do people do **anything** between **Sep 28 and Dec 27**, in **Germany**, on **all devices**?
+
+![Hours: a clock of 24 hours, with a petal for each one, and a small clock for each day of the week](/screenshots/hours.webp)
+
+- It is a clock of 24 hours: noon is at the top, midnight at the bottom, and the night is grey. The bigger the petal, the more people come at this hour, on an average day.
+- Somebody counts once for an hour, on each day that they come.
+- The small clocks are the days of the week, all on the same scale. Click one to look closer: the line on its petals is an average day of the week.
+- The answer names what stands out, when chance cannot explain it: the busiest hour, the hours when nobody comes, a quiet weekend.
+- The hours are those of the dates in your warehouse, most often in UTC. They are not the hours of each person: in UTC, eight in the evening in New York is one in the morning.
+- A date that says midnight, to the second, is a day without a time. It does not count, and the line under the answer says how many there are.
 
 ## Delays
 

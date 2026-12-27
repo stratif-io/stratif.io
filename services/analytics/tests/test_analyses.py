@@ -1,5 +1,8 @@
 """What the analyses say of the numbers they get, whatever the engine."""
 
+from collections.abc import Callable
+from datetime import date, timedelta
+
 import pytest
 
 from services.analytics.analyses import ANALYSES
@@ -239,3 +242,117 @@ def test_a_duration_in_words(seconds, said):
 )
 def test_a_share_in_words(part, whole, said):
     assert percent(part, whole) == said
+
+
+UTC = "The hours are those of the warehouse, most often UTC."
+
+
+@pytest.fixture
+def hours(answer):
+    return lambda rows, event=None: answer("hours", rows, event=event)
+
+
+def weeks(people: Callable[[int, int], int], count: int = 4) -> list[tuple]:
+    """Whole weeks: this many people each day of the week, 0 is Sunday, at each hour."""
+    monday, later = date(2026, 1, 5), timedelta(weeks=count - 1)
+    first = [monday + timedelta((day - 1) % 7) for day in range(7)]
+    return [
+        (day, hour, count * people(day, hour), first[day], first[day] + later)
+        for day in range(7)
+        for hour in range(24)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("people", "title"),
+    [
+        ({18: 30, 4: 2}, "18:00 is the busiest hour, 04:00 the quietest"),
+        ({18: 30}, "18:00 is the busiest hour"),
+        ({4: 2}, "04:00 is the quietest hour"),
+        ({3: 0, 4: 0}, "Nobody comes from 03:00 to 05:00"),
+        (
+            {18: 30, 4: 0},
+            "18:00 is the busiest hour, and nobody comes from 04:00 to 05:00",
+        ),
+        ({18: 12, 4: 8}, "No hour stands out"),
+    ],
+)
+def test_the_hours_that_stand_out(hours, people, title):
+    """At any other hour, 10 people come."""
+    assert hours(weeks(lambda _, hour: people.get(hour, 10))).title == title
+
+
+def test_the_people_of_an_average_day(hours):
+    said = hours(weeks(lambda _, hour: {18: 30, 4: 2}.get(hour, 10)))
+    assert said.detail == (
+        f"On average, 30 people a day at 18:00 and 2 people a day at 04:00. {UTC}"
+    )
+    assert said.rows[18] == ["18:00", *8 * [30]]
+
+
+@pytest.mark.parametrize(
+    ("event", "nobody"),
+    [
+        (None, "nobody comes"),
+        ("buy", "nobody does “buy”"),
+        ("/faq", "nobody sees /faq"),
+    ],
+)
+def test_the_night_of_a_shop_that_closes(hours, event, nobody):
+    said = hours(weeks(lambda _, hour: 20 if 9 <= hour < 18 else 0), event)
+    assert said.title == f"09:00 is the busiest hour, and {nobody} from 18:00 to 09:00"
+    assert said.detail == f"On average, 20 people a day at 09:00. {UTC}"
+
+
+@pytest.mark.parametrize(
+    ("days", "people", "title", "detail"),
+    [
+        ([6, 0], 2, "The weekend is quiet", "The weekend is 80% quieter than"),
+        ([0], 2, "Sundays are quiet", "Sundays are 80% quieter than"),
+        ([1, 2], 2, "Mondays and Tuesdays are quiet", "Mondays and Tuesdays are 80%"),
+        ([6, 0], 0, "Nobody comes on the weekend", UTC),
+        ([0], 0, "Nobody comes on Sundays", UTC),
+        ([0], 8, "No hour stands out", UTC),  # nobody would see it
+    ],
+)
+def test_the_days_that_are_quiet(hours, days, people, title, detail):
+    said = hours(weeks(lambda day, _: people if day in days else 10))
+    assert said.title == title
+    assert said.detail.split(". ", 1)[1].startswith(detail)
+
+
+@pytest.mark.parametrize(
+    ("people", "title"),
+    [
+        ({9: 20, 10: 20, 11: 0, 12: 20}, "Nobody comes from 11:00 to 12:00"),
+        ({9: 4, 10: 1, 11: 1, 12: 1}, "No hour stands out"),  # chance can do that
+    ],
+)
+def test_the_first_day_of_a_warehouse(hours, people, title):
+    """It has a few hours. The others are not known: they are not empty."""
+    today = date(2026, 1, 5)
+    said = hours([(1, hour, number, today, today) for hour, number in people.items()])
+    assert said.title == title
+    assert said.rows[8] == ["08:00", *8 * [None]]
+
+
+def test_a_job_that_runs_once_a_day_says_nothing_of_the_night(hours):
+    said = hours(weeks(lambda _, hour: 20 if hour == 9 else 0))
+    assert said.title == "09:00 is the busiest hour"
+
+
+def test_a_busy_hour_and_a_quiet_day(hours):
+    said = hours(weeks(lambda day, hour: 0 if day == 0 else 30 if hour == 18 else 10))
+    assert said.title == "18:00 is the busiest hour, and nobody comes on Sundays"
+
+
+def test_two_sundays_are_too_few_to_say_what_a_sunday_is_like(hours):
+    empty_sundays = weeks(lambda day, _: 0 if day == 0 else 10, count=2)
+    assert hours(empty_sundays).title == "No hour stands out"
+
+
+def test_the_dates_that_have_no_time(hours):
+    only_days = [(1, -1, 500, date(2026, 1, 5), date(2026, 1, 26))]
+    said = hours(only_days + weeks(lambda *_: 5)).detail
+    assert "13% of the dates have no time: they do not count." in said
+    assert hours(only_days).title == "These events have a day, but no time"

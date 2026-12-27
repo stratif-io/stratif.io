@@ -2,6 +2,7 @@
 import type { ComponentProps } from "react";
 import type {
   Bars,
+  Clock,
   Cohort,
   Crowd,
   CrowdPerson,
@@ -62,6 +63,28 @@ export const DAYS = [840, 610, 455, 330, 260, 190, 345].map((value, i) => ({
   name: i < 6 ? `${i + 1}` : "7 or more",
   value,
 }));
+
+/** People at each hour: awake from 7 to 22, with a rush when they come home. */
+const awake = [
+  4, 2, 1, 1, 2, 6, 16, 34, 52, 60, 64, 66, 70, 62, 56, 58, 68, 86, 94, 84, 66,
+  46, 26, 12,
+];
+const WEEK: [name: string, size: number, later: number][] = [
+  ["All week", 1, 0],
+  ["Monday", 1.05, 0],
+  ["Tuesday", 1.1, 0],
+  ["Wednesday", 1.1, 0],
+  ["Thursday", 1.15, 0],
+  ["Friday", 1.2, 1],
+  ["Saturday", 0.8, 3],
+  ["Sunday", 0.6, 3],
+];
+export const HOURS: ComponentProps<typeof Clock>["days"] = WEEK.map(
+  ([name, size, later]) => ({
+    name,
+    values: awake.map((_, hour) => size * awake[(hour + 24 - later) % 24]),
+  }),
+);
 
 /** A number that takes the people behind it. */
 export const follow = (text: string): Told => ({ text, onSelect: () => {} });

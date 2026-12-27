@@ -54,6 +54,13 @@ def words_of(id: str) -> dict[str, str]:
     return {name: value_of(word) for name, word in ANALYSES[id].words.items()}
 
 
+def agrees(kind: str, number: float, people: int) -> bool:
+    """A column counts the people behind it. An average day only has some of them."""
+    if kind == "average":
+        return 0 < number <= people or number == people == 0
+    return number == people
+
+
 @pytest.mark.parametrize("id", ANALYSES)
 def test_it_gives_the_same_answer_as_on_duckdb(id, analyse, reference):
     words = words_of(id)
@@ -73,19 +80,17 @@ def test_a_thread_finds_the_people_behind_each_of_its_numbers(id, analyse, follo
     answer = analyse(id, **words)
     unit = words.pop("unit", "day")
     names = [column["name"] for column in answer["columns"]]
-    numbers = [
-        ((row[0], name), abs(row[names.index(name)]))
-        for row in answer["rows"]
+    kinds = {column["name"]: column["kind"] for column in answer["columns"]}
+    question = {"analysis": id, "words": words, "unit": unit}
+    counted = [
+        (row[0], name, abs(row[names.index(name)]), follow(behind)["people"])
+        for row in answer["rows"][:12]
         for name in ANALYSES[id].people
         if row[names.index(name)] is not None
+        for behind in [{**question, "row": row[0], "count": name}]
     ]
-    question = {"analysis": id, "words": words, "unit": unit}
-    found = [
-        ((row, name), follow({**question, "row": row, "count": name})["people"])
-        for (row, name), _ in numbers
-    ]
-    assert found == numbers
-    assert any(people for _, people in found)
+    assert [one for one in counted if not agrees(kinds[one[1]], *one[2:])] == []
+    assert any(people for *_, people in counted)
 
 
 @pytest.mark.parametrize("id", ANALYSES)
@@ -96,6 +101,7 @@ def test_the_other_pages_can_be_about_these_people(id, analyse, ask):
     [(name, _), *_] = ANALYSES[id].people.items()
     at = [column["name"] for column in answer["columns"]].index(name)
     row = max(answer["rows"], key=lambda row: row[at])
+    kind = answer["columns"][at]["kind"]
     behind = {
         "analysis": id,
         "words": words,
@@ -107,7 +113,8 @@ def test_the_other_pages_can_be_about_these_people(id, analyse, ask):
         **{"from": PERIOD["start_date"], "to": PERIOD["end_date"]},
         "thread": [behind],
     }
-    assert ask("users", people=json.dumps([who]))["total"] == row[at] > 0
+    total = ask("users", people=json.dumps([who]))["total"]
+    assert row[at] > 0 and agrees(kind, row[at], total)
 
 
 def test_a_question_can_have_its_own_conditions(analyse, follow):

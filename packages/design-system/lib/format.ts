@@ -3,6 +3,13 @@
 export const count = (value: number) =>
   Math.round(value).toLocaleString("en-US");
 
+/** How many on an average day: "41", "2.4". Under ten, one decimal says more. */
+export function average(value: number) {
+  if (value >= 9.95) return count(value);
+  if (value > 0 && value < 0.05) return "under 0.1";
+  return value.toFixed(1).replace(".0", "");
+}
+
 /** A share. It is 100% only when nothing is missing, and 0% when there is nothing. */
 export function percent(share: number, decimals = 0) {
   const least = 10 ** -decimals;

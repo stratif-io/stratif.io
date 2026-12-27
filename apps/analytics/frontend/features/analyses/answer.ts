@@ -1,4 +1,4 @@
-import { count, percent, type IconName } from '@stratif-io/design-system'
+import { average, count, percent, type IconName } from '@stratif-io/design-system'
 import { format, parseISO, sub } from 'date-fns'
 import { bucketNames } from '@/lib/buckets'
 import { valueName, withArticle, type Property } from '@/lib/conditions'
@@ -55,6 +55,7 @@ export function said(sentence: string, { rows, by }: Shown): string {
 export function written(value: AnalysisValue, kind: AnalysisColumn['kind']): string {
   if (value === null) return '–'
   if (kind === 'percent') return percent(Number(value))
+  if (kind === 'average') return average(Number(value))
   return kind === 'number' ? count(Number(value)).replace('-', '−') : String(value)
 }
 

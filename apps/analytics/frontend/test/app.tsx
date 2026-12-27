@@ -31,7 +31,7 @@ const EVENTS = [
   { event_name: 'Upgraded plan', count_events: 20, unique_users: 20 },
 ]
 
-/** Three of the analyses that the server knows, one of each figure. */
+/** Four of the analyses that the server knows, one of each figure. */
 const ANALYSES: Analysis[] = [
   {
     id: 'habits',
@@ -68,6 +68,17 @@ const ANALYSES: Analysis[] = [
     figure: 'ranks',
     counts: 'people',
     people: { 'New people': 'first came {row}', 'Then did it': 'first came {row} and did {event}' },
+  },
+  {
+    id: 'hours',
+    section: 'Behavior',
+    name: 'Hours',
+    icon: 'M3 3h18',
+    question: 'At what time do people do {event}',
+    words: { event: { kind: 'event', any: 'anything', step: 'last' } },
+    figure: 'clock',
+    counts: 'people',
+    people: { 'All week': 'did {event} at {row}', Monday: 'did {event} on a Monday at {row}' },
   },
 ]
 

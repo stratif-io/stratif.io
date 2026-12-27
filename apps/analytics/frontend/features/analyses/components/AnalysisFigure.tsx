@@ -1,8 +1,9 @@
-import { Bars, Columns, Layers, tone, toneAt } from '@stratif-io/design-system'
+import { Bars, Clock, Columns, Layers, tone, toneAt } from '@stratif-io/design-system'
 import { useScope } from '@/features/question/hooks/useScope'
 import { useZoom } from '@/features/question/hooks/useZoom'
 import { bucketNames, openEnds } from '@/lib/buckets'
 import { clock } from '@/lib/period'
+import { often } from '@/lib/words'
 import type { Analysis, AnalysisValue } from '@/types'
 import { subjectsOf, written, type Shown } from '../answer'
 import type { Doors } from '../hooks/useDoors'
@@ -16,7 +17,9 @@ interface Props {
 /** The rows of an answer, drawn the way its analysis asks for. */
 export function AnalysisFigure({ analysis, shown, doors }: Props) {
   if (!shown.rows.length) return null
-  const Figure = { columns: AsColumns, layers: AsLayers, ranks: AsRanks }[analysis.figure]
+  const Figure = { columns: AsColumns, layers: AsLayers, ranks: AsRanks, clock: AsClock }[
+    analysis.figure
+  ]
   return <Figure analysis={analysis} shown={shown} doors={doors} />
 }
 
@@ -84,6 +87,20 @@ function AsRanks({ shown, doors }: Props) {
           return onSelect ? { text, onSelect } : text
         }),
       }))}
+    />
+  )
+}
+
+function AsClock({ shown, doors }: Props) {
+  const [, week, ...days] = shown.columns
+  return (
+    <Clock
+      days={[week, ...days].map(({ name }, i) => ({
+        name,
+        values: shown.rows.map((row) => row[i + 1] as number | null),
+      }))}
+      says={(value, { name }) => often(value, name === week.name ? 'day' : name)}
+      onSelect={({ day, hour }) => doors(hour, day + 1)?.()}
     />
   )
 }

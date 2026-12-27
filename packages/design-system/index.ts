@@ -138,6 +138,7 @@ export {
   type ThreadPart,
 } from "./components/figures/Thread";
 export { Columns } from "./components/figures/Columns";
+export { Clock } from "./components/figures/Clock";
 export { Bars } from "./components/figures/Bars";
 export { Hill, type HillPoint } from "./components/figures/Hill";
 export {
@@ -155,5 +156,5 @@ export {
   type Paint,
   type Tone,
 } from "./lib/tones";
-export { count, percent } from "./lib/format";
+export { average, count, percent } from "./lib/format";
 export { FLAGS, LOGOS } from "./lib/icon-files";

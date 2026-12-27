@@ -13,7 +13,8 @@ from services.analytics.analyses.words import Word
 @dataclass(frozen=True)
 class Column:
     name: str
-    kind: Literal["text", "day", "number", "percent"] = "number"
+    # An average has decimals when it is small: it is not a number of people.
+    kind: Literal["text", "day", "number", "percent", "average"] = "number"
 
 
 @dataclass(frozen=True)
@@ -59,7 +60,8 @@ class Analysis:
     #   layers:  a layer for each count, over time. A negative one is under the ground
     #   ranks:   a line for each row, with a bar for its first count. When the second one
     #            is of the same kind, the first is what to compare it with
-    figure: Literal["columns", "layers", "ranks"]
+    #   clock:   a row for each hour of the day, and a clock for each count
+    figure: Literal["columns", "layers", "ranks", "clock"]
     words: dict[str, Word] = field(default_factory=dict)
     # Who is behind the numbers of a column, by its name: they open a thread.
     people: dict[str, People] = field(default_factory=dict)

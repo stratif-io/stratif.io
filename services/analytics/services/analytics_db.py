@@ -263,6 +263,10 @@ class AnalyticsDatabase:
         """
         return self._backend.lead(column, rows, window)
 
+    def extract_hour(self, column: str) -> str:
+        """SQL number of the hour of a moment, from 0 to 23."""
+        return self._backend.extract_hour(column)
+
     def extract_day_of_week(self, column: str) -> str:
         """SQL number of the day of the week: 0 for Sunday, 6 for Saturday."""
         return self._backend.extract_day_of_week(column)

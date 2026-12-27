@@ -3,6 +3,7 @@ import {
   Bars,
   Button,
   Cohorts,
+  Clock,
   Columns,
   Compare,
   Curves,
@@ -38,6 +39,7 @@ import {
   DATES,
   DAYS,
   EVENTS,
+  HOURS,
   LIFECYCLE,
   MONTHS,
   PEOPLE,
@@ -316,6 +318,16 @@ export function FiguresSection() {
           <Columns
             rows={DAYS.map((day) => ({ ...day, onSelect: () => {} }))}
             scale="Days"
+          />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="Clock, for the hours of a day, all week long or on one of its days. A click takes the people of an hour">
+        <div className="h-[460px] w-full max-w-5xl max-desk:h-auto">
+          <Clock
+            days={HOURS}
+            says={(value) => `${count(value)} people`}
+            onSelect={() => {}}
           />
         </div>
       </ComponentRow>

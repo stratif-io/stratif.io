@@ -1,3 +1,4 @@
+import { average } from '@stratif-io/design-system'
 import { span } from './period'
 
 /** The words of a change, and of a time. */
@@ -10,6 +11,16 @@ export const counted = (count: number, one: string, many = `${one}s`) =>
 
 /** "1 person", "2,521 people". */
 export const people = (count: number) => counted(count, 'person', 'people')
+
+/** How many come on average: "41 people a day", "1 person every 4 Mondays". */
+export function often(number: number, day = 'day'): string {
+  if (number === 0) return 'nobody'
+  const days = Math.round(1 / number)
+  if (days > 1) return `1 person every ${days.toLocaleString('en-US')} ${day}s`
+  const text = average(number)
+  const who = `${text} ${text === '1' ? 'person' : 'people'}`
+  return day === 'day' ? `${who} a day` : `${who} on a ${day}`
+}
 
 const LONGEST = 80 // characters of an address in a sentence
 /** Many tools name the event of a page by its address. */

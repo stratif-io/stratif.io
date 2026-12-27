@@ -50,6 +50,22 @@ const SOURCES = {
   ],
   sql: 'SELECT place',
 }
+/** Two people in five days at nine, and 41 every Monday at ten. */
+const HOURS = {
+  title: '10:00 is the busiest hour',
+  detail: '',
+  columns: [
+    { name: 'Hour', kind: 'text' },
+    { name: 'All week', kind: 'average' },
+    { name: 'Monday', kind: 'average' },
+  ],
+  rows: Array.from({ length: 24 }, (_, hour) => [
+    `${String(hour).padStart(2, '0')}:00`,
+    { 9: 0.4, 10: 5.86 }[hour] ?? 0,
+    { 10: 41 }[hour] ?? 0,
+  ]),
+  sql: 'SELECT at_hour',
+}
 const page = (path: string, answers: Record<string, Answer> = {}) =>
   openPage(
     <Routes>
@@ -60,6 +76,7 @@ const page = (path: string, answers: Record<string, Answer> = {}) =>
       '/api/analyses/habits': HABITS,
       '/api/analyses/lifecycle': LIFECYCLE,
       '/api/analyses/sources': SOURCES,
+      '/api/analyses/hours': HOURS,
       ...answers,
     }
   )
@@ -186,6 +203,32 @@ it.each(['chart', 'table'])('shows the flag of a country in a %s', async (view) 
   expect(iconsIn(await screen.findByRole('row', { name: /France/ }))).toEqual(['fr'])
 })
 
+describe('the clock of an analysis', () => {
+  withBox(1000, 460)
+  const read = () => screen.getByRole('status').textContent
+
+  it('says how many people come at an hour, on average', async () => {
+    const { user } = page('hours')
+    await title(HOURS.title)
+    expect(read()).toBe('10:005.9 people a day')
+    screen.getByRole('group', { name: /hour by hour/ }).focus()
+    await user.keyboard('{ArrowLeft}')
+    expect(read()).toBe('09:001 person every 3 days')
+  })
+
+  it('opens the people of an hour, on the day that is looked at', async () => {
+    const { user, path, words } = page('hours')
+    await user.click(await word('Monday'))
+    expect(read()).toBe('10:0041 people on a Monday')
+    screen.getByRole('group', { name: /hour by hour/ }).focus()
+    await user.keyboard('{ArrowRight}{ArrowLeft}{Enter}')
+    expect(path()).toBe('/thread')
+    expect(JSON.parse(words().thread)).toMatchObject([
+      { analysis: 'hours', count: 'Monday', row: '10:00' },
+    ])
+  })
+})
+
 describe('the table of an analysis', () => {
   const table = async (path: string) => {
     page(`${path}?view=table`)
@@ -197,6 +240,15 @@ describe('the table of an analysis', () => {
       ['country', 'New people', 'Then did it', 'Share'],
       ['France', '80', '20', '25%'],
       ['no country', '20', '0', '0%'],
+    ])
+  })
+
+  it('has decimals for an average', async () => {
+    const [head, ...hours] = await table('hours')
+    expect([head, ...hours.slice(9, 11)]).toEqual([
+      ['Hour', 'All week', 'Monday'],
+      ['09:00', '0.4', '0'],
+      ['10:00', '5.9', '41'],
     ])
   })
 

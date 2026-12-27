@@ -46,7 +46,7 @@ describe('the menu', () => {
     await screen.findByRole('link', { name: 'Habits' })
     expect(sections()).toEqual([
       'AudienceSources, People',
-      'BehaviorTrendsPaths',
+      'BehaviorTrendsPathsHours',
       'ConversionFunnel',
       'RetentionCohorts, Loyalty, Habits, Lifecycle',
       'DataEvents, Pivot, SQL, Setup',

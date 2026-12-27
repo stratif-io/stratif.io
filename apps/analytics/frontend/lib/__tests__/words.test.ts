@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { brief, changeOf, comingBack, duration, signed, versus } from '../words'
+import { brief, changeOf, comingBack, duration, often, signed, versus } from '../words'
+
+describe('often', () => {
+  it.each([
+    [1234.4, 'day', '1,234 people a day'],
+    [2.44, 'Monday', '2.4 people on a Monday'],
+    [1, 'day', '1 person a day'],
+    [0.8, 'day', '0.8 people a day'],
+    [0.24, 'day', '1 person every 4 days'],
+    [0.5, 'Monday', '1 person every 2 Mondays'],
+    [0, 'day', 'nobody'],
+  ])('%s on average each %s is "%s"', (average, day, words) => {
+    expect(often(average, day)).toBe(words)
+  })
+})
 
 describe('comingBack', () => {
   it.each([
