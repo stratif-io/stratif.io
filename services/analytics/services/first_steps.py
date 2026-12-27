@@ -73,10 +73,9 @@ def way_through(rows: list[tuple]) -> list[str]:
         return comes_first(a, b) and people[a, b] >= enough
 
     def way(events: list[str]) -> list[str]:
-        once = [event for event in events if each[event] < ONCE] or events[:1]
+        once = [event for event in events if each[event] < ONCE] or events
         steps = [max(once, key=lambda event: people[event, event])] if once else []
-        # Again and again: an order is rare among visitors, not among those with a cart.
-        for event in events * STEPS:
+        for event in events:
             if event in steps:
                 continue
             place = sum(comes_first(step, event) for step in steps)
@@ -88,4 +87,6 @@ def way_through(rows: list[tuple]) -> list[str]:
         return steps if len(steps) > 1 else []
 
     rarest = sorted(each, key=lambda event: (each[event], -people[event, event], event))
-    return way([event for event in rarest if not UNDONE.search(event)]) or way(rarest)
+    goals = [event for event in rarest if not UNDONE.search(event)]
+    # Again and again: an order is rare among visitors, not among those with a cart.
+    return way(goals * STEPS) or way(rarest * STEPS)

@@ -63,6 +63,13 @@ def test_an_order_is_a_step_even_when_few_visitors_buy():
     assert way_through(seen(events, before)) == ["visit", "cart", "order"]
 
 
+def test_there_is_a_way_when_nothing_is_done_only_once():
+    """In a game they do everything every day, and few of them buy a booster."""
+    events = {"open": (900, 9000), "play": (800, 7000), "booster": (30, 63)}
+    before = {("open", "play"): 800, ("open", "booster"): 30, ("play", "booster"): 30}
+    assert way_through(seen(events, before)) == ["open", "play"]
+
+
 def test_two_events_that_nobody_does_one_after_the_other_make_no_way():
     events = {"open": (500, 5000), "close": (400, 400)}
     assert way_through(seen(events, {})) == []
