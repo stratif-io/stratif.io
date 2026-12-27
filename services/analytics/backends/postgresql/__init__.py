@@ -74,6 +74,10 @@ class PostgreSQLBackend:
             kwargs["sslmode"] = creds.sslmode
         conn = psycopg2.connect(**kwargs)
         conn.set_session(readonly=read_only, autocommit=True)
+        # It compiles what looks heavy, and that lasts longer than most of our queries.
+        # What only looks like PostgreSQL may not know the word.
+        with contextlib.suppress(psycopg2.Error), conn.cursor() as cursor:
+            cursor.execute("SET jit = off")
         return conn
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:

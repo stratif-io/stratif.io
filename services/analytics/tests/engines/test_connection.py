@@ -81,3 +81,9 @@ def test_what_somebody_sets_does_not_last(run, ask):
     assert run(f"SELECT COUNT(*) FROM {TABLE_NAME}") == [[len(EVENTS)]]
     answer = ask("mission-control/metric", metric="total_events", **PERIOD)
     assert answer["current"] == len(EVENTS)
+
+
+@on_postgresql
+def test_postgresql_does_not_compile_a_query_before_it_runs_it(run):
+    """It took up to a second, and what it saves only shows on much longer queries."""
+    assert run("SELECT current_setting('jit')") == [["off"]]
