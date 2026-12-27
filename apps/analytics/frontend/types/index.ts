@@ -384,6 +384,12 @@ export interface MissionControlTrendResponse {
   data: MissionControlTrendPoint[]
 }
 
+/** What a query finds in `events`, and how it reads it: a property can be inside a JSON. */
+export interface EventColumn {
+  name: string
+  sql: string
+}
+
 export interface QueryStudioResponse {
   columns: string[]
   rows: unknown[][]

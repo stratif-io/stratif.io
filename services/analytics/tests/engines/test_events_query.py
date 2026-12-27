@@ -46,6 +46,14 @@ def test_the_properties_of_the_query_are_conditions(ask):
     assert events["data"] == [{"count_events": len(in_paris)}]
 
 
+def test_the_sql_page_lists_the_names_that_a_query_knows(ask):
+    """Not those that they have in the warehouse."""
+    columns = ask("query-studio/events")["columns"]
+    listed = {column["name"].lower() for column in columns}
+    assert listed >= {"user_id", "timestamp", "event_name", "properties", "city"}
+    assert not listed & {"person", "moment", "deed"}
+
+
 @pytest.mark.parametrize(
     ("path", "params"),
     [

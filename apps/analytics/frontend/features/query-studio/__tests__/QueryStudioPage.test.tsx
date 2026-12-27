@@ -22,11 +22,16 @@ const open = (answers: Record<string, Answer> = {}) =>
       <QueryStudioPage />
     </AnalyticsProvider>,
     {
-      '/api/connections/one/schema': { events_table: 'events', custom_properties: [] },
+      '/api/connections/one/schema': { events_table: 'clicks', custom_properties: [] },
       '/api/connections/one/tables': {
-        tables: [{ catalog: null, table_schema: 'main', name: 'events', full_name: 'main.events' }],
+        tables: [{ catalog: null, table_schema: 'main', name: 'clicks', full_name: 'main.clicks' }],
       },
-      '/api/connections/one/columns': { columns: ['user_id', 'plan'] },
+      '/api/query-studio/events': {
+        columns: [
+          { name: 'user_id', sql: 'user_id' },
+          { name: 'plan', sql: "properties->>'plan'" },
+        ],
+      },
       [RUN]: rows,
       ...answers,
     }
@@ -125,15 +130,15 @@ describe('the editor', () => {
     act(() => editor().dispatch({ selection: { anchor: 7 } }))
     await user.click(await button('user_id'))
     await user.click(await button('plan'))
-    expect(text()).toBe('SELECT user_id, plan FROM events')
+    expect(text()).toBe("SELECT user_id, properties->>'plan' FROM events")
   })
 
   it('writes a whole query when it is empty', async () => {
     const { user } = open()
     await user.click(await button('Clear'))
     expect([text(), await button('Run')]).toEqual(['', expect.objectContaining({ disabled: true })])
-    await user.click(await button('events'))
-    expect(text()).toBe('SELECT * FROM main.events LIMIT 100')
+    await user.click(await button('clicks'))
+    expect(text()).toBe('SELECT * FROM main.clicks LIMIT 100')
   })
 
   it('puts the query in order, with a button or with the keyboard', async () => {

@@ -23,6 +23,7 @@ import {
   TablesResponse,
   MissionControlMetricResponse,
   MissionControlTrendResponse,
+  EventColumn,
   QueryStudioResponse,
   Stitch,
   Story,
@@ -377,6 +378,13 @@ export const fetchMissionControlTrend = (
 export const fetchMissionControlMetric = (params: Scoped & { metric: string }, opts?: TaskOpts) =>
   fetchApi<MissionControlMetricResponse>(
     addressOf('/api/mission-control/metric', params),
+    undefined,
+    opts
+  )
+
+export const fetchEventColumns = (connection_id: string, opts?: TaskOpts) =>
+  fetchApi<{ columns: EventColumn[] }>(
+    addressOf('/api/query-studio/events', { connection_id }),
     undefined,
     opts
   )

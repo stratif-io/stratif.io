@@ -136,6 +136,21 @@ def test_a_property_has_any_name(ask, declare, name):
     ]
 
 
+def test_everything_that_a_query_can_read(ask, declare, run):
+    """The SQL page writes a name at each click: what it writes has to run."""
+    declare("page.url", "string")
+    written = {
+        it["name"].lower(): it["sql"] for it in ask("query-studio/events")["columns"]
+    }
+    assert {"user_id", "event_name", "timestamp", "country", "price"} <= set(written)
+    everything = ", ".join(written.values())
+    assert len(run(f"SELECT {everything} FROM events")) == len(EVENTS)
+    pages = (
+        f"SELECT {written['page.url']} AS page FROM events WHERE event_name = 'visit'"
+    )
+    assert sorted(run(pages), key=str) == [["/home"], [None]]
+
+
 @pytest.mark.parametrize(
     ("column", "counts"),
     [
