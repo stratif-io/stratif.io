@@ -3,6 +3,7 @@
 import re
 from functools import cache
 
+from services.analytics.analyses.units import LATEST
 from services.analytics.discovery.found import Property
 from services.analytics.discovery.tables import Table, Tables, last_name
 from services.analytics.discovery.unknown import names
@@ -51,10 +52,13 @@ class Base:
         """SQL condition: this date is known."""
         if self.table(name).type_of(when) == "number":
             return f"{self.table(name)[when]} > 0"
-        moment = self.dates(name)[when]
-        if self.tables.sample(name)[when].low.startswith(NEVER):
-            return f"{moment} > '1970-01-02 00:00:00'"
-        return f"{moment} IS NOT NULL"
+        moment, sample = self.dates(name)[when], self.tables.sample(name)[when]
+        known = []
+        if sample.low.startswith(NEVER):
+            known.append(f"{moment} > '1970-01-02 00:00:00'")
+        if sample.high > str(LATEST):
+            known.append(f"{moment} < '{LATEST} 00:00:00'")
+        return " AND ".join(known) or f"{moment} IS NOT NULL"
 
     def keys(self, table: str) -> list[Property]:
         """What its JSON columns hold: ``properties.plan``."""

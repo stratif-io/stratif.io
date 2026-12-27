@@ -123,3 +123,22 @@ def test_an_event_without_a_name_has_the_one_of_its_table(api, filled, engine):
     found = api.post(f"/api/connections/{nameless}/discover", json={}).json()
     actions = {one["name"]: one["events"] for one in found["preview"]["actions"]}
     assert actions == {"opened": 1, "closed": 1, "app event": 1}
+
+
+ENDLESS = """
+    CREATE TABLE loans (user_id INTEGER, created_at TIMESTAMP, returned_at TIMESTAMP) {end};
+    INSERT INTO loans VALUES
+        (1, '2026-01-10 10:00:00', '2026-01-10 12:00:00'),
+        (2, '2026-01-11 10:00:00', '{never}'), (3, '2026-01-12 10:00:00', '{never}')
+"""
+
+
+def test_what_never_came_back_is_not_an_action(api, filled, engine):
+    """Many programs write 9999-12-31 for it. ClickHouse has no such year."""
+    never = "2106-02-01 00:00:00" if engine == "clickhouse" else "9999-12-31 00:00:00"
+    script = ENDLESS.format(end=MEMORY.get(engine, ""), never=never)
+    endless = filled(engine, script)
+    found = api.post(f"/api/connections/{endless}/discover", json={}).json()
+    actions = {one["name"]: one["events"] for one in found["preview"]["actions"]}
+    assert actions == {"loan created": 3, "loan returned": 1}
+    assert found["preview"]["last"][:10] == "2026-01-12"
