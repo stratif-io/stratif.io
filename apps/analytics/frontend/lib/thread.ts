@@ -32,8 +32,11 @@ export interface About {
 /** Steps have an order. A period starts another one: only its days count from there. */
 const isStep = (stitch: Stitch) => 'did' in stitch && !stitch.not
 export const isPeriod = (stitch: Stitch) => 'from' in stitch && !stitch.not
-const hasPath = (thread: Stitch[]) =>
-  thread.slice(thread.map(isPeriod).lastIndexOf(true) + 1).some(isStep)
+const stepsOf = (thread: Stitch[]) =>
+  thread
+    .slice(thread.map(isPeriod).lastIndexOf(true) + 1)
+    .flatMap((stitch) => ('did' in stitch && !stitch.not ? [stitch.did] : []))
+const hasPath = (thread: Stitch[]) => stepsOf(thread).length > 0
 
 /** After other events, a new one has to come later: it leaves out those who only did it before. */
 export const isLater = (thread: Stitch[], next: Stitch[]) =>
@@ -54,12 +57,14 @@ export function daysOf({ from, to }: { from: string; to: string }, now: Date) {
 function verb(
   stitch: Stitch,
   about: About,
-  { after = false, by = '', named, one = false }: Around & { one?: boolean } = {}
+  { steps = [], by = '', named, one = false }: Around & { one?: boolean } = {}
 ): string {
   const { not } = stitch
   if ('did' in stitch) {
-    if (not) return `${did(stitch.did, not)}${after ? by || ' afterwards' : ''}`
-    return `${after ? 'then ' : ''}${did(stitch.did)}`
+    const what = did(stitch.did, not, stitch.did === named)
+    if (!steps.length) return what
+    if (steps.includes(stitch.did)) return `${not ? '' : 'then '}${what} again${not ? by : ''}`
+    return not ? `${what}${by || ' afterwards'}` : `then ${what}`
   }
   if ('analysis' in stitch) {
     const are = saidBehind(stitch, about)
@@ -129,8 +134,8 @@ function being(
 
 /** What the stitches before one change in its words. */
 interface Around {
-  /** It comes after an event. */
-  after?: boolean
+  /** The events that it comes after. */
+  steps?: string[]
   /** Until when. */
   by?: string
   /** The event that has just been named. */
@@ -145,7 +150,7 @@ const since = (before: Stitch[], about: About): Around => ({
 function around(before: Stitch[]): Around {
   const last = before.at(-1)
   const named = last && ('did' in last ? last.did : 'event' in last ? last.event : undefined)
-  return { after: hasPath(before), named }
+  return { steps: stepsOf(before), named }
 }
 
 /** " by Nov 30": the last of the days that count, once they are over. Nobody looked further. */

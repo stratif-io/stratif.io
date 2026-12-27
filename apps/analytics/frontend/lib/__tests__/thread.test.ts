@@ -108,6 +108,14 @@ describe('the sentence under each number', () => {
     expect(said(demo, without(stopped))).toBe('of them went on')
   })
 
+  it('says when it is the same event again', () => {
+    const signup: Stitch = { did: 'signup' }
+    expect(said(signup, signup)).toBe('of them then did it again')
+    expect(said(signup, without(signup))).toBe('of them did not do it again')
+    expect(said(signup, demo, signup)).toBe('of them then did “signup” again')
+    expect(said(signup, may, signup)).toBe('of them did “signup”')
+  })
+
   it('is about one person when there is only one', () => {
     expect(saidLine([iceland], 1, about)).toBe('of them was in Iceland')
   })
@@ -131,6 +139,7 @@ describe('when the days are over', () => {
       'of them did not see demo.example.com/trends by Nov 30'
     )
     expect(said(demo, stopped)).toBe('of them did nothing else by Nov 30')
+    expect(said(demo, without(demo))).toBe('of them did not see it again by Nov 30')
     expect(said(returned)).toBe('of them came back on another day by Nov 30')
     expect(said(without(returned))).toBe('of them did not come back by Nov 30')
     expect(said(demo, trends)).toBe('of them then saw demo.example.com/trends')

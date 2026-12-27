@@ -21,6 +21,7 @@ The first time, stratif.io suggests a few steps found in your events. After that
 
 - Each person counts once, however many times they did a step.
 - The steps are in order. What people do in between does not matter.
+- The same event can be two steps: the second one counts those who came back to it later.
 - All the steps are inside the period. There is no other time limit: two steps can be a minute or a month apart.
 - A condition applies to every step. With "on mobile", a step done on a computer does not count.
 

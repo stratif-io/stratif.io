@@ -197,7 +197,8 @@ def get_path_funnel(
 ) -> dict[str, Any]:
     """Calculate conversion funnel for a specific sequence of events.
 
-    Users must complete events in the EXACT order specified.
+    Users must complete events in the EXACT order specified. Two events of the same
+    moment follow each other, unless they are the same one: once is not twice.
     Uses parameterised queries for all user-supplied scalar values.
     """
     event_list = [e.strip() for e in events.split(",") if e.strip()]
@@ -238,6 +239,7 @@ def get_path_funnel(
         else:
             prev_cte = step_cte_names[-1]
             cte_name = f"step{i}"
+            after = ">" if event_name in event_list[:i] else ">="
             prev_time_selects = ", ".join(f"prev.t{j}" for j in range(i))
             prev_time_groups = ", ".join(f"prev.t{j}" for j in range(i))
             cte_parts.append(f"""
@@ -251,7 +253,7 @@ def get_path_funnel(
                     FROM events
                     WHERE event_name = ?{extra_sql}
                 ) e ON prev.user_id = e.user_id
-                WHERE e.timestamp >= prev.t{i - 1}
+                WHERE e.timestamp {after} prev.t{i - 1}
                 GROUP BY prev.user_id{(", " + prev_time_groups) if prev_time_groups else ""}
             )""")
             all_params.append(event_name)

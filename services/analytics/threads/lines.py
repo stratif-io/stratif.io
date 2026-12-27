@@ -296,8 +296,12 @@ def is_another(asked: Asked, events: Sequence[str]) -> str:
 
 
 def _next(asked: Asked, line: Line, event: str) -> str:
-    """As in a funnel, the same moment counts: a page can send two events at once."""
-    return f"timestamp >= {line.since} AND event_name = {asked.value(event)}"
+    """As in a funnel, the same moment counts: a page can send two events at once.
+
+    An event that is already in the thread has to come after it: once is not twice.
+    """
+    after = ">" if event in line.path else ">="
+    return f"timestamp {after} {line.since} AND event_name = {asked.value(event)}"
 
 
 def _times(condition: str) -> str:

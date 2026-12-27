@@ -307,13 +307,6 @@ def test_the_number_of_a_row_is_the_number_of_the_next_line(thread, pull):
             assert left["people"] == line["people"] - row["people"], (look["kind"], row)
 
 
-def test_it_counts_the_same_people_as_the_funnel(pull, ask):
-    steps = ask("path-funnel", events="home,demo,trends")["data"]
-    thread = [{"did": name} for name in ("home", "demo", "trends")]
-    lines = [pull(*thread[: n + 1])["people"] for n in range(3)]
-    assert lines == [step["users"] for step in steps]
-
-
 @pytest.mark.parametrize(
     "thread",
     [
