@@ -168,6 +168,7 @@ class Links:
         table = self._tables.table(name, "t")
         other = self._tables.table(link.table, "o")
         value, key = self._alike(table, link.column, other, link.key)
-        known = f"SELECT * FROM {table} WHERE {table[link.column]} IS NOT NULL"
-        rows = f"COUNT(*) FROM ({known} LIMIT 1000) AS t"
+        column = table[link.column]
+        known = f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL LIMIT 1000"
+        rows = f"COUNT(*) FROM ({known}) AS t"
         return f"{rows} WHERE {value} IN (SELECT {key} FROM {other})", rows
