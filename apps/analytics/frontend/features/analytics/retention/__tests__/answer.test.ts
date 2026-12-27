@@ -1,3 +1,4 @@
+import { addWeeks, format } from 'date-fns'
 import { describe, expect, it } from 'vitest'
 import { retentionOf } from '../answer'
 
@@ -47,6 +48,18 @@ describe('retentionOf', () => {
     expect(retentionOf(less, 'week').title).toMatch(/^People who arrived since .* come back less$/)
   })
 
+  it('finds when many others came, after a few people who come back', () => {
+    // A website opens in the week of Apr 27. What the last weeks before it say is chance.
+    const few = [6, 5, 7, 6, 5, 4, 5, 4].map((back) => [12, back, 2, 2, 2])
+    const many = [36, 33, 37, 35, 36, 34, 35, 36].map((back) => [300, back, 3, 3, 3])
+    const rows = [...few, ...many].map(([size, ...back], k) => ({
+      cohort_date: format(addWeeks(new Date(2026, 2, 2), k), 'yyyy-MM-dd'),
+      cohort_size: size,
+      people_series: [size, ...back],
+    }))
+    expect(retentionOf(rows.reverse(), 'week').since).toBe('2026-04-27')
+  })
+
   it('gives each row its people, the first ones to arrive on top', () => {
     const { rows } = retentionOf(autumn, 'week')
     expect([rows[0], rows[9]]).toEqual([
@@ -64,6 +77,18 @@ describe('retentionOf', () => {
     expect(sets.map(({ name, kind, shares }) => [name, kind, shares.length])).toEqual([
       ['before', 'before', 8],
       ['since Nov 2', 'since', 4],
+    ])
+  })
+
+  it('writes a month in short on the curve', () => {
+    const shares = [60, 58, 61, 59, 20, 21, 19, 20]
+    const rows = shares.map((share, k) =>
+      cohort(format(new Date(2025, 9 + k, 1), 'yyyy-MM-dd'), 200, Array(4).fill(share))
+    )
+    const { title, sets } = retentionOf(rows.reverse(), 'month')
+    expect([title, sets[1].name]).toEqual([
+      'People who arrived since February 2026 come back less',
+      'since Feb 2026',
     ])
   })
 

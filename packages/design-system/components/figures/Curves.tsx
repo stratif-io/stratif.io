@@ -20,6 +20,8 @@ export interface CurvesProps {
 }
 
 const NAMES = 96;
+const LETTER = 6.8; // the width of one, on average
+const APART = 10; // between a curve and its name
 const LEAST = 3; // percents, when almost nobody comes back
 const TEXT = "fill-faint text-xs font-medium";
 
@@ -27,6 +29,8 @@ const TEXT = "fill-faint text-xs font-medium";
 export function Curves({ sets, unit, className }: CurvesProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
   const units = Math.max(1, ...sets.map((set) => set.shares.length));
+  const longest = Math.max(...sets.map(({ name }) => name.length));
+  const names = Math.max(NAMES, APART + LETTER * longest);
   const highest = 100 * Math.max(...sets.flatMap(({ shares }) => shares));
   // In percents: half of one would be written as the next one.
   const scale = scaleFor(Math.max(LEAST, highest), 3);
@@ -34,7 +38,7 @@ export function Curves({ sets, unit, className }: CurvesProps) {
   const frame: Frame = {
     left: 0,
     top: 14,
-    width: Math.max(1, width - NAMES),
+    width: Math.max(1, width - names),
     height: Math.max(1, height - 40),
     count: units,
     max: scale.top / 100,
@@ -127,7 +131,7 @@ export function Curves({ sets, unit, className }: CurvesProps) {
                 className={kind === "since" ? "fill-data" : "fill-faint"}
               />
               <text
-                x={end[0] + 10}
+                x={end[0] + APART}
                 y={places[byHeight.findIndex((l) => l.name === name)] + 4}
                 className={cn(
                   "text-[13px] font-semibold",

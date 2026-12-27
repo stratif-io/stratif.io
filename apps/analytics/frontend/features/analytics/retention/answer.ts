@@ -33,7 +33,7 @@ export function retentionOf(cohorts: RetentionCohort[], unit: Unit) {
   )
   const units = Math.max(0, ...arrivals.map(({ back }) => back.filter(isOver).length))
   const turn = turnOf(arrivals)
-  const since = turn.at < 0 ? '' : unit === 'week' ? ticks[turn.at] : labels[turn.at]
+  const since = turn.at < 0 ? '' : (unit === 'week' ? ticks : labels)[turn.at]
   return {
     /** The first day of each row. */
     starts: arrivals.map(({ start }) => start),
@@ -45,7 +45,7 @@ export function retentionOf(cohorts: RetentionCohort[], unit: Unit) {
     /** The first row that is not like the ones before, or -1. */
     turn: turn.at,
     since: arrivals[turn.at]?.start,
-    sets: setsOf(arrivals, turn.at, since),
+    sets: setsOf(arrivals, turn.at, ticks[turn.at]),
     example: exampleOf(arrivals, labels, unit),
     isNobody: isNobody(arrivals),
     ...(turn.at < 0 ? say(arrivals, unit) : sayTurn(arrivals, turn, since, unit)),
@@ -93,16 +93,14 @@ function gapOf(before: Arrival[], since: Arrival[], unit: number) {
   return [{ gain, errors: gain && gain / error }]
 }
 
-/** Where to cut, so that the people on each side are the least alike. */
+/** Where to cut, so that chance explains the least how the people on each side differ. */
 function turnOf(rows: Arrival[]) {
-  let best = { at: -1, gain: 0, weight: 0 }
+  let best = { at: -1, gain: 0, errors: SURE }
   for (let at = SIDE; at <= rows.length - SIDE; at++) {
     const gaps = EARLY.flatMap((unit) => gapOf(rows.slice(0, at), rows.slice(at), unit))
     const gain = mean(gaps.map((gap) => gap.gain))
-    const isSure = Math.abs(mean(gaps.map((gap) => gap.errors))) > SURE
-    // The same change is surer in the middle, with many rows on each side.
-    const weight = Math.abs(gain) * Math.sqrt(at * (rows.length - at))
-    if (isSure && Math.abs(gain) > BIG && weight > best.weight) best = { at, gain, weight }
+    const errors = Math.abs(mean(gaps.map((gap) => gap.errors)))
+    if (Math.abs(gain) > BIG && errors > best.errors) best = { at, gain, errors }
   }
   return best
 }

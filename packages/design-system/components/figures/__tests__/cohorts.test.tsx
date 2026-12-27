@@ -131,6 +131,18 @@ describe("Curves", () => {
     expect(said).toEqual(numbers);
   });
 
+  it("leaves room for a long name", () => {
+    const since = "since Feb 2, 2026";
+    render(
+      <Curves
+        unit="week"
+        sets={[{ name: since, kind: "since", shares: [0.3, 0.2] }]}
+      />,
+    );
+    const start = Number(screen.getByText(since).getAttribute("x"));
+    expect(start + 6.8 * since.length).toBeLessThanOrEqual(330);
+  });
+
   it("writes a number under its line when a curve ends just above it", () => {
     render(
       <Curves
