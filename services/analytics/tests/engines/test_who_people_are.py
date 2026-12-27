@@ -81,3 +81,18 @@ def test_an_email_is_a_filter(ask, api, connection, map_email, column, bob):
     assert bob in options["$email_field"]
     answer = ask("raw/events", filters=json.dumps({"$email_field": bob}))
     assert said(answer) == [BOUGHT, CAME]
+
+
+def test_the_filter_on_the_email_has_its_values(ask, map_email):
+    """A page asks for them as it does for those of a country."""
+    map_email("mail", True)
+    answer = ask(
+        "pivot",
+        row_dimensions="$email_field",
+        measures="count_events,unique_users",
+        limit=200,
+    )
+    assert answer["data"] == [
+        {"$email_field": "bob@example.com", "count_events": 2, "unique_users": 1},
+        {"$email_field": "ann@example.com", "count_events": 1, "unique_users": 1},
+    ]

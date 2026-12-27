@@ -21,7 +21,7 @@ import { capital, counted, people } from '@/lib/words'
 import { useAsk } from '../hooks/useAsk'
 import { useFollow } from '../hooks/useFollow'
 import { useScope } from '../hooks/useScope'
-import { EVENT, useProperties } from '../hooks/useWarehouse'
+import { EVENT, useConditions } from '../hooks/useWarehouse'
 import { optionOf } from '../options'
 import { PeriodWord } from './PeriodWord'
 
@@ -35,7 +35,7 @@ const MANY = 8 // properties, before they need headings
  */
 export function Ending({ every = false }: { every?: boolean }) {
   const { filters, people } = useScope()
-  const known = useProperties()
+  const known = useConditions()
   const properties = every ? known.filter(({ name }) => name !== EVENT.name) : known
   const conditions = conditionsOf(properties, filters)
   const others = properties.filter(({ name }) => !conditions.some((c) => c.property.name === name))

@@ -339,12 +339,15 @@ class AnalyticsDatabase:
     def get_custom_prop_exprs(self) -> dict[str, str]:
         return self._custom_prop_exprs
 
+    def has_property(self, name: str) -> bool:
+        """Its own properties, and what its filters are about."""
+        return name in self._custom_prop_exprs or name in self._filter_exprs
+
     def get_property_expr(self, name: str) -> str:
         """SQL value of a property of the connection. Any other name is a 400."""
-        exprs = {**self._filter_exprs, **self._custom_prop_exprs}
-        if name not in exprs:
+        if not self.has_property(name):
             raise HTTPException(status_code=400, detail=f"Unknown property: {name!r}")
-        return exprs[name]
+        return {**self._filter_exprs, **self._custom_prop_exprs}[name]
 
     def get_custom_properties(self) -> list[dict]:
         return self._custom_props

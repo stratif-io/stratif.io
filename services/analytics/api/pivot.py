@@ -158,10 +158,12 @@ def get_pivot(
         return {"error": "At least one measure is required", "data": []}
 
     custom_props = db.get_custom_properties()
-    valid_dims = set(AVAILABLE_DIMENSIONS.keys()) | {p["name"] for p in custom_props}
 
-    invalid_row_dims = [d for d in row_dims if d not in valid_dims]
-    invalid_col_dims = [d for d in col_dims if d not in valid_dims]
+    def is_known(dim: str) -> bool:
+        return dim in AVAILABLE_DIMENSIONS or db.has_property(dim)
+
+    invalid_row_dims = [d for d in row_dims if not is_known(d)]
+    invalid_col_dims = [d for d in col_dims if not is_known(d)]
     if invalid_row_dims:
         return {"error": f"Invalid row dimensions: {invalid_row_dims}", "data": []}
     if invalid_col_dims:
@@ -237,7 +239,8 @@ def get_pivot(
     all_dims = row_dims + col_dims
     dim_exprs = [_get_dim_expr(dim, db) for dim in all_dims]
     select_parts = [
-        f"{expr} AS {db.quote(dim)}"
+        # "$email_field": not every engine takes the sign in a name.
+        f"{expr} AS {db.quote(dim.lstrip('$'))}"
         for expr, dim in zip(dim_exprs, all_dims, strict=True)
     ]
     select_parts += [
