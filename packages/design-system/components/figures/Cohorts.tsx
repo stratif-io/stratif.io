@@ -151,6 +151,7 @@ const ENOUGH = 8; // with more units than that, the 4 would touch the first one
 export function MiniCohorts({ rows, unit, turn, className }: CohortsProps) {
   const units = unitsOf(rows);
   const shade = shades(rows);
+  const letters = Math.max(0, ...rows.map((row) => row.label.length));
   return (
     <div
       role="img"
@@ -163,7 +164,7 @@ export function MiniCohorts({ rows, unit, turn, className }: CohortsProps) {
       >
         <thead>
           <tr className="whitespace-nowrap text-left text-xs leading-none text-faint [&>th]:p-0 [&>th]:pb-0.5 [&>th]:font-normal">
-            <th className="w-[52px]" />
+            <th style={{ width: `calc(${letters}ch + 4px)` }} />
             {Array.from({ length: units }, (_, i) => (
               <th key={i} className={cn(i > 0 && "text-center")}>
                 {i === 0 && `${capital(unit)} 1`}

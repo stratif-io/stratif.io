@@ -91,6 +91,17 @@ describe("MiniCohorts", () => {
       "|Week 1|||||||8|",
     ]);
   });
+
+  it("gives its rows the room that their names take", () => {
+    const { container } = render(
+      <MiniCohorts
+        rows={[{ label: "Sep 2026", size: 2, shares: [0.5] }]}
+        unit="month"
+        turn={-1}
+      />,
+    );
+    expect(container.querySelector("th")?.style.width).toBe("calc(8ch + 4px)");
+  });
 });
 
 describe("Curves", () => {
