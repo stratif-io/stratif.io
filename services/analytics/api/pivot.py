@@ -1,6 +1,7 @@
 """Pivot API endpoints: figures by any dimension, in rows and in columns."""
 
 import json
+import re
 from datetime import datetime
 from typing import Any
 
@@ -16,6 +17,11 @@ router = APIRouter(
     prefix="/api", tags=["pivot"], dependencies=[Depends(get_current_user)]
 )
 
+
+# The average of the versions 5.1 and 5.2 says nothing, nor the sum of two IDs.
+NAMED_IN_DIGITS = re.compile(
+    r"(?i:(?<!con)version|(^|[ _-])(id|zip|code|phone)$)|[a-z]Id$"
+)
 
 # The dimensions of every connection. The others are its properties.
 AVAILABLE_DIMENSIONS = {
@@ -79,6 +85,7 @@ def get_pivot_options(
         p
         for p in custom_props
         if p.get("name")
+        and not NAMED_IN_DIGITS.search(p["name"])
         and p.get("type") != "number"
         and custom_prop_exprs.get(p["name"])
     ]

@@ -48,14 +48,15 @@ def connection(connected) -> Iterator[str]:
 
 
 @pytest.fixture
-def declare(api: TestClient, connection: str) -> Iterator[Callable[[str, str], None]]:
+def declare(api: TestClient, connection: str) -> Iterator[Callable[..., None]]:
     """Says what a property is, as in the setup screen: a "number", or a "string"."""
     url = f"/api/connections/{connection}/schema"
     before = api.get(url).json()
 
-    def declare(name: str, kind: str) -> None:
+    def declare(name: str, kind: str, field: str = "") -> None:
         others = [p for p in before["custom_properties"] if p["name"] != name]
-        prop = {"name": name, "path": f"properties.{name}", "type": kind}
+        path = f"properties.{field or name}"
+        prop = {"name": name, "path": path, "type": kind}
         schema = {**before, "custom_properties": [*others, prop]}
         assert api.put(url, json=schema).status_code == 200
 
@@ -235,6 +236,21 @@ def test_the_properties_that_are_numbers(ask, declare, kind):
     declare("price", kind)
     numbers = ask("pivot/options")["numeric_dimensions"]
     assert [number["value"] for number in numbers] == ["price"]
+
+
+@pytest.mark.parametrize("name", ["app_version", "OS Version", "order_id", "orderId"])
+def test_what_nobody_adds_up_is_no_number(ask, declare, name):
+    """The average of the versions 5.1 and 5.2 says nothing."""
+    declare(name, "string", "price")
+    numbers = ask("pivot/options")["numeric_dimensions"]
+    assert name not in [number["value"] for number in numbers]
+
+
+def test_a_rate_of_conversion_is_a_number(ask, declare):
+    """It has the word "version" in it."""
+    declare("conversion_rate", "string", "price")
+    numbers = ask("pivot/options")["numeric_dimensions"]
+    assert "conversion_rate" in [number["value"] for number in numbers]
 
 
 @pytest.mark.parametrize(
