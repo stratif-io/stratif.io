@@ -39,8 +39,8 @@ export function PeopleList({ list, typed, onType, person, onChoose }: PeopleList
         />
         <Input
           type="search"
-          aria-label="Find a person"
-          placeholder="Find a person"
+          aria-label="Find a user ID"
+          placeholder="Find a user ID"
           value={typed}
           onChange={(event) => onType(event.target.value)}
           className="pl-[34px]"
@@ -53,7 +53,7 @@ export function PeopleList({ list, typed, onType, person, onChoose }: PeopleList
       ) : (
         <>
           <p role="status" className="px-2.5 pb-1.5 pt-3 text-[13px] text-faint wrap-anywhere">
-            {total ? people(total) : `Nobody called “${search}” was here`}
+            {total ? people(total) : `Nobody with “${search}” in their ID was here`}
           </p>
           <div
             className={cn(

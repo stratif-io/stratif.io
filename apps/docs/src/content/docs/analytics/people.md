@@ -15,7 +15,7 @@ It helps when a number is hard to explain: look at what a few of these people di
 
 The list has everybody who matches the question, the last ones first, with how many events each of them did in the period. The names are the user IDs of your table.
 
-Type a part of an ID to search. In [Events](/analytics/events/), a click on a user ID opens the same page.
+Type a part of an ID to search. An e-mail or a name is found only when it is the ID. In [Events](/analytics/events/), a click on a user ID opens the same page.
 
 ## Read what they did
 

@@ -96,7 +96,7 @@ describe('People', () => {
     expect(await screen.findByText('Your warehouse has no event of theirs.')).toBeVisible()
   })
 
-  it('finds somebody by a part of their name, wherever they are', async () => {
+  it('finds somebody by a part of their ID, wherever they are', async () => {
     const { user, asked } = page('&person=miles_ellison', {
       [LIST]: (asked) =>
         asked.has('search')
@@ -104,22 +104,22 @@ describe('People', () => {
           : { total: 7520, data: known },
     })
     expect(await screen.findByText('7,520 people')).toBeVisible()
-    await user.type(screen.getByRole('searchbox', { name: 'Find a person' }), 'Farr')
+    await user.type(screen.getByRole('searchbox', { name: 'Find a user ID' }), 'Farr')
     expect(await line('willa.farrell')).toBeVisible()
     expect(asked(LIST).map(({ search }) => search)).toEqual(['Farr', undefined])
     expect(await title('miles_ellison')).toBeVisible()
   })
 
-  it('says when nobody has this name', async () => {
+  it('says when nobody of these days has these letters in their ID: an e-mail is not looked at', async () => {
     const { user } = page('', {
       [LIST]: (asked) => (asked.has('search') ? { total: 0, data: [] } : { total: 3, data: known }),
     })
     await line('miles_ellison')
     await user.type(screen.getByRole('searchbox'), 'zzz')
-    expect(await screen.findByText('Nobody called “zzz” was here')).toBeVisible()
+    expect(await screen.findByText('Nobody with “zzz” in their ID was here')).toBeVisible()
   })
 
-  it('does not say that nobody has a name before it knows', async () => {
+  it('does not say that there is nobody before it knows', async () => {
     const { user, asked } = page('', {
       [LIST]: (asked) =>
         ({ zzz: { total: 0, data: [] }, mil: new Promise<never>(() => {}) })[
@@ -127,11 +127,11 @@ describe('People', () => {
         ] ?? { total: 3, data: known },
     })
     await user.type(await screen.findByRole('searchbox'), 'zzz')
-    const nobody = await screen.findByText('Nobody called “zzz” was here')
+    const nobody = await screen.findByText('Nobody with “zzz” in their ID was here')
     await user.clear(screen.getByRole('searchbox'))
     await user.type(screen.getByRole('searchbox'), 'mil')
     await waitFor(() => expect(asked(LIST)[0].search).toBe('mil'))
-    expect(nobody).toHaveTextContent('Nobody called “zzz” was here')
+    expect(nobody).toHaveTextContent('Nobody with “zzz” in their ID was here')
   })
 
   it('goes on after the first fifty', async () => {
