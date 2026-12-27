@@ -64,6 +64,15 @@ describe('all together', () => {
     expect([mark, open]).toMatchObject([undefined, { first: true, last: true }])
   })
 
+  it('says which weeks it only knows in part', () => {
+    const between = (from: string, to: string) =>
+      trend({ period: periodOf({ from: day(from), to: day(to) }, NOW) })
+    expect(between('09-14', '10-11').partly).toEqual(['', '', '', ''])
+    expect(between('09-17', '10-06').partly).toEqual(['in part', '', '', 'in part'])
+    expect(between('12-07', '12-23').partly.slice(-3)).toEqual(['', '', 'so far'])
+    expect(trend({ period: null }).partly[0]).toBe('')
+  })
+
   it('do not jump from one day to the next: Mondays always do', () => {
     const parts = [
       { date: '2026-09-14', count_events: 10 },

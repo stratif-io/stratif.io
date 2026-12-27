@@ -234,6 +234,16 @@ describe('Trends', () => {
     ])
   })
 
+  it('says in the table that this week is not over', async () => {
+    page('/trends?from=2026-11-30&to=2026-12-23&per=week&view=table', {
+      '/api/pivot?week,event_name': {
+        data: [{ week: '2026-12-14', event_name: 'Opened', count_events: 9 }],
+      },
+    })
+    expect(await screen.findByRole('cell', { name: 'Dec 21 so far' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'Dec 14' })).toBeInTheDocument()
+  })
+
   it.each([
     ['its table', '&view=table', 'columnheader', /France/],
     ['its small curves', '&measure=avg:price', 'heading', /France/],

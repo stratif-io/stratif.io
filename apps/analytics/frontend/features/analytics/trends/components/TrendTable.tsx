@@ -44,6 +44,8 @@ export function TrendTable({ trend, measure, unit }: TrendTableProps) {
           <TableRow key={name}>
             <TableCell className="sticky left-0 whitespace-nowrap bg-background">
               {trend.ticks[i]}
+              {trend.partly[i] && ' '}
+              {trend.partly[i] && <span className="text-muted-foreground">{trend.partly[i]}</span>}
             </TableCell>
             <TableCell className="text-right font-semibold">
               {measure.format(trend.all[i])}

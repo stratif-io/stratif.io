@@ -119,6 +119,11 @@ export function trendOf(input: TrendInput) {
     labels,
     ticks,
     open,
+    /** What to say of a unit that is not whole. Nobody knows when "all the time" really started. */
+    partly: names.map((_, i) => {
+      if (i === names.length - 1 && open.last) return open.isNow ? 'so far' : 'in part'
+      return i === 0 && open.first && period ? 'in part' : ''
+    }),
     series,
     all,
     total,
