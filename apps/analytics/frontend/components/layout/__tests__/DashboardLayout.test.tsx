@@ -211,7 +211,7 @@ describe('the connection', () => {
   it('is the first one when the last one is gone', async () => {
     open(undefined, { '/api/connections': [{ id: 'three', name: 'New', db_type: 'sqlite' }] })
     await waitFor(() => expect(useAppStore.getState().activeConnectionId).toBe('three'))
-    expect(screen.getByText('The page')).toBeInTheDocument()
+    expect(await screen.findByText('The page')).toBeInTheDocument()
   })
 })
 
