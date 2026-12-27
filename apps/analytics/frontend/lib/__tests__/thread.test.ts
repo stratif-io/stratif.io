@@ -184,7 +184,28 @@ describe('the sentence of the page', () => {
       '350 of the 500 people who came in May were in Iceland'
     )
     expect(title([demo, without(trends), stopped], [3000, 2000, 900, 300], about)).toBe(
-      '300 of the 900 people who did not see demo.example.com/trends stopped there'
+      '300 of the 900 people who saw demo.example.com/dashboard and did not see demo.example.com/trends afterwards stopped there'
+    )
+  })
+
+  it('names all that these people did: many others came in May', () => {
+    expect(title([iceland, without(returned), may], [3000, 900, 400, 80], about)).toBe(
+      '80 of the 400 people who were in Iceland and came on a single day came in May'
+    )
+    const thread: Stitch[] = [
+      { did: 'signup' },
+      { ...iceland, event: 'signup' },
+      without(demo),
+      returned,
+    ]
+    expect(title(thread, [90, 40, 9, 3], about)).toBe(
+      '3 of the 9 people who did “signup” in Iceland and did not see demo.example.com/dashboard afterwards came back on another day'
+    )
+  })
+
+  it('stays short when they did a lot', () => {
+    expect(title([may, demo, trends, returned, iceland], [900, 80, 30, 9, 3], about)).toBe(
+      '3 of the 9 people who came in May … and came back on another day were in Iceland'
     )
   })
 

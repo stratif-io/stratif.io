@@ -11,9 +11,16 @@ import {
 } from 'date-fns'
 import type { Analysis, Stitch, ThreadLine, ThreadLook } from '@/types'
 import { saidBehind } from './behind'
-import { propertyNamed, saidValues, valueName, withArticle, type Property } from './conditions'
+import {
+  labelled,
+  propertyNamed,
+  saidValues,
+  valueName,
+  withArticle,
+  type Property,
+} from './conditions'
 import { said } from './period'
-import { capital, didEvent, doEvent, eventName, people } from './words'
+import { capital, didEvent, doEvent, eventName, listed, people } from './words'
 
 /**
  * The words of a thread. Under each number, a whole sentence that only says what is new:
@@ -30,12 +37,14 @@ export interface About {
 }
 
 /** Steps have an order. A period starts another one: only its days count from there. */
-const isStep = (stitch: Stitch) => 'did' in stitch && !stitch.not
+const isStep = (stitch: Stitch): stitch is Extract<Stitch, { did: string }> =>
+  'did' in stitch && !stitch.not
 export const isPeriod = (stitch: Stitch) => 'from' in stitch && !stitch.not
 const stepsOf = (thread: Stitch[]) =>
   thread
     .slice(thread.map(isPeriod).lastIndexOf(true) + 1)
-    .flatMap((stitch) => ('did' in stitch && !stitch.not ? [stitch.did] : []))
+    .filter(isStep)
+    .map(({ did }) => did)
 const hasPath = (thread: Stitch[]) => stepsOf(thread).length > 0
 
 /** After other events, a new one has to come later: it leaves out those who only did it before. */
@@ -70,16 +79,14 @@ function verb(
     const are = saidBehind(stitch, about)
     return not ? `${one ? 'was' : 'were'} not among those who ${are}` : are
   }
-  if ('is' in stitch) {
-    const property = propertyNamed(stitch.is, about.properties)
-    if (!stitch.event) return being(stitch, property, one)
-    return `${did(stitch.event, not, stitch.event === named)} ${having(property, stitch.value)}`
-  }
-  if ('from' in stitch) {
-    const { before, words } = daysOf(stitch, about.now)
-    const came = not ? 'did not come' : 'came'
-    const what = stitch.event ? did(stitch.event, not, stitch.event === named) : came
-    return `${what} ${before} ${words}`.replace('  ', ' ')
+  if ('is' in stitch && !stitch.event)
+    return being(stitch, propertyNamed(stitch.is, about.properties), one)
+  if ('is' in stitch || 'from' in stitch || 'days' in stitch) {
+    // "On 6 days or less" says already that it is not on 7 days.
+    const isNot = not && !('days' in stitch)
+    const { event } = stitch
+    const came = isNot ? 'did not come' : 'came'
+    return `${event ? did(event, isNot, event === named) : came} ${how(stitch, about)}`
   }
   if ('stopped' in stitch) {
     if (not) return 'went on'
@@ -89,13 +96,19 @@ function verb(
     if (!not) return `came back on another day${by}`
     return by ? `did not come back${by}` : 'came on a single day'
   }
-  if ('days' in stitch) {
-    const { days, event } = stitch
-    const less = days === 2 ? 'a single day' : `${days - 1} days or less`
-    const what = event ? did(event, false, event === named) : 'came'
-    return `${what} on ${not ? less : `${days} days or more`}`
-  }
   return not ? 'did more than one thing' : 'did a single thing'
+}
+
+/** "in Iceland", "in May", "on 7 days or more": it goes after "came", or "did “signup”". */
+function how(stitch: Extract<Stitch, { event?: string }>, about: About): string {
+  if ('is' in stitch) return having(propertyNamed(stitch.is, about.properties), stitch.value)
+  if ('from' in stitch) {
+    const { before, words } = daysOf(stitch, about.now)
+    return `${before} ${words}`.trim()
+  }
+  const { days, not } = stitch
+  const less = days === 2 ? 'a single day' : `${days - 1} days or less`
+  return `on ${not ? less : `${days} days or more`}`
 }
 
 /** "did “signup”", "did not see /demo". It is "it" when it has just been named. */
@@ -109,7 +122,8 @@ function having(property: Property, value: string | null): string {
   const { category, label } = property
   if (value === null)
     return `${category === 'marketing' ? 'directly or from an unknown' : 'with no known'} ${label}`
-  return `${placed(property, value) || `with ${label} `}${saidValues(property, [value]).words}`
+  const before = placed(property, value)
+  return before ? before + saidValues(property, [value]).words : `with ${labelled(property, value)}`
 }
 
 function being(
@@ -128,8 +142,7 @@ function being(
   if (before === 'in' || before === 'on')
     return `${one ? 'was' : 'were'} ${not ? 'not ' : ''}${before} ${words}`
   if (before === 'from') return `${not ? 'did not come' : 'came'} from ${words}`
-  // "had “is returning” true": the name of a yes or a no is a sentence of its own.
-  return `${had} ${/^(true|false)$/i.test(value) ? `“${label}”` : label} ${words}`
+  return `${had} ${labelled(property, value)}`
 }
 
 /** What the stitches before one change in its words. */
@@ -161,8 +174,27 @@ function over(before: Stitch[], { until, now }: About): string {
 }
 
 /** What these people did, were or had, from the first stitch to the last one. */
-export const verbs = (thread: Stitch[], about: About) =>
-  thread.map((stitch, i) => verb(stitch, about, around(thread.slice(0, i))))
+export function verbs(thread: Stitch[], about: About): string[] {
+  const said: string[] = []
+  thread.forEach((stitch, i) => {
+    const last = thread[i - 1]
+    const event = 'event' in stitch && !stitch.not && stitch.event
+    // Who did it in Iceland did it: it is said once.
+    if (event && last && isStep(last) && last.did === event)
+      said.push(`${said.pop()} ${how(stitch, about)}`)
+    else said.push(verb(stitch, about, around(thread.slice(0, i))))
+  })
+  return said
+}
+
+const LONGEST = 90 // characters, in a sentence
+
+/** "saw /demo and were in Iceland", after "those who". The first and the last ones, when it is long. */
+export function saidWho(thread: Stitch[], about: About): string {
+  const did = verbs(thread, about)
+  const all = listed(did)
+  return did.length > 2 && all.length > LONGEST ? `${did[0]} … and ${did.at(-1)}` : all
+}
 
 /** What follows the big number of the last line. */
 export function saidLine(thread: Stitch[], number: number, about: About): string {
@@ -171,7 +203,7 @@ export function saidLine(thread: Stitch[], number: number, about: About): string
   return `of them ${verb(last, about, { ...since(thread.slice(0, -1), about), one: number === 1 })}`
 }
 
-/** The last two lines in one sentence, or how many of all these people came back. */
+/** The last two numbers in one sentence, or how many of all these people came back. */
 export function title(
   thread: Stitch[],
   counts: number[],
@@ -187,9 +219,10 @@ export function title(
     const again = verb({ returned: true }, about, since([], about))
     return `${people(last)} came, and ${back ? count(back.people) : 'none'} of them ${again}`
   }
-  const who = thread.at(-2)
-  const all = `the ${people(above)}${who ? ` who ${verb(who, about)}` : ''}`
-  const what = verb(stitch, about, { ...since(thread.slice(0, -1), about), one: last === 1 })
+  const before = thread.slice(0, -1)
+  const who = saidWho(before, about)
+  const all = `the ${people(above)}${who && ` who ${who}`}`
+  const what = verb(stitch, about, { ...since(before, about), one: last === 1 })
   return `${last ? count(last) : 'None'} of ${all} ${what}`
 }
 

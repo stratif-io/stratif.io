@@ -1,6 +1,6 @@
 ---
 title: Product analytics overview
-description: How many people came, what happened since the first event, and whether it is more than before. Users, events, visits, retention and stickiness, computed on your own warehouse.
+description: What goes wrong, how many people came, what happened since the first event, and whether it is more than before. Users, events, visits, retention and stickiness, computed on your own warehouse.
 ---
 
 The first page answers "What happened?". The first time, it tells the history of your application since its first event. Then it is the one to open in the morning.
@@ -8,6 +8,25 @@ The first page answers "What happened?". The first time, it tells the history of
 > What happened each **week** between **Sep 25 and Dec 23**, in **all countries**, on **all devices**?
 
 ![The overview: the answer, five measures, a curve, the moments of the period, and an answer for each section of the menu](/screenshots/overview.webp)
+
+## What goes wrong, first
+
+You do not have to know where to look. The page compares your platforms, versions, countries, plans or customers by itself, and when something breaks for some of them, it starts with that:
+
+![What goes wrong: on Android with the version 5.2, a lesson that starts is completed half as often as elsewhere, and people on Android stopped coming](/screenshots/what-goes-wrong.webp)
+
+Each chart shows the last weeks, in red since the day it started. The page looks for two things:
+
+| What goes wrong        | What it is                                                                                                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A step that breaks** | An event that usually follows another one within a day, and that now follows it much less often, for everybody or only for some people                            |
+| **People who leave**   | People of the same customer, country or platform. Many of those who came in one month have not come once in the last three weeks, much more often than the others |
+
+It reads the 26 weeks that end with the period, and tells three things at most: first the steps, then the people who leave, each time the worst first. What is over is not told, nor what chance can explain. **Follow these people**, or the underlined number, opens the [thread](/analytics/thread/) of those it touches.
+
+No news is not good news. The page says nothing of a few people, of a small decline, or of a property that changes from one event to the next, such as a page. With a condition, such as **on iPhone**, it only looks for steps that break: it does not see the rest of what people do, so it cannot say that they left. It looks for nothing when you ask about a single event, or about people picked in a thread. And an event that you rename looks like a step that breaks.
+
+On a large warehouse, this search can take a few seconds the first time. The title waits for it, for five seconds at most, and the rest of the page does not. After one minute it stops, and tells what it has found so far. Its answer is kept for six hours at most.
 
 ## Compared with the period before
 

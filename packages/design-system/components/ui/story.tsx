@@ -94,7 +94,7 @@ export function Habit({ says, old }: { says: Told[]; old?: boolean }) {
   return (
     <p
       className={cn(
-        "text-pretty text-[17px] font-medium leading-[1.45] transition-opacity duration-200",
+        "text-pretty text-[17px] font-medium leading-[1.45] transition-opacity duration-200 wrap-anywhere",
         old && "opacity-40",
       )}
     >

@@ -8,6 +8,7 @@ import {
   Compare,
   Curves,
   Crowd,
+  Fall,
   Flow,
   Hill,
   Layers,
@@ -25,6 +26,7 @@ import {
   colourAt,
   count,
   heat,
+  percent,
   tone,
   toneAt,
   type Paint,
@@ -427,6 +429,35 @@ export function FiguresSection() {
               { name: "Since", kind: "since", shares: [0.45, 0.39] },
             ]}
             unit="week"
+          />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="Fall">
+        <div className="grid w-full gap-8 md:grid-cols-[1.6fr_1fr]">
+          <Fall
+            label="How often a checkout is paid, week after week"
+            line={{
+              points: [0.93, 0.95, 0.94, 0.92, 0.96, 0.52, 0.38, 0.44, 0.41],
+              end: { value: 0.42, text: "42%" },
+            }}
+            others={{
+              points: [0.9, 0.91, 0.89, 0.9, 0.92, 0.9, 0.91, 0.9, 0.89],
+              end: { value: 0.9, text: "90% elsewhere" },
+            }}
+            since={{ at: 5, day: "Nov 16" }}
+            format={percent}
+            className="h-[150px]"
+          />
+          <Fall
+            label="How many people came, week after week"
+            line={{
+              points: [30, 30, 29, 30, 28, 16, 9, 5, 2],
+              end: { value: 2, text: "2 last week" },
+            }}
+            since={{ at: 5, day: "Nov 16" }}
+            format={(value) => `${value} people a week`}
+            className="h-[150px]"
           />
         </div>
       </ComponentRow>

@@ -28,11 +28,12 @@ export function QueryLogPage() {
   const queries = hasMenus ? log : log.filter((query) => !query.auxiliary)
   const of = (state: string) =>
     state === 'all' ? queries : queries.filter((query) => query.status === state)
-  const [running, failed] = [of('running').length, of('failed').length]
+  const [running, failed, stopped] = ['running', 'failed', 'stopped'].map((one) => of(one).length)
   const notes = [
     running && `${running} running`,
     waiting && `${waiting} waiting`,
     failed && `${failed} failed`,
+    stopped && `${stopped} stopped`,
   ].filter(Boolean)
   const allWell = queries.length === 1 ? 'It answered.' : 'All of them answered.'
 
@@ -168,7 +169,7 @@ function Took({ startedAt, finishedAt, status }: QueryHistoryEntry) {
       )}
     >
       {isRunning && <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />}
-      {status === 'failed' ? `failed after ${time}` : time}
+      {status === 'failed' || status === 'stopped' ? `${status} after ${time}` : time}
     </span>
   )
 }

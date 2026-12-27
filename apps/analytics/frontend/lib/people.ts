@@ -3,7 +3,7 @@ import type { DateRange, Granularity, Stitch } from '@/types'
 import { bucketAfter, bucketsBetween } from './buckets'
 import { parsePeriod, writePeriod } from './period'
 import type { Scope } from './scope'
-import { daysOf, idOf, isLater, isPeriod, readList, verbs, type About } from './thread'
+import { daysOf, idOf, isLater, isPeriod, readList, saidWho, type About } from './thread'
 
 /**
  * The people of a page. They are at the end of a thread, or of several: each one has the days and
@@ -99,21 +99,16 @@ export function daysWith({ from, to }: DateRange, first: string, last: string, n
   }
 }
 
-const LONGEST = 90 // characters, in the sentence of a page
-
-/** "saw /demo and were in Iceland", after "those who". */
+/** "saw /demo and were in Iceland in May", after "those who". */
 export function saidPeople(people: Followed[], range: DateRange, about: About): string {
   const { from: first, to: last } = writePeriod(range)
   return people
     .map(({ from, to, thread = [] }) => {
-      const did = verbs(thread, about)
-      const all = did.length > 1 ? `${did.slice(0, -1).join(', ')} and ${did.at(-1)}` : did[0]
-      const short =
-        did.length > 2 && all.length > LONGEST ? `${did[0]} … and ${did.at(-1)}` : (all ?? 'came')
-      if (from === first && to === last) return short
-      if (!from || !to) return `${short} at any time`
+      const did = saidWho(thread, about) || 'came'
+      if (from === first && to === last) return did
+      if (!from || !to) return `${did} at any time`
       const { before, words } = daysOf({ from, to }, about.now)
-      return `${short} ${before} ${words}`.replace('  ', ' ')
+      return `${did} ${before} ${words}`.replace('  ', ' ')
     })
     .join(', and who ')
 }

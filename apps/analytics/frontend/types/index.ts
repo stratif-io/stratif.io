@@ -508,6 +508,42 @@ export type HabitChange = Days & {
   before: { people: number; of: number }
 }
 
+/** What goes wrong since `from`, until the last day that is over. */
+interface Wrong extends Days {
+  /** The properties of those it touches. None is everybody. */
+  group: Record<string, string>
+  people: number
+  sql: string
+}
+
+/** People do `end` less often than usual in the day that follows `start`. */
+export interface BrokenStep extends Wrong {
+  kind: 'step'
+  start: string
+  end: string
+  /** They did `start` so many times, and `share` of them led to `end`. */
+  times: number
+  share: number
+  /** The share of all the others, when they are not too few. */
+  elsewhere: number | null
+  /** The one of the same people, before. */
+  before: number | null
+  weeks: { from: string; share: number | null; elsewhere: number | null }[]
+}
+
+/** People who `came` in some weeks: so many are `gone`, nobody saw them in the last ones. */
+export interface PeopleLeaving extends Wrong {
+  kind: 'people'
+  came: Days
+  away: Days
+  gone: number
+  /** The share of all the others who are gone. */
+  elsewhere: number
+  weeks: { from: string; people: number }[]
+}
+
+export type Break = BrokenStep | PeopleLeaving
+
 /** Those who came on `days` days or more, and on less than the next group. */
 export interface LoyaltyGroup {
   days: number

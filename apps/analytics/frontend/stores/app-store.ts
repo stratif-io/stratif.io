@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { DateRange, Granularity } from '@/types'
-import { initSemaphore } from '@/lib/api/semaphore'
+import { initSemaphore, type TaskEnd } from '@/lib/api/semaphore'
 import type { Filters } from '@/lib/conditions'
 import { PRESETS, presetOf } from '@/lib/period'
 import type { Scope } from '@/lib/scope'
@@ -14,7 +14,7 @@ export type QueryHistoryEntry = {
   sql?: string | string[]
   startedAt: number
   finishedAt?: number
-  status: 'running' | 'done' | 'failed'
+  status: 'running' | TaskEnd
   /** Lookup/dimension-value queries (filter dropdowns, distinct values). Hidden by default. */
   auxiliary?: boolean
 }
@@ -61,7 +61,7 @@ interface AppState {
   /** Every query since the app was opened, the last one first. */
   queryLog: QueryHistoryEntry[]
   addQueryStart: (entry: Omit<QueryHistoryEntry, 'startedAt' | 'status'>) => void
-  markQueryFinish: (id: string, status: 'done' | 'failed') => void
+  markQueryFinish: (id: string, status: TaskEnd) => void
   setQuerySql: (id: string, sql: string | string[]) => void
   clearQueryLog: () => void
 }

@@ -155,6 +155,10 @@ export function saidValues(
   return { before: `with ${label}`, words: some }
 }
 
+/** "plan Team", "“is member” true": the name of a yes or a no is a sentence of its own. */
+export const labelled = (property: Property, value: string) =>
+  `${/^(true|false)$/i.test(value) ? `“${property.label}”` : property.label} ${saidValues(property, [value]).words}`
+
 /** What the sentence says: the first filters of the connection, and all that has a value. */
 export function conditionsOf(properties: Property[], filters: Filters): Condition[] {
   const last = properties.length

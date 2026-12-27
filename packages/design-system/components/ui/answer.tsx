@@ -38,7 +38,10 @@ export function Answer({
   return (
     <div className="mt-[18px] max-desk:mt-3.5">
       <div className="flex items-end justify-between gap-6 max-tablet:block">
-        <h1 aria-live="polite" className={cn("type-title min-w-0", fade)}>
+        <h1
+          aria-live="polite"
+          className={cn("type-title min-w-0 wrap-anywhere", fade)}
+        >
           {title ?? (
             <>
               <span className="sr-only">Asking your warehouse</span>
@@ -67,7 +70,7 @@ export function Answer({
         <p
           className={cn(
             // It has its line even when it says nothing: the figure does not jump.
-            "mt-[7px] text-pretty text-[15.5px] text-muted-foreground desk:min-h-[1lh] max-desk:mt-3 max-desk:text-[15px] max-desk:empty:hidden",
+            "mt-[7px] text-pretty text-[15.5px] text-muted-foreground wrap-anywhere desk:min-h-[1lh] max-desk:mt-3 max-desk:text-[15px] max-desk:empty:hidden",
             fade,
           )}
         >

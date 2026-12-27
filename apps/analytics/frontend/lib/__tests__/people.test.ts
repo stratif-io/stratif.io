@@ -175,7 +175,16 @@ describe('the words for these people', () => {
     expect(said({ thread: [iceland] })).toBe('were in Iceland')
     expect(said({ thread: [demo, iceland] })).toBe('saw /demo and were in Iceland')
     const there: Stitch = { ...iceland, event: '/demo' }
-    expect(said({ thread: [demo, there] })).toBe('saw /demo and saw it in Iceland')
+    expect(said({ thread: [demo, there] })).toBe('saw /demo in Iceland')
+    // Seven days, one of them in November: "seven days in November" would be something else.
+    const often: Stitch = { days: 7, event: '/demo' }
+    const then: Stitch = { ...november, event: '/demo' }
+    expect(said({ thread: [often, then] })).toBe(
+      'saw /demo on 7 days or more and saw it in November'
+    )
+    expect(said({ thread: [demo, { ...then, not: true }] })).toBe(
+      'saw /demo and did not see it in November'
+    )
     expect(said({ thread: [november, demo, stopped] })).toBe(
       'came in November, saw /demo and stopped there'
     )
@@ -198,8 +207,9 @@ describe('the words for these people', () => {
   })
 
   it('stay short: the first and the last ones', () => {
-    const long: Stitch = { did: `/a/very/long/address/${'x'.repeat(50)}` }
+    const long = { did: `/a/very/long/address/${'x'.repeat(50)}` }
     expect(said({ thread: [demo, long, long, iceland] })).toBe('saw /demo … and were in Iceland')
+    expect(said({ thread: [demo, long] })).toBe(`saw /demo and then saw ${long.did}`)
   })
 
   it('go from one thread to the next, which says nothing of their order', () => {

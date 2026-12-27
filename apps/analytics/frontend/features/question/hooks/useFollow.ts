@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { withCondition } from '@/lib/conditions'
+import { withCondition, type Filters } from '@/lib/conditions'
 import { openThread, sewOn } from '@/lib/people'
 import { writeThread } from '@/lib/thread'
 import type { DateRange, Stitch } from '@/types'
@@ -18,13 +18,17 @@ export function useFollow({ every = false } = {}) {
     const page = { range, filters: every ? withCondition(filters, EVENT, []) : filters, people }
     const go = ({ thread, ...scope }: ReturnType<typeof sewOn>) =>
       ask({ path: '/thread', words: { thread: writeThread(thread) }, ...scope })
+    const sewWhere = (range: DateRange, more: Filters, ...stitches: Stitch[]) =>
+      go(sewOn({ ...page, range, filters: { ...page.filters, ...more } }, stitches))
     return {
       /** Where the people of this page come from. */
       open: () => go(openThread(page) ?? sewOn(page, [])),
       /** The people of this page who did, were or had this too. */
       sew: (...stitches: Stitch[]) => go(sewOn(page, stitches)),
       /** The same, in some of the days of this page. */
-      sewIn: (range: DateRange, ...stitches: Stitch[]) => go(sewOn({ ...page, range }, stitches)),
+      sewIn: (range: DateRange, ...stitches: Stitch[]) => sewWhere(range, {}, ...stitches),
+      /** The same, where more conditions are true. */
+      sewWhere,
     }
   }, [ask, every, range, filters, people])
 }

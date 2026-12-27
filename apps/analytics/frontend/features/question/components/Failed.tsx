@@ -6,11 +6,13 @@ import { useScope } from '../hooks/useScope'
 
 export interface FailedProps {
   query: Pick<UseQueryResult, 'error' | 'refetch'>
+  /** What has no answer, when it is not the question of the page. */
+  title?: string
   className?: string
 }
 
 /** Why a question has no answer, and a way to ask it again. */
-export function Failed({ query: { error, refetch }, className }: FailedProps) {
+export function Failed({ query: { error, refetch }, title, className }: FailedProps) {
   const connection = useScope().connection ?? ''
   const { data: settings } = useSchemaConfig(connection)
   // Too long a question, or nobody to answer it: the warehouse is asked for something short.
@@ -20,6 +22,7 @@ export function Failed({ query: { error, refetch }, className }: FailedProps) {
   return (
     <QueryError
       error={isSilent ? new Error(`Your warehouse does not answer: ${reason}`) : error}
+      title={title}
       timeoutSeconds={settings?.query_timeout_seconds}
       onRetry={() => void refetch()}
       className={className}

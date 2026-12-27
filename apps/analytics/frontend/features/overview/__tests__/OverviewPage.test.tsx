@@ -1,11 +1,12 @@
 import { hold } from '@stratif-io/design-system/test/hold'
 import { withBox } from '@stratif-io/design-system/test/box'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { focusManager } from '@tanstack/react-query'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lastScope } from '@/features/question/hooks/useScope'
 import { useAppStore } from '@/stores'
 import { iconsIn, openPage, type Answer } from '@/test/app'
-import type { Story, StoryMoment } from '@/types'
+import type { Break, Story, StoryMoment } from '@/types'
 import { OverviewPage } from '../OverviewPage'
 
 const AUTUMN = '/dashboard?from=2026-09-14&to=2026-12-13&per=week'
@@ -50,6 +51,7 @@ const STORY: Story = {
 }
 const SERVER: Record<string, Answer> = {
   '/api/story': STORY,
+  '/api/breaks': { breaks: [] },
   '/api/mission-control/metric': (asked) => {
     const [current, previous] = FIGURES[asked.get('metric')!]
     return { current, previous, sql: ['SELECT COUNT(DISTINCT user_id) FROM events', 'SELECT 2'] }
@@ -190,11 +192,16 @@ describe('Overview', () => {
 
   describe('with weeks that are held under the pointer', () => {
     withBox(900, 300)
+    // Thirteen points, 60 pixels apart, once the names of the lines have their room.
+    const LAST = 772
+    const curveOf = async (name: RegExp) => {
+      await screen.findByText(/^the 13 \w+ before$/)
+      return screen.getByRole('group', { name }).querySelector('svg')!
+    }
 
     it('looks at them only, and compares them with those before', async () => {
       const { words, asked } = page(`${AUTUMN}&f_country=FR`)
-      const curve = await screen.findByRole('group', { name: /^People per week/ })
-      hold(curve.querySelector('svg')!, 890, 760)()
+      hold(await curveOf(/^People per week/), LAST, LAST - 2 * 60)()
       expect(words()).toEqual({
         ...{ conn: 'one', from: '2026-11-23', to: '2026-12-13', per: 'day' },
         f_country: 'FR',
@@ -209,9 +216,335 @@ describe('Overview', () => {
       ['dau_mau_ratio', /per day/, 'day'],
     ])('sees two days by the hour when the number has hours: %s', async (measure, name, per) => {
       const { words } = page(`/dashboard?from=2026-12-01&to=2026-12-13&per=day&measure=${measure}`)
-      const curve = await screen.findByRole('group', { name })
-      hold(curve.querySelector('svg')!, 890, 830)()
+      hold(await curveOf(name), LAST, LAST - 60)()
       expect(words()).toMatchObject({ from: '2026-12-12', to: '2026-12-13', per })
+    })
+  })
+
+  describe('when something goes wrong', () => {
+    const LEAVING: Break = {
+      kind: 'people',
+      group: { plan: 'Team' },
+      from: '2026-11-15',
+      to: '2026-12-12',
+      came: { from: '2026-10-18', to: '2026-11-14' },
+      away: { from: '2026-11-29', to: '2026-12-12' },
+      people: 300,
+      gone: 260,
+      elsewhere: 0.11,
+      weeks: [
+        { from: '2026-11-08', people: 280 },
+        { from: '2026-11-15', people: 90 },
+      ],
+      sql: 'SELECT leaving',
+    }
+    const STEP: Break = {
+      kind: 'step',
+      start: 'Opened checkout',
+      end: 'Paid',
+      group: { country: 'FR' },
+      from: '2026-11-16',
+      to: '2026-12-12',
+      people: 1300,
+      times: 2500,
+      share: 0.42,
+      elsewhere: 0.9,
+      before: 0.94,
+      weeks: [
+        { from: '2026-11-08', share: 0.94, elsewhere: 0.9 },
+        { from: '2026-11-15', share: 0.42, elsewhere: 0.9 },
+      ],
+      sql: 'SELECT step',
+    }
+    const BROKEN = { '/api/breaks': { breaks: [STEP, LEAVING] } }
+    const USUAL = '7,520 people, 49% more than in the 13 weeks before'
+    const LED = 'In France, “Opened checkout” led to “Paid” 42% of the time, against 90% elsewhere'
+    // Or it came because the page gave up on the search.
+    const SOON = { timeout: 4000 }
+    const title = (name: string) => screen.findByRole('heading', { level: 1, name }, SOON)
+
+    it('says it first, then what happened', async () => {
+      page(AUTUMN, BROKEN)
+      await title(
+        'In France, “Opened checkout” led to “Paid” 42% of the time, against 90% elsewhere'
+      )
+      expect(screen.getByText(/^Between Nov 16 and Dec 12, 1,300 people did/)).toBeVisible()
+      expect(
+        screen.getByText(/with plan Team who came .* stopped coming, against 11% of the others/)
+      ).toBeVisible()
+      expect(await tabs()).toHaveLength(5)
+    })
+
+    it('leads to the people of each one', async () => {
+      const { user, path, words } = page(AUTUMN, BROKEN)
+      await user.click(
+        await screen.findByRole('button', { name: '260 of the 300 people: follow them' })
+      )
+      const { thread, ...scope } = words()
+      expect([path(), scope, JSON.parse(thread)]).toEqual([
+        '/thread',
+        { ...SCOPE, from: '2026-10-18', to: '2026-12-12' },
+        [
+          { from: '2026-11-29', to: '2026-12-12', not: true },
+          { from: '2026-10-18', to: '2026-11-14' },
+          { is: 'plan', value: 'Team' },
+        ],
+      ])
+    })
+
+    it('and the title to its own', async () => {
+      const { user, words } = page(`${AUTUMN}&f_device_type=mobile`, BROKEN)
+      await title(
+        'In France, “Opened checkout” led to “Paid” 42% of the time, against 90% elsewhere'
+      )
+      await user.click(screen.getByRole('button', { name: /^Follow these people/ }))
+      expect(words()).toEqual({
+        ...{ conn: 'one', from: '2026-11-16', to: '2026-12-12', per: 'day' },
+        f_device_type: 'mobile',
+        f_country: 'FR',
+        thread: '[{"did":"Opened checkout"}]',
+      })
+    })
+
+    it('has the SQL that found it, after the one of the page', async () => {
+      page(`${AUTUMN}&view=sql`, BROKEN)
+      const sql = (await screen.findByText(/leaving/)).closest('pre')!.textContent!
+      expect(sql.indexOf('habits')).toBeGreaterThan(-1)
+      expect(sql.indexOf('leaving')).toBeGreaterThan(sql.indexOf('habits'))
+    })
+
+    /** As if five seconds had gone by. */
+    const stopWaiting = (later: { mock: { calls: unknown[][] } }) =>
+      act(() => (later.mock.calls.filter(([, ms]) => ms === 5000).at(-1)![0] as () => void)())
+    const lastThirtyDays = async (user: ReturnType<typeof page>['user']) => {
+      await user.click(screen.getByRole('button', { name: /^Period/ }))
+      await user.click(screen.getByRole('button', { name: 'Last 30 days' }))
+    }
+
+    const NEVER = () => new Promise<never>(() => {})
+    const title1 = () => screen.getByRole('heading', { level: 1 })
+
+    it('lets the numbers come first: the warehouse can have a single question at a time', async () => {
+      let answer = (_: object) => {}
+      const slow = () => new Promise<object>((resolve) => (answer = resolve))
+      const { asked } = page(AUTUMN, {
+        ...BROKEN,
+        '/api/mission-control/metric': (asked) =>
+          asked.get('metric') === 'unique_users' ? slow() : { current: 1, previous: 1, sql: [] },
+      })
+      await waitFor(() => expect(asked('/api/mission-control/metric')).toHaveLength(5))
+      expect(asked('/api/breaks')).toEqual([])
+      answer({ current: 7520, previous: 5059, sql: [] })
+      expect(await title(LED)).toBeVisible()
+    })
+
+    it('and those of other days before their search', async () => {
+      const numbers = { current: 7520, previous: 5059, sql: [] }
+      const waiting: (() => void)[] = []
+      const { user, asked } = page(AUTUMN, {
+        ...BROKEN,
+        '/api/mission-control/metric': (asked) =>
+          asked.get('end_date')?.startsWith('2026-12-13')
+            ? numbers
+            : new Promise<object>((resolve) => waiting.push(() => resolve(numbers))),
+      })
+      await title(LED)
+      await lastThirtyDays(user)
+      await waitFor(() => expect(waiting).toHaveLength(5))
+      expect(asked('/api/breaks')).toHaveLength(1)
+      waiting.forEach((answer) => answer())
+      await waitFor(() => expect(asked('/api/breaks')).toHaveLength(2))
+    })
+
+    it('says it once, with the names that people know', async () => {
+      let answer = (_: object) => {}
+      const slow = () => new Promise<object>((resolve) => (answer = resolve))
+      const { asked } = page(AUTUMN, { ...BROKEN, '/api/pivot/options': slow })
+      await tabs()
+      await waitFor(() => expect(asked('/api/breaks')).toHaveLength(1))
+      expect(title1()).toHaveTextContent('Asking your warehouse')
+      answer({
+        dimensions: [{ value: 'country', label: 'Country' }],
+        measures: [],
+        numeric_dimensions: [],
+      })
+      expect(await title(LED)).toBeVisible()
+    })
+
+    it('does not wait for names that nobody can give', async () => {
+      page(AUTUMN, {
+        ...BROKEN,
+        '/api/pivot/options': () => Promise.reject(new Error('Too slow')),
+      })
+      expect(await title(LED.replace('In', 'With country'))).toBeVisible()
+    })
+
+    it('does not make the title wait for more than a few seconds', async () => {
+      let answer = (_: object) => {}
+      const slow = () => new Promise<object>((resolve) => (answer = resolve))
+      const later = vi.spyOn(globalThis, 'setTimeout')
+      page(AUTUMN, { '/api/breaks': slow })
+      await tabs()
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Asking your warehouse')
+      stopWaiting(later)
+      expect(await title(USUAL)).toBeVisible()
+      answer({ breaks: [LEAVING] })
+      await title('260 of the 300 people with plan Team stopped coming, against 11% of the others')
+    })
+
+    it('says nothing of the question before for more than a few seconds', async () => {
+      const later = vi.spyOn(globalThis, 'setTimeout')
+      const answer: Answer = (asked) =>
+        asked.get('end_date') === '2026-12-13' ? { breaks: [STEP, LEAVING] } : new Promise(() => {})
+      const { user } = page(AUTUMN, { '/api/breaks': answer })
+      expect(await title(LED)).not.toHaveClass('opacity-40')
+      await lastThirtyDays(user)
+      expect(screen.getByRole('heading', { level: 1 })).toHaveClass('opacity-40')
+      // These are other people now, for the keyboard too.
+      expect(screen.queryByRole('button', { name: /^Follow these people/ })).toBeNull()
+      const old = screen.getByRole('button', { name: /^260 of the 300/ })
+      expect(old.closest('[inert]')).not.toBeNull()
+      stopWaiting(later)
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^7,520 people/)
+      expect(screen.getByRole('heading', { level: 1 })).not.toHaveClass('opacity-40')
+      expect(screen.getByRole('button', { name: /^Follow these people/ })).toBeVisible()
+      // Its place closes slowly: nobody goes there meanwhile.
+      expect(screen.queryByRole('button', { name: /^260 of the 300/ })).toBeNull()
+      expect(old.closest('[inert]')).not.toBeNull()
+    })
+
+    it('does not keep the title pale when there was nothing to say', async () => {
+      const answer: Answer = (asked) =>
+        asked.get('end_date') === '2026-12-13' ? { breaks: [] } : new Promise(() => {})
+      const { user } = page(AUTUMN, { '/api/breaks': answer })
+      await title(USUAL)
+      await lastThirtyDays(user)
+      const now = await title('7,520 people, 49% more than in the 30 days before')
+      await waitFor(() => expect(now).not.toHaveClass('opacity-40'), SOON)
+    })
+
+    it('keeps the words of what is pale', async () => {
+      // On a page that ends today, it "leads" there.
+      const answer: Answer = (asked) =>
+        asked.get('end_date') === '2026-12-13'
+          ? { breaks: [{ ...STEP, to: '2026-12-22' }] }
+          : NEVER()
+      const { user } = page(AUTUMN, { '/api/breaks': answer })
+      await title(LED)
+      await lastThirtyDays(user)
+      expect(title1()).toHaveClass('opacity-40')
+      expect(title1()).toHaveTextContent(LED)
+    })
+
+    it('does not come back once it is gone', async () => {
+      let answer = () => Promise.reject<object>(new Error('Too many queries'))
+      const { user } = page(AUTUMN, {
+        '/api/breaks': (asked) =>
+          asked.get('end_date') === '2026-12-13' ? BROKEN['/api/breaks'] : answer(),
+      })
+      await title(LED)
+      await lastThirtyDays(user)
+      const now = '7,520 people, 49% more than in the 30 days before'
+      await title(now)
+      answer = NEVER
+      await user.click(await screen.findByRole('button', { name: 'Try again' }))
+      expect(title1()).toHaveTextContent(now)
+      expect(title1()).not.toHaveClass('opacity-40')
+      expect(screen.queryByRole('button', { name: /^260 of the 300/ })).toBeNull()
+    })
+
+    it('does not take back a title that is known, to look again', async () => {
+      let answer = () => Promise.reject<object>(new Error('Too many queries'))
+      const { user } = page(AUTUMN, { '/api/breaks': () => answer() })
+      await title(USUAL)
+      answer = NEVER
+      await user.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(title1()).toHaveTextContent(USUAL)
+    })
+
+    it('has something to say, or cannot say, never both', async () => {
+      let answer = () => Promise.resolve<object>(BROKEN['/api/breaks'])
+      page(AUTUMN, { '/api/breaks': () => answer() })
+      await title(LED)
+      answer = () => Promise.reject(new Error('Too many queries'))
+      act(() => {
+        focusManager.setFocused(false)
+        focusManager.setFocused(true)
+      })
+      await act(() => new Promise((then) => setTimeout(then, 50)))
+      expect(title1()).toHaveTextContent(LED)
+      expect(screen.queryByText(/could not look/)).toBeNull()
+      focusManager.setFocused(undefined)
+    })
+
+    it('does not keep pale the title of days when nothing happened', async () => {
+      const { user } = page(AUTUMN, {
+        '/api/breaks': (asked) =>
+          asked.get('end_date') === '2026-12-13' ? BROKEN['/api/breaks'] : NEVER(),
+        '/api/mission-control/metric': (asked) =>
+          asked.get('end_date')?.startsWith('2026-12-13')
+            ? { current: 7520, previous: 5059, sql: [] }
+            : { current: 0, previous: 5059, sql: [] },
+      })
+      await title(LED)
+      await lastThirtyDays(user)
+      const nothing = await screen.findByRole('heading', { level: 1, name: /^Nothing/ })
+      await waitFor(() => expect(nothing).not.toHaveClass('opacity-40'), SOON)
+    })
+
+    it('gives up on a question that nobody asks any more', async () => {
+      useAppStore.setState({ queryLog: [] })
+      const { user } = page(AUTUMN, { '/api/breaks': () => new Promise(() => {}) })
+      await tabs()
+      await lastThirtyDays(user)
+      const searches = () =>
+        useAppStore
+          .getState()
+          .queryLog.filter(({ cardName }) => cardName === 'What goes wrong')
+          .map(({ status }) => status)
+      await waitFor(() => expect(searches()).toEqual(['running', 'stopped']))
+    })
+
+    it('says that nobody can say, and looks again', async () => {
+      let isUp = false
+      const answer = () =>
+        isUp ? { breaks: [LEAVING] } : Promise.reject(new Error('Too many queries'))
+      const { user } = page(AUTUMN, { '/api/breaks': answer })
+      expect(await title(USUAL)).toBeVisible()
+      expect(screen.getByText(/could not look for what goes wrong/)).toBeVisible()
+      isUp = true
+      await user.click(screen.getByRole('button', { name: 'Try again' }))
+      await title('260 of the 300 people with plan Team stopped coming, against 11% of the others')
+      expect(screen.queryByText(/could not look/)).toBeNull()
+    })
+
+    it('only depends on the last day of the period', async () => {
+      const { user, asked, words } = page(`${AUTUMN}&f_device_type=mobile`, BROKEN)
+      await title(LED)
+      await user.click(screen.getByRole('button', { name: /^Period/ }))
+      fireEvent.change(screen.getByLabelText('First day'), { target: { value: '2026-12-01' } })
+      await user.click(screen.getByRole('button', { name: 'Show these days' }))
+      expect(words()).toMatchObject({ from: '2026-12-01', to: '2026-12-13' })
+      expect(await title(LED)).toBeVisible()
+      const searches = asked('/api/breaks').map((words) => JSON.stringify(words))
+      expect(new Set(searches).size).toBe(1)
+      expect(asked('/api/breaks')[0]).toEqual({
+        ...{ connection_id: 'one', end_date: '2026-12-13' },
+        filters: '{"device_type":"mobile"}',
+      })
+    })
+
+    it('looks for nothing about people who were picked', async () => {
+      const who = JSON.stringify([{ thread: [{ did: 'Paid' }] }])
+      const { asked } = page(`${AUTUMN}&who=${encodeURIComponent(who)}`, BROKEN)
+      expect(await title(USUAL)).toBeVisible()
+      expect(asked('/api/breaks')).toEqual([])
+    })
+
+    it('looks for nothing when the page is about a single event', async () => {
+      const { asked } = page(`${AUTUMN}&f_event_name=Paid`, BROKEN)
+      expect(await title(USUAL)).toBeVisible()
+      expect(asked('/api/breaks')).toEqual([])
     })
   })
 
