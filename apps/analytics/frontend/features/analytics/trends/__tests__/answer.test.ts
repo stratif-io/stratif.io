@@ -282,7 +282,7 @@ describe('people', () => {
     })
     expect([title, detail, apart]).toEqual([
       'Opened comes first, done by 90% of the people',
-      '100 people, 25% more than in the 4 weeks before. The biggest jump is the week of Sep 21: +20%.',
+      '100 people, 25% more than in the 4 weeks before.', // 12 more in a week can be chance
       true,
     ])
     expect(series.map(({ name, total }) => [name, total])).toEqual([

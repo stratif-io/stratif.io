@@ -9,7 +9,7 @@ Trends answers "Is this going up or down?".
 
 ![Trends: events per week, a curve for all of them, then a row of rings for each event](/screenshots/trends.webp)
 
-The answer says what comes first, then the total and how it changed since the period before. When something is unusual, it says that too, and the chart marks it in red: a value that goes far over its usual share for a while or, by week or longer, the biggest jump.
+The answer says what comes first, then the total and how it changed since the period before. When something is unusual, it says that too, and the chart marks it in red: a value that goes far over its usual share for a while or, by week or longer, the biggest jump. A few events more, that chance can bring, are not news.
 
 ## What you can count
 

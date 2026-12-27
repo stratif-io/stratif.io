@@ -106,9 +106,10 @@ export function trendOf(input: TrendInput) {
   const whole = [...names.keys()].slice(open.first ? 1 : 0, open.last ? -1 : undefined)
   const isRough = unit === 'hour' || unit === 'day' // the night, the weekend
   const isSplit = Boolean(split) && hasSizes && series.length > 0
-  const outlier = isSplit ? outlierOf({ series, all, whole }) : undefined
-  const jump = outlier || isRough ? undefined : jumpOf({ all, whole })
-  const moved = isSplit ? movedOf({ series, all, whole }) : undefined
+  const numbers = { series, all, whole, isCount: !measure.isLevel }
+  const outlier = isSplit ? outlierOf(numbers) : undefined
+  const jump = outlier || isRough ? undefined : jumpOf(numbers)
+  const moved = isSplit ? movedOf(numbers) : undefined
 
   const things = `of the ${measure.word}`
   const said = totalSaid(measure, total, input.before, period)
