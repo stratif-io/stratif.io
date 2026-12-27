@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { brief, changeOf, duration, signed, versus } from '../words'
+import { brief, changeOf, comingBack, duration, signed, versus } from '../words'
+
+describe('comingBack', () => {
+  it.each([
+    [undefined, ''],
+    ['signup', 'Here, to come back is to do “signup” again.'],
+    ['/demo|signup', 'Here, to come back is to see /demo or do “signup” again.'],
+    ['a|b|c', 'Here, to come back is to do one of these 3 events again.'],
+  ])('on a page about %s, says "%s"', (events, words) => {
+    expect(comingBack(events)).toBe(words)
+  })
+})
 
 describe('changeOf', () => {
   it.each([

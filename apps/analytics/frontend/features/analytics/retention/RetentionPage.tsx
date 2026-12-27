@@ -9,6 +9,7 @@ import { useScope } from '@/features/question/hooks/useScope'
 import { literal, useSqlWords } from '@/features/question/hooks/useSqlWords'
 import { daysWith } from '@/lib/people'
 import { bestUnit, clock } from '@/lib/period'
+import { comingBack } from '@/lib/words'
 import { PEOPLE } from '../trends/measures'
 import { behind } from './answer'
 import { useRetention } from './hooks/useRetention'
@@ -18,7 +19,7 @@ import { cohortUnit, cohortUnits, isLong, type Unit } from './units'
 const AROUND: Record<Unit, number> = { day: 7, week: 28, month: 91, quarter: 182, year: 365 }
 
 export function RetentionPage() {
-  const { unit: last, period, range } = useScope()
+  const { unit: last, period, range, filters } = useScope()
   const days = period?.days ?? null
   const units = cohortUnits(days)
   const unit = cohortUnit(last, days)
@@ -59,7 +60,7 @@ export function RetentionPage() {
         shown &&
         retention && {
           title: retention.title,
-          detail: retention.detail,
+          detail: [retention.detail, comingBack(filters.event_name)].join(' ').trim(),
           next: next(),
         }
       }

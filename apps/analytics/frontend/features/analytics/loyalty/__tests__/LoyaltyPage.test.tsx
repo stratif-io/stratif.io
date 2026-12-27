@@ -48,6 +48,13 @@ describe('Loyalty', () => {
     ])
   })
 
+  it('says what coming back is, when a single event counts', async () => {
+    page(`${AUTUMN}&f_event_name=signup`)
+    expect(
+      await screen.findByText(/^3 of 6 people, .* Here, to come back is to do “signup” again\./)
+    ).toBeVisible()
+  })
+
   it('leads from a number to its people', async () => {
     const { user, path, words } = page()
     await user.click(await button('2 to 6 days, gone: 1 person'))

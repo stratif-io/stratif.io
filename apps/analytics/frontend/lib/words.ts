@@ -31,6 +31,15 @@ export const verbOf = (event: string | undefined, said: keyof typeof SEEN) =>
 export const didEvent = (event: string) => `${verbOf(event, 'did')} ${eventName(event)}`
 export const doEvent = (event: string) => `${verbOf(event, 'do')} ${eventName(event)}`
 
+/** What it is to come back, on a page that only counts some events: "signup", "a|b". */
+export function comingBack(events?: string | null): string {
+  if (!events) return ''
+  const names = events.split('|')
+  const what =
+    names.length > 2 ? `do one of these ${names.length} events` : names.map(doEvent).join(' or ')
+  return `Here, to come back is to ${what} again.`
+}
+
 /** "events", "events and people", "events, people and visits". */
 export const listed = (words: string[]) =>
   words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words.join()

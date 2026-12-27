@@ -5,7 +5,9 @@ import { QuestionPage } from '@/features/question/components/QuestionPage'
 import { mainSql } from '@/features/question/hooks/useAnswer'
 import { useAsk } from '@/features/question/hooks/useAsk'
 import { useFollow } from '@/features/question/hooks/useFollow'
+import { useScope } from '@/features/question/hooks/useScope'
 import { useSqlWords } from '@/features/question/hooks/useSqlWords'
+import { comingBack } from '@/lib/words'
 import { stitchesOf } from './answer'
 import { LoyaltyTable } from './components/LoyaltyTable'
 import { useLoyalty } from './hooks/useLoyalty'
@@ -15,6 +17,7 @@ export function LoyaltyPage() {
   const { sew, sewIn } = useFollow()
   const ask = useAsk()
   const words = useSqlWords({})
+  const { filters } = useScope()
 
   const follow = (choice: CrowdChoice) => {
     if (!shown || !loyalty) return
@@ -30,7 +33,9 @@ export function LoyaltyPage() {
       answer={
         shown && {
           title: loyalty?.title ?? null,
-          detail: loyalty?.detail,
+          detail: loyalty
+            ? [loyalty.detail, comingBack(filters.event_name)].join(' ').trim()
+            : undefined,
           next: loyalty?.stages[1] && {
             label: 'Follow those who came back',
             onSelect: () => sew({ returned: true }),

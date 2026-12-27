@@ -46,6 +46,13 @@ describe('Retention', () => {
     ])
   })
 
+  it('says what coming back is, when a single event counts', async () => {
+    page(`${AUTUMN}&f_event_name=signup`)
+    expect(
+      await screen.findByText(/^Two weeks later, .* Here, to come back is to do “signup” again\./)
+    ).toBeVisible()
+  })
+
   it('takes a unit that people can read', async () => {
     const { user, asked } = page('/retention?from=2026-09-14&to=2026-12-13&per=day')
     await user.click(await word('Unit: week'))
