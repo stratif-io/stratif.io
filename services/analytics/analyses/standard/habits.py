@@ -2,7 +2,16 @@
 
 from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import Asked
-from services.analytics.analyses.words import Event, Unit, counted, did, people, percent
+from services.analytics.analyses.units import LONGEST
+from services.analytics.analyses.words import (
+    NEW_IDENTITY,
+    Event,
+    Unit,
+    counted,
+    did,
+    people,
+    percent,
+)
 
 MOST = 31  # columns: those who came more often are in the last one
 
@@ -49,16 +58,16 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
     if most > 1:
         once = percent(counts[0], everybody)
         title = f"{once} of the people {came} {on} one {unit} only"
+        regular = asked.db.get_power_user_threshold_days()
+        count = sum(n for times, n in people_by_times.items() if times >= regular)
+        who = f"{people(count)} of {everybody:,}" if count else "Nobody"
+        detail = f"{who} {came} {on} {counted(regular, unit)} or more."
     else:
         title = f"Nobody {came} {on} more than one {unit}"
-
-    regular = asked.db.get_power_user_threshold_days()
-    often = counted(regular, unit)
-    count = sum(n for times, n in people_by_times.items() if times >= regular)
-    who = f"{people(count)} of {everybody:,}" if count else "Nobody"
+        detail = NEW_IDENTITY if LONGEST[unit] > 7 else ""
     return Answer(
         title=title,
-        detail=f"{who} {came} {on} {often} or more.",
+        detail=detail,
         columns=[Column(f"{unit.capitalize()}s", "text"), Column("People")],
         rows=[
             [f"{times} or more" if times == MOST < most else str(times), count]

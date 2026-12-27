@@ -51,6 +51,8 @@ def named(event: str | None) -> str:
     return short if _is_page(event) else f"“{short}”"
 
 
+# Why nobody would be seen from one month to the next.
+NEW_IDENTITY = "Some tools, like Umami, give everybody a new identity each month."
 SEEN = {"did": "saw", "do": "see", "does": "sees"}
 
 

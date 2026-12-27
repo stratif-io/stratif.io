@@ -7,7 +7,7 @@ from statistics import median
 from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import Asked
 from services.analytics.analyses.units import LONGEST, day_of, is_over, said_unit
-from services.analytics.analyses.words import Unit, people
+from services.analytics.analyses.words import NEW_IDENTITY, Unit, people
 
 NOBODY = (0, 0, 0, 0)
 # What somebody can be in a unit: how SQL knows it, and what is said of them.
@@ -20,7 +20,6 @@ ARE = {
     "New": ("arrived = 1", "came for the first time {row}"),
     "Gone": ("here < just_before", "did not come {row} but did the {unit} before"),
 }
-NEW_IDENTITY = "Some tools, like Umami, give everybody a new identity each month."
 
 
 def steps(asked: Asked) -> str:

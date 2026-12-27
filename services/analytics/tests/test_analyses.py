@@ -196,6 +196,18 @@ def test_nobody_seen_again_may_come_from_the_tool(answer, unit, back, is_said):
     assert detail.endswith(NEW_IDENTITY) == is_said
 
 
+@pytest.mark.parametrize(
+    ("unit", "title", "detail"),
+    [
+        ("day", "Nobody came on more than one day", ""),
+        ("month", "Nobody came in more than one month", NEW_IDENTITY),
+    ],
+)
+def test_nobody_comes_twice(answer, unit, title, detail):
+    habits = answer("habits", [(1, 40)], unit=unit, event=None)
+    assert (habits.title, habits.detail) == (title, detail)
+
+
 def test_a_first_month_lost_nobody_yet(answer):
     lifecycle = answer("lifecycle", [("2026-01-01", 0, 0, 40, 0)], unit="month")
     assert lifecycle.detail == (
