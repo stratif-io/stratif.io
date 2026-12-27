@@ -1,5 +1,6 @@
 """Half an hour without anything ends a visit, on every engine."""
 
+import json
 from collections.abc import Iterator
 
 import pytest
@@ -62,3 +63,49 @@ def test_a_visit_counts_on_the_day_it_starts(ask, day, number):
     line = ask("mission-control/trend", start_date=f"2024-01-{day}", **question)
     assert alone["current"] == number
     assert sum(point["value"] for point in line["data"]) == number
+
+
+ALL_THE_TIME = {}
+THESE_DAYS = {"start_date": "2024-01-01", "end_date": "2024-01-03"}
+
+
+@pytest.mark.parametrize("days", [ALL_THE_TIME, THESE_DAYS])
+@pytest.mark.parametrize(
+    ("metric", "value"),
+    [
+        ("total_sessions", 2),
+        ("avg_events_per_session", 1),
+        ("avg_session_duration_sec", 0),
+    ],
+)
+def test_a_filter_only_leaves_the_visits_with_such_events(ask, days, metric, value):
+    """Two of her four visits have the event."""
+    only = json.dumps({"event_name": "event_1"})
+    answer = ask("mission-control/metric", metric=metric, filters=only, **days)
+    assert answer["current"] == value
+
+
+@pytest.fixture
+def anonymous(api, connection) -> Iterator[None]:
+    """One event of each moment does not say whose it is."""
+    url = f"/api/connections/{connection}/schema"
+    before = api.get(url).json()
+    query = """
+        SELECT CASE WHEN event_name <> 'event_0' THEN user_id END AS user_id,
+            event_name, timestamp, properties
+        FROM test_moments
+    """
+    assert api.put(url, json={**before, "events_query": query}).status_code == 200
+    yield
+    api.put(url, json=before)
+
+
+@pytest.mark.usefixtures("anonymous")
+@pytest.mark.parametrize("days", [ALL_THE_TIME, THESE_DAYS])
+def test_the_visits_of_nobody_count_with_a_filter_too(ask, days):
+    """As they do without a filter, whatever the period."""
+    only = json.dumps({"event_name": "event_0"})
+    question = {"metric": "total_sessions", "filters": only, **days}
+    assert ask("mission-control/metric", **question)["current"] == 4
+    line = ask("mission-control/trend", **question)
+    assert sum(point["value"] for point in line["data"]) == 4

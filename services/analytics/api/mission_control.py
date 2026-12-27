@@ -118,14 +118,7 @@ def _fetch_single_metric(
         events_prefilter_params.extend(filter_params)
         events_prefilter_sql = "WHERE " + " AND ".join(events_prefilter_where)
 
-        sess_where: list[str] = ["ds.start_time >= ?", "ds.start_time <= ?"]
-        sess_params: list = list(events_prefilter_params) + [ps, pe]
-        if filter_clauses:
-            sess_where.append(
-                f"ds.user_id IN (SELECT DISTINCT user_id FROM events {ev_where_sql})"
-            )
-            sess_params.extend(ev_params)
-        sess_where_sql = "WHERE " + " AND ".join(sess_where)
+        sess_params: list = [*events_prefilter_params, ps, pe]
 
         if metric == "total_sessions":
             agg = "COUNT(*)"
@@ -136,7 +129,8 @@ def _fetch_single_metric(
 
         sql = f"""
             WITH {session_ctes(timeout, dialect, events_prefilter=events_prefilter_sql)}
-            SELECT {agg} FROM derived_sessions ds {sess_where_sql}
+            SELECT {agg} FROM derived_sessions ds
+            WHERE ds.start_time >= ? AND ds.start_time <= ?
             """
         rows = db.execute(sql, sess_params)
         return (round(rows[0][0] or 0.0, 2) if rows else 0.0), interpolate_sql(
@@ -349,11 +343,8 @@ def _fetch_single_metric_all_time(
             agg = "AVG(ds.duration_sec)"
         else:
             agg = "AVG(ds.event_count)"
-        if ev_where_sql:
-            sess_where_sql = f"WHERE ds.user_id IN (SELECT DISTINCT user_id FROM events {ev_where_sql})"
-        else:
-            sess_where_sql = ""
-        sql = f"WITH {session_ctes(timeout, dialect)} SELECT {agg} FROM derived_sessions ds {sess_where_sql}"
+        sessions = session_ctes(timeout, dialect, events_prefilter=ev_where_sql)
+        sql = f"WITH {sessions} SELECT {agg} FROM derived_sessions ds"
         rows = db.execute(sql, filter_params)
         return (round(rows[0][0] or 0.0, 2) if rows else 0.0), interpolate_sql(
             sql, filter_params
@@ -664,14 +655,10 @@ def _trend_query(
         # A session that is already open at the start does not start in the period.
         since = db.moment(period.start - timedelta(minutes=timeout))
         params = [since, end, *filter_params, start, end]
-        who = ""
-        if filter_clauses:
-            who = f"AND ds.user_id IN (SELECT DISTINCT user_id FROM events {between})"
-            params += in_period
         figures = f"""
             SELECT {unit}, {figure} AS {metric}
             FROM derived_sessions ds
-            WHERE ds.start_time >= ? AND ds.start_time <= ? {who}
+            WHERE ds.start_time >= ? AND ds.start_time <= ?
             GROUP BY {unit}
             ORDER BY 1
             """
