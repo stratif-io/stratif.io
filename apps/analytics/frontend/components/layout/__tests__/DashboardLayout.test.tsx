@@ -45,7 +45,7 @@ describe('the menu', () => {
     open()
     await screen.findByRole('link', { name: 'Habits' })
     expect(sections()).toEqual([
-      'AudienceSources, People',
+      'AudienceSources, Engagement, People',
       'BehaviorTrendsPathsHours',
       'ConversionFunnel',
       'RetentionCohorts, Loyalty, Habits, Lifecycle',
@@ -227,7 +227,7 @@ describe('the menu of a phone', () => {
     const { menu } = await openMenu()
     await menu.findByRole('link', { name: 'Habits' })
     const [audience] = menu.getAllByRole('group')
-    expect(audience).toHaveTextContent('AudienceSourcesPeople')
+    expect(audience).toHaveTextContent('AudienceSourcesEngagementPeople')
   })
 
   it('is over the page until another one is chosen', async () => {

@@ -1,6 +1,7 @@
 import "./index.css";
 
 export { cn } from "./lib/utils";
+export { deal } from "./lib/beads";
 export { copyText } from "./lib/copy-text";
 export { randomId } from "./lib/random-id";
 
@@ -139,6 +140,11 @@ export {
   type ThreadPart,
 } from "./components/figures/Thread";
 export { Columns } from "./components/figures/Columns";
+export {
+  Beads,
+  type BeadsPack,
+  type BeadsProps,
+} from "./components/figures/Beads";
 export { Clock } from "./components/figures/Clock";
 export { Bars } from "./components/figures/Bars";
 export { Hill, type HillPoint } from "./components/figures/Hill";

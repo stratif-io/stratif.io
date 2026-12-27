@@ -247,6 +247,99 @@ def test_a_share_in_words(part, whole, said):
 UTC = "The hours are those of the warehouse, most often UTC."
 
 
+GROUPS = [
+    # A value, its people, those who did a single thing and those who came back.
+    ("google", 500, 200, 40),
+    ("newsletter", 100, 30, 40),
+    (None, 400, 170, 40),
+]
+
+
+@pytest.fixture
+def engagement(answer):
+    """What it says of these groups: ``engagement(GROUPS)``."""
+
+    def engagement(groups: list[tuple], by: str = "utm_source"):
+        totals = [sum(one[at] for one in groups) for at in (1, 2, 3)]
+        rows = [(*one, len(groups), *totals) for one in groups]
+        return answer("engagement", rows, by=by)
+
+    return engagement
+
+
+def test_the_group_that_sets_itself_apart(engagement):
+    said = engagement(GROUPS)
+    assert said.title == (
+        "40% of people with utm source newsletter came back on another day, "
+        "against 9% of the others"
+    )
+    assert said.detail == (
+        "Out of 1,000 people, 400 did a single thing and 120 came back on another day."
+    )
+
+
+def test_nobody_is_a_word(engagement):
+    assert engagement([("Free", 1_200, 0, 1_050)], by="plan").detail == (
+        "Out of 1,200 people, none did a single thing and 1,050 came back on another day."
+    )
+
+
+def test_a_group_can_also_do_less_than_the_others(engagement):
+    versions = [("5.2", 200, 180, 5), ("5.1", 400, 160, 10), ("5.0", 400, 160, 10)]
+    assert engagement(versions, by="app_version").title == (
+        "10% of people with app version 5.2 did more than one thing, "
+        "against 60% of the others"
+    )
+
+
+def test_nobody_may_know_who_sets_themselves_apart(engagement):
+    groups = [("google", 400, 230, 20), (None, 300, 30, 15), ("bing", 300, 180, 15)]
+    assert engagement(groups).title == (
+        "90% of people with no known utm source did more than one thing, "
+        "against 41% of the others"
+    )
+
+
+def test_of_two_groups_the_one_that_does_more_is_told(engagement):
+    groups = [("Home", 700, 490, 35), ("Sign up", 300, 30, 180)]
+    assert engagement(groups, by="event_name").title == (
+        "60% of people who start with “Sign up” came back on another day, "
+        "against 5% of the others"
+    )
+
+
+@pytest.mark.parametrize(
+    ("google", "newsletter"),
+    [
+        pytest.param((45, 40, 2), (15, 0, 15), id="too few people"),
+        pytest.param((1_000, 570, 50), (40, 0, 40), id="too few of the people"),
+        pytest.param((1_000, 570, 50), (9_000, 4_500, 450), id="only a bit more"),
+        pytest.param((1_000, 570, 50), (15_000, 8_550, 450), id="hardly ever, both"),
+        pytest.param((1_000, 570, 50), (60, 27, 5), id="chance can do it"),
+    ],
+)
+def test_groups_that_do_about_as_much(engagement, google, newsletter):
+    said = engagement([("google", *google), ("newsletter", *newsletter)])
+    assert said.title == "People do about as much whatever their utm source"
+
+
+@pytest.mark.parametrize(
+    ("value", "title"),
+    [
+        (None, "The first event of people has no plan"),
+        ("Free", "Everybody has the same plan: Free"),
+    ],
+)
+def test_a_single_group_is_no_answer(engagement, value, title):
+    assert engagement([(value, 500, 100, 20)], by="plan").title == title
+
+
+def test_the_small_groups_are_counted_together(answer):
+    said = answer("engagement", [("google", 60, 30, 6, 3, 80, 40, 8)], by="utm_source")
+    assert said.has_rest
+    assert said.rows[-1] == ["2 others", 20, 10, 8, 2, 0.5, 0.1]
+
+
 @pytest.fixture
 def hours(answer):
     return lambda rows, event=None: answer("hours", rows, event=event)

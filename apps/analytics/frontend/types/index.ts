@@ -316,7 +316,7 @@ export interface Analysis {
   /** The words that can change are between braces. */
   question: string
   words: Record<string, AnalysisWord>
-  figure: 'columns' | 'layers' | 'ranks' | 'clock'
+  figure: 'columns' | 'layers' | 'ranks' | 'clock' | 'beads'
   /** What the figure counts. */
   counts: string
   /** What is said of the people behind the numbers of a column, by its name. */

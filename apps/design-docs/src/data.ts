@@ -2,6 +2,7 @@
 import type { ComponentProps } from "react";
 import type {
   Bars,
+  BeadsPack,
   Clock,
   Cohort,
   Crowd,
@@ -85,6 +86,46 @@ export const HOURS: ComponentProps<typeof Clock>["days"] = WEEK.map(
     values: awake.map((_, hour) => size * awake[(hour + 24 - later) % 24]),
   }),
 );
+
+/** What people did: a single thing, more of them, or something again on another day. */
+export const DID = [
+  "did a single thing",
+  "did more on one day",
+  "came back on another day",
+];
+
+/** The same people, put together in three ways. */
+export const ENGAGEMENT: Record<string, BeadsPack[]> = {
+  Everybody: DID.map((name, i) => ({
+    name,
+    counts: [1050, 720, 230].map((count, kind) => (kind === i ? count : 0)),
+    onSelect: () => {},
+  })),
+  Source: [
+    ["google", "logos/google", 520, 300, 60],
+    ["newsletter", "mail", 130, 240, 130],
+    ["no source", "nothing", 240, 70, 10],
+    ["github", "logos/github", 160, 110, 30],
+  ].map(packOf),
+  Country: [
+    ["France", "flags/fr", 480, 330, 110],
+    ["Germany", "flags/de", 240, 160, 50],
+    ["Spain", "flags/es", 130, 90, 30],
+    ["Italy", "flags/it", 90, 70, 20],
+    ["Belgium", "flags/be", 60, 40, 10],
+    ["Austria", "flags/at", 30, 10, 10],
+    ["Portugal", "flags/pt", 20, 20, 0],
+  ].map(packOf),
+};
+
+function packOf([name, icon, ...counts]: (string | number)[]): BeadsPack {
+  return {
+    name: String(name),
+    icon: icon as BeadsPack["icon"],
+    counts: counts.map(Number),
+    onSelect: () => {},
+  };
+}
 
 /** A number that takes the people behind it. */
 export const follow = (text: string): Told => ({ text, onSelect: () => {} });

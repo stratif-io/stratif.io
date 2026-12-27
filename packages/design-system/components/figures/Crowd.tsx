@@ -7,7 +7,7 @@ import {
   type CrowdCount,
   type CrowdPerson,
 } from "../../lib/crowd";
-import { count } from "../../lib/format";
+import { count, inPeople } from "../../lib/format";
 import { useBox } from "../../lib/use-box";
 import { usePlayer } from "../../lib/use-player";
 import { cn } from "../../lib/utils";
@@ -50,9 +50,6 @@ export interface CrowdProps {
 
 const NARROW = 600;
 const REACH = 14; // pixels, from the pointer to a dot
-
-const inPeople = (number: number) =>
-  number === 1 ? "1 person" : `${count(number)} people`;
 
 /** An estimate has no more digits than what is known. */
 function near(value: number) {

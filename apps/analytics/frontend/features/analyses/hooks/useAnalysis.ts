@@ -44,7 +44,7 @@ export function useAnalysis(analysis: Analysis, chosen: URLSearchParams) {
       return {
         ...answer,
         unit,
-        by: by ? propertyNamed(words[by], properties) : undefined,
+        by: by && words[by],
         asked: {
           ...(Object.keys(words).length && { words }),
           ...(has('unit') && unit !== 'day' && { unit }),
@@ -54,6 +54,9 @@ export function useAnalysis(analysis: Analysis, chosen: URLSearchParams) {
     },
     search ? null : { ...asked, filters }
   )
+  const { by: named, ...answer } = query.data ?? {}
+  // An address can name a property before we know what it is.
+  const property = named ? propertyNamed(named, properties) : undefined
   const isAnswer = query.data?.columns !== undefined
   return {
     words,
@@ -63,6 +66,6 @@ export function useAnalysis(analysis: Analysis, chosen: URLSearchParams) {
     query: search ?? query,
     sql: query.data?.sql,
     isEmpty: query.data !== undefined && !isAnswer,
-    shown: isAnswer ? (query.data as Shown) : undefined,
+    shown: isAnswer ? ({ ...answer, by: property } as Shown) : undefined,
   }
 }

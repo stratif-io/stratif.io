@@ -1,4 +1,4 @@
-import { Bars, Clock, Columns, Layers, tone, toneAt } from '@stratif-io/design-system'
+import { Bars, Beads, Clock, Columns, Layers, tone, toneAt } from '@stratif-io/design-system'
 import { useScope } from '@/features/question/hooks/useScope'
 import { useZoom } from '@/features/question/hooks/useZoom'
 import { bucketNames, openEnds } from '@/lib/buckets'
@@ -6,6 +6,7 @@ import { clock } from '@/lib/period'
 import { often } from '@/lib/words'
 import type { Analysis, AnalysisValue } from '@/types'
 import { subjectsOf, written, type Shown } from '../answer'
+import { beadsOf } from '../beads'
 import type { Doors } from '../hooks/useDoors'
 
 interface Props {
@@ -17,9 +18,13 @@ interface Props {
 /** The rows of an answer, drawn the way its analysis asks for. */
 export function AnalysisFigure({ analysis, shown, doors }: Props) {
   if (!shown.rows.length) return null
-  const Figure = { columns: AsColumns, layers: AsLayers, ranks: AsRanks, clock: AsClock }[
-    analysis.figure
-  ]
+  const Figure = {
+    columns: AsColumns,
+    layers: AsLayers,
+    ranks: AsRanks,
+    clock: AsClock,
+    beads: AsBeads,
+  }[analysis.figure]
   return <Figure analysis={analysis} shown={shown} doors={doors} />
 }
 
@@ -104,3 +109,5 @@ function AsClock({ shown, doors }: Props) {
     />
   )
 }
+
+const AsBeads = ({ shown, doors }: Props) => <Beads {...beadsOf(shown, doors)} />

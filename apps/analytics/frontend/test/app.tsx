@@ -31,7 +31,7 @@ const EVENTS = [
   { event_name: 'Upgraded plan', count_events: 20, unique_users: 20 },
 ]
 
-/** Four of the analyses that the server knows, one of each figure. */
+/** Five of the analyses that the server knows, one of each figure. */
 const ANALYSES: Analysis[] = [
   {
     id: 'habits',
@@ -68,6 +68,20 @@ const ANALYSES: Analysis[] = [
     figure: 'ranks',
     counts: 'people',
     people: { 'New people': 'first came {row}', 'Then did it': 'first came {row} and did {event}' },
+  },
+  {
+    id: 'engagement',
+    section: 'Audience',
+    name: 'Engagement',
+    icon: 'M3 3h18',
+    question: 'Do people do more than one thing, and come back, by {by}',
+    words: { by: { kind: 'property', categories: ['marketing', 'geography', 'device'] } },
+    figure: 'beads',
+    counts: 'people',
+    people: {
+      People: 'first came {row}',
+      'Did a single thing': 'first came {row} and did a single thing',
+    },
   },
   {
     id: 'hours',

@@ -50,6 +50,24 @@ const SOURCES = {
   ],
   sql: 'SELECT place',
 }
+const ENGAGEMENT = {
+  title: '30% of people with country FR came back on another day, against 5% of the others',
+  detail: '',
+  columns: [
+    { name: 'country', kind: 'text' },
+    { name: 'People', kind: 'number' },
+    { name: 'Did a single thing', kind: 'number' },
+    { name: 'Came back on another day', kind: 'number' },
+    { name: 'Share who came back', kind: 'percent' },
+  ],
+  rows: [
+    ['FR', 500, 350, 150, 0.3],
+    [null, 400, 380, 20, 0.05],
+    ['12 others', 100, 95, 5, 0.05],
+  ],
+  has_rest: true,
+  sql: 'SELECT did',
+}
 /** Two people in five days at nine, and 41 every Monday at ten. */
 const HOURS = {
   title: '10:00 is the busiest hour',
@@ -77,6 +95,7 @@ const page = (path: string, answers: Record<string, Answer> = {}) =>
       '/api/analyses/lifecycle': LIFECYCLE,
       '/api/analyses/sources': SOURCES,
       '/api/analyses/hours': HOURS,
+      '/api/analyses/engagement': ENGAGEMENT,
       ...answers,
     }
   )
@@ -162,6 +181,12 @@ describe('the page of an analysis', () => {
     ).toBeVisible()
   })
 
+  it('says where people are instead of the name of their property', async () => {
+    page('engagement?by=country')
+    const title = '30% of people in France came back on another day, against 5% of the others'
+    expect(await screen.findByRole('heading', { name: title })).toBeVisible()
+  })
+
   it('names the browsers in the same way, the longest first', async () => {
     const answer = {
       ...SOURCES,
@@ -201,6 +226,31 @@ describe('the page of an analysis', () => {
 it.each(['chart', 'table'])('shows the flag of a country in a %s', async (view) => {
   page(`sources?view=${view}`)
   expect(iconsIn(await screen.findByRole('row', { name: /France/ }))).toEqual(['fr'])
+})
+
+describe('the beads of an analysis', () => {
+  withBox(900, 460)
+
+  it('are a pack for each row, and a colour for each thing that they did', async () => {
+    page('engagement?by=country')
+    const said = '50 of 100 people, 35 did a single thing, 15 came back on another day'
+    expect(await screen.findByRole('button', { name: `France: ${said}` })).toBeVisible()
+    expect(screen.getByRole('button', { name: /^no country: 40 of 100 people/ })).toBeVisible()
+    expect(screen.getByRole('img', { name: /^others: 10 of 100 people/ })).toBeVisible()
+    expect(screen.getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
+      '83 did a single thing',
+      '17 came back on another day',
+    ])
+  })
+
+  it('open the people of a pack', async () => {
+    const { user, path, words } = page('engagement?by=country')
+    await user.click(await screen.findByRole('button', { name: /^France/ }))
+    expect([path(), JSON.parse(words().thread)]).toEqual([
+      '/thread',
+      [{ analysis: 'engagement', count: 'People', row: 'FR', words: { by: 'country' } }],
+    ])
+  })
 })
 
 describe('the clock of an analysis', () => {

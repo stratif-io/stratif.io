@@ -4,6 +4,7 @@ import { bucketNames } from '@/lib/buckets'
 import { valueName, withArticle, type Property } from '@/lib/conditions'
 import { iconOf } from '@/lib/icons'
 import { daysIn, daysWith } from '@/lib/people'
+import { having } from '@/lib/thread'
 import type {
   Analysis,
   AnalysisAnswer,
@@ -41,10 +42,16 @@ export function subjectsOf({
 /** A sentence of the server, which knows the countries and the browsers by their codes. */
 export function said(sentence: string, { rows, by }: Shown): string {
   if (!by) return sentence
-  const codes = rows
-    .map(([value]) => String(value))
-    .filter((value) => value && valueName(by, value) !== value)
+  const values = rows
+    .map(([value]) => value)
+    .filter((value): value is string => Boolean(value))
     .sort((a, b) => b.length - a.length) // "edge-chromium" is not "edge"
+  // "with country FR" is "in France".
+  const being = (value: string) => `with ${by.name.replace(/_/g, ' ')} ${value}`
+  const told = values.find((value) => sentence.includes(being(value)))
+  if (told) return sentence.replace(being(told), () => having(by, told))
+
+  const codes = values.filter((value) => valueName(by, value) !== value)
   if (codes.length === 0) return sentence
   return sentence.replace(new RegExp(`\\b(${codes.join('|')})\\b`, 'g'), (code) =>
     withArticle(valueName(by, code))

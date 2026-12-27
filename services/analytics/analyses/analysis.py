@@ -61,7 +61,9 @@ class Analysis:
     #   ranks:   a line for each row, with a bar for its first count. When the second one
     #            is of the same kind, the first is what to compare it with
     #   clock:   a row for each hour of the day, and a clock for each count
-    figure: Literal["columns", "layers", "ranks", "clock"]
+    #   beads:   a pack of people for each row, as if everybody was a hundred. The next
+    #            counts are the parts of the first one: each of them has its colour
+    figure: Literal["columns", "layers", "ranks", "clock", "beads"]
     words: dict[str, Word] = field(default_factory=dict)
     # Who is behind the numbers of a column, by its name: they open a thread.
     people: dict[str, People] = field(default_factory=dict)

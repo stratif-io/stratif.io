@@ -3,6 +3,10 @@
 export const count = (value: number) =>
   Math.round(value).toLocaleString("en-US");
 
+/** "1 person", "2,014 people". */
+export const inPeople = (number: number) =>
+  number === 1 ? "1 person" : `${count(number)} people`;
+
 /** How many on an average day: "41", "2.4". Under ten, one decimal says more. */
 export function average(value: number) {
   if (value >= 9.95) return count(value);

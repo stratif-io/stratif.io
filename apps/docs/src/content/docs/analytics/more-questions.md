@@ -1,9 +1,9 @@
 ---
-title: Sources, hours, delays, habits, lifecycle and signals
-description: Where new people come from, at what time they come, how long they take, how often they come, who leaves, and what goes with a purchase. Six analyses computed on your own data warehouse.
+title: Sources, engagement, hours, delays, habits, lifecycle and signals
+description: Where new people come from, how much they do, at what time they come, how long they take, how often they come, who leaves, and what goes with a purchase. Seven analyses computed on your own data warehouse.
 ---
 
-Six more questions, each with its page in the menu: Sources in the section **Audience**, Hours in **Behavior**, Delays and Signals in **Conversion**, Habits and Lifecycle in **Retention**. They work as the others do: click a word to change it, then read the answer, its table or its SQL.
+Seven more questions, each with its page in the menu: Engagement and Sources in the section **Audience**, Hours in **Behavior**, Delays and Signals in **Conversion**, Habits and Lifecycle in **Retention**. They work as the others do: click a word to change it, then read the answer, its table or its SQL.
 
 Every number opens the [thread](/analytics/thread/) of its people: those who came from one place and then bought, those who came last week and not this one. There, you see what makes them different, and what they did next.
 
@@ -17,6 +17,18 @@ Every number opens the [thread](/analytics/thread/) of its people: those who cam
 - **direct or unknown** is everybody whose browser did not say where they came from. They typed the address, or used a bookmark, or a link in an app or an email. Robots are there too.
 - The light bar is how many they are. The dark one is how many of them then did the event, before the end of the period.
 - When the people of one place do it more than the others, and chance does not explain it, the answer names this place.
+
+## Engagement
+
+> Do people do more than one thing, and come back, by **source** between **Sep 1 and Nov 30**, on **all platforms**, with **any app version**?
+
+![Engagement: a hundred beads for a hundred people, in packs by where they come from. 8% of people from TikTok came back on another day, against 67% of the others](/screenshots/engagement.webp)
+
+- It draws your people as if they were a hundred. The number under each pack is how many of them it has: here, 34 come from TikTok.
+- **Grey** did a single thing in the period, **teal** did more, all on one day, and **gold** came back on another day.
+- The answer names those who do much more than the others, or much less, when chance cannot explain it. They are at least 5% of the people.
+- As for the sources, **source** can be any property of your events, and people are in the pack of their first event of the period.
+- A condition, such as **in Germany**, chooses the people. Then all that they did in the period counts, and not only the events that have this country: many tools only write where somebody comes from on the first event of a visit.
 
 ## Hours
 

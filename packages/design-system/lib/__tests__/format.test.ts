@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { average, percent } from "../format";
+import { average, inPeople, percent } from "../format";
+
+it("knows one person from several", () => {
+  expect([1, 2014, 0].map(inPeople)).toEqual([
+    "1 person",
+    "2,014 people",
+    "0 people",
+  ]);
+});
 
 describe("average", () => {
   it("has a decimal when it is small, and says when there is hardly anybody", () => {

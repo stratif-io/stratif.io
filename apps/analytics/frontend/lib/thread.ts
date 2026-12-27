@@ -118,7 +118,7 @@ function did(event: string, not = false, isNamed = false): string {
 }
 
 /** What an event had: "in Iceland", "from github.com", "with plan Team". */
-function having(property: Property, value: string | null): string {
+export function having(property: Property, value: string | null): string {
   const { category, label } = property
   if (value === null)
     return `${category === 'marketing' ? 'directly or from an unknown' : 'with no known'} ${label}`

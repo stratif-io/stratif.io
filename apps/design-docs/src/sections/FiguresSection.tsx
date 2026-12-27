@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Bars,
+  Beads,
   Button,
   Cohorts,
   Clock,
@@ -40,6 +41,8 @@ import {
   CROWD,
   DATES,
   DAYS,
+  DID,
+  ENGAGEMENT,
   EVENTS,
   HOURS,
   LIFECYCLE,
@@ -155,6 +158,25 @@ function RingsDemo() {
         onStretch={() => {}}
         className="h-[480px]"
       />
+    </div>
+  );
+}
+
+function BeadsDemo() {
+  const [by, setBy] = useState("Everybody");
+  return (
+    <div className="grid w-full max-w-5xl gap-6">
+      <Segmented
+        label="Split"
+        options={Object.keys(ENGAGEMENT).map((name) => ({
+          value: name,
+          label: name,
+        }))}
+        value={by}
+        onChange={setBy}
+        className="justify-self-start"
+      />
+      <Beads kinds={DID} packs={ENGAGEMENT[by]} />
     </div>
   );
 }
@@ -332,6 +354,10 @@ export function FiguresSection() {
             onSelect={() => {}}
           />
         </div>
+      </ComponentRow>
+
+      <ComponentRow label="Beads, for everybody as if they were a hundred. When the split changes, the same people go from a pack to another">
+        <BeadsDemo />
       </ComponentRow>
 
       <ComponentRow label="Bars. A number can take the people behind it">
