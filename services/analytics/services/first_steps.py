@@ -75,7 +75,8 @@ def way_through(rows: list[tuple]) -> list[str]:
     def way(events: list[str]) -> list[str]:
         once = [event for event in events if each[event] < ONCE] or events[:1]
         steps = [max(once, key=lambda event: people[event, event])] if once else []
-        for event in events:
+        # Again and again: an order is rare among visitors, not among those with a cart.
+        for event in events * STEPS:
             if event in steps:
                 continue
             place = sum(comes_first(step, event) for step in steps)

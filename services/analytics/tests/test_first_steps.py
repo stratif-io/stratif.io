@@ -56,6 +56,13 @@ def test_what_failed_is_a_step_when_there_is_nothing_else():
     assert way_through(seen(events, before)) == ["upload", "upload failed"]
 
 
+def test_an_order_is_a_step_even_when_few_visitors_buy():
+    """Three visitors in a hundred, but a third of those who fill a cart."""
+    events = {"visit": (10_000, 15_000), "cart": (900, 1300), "order": (300, 330)}
+    before = {("visit", "cart"): 900, ("cart", "order"): 300, ("visit", "order"): 300}
+    assert way_through(seen(events, before)) == ["visit", "cart", "order"]
+
+
 def test_two_events_that_nobody_does_one_after_the_other_make_no_way():
     events = {"open": (500, 5000), "close": (400, 400)}
     assert way_through(seen(events, {})) == []
