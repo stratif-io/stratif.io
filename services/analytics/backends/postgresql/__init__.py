@@ -85,11 +85,14 @@ class PostgreSQLBackend:
 
     def is_connection_error(self, exc: Exception) -> bool:
         try:
-            import psycopg2
-
-            return isinstance(exc, (psycopg2.OperationalError, psycopg2.InterfaceError))
+            from psycopg2 import InterfaceError, OperationalError
+            from psycopg2.extensions import QueryCanceledError
         except ImportError:
             return False
+        # That one is the time limit of the server: it still answers.
+        return isinstance(exc, (OperationalError, InterfaceError)) and not isinstance(
+            exc, QueryCanceledError
+        )
 
     def get_table_columns(self, conn: Any, table_expr: str) -> frozenset[str]:
         try:

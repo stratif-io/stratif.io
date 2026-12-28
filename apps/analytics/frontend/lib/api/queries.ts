@@ -40,6 +40,9 @@ const headers: HeadersInit = {
   'Content-Type': 'application/json',
 }
 
+/** The warehouse is not there, and says why: no other question will have an answer. */
+export class NoWarehouse extends Error {}
+
 async function fetchApi<T>(
   endpoint: string,
   options?: RequestInit,
@@ -69,8 +72,9 @@ async function fetchApi<T>(
   if (!response.ok) logFailure()
 
   if (response.status === 503) {
-    const body = await response.json().catch(() => ({}))
-    throw new Error(body.detail ?? 'Connection lost — please retry.')
+    const { detail } = await response.json().catch(() => ({}))
+    // Without its reason, it is what stands in front of our server that answers.
+    throw detail ? new NoWarehouse(detail) : new Error('stratif.io could not reach its server.')
   }
 
   if (!response.ok) {

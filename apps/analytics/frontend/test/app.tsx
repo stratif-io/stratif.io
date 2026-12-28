@@ -160,7 +160,8 @@ export function openAt(address: string, page: ReactNode, answers: Record<string,
         init?.signal?.addEventListener('abort', () => stop(init.signal!.reason))
       })
       const given = typeof answer === 'function' ? answer(asked, sent) : answer
-      return Response.json(await Promise.race([given, stopped]))
+      const said = await Promise.race([given, stopped])
+      return said instanceof Response ? said : Response.json(said)
     })
   )
 

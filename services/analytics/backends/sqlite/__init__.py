@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import sqlite3 as _sqlite3
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -48,9 +49,12 @@ class SQLiteBackend:
 
     def open(self, credentials: BaseModel, read_only: bool = True) -> Any:
         creds = SQLiteCredentials.model_validate(credentials.model_dump())
-        conn = _sqlite3.connect(creds.file_path, check_same_thread=False)
-        if read_only:
-            conn.execute("PRAGMA query_only = ON")
+        if not read_only:
+            return _sqlite3.connect(creds.file_path, check_same_thread=False)
+        # Without a mode, it makes an empty file at an address where there is none.
+        file = f"{Path(creds.file_path).absolute().as_uri()}?mode=rw"
+        conn = _sqlite3.connect(file, uri=True, check_same_thread=False)
+        conn.execute("PRAGMA query_only = ON")
         return conn
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:

@@ -26,12 +26,24 @@ log = structlog.get_logger(__name__)
 SAID = 300  # letters of what a warehouse answers: some repeat the whole query
 
 
+def _words_of(error: Exception) -> str:
+    """The first ones: then comes the line of a query that nobody has in front of them."""
+    words = re.split(r"\n\s*\n|\n\s*LINE \d", str(error).strip(), maxsplit=1)[0]
+    return textwrap.shorten(words, SAID, placeholder="…") or type(error).__name__
+
+
 def refused(error: Exception) -> HTTPException:
     """What a page says when the warehouse does not run its query: its own words."""
-    # Then comes the line of a query that nobody has in front of them.
-    words = re.split(r"\n\s*\n|\n\s*LINE \d", str(error).strip(), maxsplit=1)[0]
-    said = textwrap.shorten(words, SAID, placeholder="…")
-    return HTTPException(400, f"Your warehouse did not run this query: {said}")
+    said = f"Your warehouse did not run this query: {_words_of(error)}"
+    return HTTPException(400, said)
+
+
+def not_there(error: Exception) -> HTTPException:
+    """The same when nobody can run it: a server is off, a file or a password changed.
+
+    The interface leads to the settings of the connection when it reads a 503.
+    """
+    return HTTPException(503, _words_of(error))
 
 
 class AnalyticsDatabase:
@@ -108,25 +120,31 @@ class AnalyticsDatabase:
         try:
             return self._backend.execute(self._conn, query, params)
         except Exception as exc:
-            if self._pooled and self._backend.is_connection_error(exc):
-                log.warning(
-                    "stale_pooled_connection", pool_key=self._pool_key, error=str(exc)
-                )
-                if self._pool_factory and self._pool_key is not None:
-                    # Evict the dead connection and retry once with a fresh one.
-                    _pool_evict(self._pool_key, self._conn)
-                    self._conn, _ = _pool_get(self._pool_key, self._pool_factory)
-                    try:
-                        return self._backend.execute(self._conn, query, params)
-                    except Exception as retry_exc:
-                        raise HTTPException(
-                            status_code=503, detail="Connection lost — please retry."
-                        ) from retry_exc
-                raise HTTPException(
-                    status_code=503, detail="Connection lost — please retry."
-                ) from exc
-            log.error("query_refused", error=str(exc))
-            raise refused(exc) from exc
+            if not (self._is_lost(exc) and self._pool_factory and self._pool_key):
+                raise self._why(exc) from exc
+            log.warning(
+                "stale_pooled_connection", pool_key=self._pool_key, error=str(exc)
+            )
+            # The connection died, maybe not the warehouse: a fresh one asks once more.
+            _pool_evict(self._pool_key, self._conn)
+            try:
+                self._conn, _ = _pool_get(self._pool_key, self._pool_factory)
+            except Exception as closed:
+                raise not_there(closed) from closed
+            try:
+                return self._backend.execute(self._conn, query, params)
+            except Exception as again:
+                raise self._why(again) from again
+
+    def _is_lost(self, error: Exception) -> bool:
+        return self._pooled and self._backend.is_connection_error(error)
+
+    def _why(self, error: Exception) -> HTTPException:
+        """What to answer when a query did not run."""
+        if self._is_lost(error):
+            return not_there(error)
+        log.error("query_refused", error=str(error))
+        return refused(error)
 
     def columns(self) -> list[str]:
         """The names that a query on ``events`` can read."""
@@ -565,12 +583,8 @@ async def open_analytics_db(
         try:
             conn, kept = _pool_get(pool_key, factory) if pool_key else (factory(), {})
         except Exception as exc:
-            if backend.is_connection_error(exc):
-                raise HTTPException(
-                    status_code=503,
-                    detail=f"Could not connect to database: {exc}",
-                ) from exc
-            raise
+            log.warning("warehouse_not_there", error=str(exc), exc_info=True)
+            raise not_there(exc) from exc
 
         # Asked once per connection: it is one more round trip to the warehouse.
         if _get_col_types and source not in kept:

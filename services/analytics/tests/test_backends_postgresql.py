@@ -103,6 +103,12 @@ class TestPostgreSQLExecution:
     def test_is_connection_error_false_for_generic(self, backend):
         assert backend.is_connection_error(ValueError("nope")) is False
 
+    def test_a_query_that_the_server_stops_is_not_a_lost_connection(self, backend):
+        from psycopg2.extensions import QueryCanceledError
+
+        stopped = QueryCanceledError("canceling statement due to statement timeout")
+        assert backend.is_connection_error(stopped) is False
+
     def test_get_table_columns_returns_frozenset(self, backend):
         conn, cursor = _make_conn(description=[("user_id",), ("ts",)])
         cols = backend.get_table_columns(conn, '"events"')

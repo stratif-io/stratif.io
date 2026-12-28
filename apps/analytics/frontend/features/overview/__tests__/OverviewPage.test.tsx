@@ -225,8 +225,10 @@ describe('Overview', () => {
         throw new Error('timeout expired')
       }
       page(AUTUMN, { ...LATE, '/api/connections/one/test': refuse })
-      const said = 'Your warehouse does not answer: timeout expired'
-      expect(await screen.findByText(said)).toBeVisible()
+      expect(
+        await screen.findByRole('heading', { name: 'Your warehouse does not answer' })
+      ).toBeVisible()
+      expect(screen.getByText('timeout expired')).toBeVisible()
       expect(screen.queryByText(/shorter period/)).not.toBeInTheDocument()
     })
   })

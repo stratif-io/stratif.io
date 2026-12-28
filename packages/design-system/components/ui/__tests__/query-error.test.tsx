@@ -6,7 +6,7 @@ describe("QueryError", () => {
   it("says first that there is no answer", () => {
     render(<QueryError error={new Error("Boom")} />);
     expect(
-      screen.getByRole("heading", { name: "This question has no answer yet" }),
+      screen.getByRole("heading", { name: "This question has no answer" }),
     ).toBeInTheDocument();
   });
 
@@ -48,6 +48,13 @@ describe("QueryError", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /try again/i }));
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("leads to what repairs it", () => {
+    const next = { label: "Check the connection", onSelect: vi.fn() };
+    render(<QueryError error={new Error("Boom")} next={next} />);
+    fireEvent.click(screen.getByRole("button", { name: next.label }));
+    expect(next.onSelect).toHaveBeenCalledOnce();
   });
 
   it("returns null when no error is provided", () => {

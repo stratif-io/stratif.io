@@ -8,6 +8,8 @@ interface QueryErrorProps {
   title?: string;
   className?: string;
   onRetry?: () => void;
+  /** Where to repair it. */
+  next?: { label: string; onSelect: () => void };
   /** The limit set on the connection, to name it when it was reached. */
   timeoutSeconds?: number;
 }
@@ -24,9 +26,10 @@ function reason(error: unknown, timeoutSeconds?: number) {
 /** In place of a figure that could not be drawn. */
 export function QueryError({
   error,
-  title = "This question has no answer yet",
+  title = "This question has no answer",
   className,
   onRetry,
+  next,
   timeoutSeconds,
 }: QueryErrorProps) {
   if (!error) return null;
@@ -39,15 +42,19 @@ export function QueryError({
       <p className="max-w-[72ch] whitespace-pre-wrap break-words text-muted-foreground">
         {reason(error, timeoutSeconds)}
       </p>
-      {onRetry && (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={onRetry}
-          className="mt-2"
-        >
-          Try again
-        </Button>
+      {(onRetry || next) && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {onRetry && (
+            <Button variant="secondary" size="sm" onClick={onRetry}>
+              Try again
+            </Button>
+          )}
+          {next && (
+            <Button variant="secondary" size="sm" onClick={next.onSelect}>
+              {next.label}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

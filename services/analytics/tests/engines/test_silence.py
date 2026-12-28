@@ -1,7 +1,9 @@
-"""A warehouse that accepts the connection, then says nothing."""
+"""A warehouse that is not there, or that accepts the connection, then says nothing."""
 
 import socket
+from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 import pytest
 
@@ -24,16 +26,47 @@ def silent_server(threads):
         yield server
 
 
+def at(port: int) -> dict:
+    who = {"database": "d", "user": "u", "password": "p"}
+    return {"host": "127.0.0.1", "port": port, **who}
+
+
+@contextmanager
+def connection_to(api, db_type: str, credentials: dict) -> Generator[str]:
+    made = {"name": "silent", "db_type": db_type, "credentials": credentials}
+    id = api.post("/api/connections/", json=made).json()["id"]
+    yield id
+    api.delete(f"/api/connections/{id}")
+
+
 @pytest.fixture()
 def silent_connection(api, silent_server):
-    where = {"host": "127.0.0.1", "port": silent_server.getsockname()[1]}
-    body = {"database": "d", "user": "u", "password": "p", **where}
-    created = api.post(
-        "/api/connections/",
-        json={"name": "silent", "db_type": "postgresql", "credentials": body},
-    )
-    yield created.json()["id"]
-    api.delete(f"/api/connections/{created.json()['id']}")
+    credentials = at(silent_server.getsockname()[1])
+    with connection_to(api, "postgresql", credentials) as id:
+        yield id
+
+
+@pytest.mark.parametrize(
+    ("db_type", "credentials", "reason"),
+    [
+        ("duckdb", {"file_path": "/nowhere/a.duckdb"}, "database does not exist"),
+        ("sqlite", {"file_path": "/nowhere/a.db"}, "unable to open database file"),
+        ("postgresql", at(port=1), "Connection refused"),
+        ("clickhouse", {**at(port=1), "secure": False}, "Connection refused"),
+    ],
+)
+def test_a_page_says_why_its_warehouse_is_not_there(api, db_type, credentials, reason):
+    with connection_to(api, db_type, credentials) as id:
+        answer = api.get("/api/events/top", params={"connection_id": id})
+    assert (answer.status_code, reason in answer.text) == (503, True), answer.text
+
+
+def test_a_file_that_moved_is_not_an_empty_database(api, tmp_path):
+    """SQLite makes one, at an address where there is no file."""
+    moved = tmp_path / "a.db"
+    with connection_to(api, "sqlite", {"file_path": str(moved)}) as id:
+        answer = api.get("/api/events/top", params={"connection_id": id})
+    assert (answer.status_code, moved.exists()) == (503, False), answer.text
 
 
 @pytest.mark.parametrize(
