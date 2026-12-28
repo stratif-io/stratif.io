@@ -112,6 +112,11 @@ describe('split by something', () => {
     ])
   })
 
+  it('have nothing to compare when there is only one', () => {
+    const { title, detail } = byPlan({ Team: [250, 250, 250, 250] }, { before: 800 })
+    expect([title, detail]).toEqual(['1,000 events, 25% more than in the 4 weeks before', ''])
+  })
+
   it('say who comes first', () => {
     const { title } = byPlan({ Team: [46], Free: [30], Trial: [24] })
     expect(title).toBe('Team comes first, with 46% of the events')
@@ -177,11 +182,17 @@ describe('split by something', () => {
 
   it('call a country by its name', () => {
     const country: Property = { name: 'country', label: 'country', category: 'geography' }
-    const title = (total: number) =>
-      trend({ split: country, parts: weeks('GB', [45], 'country'), total }).title
-    expect([title(100), title(45)]).toEqual([
+    const title = (...others: number[]) =>
+      trend({
+        split: country,
+        parts: [
+          ...weeks('GB', [45], 'country'),
+          ...others.flatMap((events, i) => weeks(['FR', 'DE', 'ES'][i], [events], 'country')),
+        ],
+      }).title
+    expect([title(20, 20, 15), title(5)]).toEqual([
       'The United Kingdom comes first, with 45% of the events',
-      'Mostly the United Kingdom: 100% of the events',
+      'Mostly the United Kingdom: 90% of the events',
     ])
   })
 
@@ -343,10 +354,16 @@ describe('a number', () => {
     const { title, detail, hasSizes } = trend({
       measure: AVERAGE,
       split: EVENT,
-      parts: weeks('Paid', [40, 44.4], 'event_name', 'avg_price'),
+      parts: [
+        ...weeks('Paid', [40, 44.4], 'event_name', 'avg_price'),
+        ...weeks('Refunded', [12, 12], 'event_name', 'avg_price'),
+      ],
       whole: weeks('', [40, 44.4], 'nothing', 'avg_price'),
       total: 42.1,
-      totals: [{ event_name: 'Paid', avg_price: 42.1 }],
+      totals: [
+        { event_name: 'Paid', avg_price: 42.1 },
+        { event_name: 'Refunded', avg_price: 12 },
+      ],
       before: 40,
     })
     expect([title, detail, hasSizes]).toEqual([

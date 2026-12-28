@@ -2,7 +2,7 @@ import { count, percent, type CurvesProps } from '@stratif-io/design-system'
 import { bucketAfter, bucketNames, bucketOf } from '@/lib/buckets'
 import { mean, sum } from '@/lib/numbers'
 import { daysIn } from '@/lib/people'
-import { people } from '@/lib/words'
+import { capital, people } from '@/lib/words'
 import type { RetentionCohort, Stitch } from '@/types'
 import { isLong, type Unit } from './units'
 
@@ -179,8 +179,8 @@ const later = (units: number, unit: Unit) =>
 function say(rows: Arrival[], unit: Unit): Said {
   const first = share(rows, 1)
   const all: Pick<Said, 'heading' | 'sets'> = {
-    heading: `Everybody, ${unit} after ${unit}`,
-    sets: rows.length ? [{ name: 'everybody', kind: 'since', shares: curveOf(rows) }] : [],
+    heading: `${capital(unit)} after ${unit}`,
+    sets: rows.length ? [{ name: 'all of them', kind: 'since', shares: curveOf(rows) }] : [],
   }
   if (first === null)
     return {
@@ -202,7 +202,7 @@ function say(rows: Arrival[], unit: Unit): Said {
     title: `${percent(first)} of people come back the ${unit} after they arrive`,
     detail:
       last > 1
-        ? `${later(last, unit)}, ${percent(share(rows, last)!)} of them are still here.`
+        ? `${later(last, unit)}, ${percent(share(rows, last)!)} of them are here again.`
         : undefined,
   }
 }

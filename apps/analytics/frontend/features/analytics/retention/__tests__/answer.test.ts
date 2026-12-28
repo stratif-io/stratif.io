@@ -197,10 +197,10 @@ describe('retentionOf', () => {
   it('counts everybody together when nothing changes', () => {
     expect(retentionOf(weeks(4, [60, 45, 35, 30]), 'week')).toMatchObject({
       title: '60% of people come back the week after they arrive',
-      detail: 'Four weeks later, 30% of them are still here.',
+      detail: 'Four weeks later, 30% of them are here again.',
       since: undefined,
       turn: -1,
-      sets: [{ name: 'everybody', kind: 'since', shares: [0.6, 0.45, 0.35, 0.3] }],
+      sets: [{ name: 'all of them', kind: 'since', shares: [0.6, 0.45, 0.35, 0.3] }],
     })
   })
 
@@ -224,7 +224,7 @@ describe('retentionOf', () => {
 
   it('stops at the last week that somebody has lived', () => {
     expect(retentionOf(weeks(3, [60, 45]), 'week')).toMatchObject({
-      detail: 'Two weeks later, 45% of them are still here.',
+      detail: 'Two weeks later, 45% of them are here again.',
       rows: [{ shares: [0.6, 0.45] }, {}, {}],
     })
   })
@@ -235,6 +235,10 @@ describe('retentionOf', () => {
       detail: 'The week after they arrived is not over yet.',
       example: undefined,
     })
+  })
+
+  it('is about these people, whoever they are', () => {
+    expect(retentionOf(weeks(4, [60, 45, 35, 30]), 'week').heading).toBe('Week after week')
   })
 
   it('says that nobody comes back, and that a tool can be the reason', () => {

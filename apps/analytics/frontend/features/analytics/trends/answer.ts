@@ -116,7 +116,8 @@ export function trendOf(input: TrendInput) {
     .slice(open.first ? 1 : 0, open.last ? -1 : undefined)
     .filter((i) => all[i] !== null)
   const isRough = unit === 'hour' || unit === 'day' // the night, the weekend
-  const isSplit = Boolean(split) && hasSizes && series.length > 0
+  const isCompared = Boolean(split) && series.length > 1
+  const isSplit = isCompared && hasSizes
   const numbers = {
     series: series.map(({ name, values }) => ({ name, values: numbersIn(values) })),
     all: sizes,
@@ -129,7 +130,7 @@ export function trendOf(input: TrendInput) {
 
   const things = `of the ${measure.word}`
   const said = totalSaid(measure, total, input.before, period)
-  const first = split && series[0]
+  const first = isCompared && series[0]
   return {
     names,
     labels,

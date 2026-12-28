@@ -189,6 +189,17 @@ describe('a chapter of the story', () => {
     )
   })
 
+  it('does not say twice that they all came on the same day', () => {
+    const today = { from: '2026-12-27', to: '2026-12-27', people: 51 }
+    const first: StoryMoment = { ...today, kind: 'now', is_record: false }
+    const day = { ...today, is_record: false }
+    expect(told({ ...first, day }).slice(1)).toEqual(['[51 people] in one day.', ''])
+    expect(told({ ...first, from: '2026-12-26', people: 80, day }).slice(1)).toEqual([
+      '[80 people] in 2 days.',
+      '[51 of them] came today.',
+    ])
+  })
+
   it('says from where to where a climb goes', () => {
     const week = (from: string, to: string, people: number) => ({ from, to, people })
     const climb: StoryMoment = {

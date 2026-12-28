@@ -196,6 +196,7 @@ function addTo(moment: StoryMoment, about: About, line?: ThreadLine): Piece[] {
     ]
   }
   const { day } = moment
+  if (day && day.people === moment.people) return [] // they all came on this day: it is said
   if (day) return cameOn(day, day.is_record ? ', still the busiest day' : '', about)
   const looks = line?.looks.filter(({ property }) => property) ?? []
   const [best] = looks.sort((a, b) => b.lead - a.lead)
