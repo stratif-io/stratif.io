@@ -368,6 +368,16 @@ class TestOpenAnalyticsDbIdentityFieldFilters:
         base.update(overrides)
         return base
 
+    async def test_a_property_has_the_category_of_its_name_until_somebody_chooses(self):
+        """As the interface shows it."""
+        known = [
+            {"name": "referrer", "path": "referrer", "category": None},
+            {"name": "channel", "path": "channel", "category": "other"},
+        ]
+        db = await self._open_db(self._default_schema(custom_properties=known), [])
+        kinds = [one["category"] for one in db.get_custom_properties()]
+        assert kinds == ["marketing", "other"]
+
     async def test_first_name_identity_field_included_in_filter_exprs(self):
         schema = self._default_schema(first_name_field="first_name")
         db = await self._open_db(

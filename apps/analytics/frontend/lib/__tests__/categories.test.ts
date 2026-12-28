@@ -17,6 +17,14 @@ describe('categoryOf', () => {
     ])
   })
 
+  it('does not see a source in a resource', () => {
+    expect(['source', 'utmSource', 'resource_type'].map((value) => categoryOf({ value }))).toEqual([
+      'marketing',
+      'marketing',
+      'other',
+    ])
+  })
+
   it('is the one that was chosen, when there is one', () => {
     expect(categoryOf({ value: 'country', category: 'marketing' })).toBe('marketing')
   })

@@ -14,9 +14,9 @@ from services.analytics.services.analytics_db import (
     AnalyticsDatabase,
     source_of_events,
 )
+from services.analytics.services.categories import infer_category
 
 from .models import CustomProperty, FilterField, SchemaConfigBody
-from .schema_detect import infer_category
 from .warehouse import WarehouseDep, explained
 
 router = APIRouter()

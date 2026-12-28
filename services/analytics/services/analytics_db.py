@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from services.analytics.backends.base import DatabaseBackend
 from services.analytics.config import settings
+from services.analytics.services.categories import infer_category
 from services.analytics.services.pool import _pool_evict, _pool_get
 from services.analytics.services.validators import parse_date, to_sql_datetime
 
@@ -452,7 +453,7 @@ async def open_analytics_db(
                 "name": p.name,
                 "path": p.path,
                 "type": p.type,
-                "category": p.category,
+                "category": p.category or infer_category(p.name),
             }
             for p in sorted(schema_config.custom_properties, key=lambda x: x.sort_order)
         ]
