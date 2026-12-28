@@ -5,6 +5,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "./tooltip";
+import { takeNext } from "../../lib/arrows";
 import { cn } from "../../lib/utils";
 
 export interface SegmentedOption {
@@ -36,6 +37,7 @@ export function Segmented({
       <div
         role="radiogroup"
         aria-label={label}
+        onKeyDown={takeNext}
         className={cn(
           "inline-flex items-center rounded-[9px] bg-muted p-[3px]",
           className,

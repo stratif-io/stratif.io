@@ -46,6 +46,13 @@ it("is one stop for the keyboard, and goes round with the arrows", async () => {
   expect(document.body).toHaveFocus();
 });
 
+it("leaves the other arrows to the page, and the shortcuts to the browser", async () => {
+  render(<Figures />);
+  await userEvent.tab();
+  await userEvent.keyboard("{ArrowDown}{Meta>}{ArrowLeft}{/Meta}");
+  expect(tab(/People/)).toHaveFocus();
+});
+
 it("says what it counts", async () => {
   render(<Figures />);
   await userEvent.hover(tab(/Events/));

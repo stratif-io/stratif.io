@@ -37,6 +37,33 @@ describe("Segmented", () => {
     expect(onChange).toHaveBeenCalledWith("viral");
   });
 
+  it.each([
+    ["{ArrowRight}", "viral"],
+    ["{ArrowDown}", "viral"],
+    ["{ArrowLeft}", "weak"],
+    ["{ArrowRight}{ArrowRight}", "weak"],
+  ])("goes to another option with the arrows: %s", async (keys, value) => {
+    const onChange = vi.fn();
+    render(<Segmented options={options} value="strong" onChange={onChange} />);
+    screen.getByRole("radio", { name: "strong" }).focus();
+    await userEvent.keyboard(keys);
+    expect(onChange).toHaveBeenLastCalledWith(value);
+    expect(screen.getByRole("radio", { name: value })).toHaveFocus();
+  });
+
+  it.each(["Meta", "Alt", "Control"])(
+    "leaves %s and an arrow to the browser, which goes back",
+    async (key) => {
+      const onChange = vi.fn();
+      render(
+        <Segmented options={options} value="strong" onChange={onChange} />,
+      );
+      screen.getByRole("radio", { name: "strong" }).focus();
+      await userEvent.keyboard(`{${key}>}{ArrowLeft}{/${key}}`);
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
+
   it("default option (not selected) has ring-1 class", () => {
     render(
       <Segmented

@@ -1,11 +1,5 @@
-import {
-  Children,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { takeNext } from "../../lib/arrows";
 import { count, percent } from "../../lib/format";
 import { AIM, HOLE, SEWN } from "../../lib/sew";
 import { staysStill } from "../../lib/use-tween";
@@ -226,21 +220,11 @@ function Looks({
   look,
   onLook,
 }: Pick<ThreadLineProps, "looks" | "look" | "onLook">) {
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const tabs = [...event.currentTarget.querySelectorAll("button")];
-    const at = tabs.indexOf(event.target as HTMLButtonElement);
-    const next = tabs[(at + step + tabs.length) % tabs.length];
-    next.focus();
-    next.click();
-  };
   return (
     <div
       role="tablist"
       aria-label="Look at these people"
-      onKeyDown={onKeyDown}
+      onKeyDown={takeNext}
       // What follows goes to the line with them.
       className="contents"
     >
