@@ -1,5 +1,6 @@
 import { count, percent } from '@stratif-io/design-system'
 import { differenceInCalendarDays, parseISO } from 'date-fns'
+import { wordsOf } from '@/features/analytics/funnel/steps'
 import { labelled, propertyNamed, saidValues } from '@/lib/conditions'
 import { daysOf, type About } from '@/lib/thread'
 import { capital, counted, didEvent, eventName, listed, people } from '@/lib/words'
@@ -88,26 +89,48 @@ export function saysOf(one: Break, about: About): (string | { text: string })[] 
   return [{ text: who }, `${says}.`]
 }
 
-/** The thread of these people: its days, its conditions with those of the page, its stitches. */
-export function wayTo(one: Break): {
+/** Another page about a break: its days, and its conditions with those of the page. */
+interface Way {
   days: Days
   filters: Record<string, string>
-  thread: Stitch[]
-} {
+}
+
+/** For a condition, "a|b" is one of two values. */
+const isCut = ([, value]: [string, string]) => value.includes('|')
+const conditions = (has: [string, string][]) => Object.fromEntries(has.filter((one) => !isCut(one)))
+
+/** The thread of these people, and its stitches. */
+export function wayTo(one: Break): Way & { thread: Stitch[] } {
   const has = Object.entries(one.group)
   if (one.kind === 'step') {
-    // For a condition, "a|b" is one of two values.
-    const isCut = ([, value]: [string, string]) => value.includes('|')
     const whole = has.filter(isCut).map(([is, value]) => ({ is, value, event: one.start }))
     return {
       days: { from: one.from, to: one.to },
-      filters: Object.fromEntries(has.filter((one) => !isCut(one))),
+      filters: conditions(has),
       thread: [{ did: one.start }, ...whole],
     }
   }
   const { came, away } = one
   const are = has.map(([is, value]): Stitch => ({ is, value }))
-  // A period only keeps the events of its days: what these people no longer do comes before.
-  const thread = [{ ...away, not: true as const }, came, ...are]
-  return { days: { from: came.from, to: away.to }, filters: {}, thread }
+  const days = { from: came.from, to: away.to }
+  return { days, filters: {}, thread: [came, ...are, { ...away, not: true }] }
+}
+
+/**
+ * The funnel where this step is, with those who stop there next to the others. The last property
+ * tells them apart, and the others have the first ones too: people with other versions, on Android.
+ */
+export function proofOf({ group, start, end, from, to }: BrokenStep): Way & {
+  words: Record<string, string | null>
+} {
+  const has = Object.entries(group)
+  const split = has.find(isCut) ?? has[has.length - 1]
+  return {
+    days: { from, to },
+    filters: conditions(has.filter((one) => one !== split)),
+    words: {
+      ...wordsOf([{ name: start }, { name: end }]),
+      ...(split && { by: split[0], group: split[1] }),
+    },
+  }
 }

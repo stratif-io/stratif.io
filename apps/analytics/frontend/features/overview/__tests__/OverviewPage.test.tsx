@@ -326,25 +326,35 @@ describe('Overview', () => {
         '/thread',
         { ...SCOPE, from: '2026-10-18', to: '2026-12-12' },
         [
-          { from: '2026-11-29', to: '2026-12-12', not: true },
           { from: '2026-10-18', to: '2026-11-14' },
           { is: 'plan', value: 'Team' },
+          { from: '2026-11-29', to: '2026-12-12', not: true },
         ],
       ])
     })
 
-    it('and the title to its own', async () => {
-      const { user, words } = page(`${AUTUMN}&f_device_type=mobile`, BROKEN)
+    it('and the title to the funnel, where they are next to the others', async () => {
+      const { user, path, words } = page(`${AUTUMN}&f_device_type=mobile`, BROKEN)
       await title(
         'In France, “Opened checkout” led to “Paid” 42% of the time, against 90% elsewhere'
       )
+      await user.click(screen.getByRole('button', { name: /^See how many people stop there/ }))
+      expect([path(), words()]).toEqual([
+        '/funnel',
+        {
+          ...{ conn: 'one', from: '2026-11-16', to: '2026-12-12', per: 'day' },
+          ...{ events: 'Opened checkout,Paid', by: 'country', group: 'FR' },
+          f_device_type: 'mobile',
+        },
+      ])
+    })
+
+    it('but to the people themselves when they no longer come', async () => {
+      const { user, path, words } = page(AUTUMN, { '/api/breaks': { breaks: [LEAVING] } })
+      await title('260 of the 300 people with plan Team stopped coming, against 11% of the others')
       await user.click(screen.getByRole('button', { name: /^Follow these people/ }))
-      expect(words()).toEqual({
-        ...{ conn: 'one', from: '2026-11-16', to: '2026-12-12', per: 'day' },
-        f_device_type: 'mobile',
-        f_country: 'FR',
-        thread: '[{"did":"Opened checkout"}]',
-      })
+      expect(path()).toBe('/thread')
+      expect(JSON.parse(words().thread)).toHaveLength(3)
     })
 
     it('has the SQL that found it, after the one of the page', async () => {

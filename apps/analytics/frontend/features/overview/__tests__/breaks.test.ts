@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Break, BrokenStep, PeopleLeaving } from '@/types'
-import { detailOf, saysOf, titleOf, wayTo } from '../breaks'
+import { detailOf, proofOf, saysOf, titleOf, wayTo } from '../breaks'
 
 const about = {
   properties: [
@@ -133,6 +133,31 @@ describe('a step that people no longer end', () => {
       { is: 'platform', value: 'Android | Google Play', event: 'Opened checkout' },
     ])
   })
+
+  it('has its proof in the funnel, next to the others', () => {
+    const days = { from: '2026-11-16', to: '2026-12-26' }
+    const words = { events: 'Opened checkout,Paid', optional: null }
+    expect(proofOf(STEP)).toEqual({
+      days,
+      filters: {},
+      words: { ...words, by: 'platform', group: 'Android' },
+    })
+    // The others are on Android too: all those who have 5.2 may be.
+    expect(proofOf(step({ group: { platform: 'Android', app_version: '5.2' } }))).toEqual({
+      days,
+      filters: { platform: 'Android' },
+      words: { ...words, by: 'app_version', group: '5.2' },
+    })
+    expect(proofOf(step({ group: {}, elsewhere: null }))).toEqual({ days, filters: {}, words })
+  })
+
+  it('where a value is not cut in two either', () => {
+    const { words, filters } = proofOf(
+      step({ group: { country: 'FR', platform: 'Android | Google Play' } })
+    )
+    expect(words).toMatchObject({ by: 'platform', group: 'Android | Google Play' })
+    expect(filters).toEqual({ country: 'FR' })
+  })
 })
 
 describe('people who no longer come', () => {
@@ -195,9 +220,9 @@ describe('people who no longer come', () => {
       days: { from: '2026-10-18', to: '2026-12-26' },
       filters: {},
       thread: [
-        { from: '2026-12-13', to: '2026-12-26', not: true },
         { from: '2026-10-18', to: '2026-11-14' },
         { is: 'plan', value: 'Team' },
+        { from: '2026-12-13', to: '2026-12-26', not: true },
       ],
     })
   })

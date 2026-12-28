@@ -118,14 +118,16 @@ def test_it_finds_the_people_who_no_longer_come(ask):
 
 
 def test_they_are_the_people_of_a_thread(ask):
-    """A click on them opens it, and it has to say the same number."""
+    """A click on them opens it, and it has to say the same numbers."""
     _, people = ask("breaks")["breaks"]
-    thread = [
-        {**people["away"], "not": True},
-        people["came"],
-        {"is": "customer_name", "value": COMPANY},
+    were = [people["came"], {"is": "customer_name", "value": COMPANY}]
+    gone = [*were, {**people["away"], "not": True}]
+    assert [
+        ask("thread", thread=json.dumps(one))["people"] for one in (were, gone)
+    ] == [
+        people["people"],
+        people["gone"],
     ]
-    assert ask("thread", thread=json.dumps(thread))["people"] == people["gone"]
 
 
 @pytest.mark.parametrize(

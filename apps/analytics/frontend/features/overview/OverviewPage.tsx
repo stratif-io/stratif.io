@@ -54,7 +54,7 @@ export function OverviewPage() {
   const drawn = useCurve(open)
 
   const { period, filters } = useScope()
-  const goTo = useWayTo()
+  const wayTo = useWayTo()
   const { breaks, about, old, isExpected, ...search } = useBreaks(
     Boolean(people.figure) && !isPlaceholderData
   )
@@ -76,7 +76,11 @@ export function OverviewPage() {
               title: titleOf(first, about),
               detail: detailOf(first, about),
               // With other conditions, they are other people.
-              next: old ? undefined : { label: 'Follow these people', onSelect: () => goTo(first) },
+              next: old
+                ? undefined
+                : first.kind === 'step'
+                  ? { label: 'See how many people stop there', onSelect: () => wayTo.funnel(first) }
+                  : { label: 'Follow these people', onSelect: () => wayTo.people(first) },
             }
           : {
               ...overviewOf(

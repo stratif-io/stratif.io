@@ -18,7 +18,7 @@ interface Props {
  * They come after the rest of the page, or go away: their place opens and closes.
  */
 export function Breaks({ breaks, about, old }: Props) {
-  const goTo = useWayTo()
+  const wayTo = useWayTo()
   const isOpen = breaks.length > 0
   const [shown, setShown] = useState(breaks)
   if (isOpen && breaks !== shown) setShown(breaks)
@@ -50,7 +50,9 @@ export function Breaks({ breaks, about, old }: Props) {
               <FallOf one={one} about={about} className="h-[88px]" />
               <Habit
                 says={saysOf(one, about).map((piece) =>
-                  typeof piece === 'string' ? piece : { ...piece, onSelect: () => goTo(one) }
+                  typeof piece === 'string'
+                    ? piece
+                    : { ...piece, onSelect: () => wayTo.people(one) }
                 )}
               />
             </div>

@@ -22,7 +22,9 @@ Each chart shows the last weeks, in red since the day it started. The page looks
 | **A step that breaks** | An event that usually follows another one within a day, and that now follows it much less often, for everybody or only for some people                            |
 | **People who leave**   | People of the same customer, country or platform. Many of those who came in one month have not come once in the last three weeks, much more often than the others |
 
-It reads the 26 weeks that end with the period, and tells three things at most: first the steps, then the people who leave, each time the worst first. What is over is not told, nor what chance can explain. **Follow these people**, or the underlined number, opens the [thread](/analytics/thread/) of those it touches.
+It reads the 26 weeks that end with the period, and tells three things at most: first the steps, then the people who leave, each time the worst first. What is over is not told, nor what chance can explain. **Follow these people**, for those who leave, or an underlined number, opens the [thread](/analytics/thread/) of those it touches.
+
+**See how many people stop there** opens the [funnel](/analytics/funnel/) of the step that breaks, with these people next to the others. The chart above counts times, and the funnel counts people: somebody who pays at the second try has not stopped there.
 
 No news is not good news. The page says nothing of a few people, of a small decline, or of a property that changes from one event to the next, such as a page. With a condition, such as **on iPhone**, it only looks for steps that break: it does not see the rest of what people do, so it cannot say that they left. It looks for nothing when you ask about a single event, or about people picked in a thread. And an event that you rename looks like a step that breaks.
 
