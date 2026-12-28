@@ -285,31 +285,27 @@ def _fetch_single_metric(
     if metric != "dau_mau_ratio":
         raise ValueError(f"Unknown metric: {metric}")
 
-    # Single-query implementation: deduplicate to (user_id, day) pairs once,
-    # then derive both MAU (distinct users in window) and avg DAU
-    # (COUNT(*) / COUNT(DISTINCT d) == SUM of daily active users / num days)
-    # from the same scan.
-    mau_start = last_day - timedelta(days=29)  # 30-day window
-    mau_where: list[str] = ["timestamp >= ?", "timestamp <= ?"]
-    mau_params: list = [db.moment(f"{mau_start} 00:00:00"), pe]
-    mau_where.extend(filter_clauses)
-    mau_params.extend(filter_params)
-    mau_where_sql = "WHERE " + " AND ".join(mau_where)
-    sql = f"""
-        WITH user_days AS (
-            SELECT DISTINCT user_id, DATE(timestamp) AS d
-            FROM events {mau_where_sql}
-        )
-        SELECT
-            COUNT(DISTINCT user_id) AS mau,
-            1.0 * COUNT(*) / NULLIF(COUNT(DISTINCT d), 0) AS avg_dau
-        FROM user_days
-        """
-    rows = db.execute(sql, mau_params)
-    mau = rows[0][0] if rows else 0
-    avg_dau = rows[0][1] if rows else 0.0
-    value = round((avg_dau or 0.0) / mau, 4) if mau else 0.0
-    return value, interpolate_sql(sql, mau_params)
+    # The average of its days, the ones that its line draws.
+    sql, params = _trend_query(db, metric, "day", period, filter_clauses, filter_params)
+    shares = _each_dau_mau(db.execute(sql, params), period)
+    value = round(mean(shares.values() or [0]), 4)
+    return value, interpolate_sql(cleandoc(sql), params)
+
+
+def _each_dau_mau(rows: list[tuple], period: Period) -> dict[str, float]:
+    """DAU / MAU, each day of the period that has a MAU: somebody came in its 30 days.
+
+    A day without anybody is 0. Before the first event of all, it is not known.
+    """
+    shares = {str(day): float(share or 0) for day, share in rows}
+    known = {
+        date.fromisoformat(came) + timedelta(days=later)
+        for came in shares
+        for later in range(30)
+    }
+    return {
+        str(day): shares.get(str(day), 0.0) for day in period.days() if day in known
+    }
 
 
 def _fetch_single_metric_all_time(
@@ -538,36 +534,6 @@ def get_mission_control_metric(
         breakdown = {
             "retained_count": int(retained_b),
             "prev_unique_users": int(prev_uniq_b),
-        }
-
-    if metric == "dau_mau_ratio" and start_date and end_date:
-        mau_start_bk = period.end.date() - timedelta(days=29)  # 30-day window
-        mau_where_bk: list[str] = ["timestamp >= ?", "timestamp <= ?"]
-        mau_params_bk: list = [
-            db.moment(f"{mau_start_bk} 00:00:00"),
-            db.moment(period.end),
-        ]
-        mau_where_bk.extend(filter_clauses)
-        mau_params_bk.extend(filter_params)
-        mau_where_sql_bk = "WHERE " + " AND ".join(mau_where_bk)
-        bk_rows = db.execute(
-            f"""
-            WITH user_days AS (
-                SELECT DISTINCT user_id, DATE(timestamp) AS d
-                FROM events {mau_where_sql_bk}
-            )
-            SELECT
-                COUNT(DISTINCT user_id) AS mau,
-                1.0 * COUNT(*) / NULLIF(COUNT(DISTINCT d), 0) AS avg_dau
-            FROM user_days
-            """,
-            mau_params_bk,
-        )
-        mau_bk = bk_rows[0][0] if bk_rows else 0
-        dau_bk = round(bk_rows[0][1] or 0.0, 2) if bk_rows else 0.0
-        breakdown = {
-            "avg_dau": dau_bk,
-            "mau_30d": int(mau_bk),
         }
 
     all_sqls: list[str] = []
@@ -819,29 +785,48 @@ def _trend_query(
             """
         return query, params
 
-    # DAU / MAU goes day by day: each one looks at the 30 days that end with it.
-    days_ago = date_diff_days("w.d", "t.d", dialect)
+    # DAU / MAU goes day by day. Who comes one day is among the people of the last 30 days
+    # until they come again, which counts them anew, or until 30 days have passed.
+    next_day = db.lead("d", 1, "PARTITION BY user_id ORDER BY d")
     query = f"""
         WITH user_days AS (
             SELECT DISTINCT user_id, DATE(timestamp) AS d
             FROM events
-            {between}
+            {between} AND user_id IS NOT NULL
+        ),
+        stays AS (
+            SELECT d, {next_day} AS next_d, {db.add_days("d", "30")} AS month_later
+            FROM user_days
+        ),
+        changes AS (
+            SELECT d AS day, 1 AS came, 1 AS more FROM stays
+            UNION ALL
+            SELECT
+                CASE
+                    WHEN next_d > d AND next_d < month_later THEN next_d
+                    ELSE month_later
+                END,
+                0,
+                -1
+            FROM stays
+        ),
+        days AS (
+            SELECT day, SUM(came) AS dau, SUM(more) AS more_people
+            FROM changes
+            GROUP BY day
+        ),
+        months AS (
+            SELECT day, dau, SUM(more_people) OVER (ORDER BY day) AS mau
+            FROM days
         )
-        SELECT
-            t.d,
-            1.0 * COUNT(DISTINCT CASE WHEN t.d = w.d THEN w.user_id END)
-                / COUNT(DISTINCT w.user_id) AS dau_mau_ratio
-        FROM (
-            SELECT DISTINCT d FROM user_days
-            WHERE d >= ? AND d <= ?
-        ) t
-        JOIN user_days w ON 1 = 1 -- ClickHouse cannot join on an inequality
-        WHERE {days_ago} BETWEEN 0 AND 29
-        GROUP BY t.d
-        ORDER BY t.d
+        -- Before the period, only who came is known: their own month is not read.
+        SELECT day, CASE WHEN day >= ? THEN 1.0 * dau / mau END AS dau_mau_ratio
+        FROM months
+        WHERE dau > 0
+        ORDER BY day
         """
     since = db.moment(f"{first_day - timedelta(days=29)} 00:00:00")
-    return query, [since, end, *filter_params, str(first_day), str(last_day)]
+    return query, [since, end, *filter_params, str(first_day)]
 
 
 @router.get("/mission-control/trend")
@@ -920,9 +905,11 @@ def get_mission_control_trend(
         db, metric, granularity, period, filter_clauses, filter_params
     )
     decimals = 2 if metric.startswith("avg_") else 4
+    rows = db.execute(query, params)
+    if metric == "dau_mau_ratio":
+        rows = _each_dau_mau(rows, period).items()
     figures = {
-        str(moment): round(float(figure or 0), decimals)
-        for moment, figure in db.execute(query, params)
+        str(moment): round(float(figure or 0), decimals) for moment, figure in rows
     }
     if metric not in BY_HOUR:
         # Every unit has a figure, even without anybody.
@@ -931,7 +918,9 @@ def get_mission_control_trend(
             days[str(_trunc_to_bucket(day, granularity))].append(str(day))
         if metric == "dau_mau_ratio":
             figures = {
-                unit: round(mean(figures.get(day, 0.0) for day in its_days), 4)
+                unit: round(
+                    mean([figures[d] for d in its_days if d in figures] or [0]), 4
+                )
                 for unit, its_days in days.items()
             }
         figures = {unit: figures.get(unit, 0.0) for unit in days}

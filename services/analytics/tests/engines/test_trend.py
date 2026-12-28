@@ -226,12 +226,68 @@ def test_more_than_thirty_days_is_a_long_time(ask, unit, start, returning, resur
         ("day", "2024-03-04", "2024-03-05T09:00:00", [0.6667, 0]),
         ("day", "2024-03-05T12:00:00", "2024-03-06", [0.6, 0.4]),
         ("week", "2024-03-04", "2024-03-13", [0.2952, 0.2]),
+        # Nobody came in the month before the 5th.
+        ("month", "2023-05-01", "2023-06-10", [0, 0.1667]),
     ],
 )
 def test_dau_mau_of_a_week_is_the_average_of_its_days(ask, unit, start, end, line):
     question = {"granularity": unit, "start_date": start, "end_date": end}
     points = ask("mission-control/trend", metric="dau_mau_ratio", **question)["data"]
     assert [point["value"] for point in points] == line
+
+
+def test_the_dau_mau_of_a_period_is_the_average_of_its_days(ask):
+    answer = ask("mission-control/metric", metric="dau_mau_ratio", **PERIOD)
+    line = sum(share or 0 for share in LINES["dau_mau_ratio"])
+    # In the ten days before, dan came one day and bob another one: one of two, twice.
+    assert (answer["current"], answer["previous"]) == (
+        round(line / 10, 4),
+        round((0.5 + 0.5) / 10, 4),
+    )
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "number"),
+    [
+        # Gil is the first of all, on the 5th. The line starts there.
+        ("2023-06-01", "2023-06-10", 1 / 6),
+        # Gil came on August 5, then nobody until fay, on October 1.
+        ("2023-09-01", "2023-10-02", 1 / 5),
+        ("2023-09-10", "2023-09-20", 0),
+    ],
+)
+def test_a_day_that_follows_nobody_for_a_month_has_no_dau_mau(ask, start, end, number):
+    period = {"start_date": start, "end_date": end}
+    answer = ask("mission-control/metric", metric="dau_mau_ratio", **period)
+    assert answer["current"] == round(number, 4)
+
+
+SIGNED_OUT = """
+    CREATE TABLE test_signed_out (
+        user_id VARCHAR NULL, timestamp TIMESTAMP, event_name VARCHAR
+    ) {options};
+    INSERT INTO test_signed_out VALUES
+        ('ann', '2024-03-04 10:00:00', 'visit'),
+        (NULL, '2024-03-05 02:00:00', 'report sent'),
+        (NULL, '2024-03-06 02:00:00', 'report sent')
+"""
+
+
+def test_an_event_without_a_person_is_nobody_in_dau_mau(api, ask, filled, engine):
+    options = "ENGINE = Memory" if engine == "clickhouse" else ""
+    connection = filled(engine, SIGNED_OUT.format(options=options))
+    url = f"/api/connections/{connection}/schema"
+    found = api.get(f"{url}/detect").json()
+    schema = {"events_table": found["events_table"], **found["suggestions"]}
+    assert api.put(url, json=schema).status_code == 200
+    question = {"start_date": "2024-03-04", "end_date": "2024-03-06"}
+    answer = ask(
+        "mission-control/metric",
+        metric="dau_mau_ratio",
+        connection_id=connection,
+        **question,
+    )
+    assert answer["current"] == round(1 / 3, 4)
 
 
 @pytest.mark.parametrize("metric", ["resurrected_users", "wau", "dau_mau_ratio"])
@@ -257,7 +313,9 @@ def test_its_sql_gives_the_same_figures(ask, run, metric, unit, filters):
     )
     assert answer["sql"].startswith(("SELECT ", "WITH "))
     decimals = 2 if metric.startswith("avg_") else 4
-    rows = [(day, round(float(value), decimals)) for day, value in run(answer["sql"])]
+    rows = [
+        (day, round(float(value or 0), decimals)) for day, value in run(answer["sql"])
+    ]
     assert figures(rows) == figures(point.values() for point in answer["data"])
 
 

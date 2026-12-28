@@ -381,8 +381,6 @@ export interface MissionControlMetrics {
 export interface MetricBreakdown {
   retained_count?: number
   prev_unique_users?: number
-  avg_dau?: number
-  mau_30d?: number
 }
 
 export interface MissionControlMetricResponse {
