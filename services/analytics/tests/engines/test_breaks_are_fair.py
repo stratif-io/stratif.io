@@ -228,7 +228,10 @@ def connection(connected) -> Iterator[str]:
 
 
 @pytest.fixture
-def found(ask):
+def found(ask, is_slow):
+    if is_slow:
+        pytest.skip("test_breaks.py asks the same queries")
+
     def found(story: Story) -> dict:
         last = STARTS[story] + WEEKS * WEEK - timedelta(days=1)
         return ask("breaks", end_date=str(last))

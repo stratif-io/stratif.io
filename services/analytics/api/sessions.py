@@ -24,11 +24,10 @@ def get_raw_sessions(
 ) -> dict:
     """Return paginated list of sessions with basic stats."""
     timeout = db.get_session_timeout_minutes()
-    dialect = db.get_dialect()
     where, params = db.between(start_date, end_date, "ds.start_time")
     where_sql = ("WHERE " + " AND ".join(where)) if where else ""
 
-    ctes = session_ctes(timeout, dialect)
+    ctes = session_ctes(timeout, db)
     count_query = f"WITH {ctes} SELECT COUNT(*) FROM derived_sessions ds {where_sql}"
     total_row = db.execute(count_query, params or None)
     total = total_row[0][0] if total_row else 0
@@ -102,10 +101,9 @@ def get_sessions_summary(
     all_params = session_params + (params if filters and filter_clauses else [])
 
     timeout = db.get_session_timeout_minutes()
-    dialect = db.get_dialect()
 
     summary_query = f"""
-        WITH {session_ctes(timeout, dialect)}
+        WITH {session_ctes(timeout, db)}
         SELECT
             COUNT(*) AS total_sessions,
             AVG(ds.duration_sec) AS avg_duration_sec,

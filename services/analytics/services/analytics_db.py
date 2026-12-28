@@ -11,7 +11,7 @@ import structlog
 from fastapi import HTTPException
 from starlette.concurrency import run_in_threadpool
 
-from services.analytics.backends.base import DatabaseBackend
+from services.analytics.backends.base import DatabaseBackend, TooMuchToRead
 from services.analytics.config import settings
 from services.analytics.services.categories import infer_category
 from services.analytics.services.pool import _pool_evict, _pool_get
@@ -120,6 +120,9 @@ class AnalyticsDatabase:
             )
         try:
             return self._backend.execute(self._conn, query, params)
+        except TooMuchToRead:
+            # It already says what to do.
+            raise
         except Exception as exc:
             if not (self._is_lost(exc) and self._pool_factory and self._pool_key):
                 raise self._why(exc) from exc
@@ -151,6 +154,8 @@ class AnalyticsDatabase:
         """The names that a query on ``events`` can read."""
         try:
             return self.execute_with_columns("SELECT * FROM events LIMIT 0")[0]
+        except TooMuchToRead:
+            raise
         except Exception as exc:
             raise refused(exc) from exc
 
@@ -191,6 +196,7 @@ class AnalyticsDatabase:
             expr = exprs.get(field)
             if not expr:
                 continue
+            expr = self.comparable(expr)
             values = [v for v in str(value).split("|") if v]
             if len(values) > 1:
                 placeholders = ", ".join("?" * len(values))
@@ -261,9 +267,22 @@ class AnalyticsDatabase:
         """SQL text of a value of any kind."""
         return self._backend.cast_to_text(expr)
 
+    @property
+    def reads_are_paid(self) -> bool:
+        """Whether a query costs what it reads: no look that a page can do without."""
+        return getattr(self._backend, "reads_are_paid", False)
+
+    def comparable(self, expr: str) -> str:
+        """SQL value of a property, to compare it with a text."""
+        return self.as_text(expr) if has_strict_types(self._backend) else expr
+
     def seconds_between(self, start: str, end: str) -> str:
         """SQL number: the seconds from a moment to a later one."""
         return self._backend.epoch_diff_seconds(start, end)
+
+    def minutes_exceeded(self, start: str, end: str, minutes: int) -> str:
+        """SQL condition: more than this number of minutes went by between two moments."""
+        return self._backend.interval_minutes_exceeded(start, end, minutes)
 
     def add_days(self, day: str, days: str) -> str:
         """SQL date that comes this number of days after ``day``."""
@@ -275,12 +294,20 @@ class AnalyticsDatabase:
             return f"DATE({column})"
         return f"DATE({self._backend.date_trunc(unit, column)})"
 
+    def window(self, name: str, definition: str) -> tuple[str, str]:
+        """A window for several functions: what `lead` takes, and a last clause."""
+        return self._backend.window(name, definition)
+
     def lead(self, column: str, rows: int, window: str) -> str:
         """SQL of the value that a column has some rows further in the window.
 
-        Past the last row, it is NULL or an empty value: count the rows that are left.
+        Past the last row, it is NULL or an empty value: there, the lead of 1 is not 1.
         """
         return self._backend.lead(column, rows, window)
+
+    def highest_first(self, expr: str) -> str:
+        """What comes after ORDER BY. A row without a value is the last one."""
+        return self._backend.highest_first(expr)
 
     def extract_hour(self, column: str) -> str:
         """SQL number of the hour of a moment, from 0 to 23."""
@@ -307,6 +334,7 @@ class AnalyticsDatabase:
             expr = self._filter_exprs.get(key)
             if not expr:
                 continue
+            expr = self.comparable(expr)
             try:
                 rows = self.execute(
                     f"SELECT {expr} AS v, COUNT(*) AS n FROM events "
@@ -323,6 +351,7 @@ class AnalyticsDatabase:
         expr = self._filter_exprs.get(field) or self._custom_prop_exprs.get(field)
         if not expr:
             return []
+        expr = self.comparable(expr)
         try:
             # Use a sampled subquery so JSON extractions on huge SQLite tables don't stall
             rows = self.execute(
@@ -335,6 +364,8 @@ class AnalyticsDatabase:
             return []
 
     def has_column(self, col: str) -> bool:
+        if self._available_columns is not None:
+            return col in self._available_columns
         if self._events_cte is not None:
             # CTE is active — available_columns reflects the underlying table, not what
             # the CTE selects. Core fields are always in the CTE; for everything else
@@ -347,8 +378,6 @@ class AnalyticsDatabase:
                 if "path" in p
             }
             return col in root_cols
-        if self._available_columns is not None:
-            return col in self._available_columns
         return True
 
     def close(self) -> None:
@@ -387,6 +416,11 @@ class AnalyticsDatabase:
 
     def get_power_user_threshold_days(self) -> int:
         return self._power_user_threshold_days
+
+
+def has_strict_types(backend: DatabaseBackend) -> bool:
+    """Whether ``12 = '12'`` is an error, and not only false or true."""
+    return getattr(backend, "types_are_strict", False)
 
 
 def source_of_events(backend: DatabaseBackend, table: str, query: str) -> str:
@@ -476,6 +510,8 @@ async def open_analytics_db(
         or en_f != "event_name"
         or events_table != "events"
         or bool(events_query)
+        # The events have the types that the pages compare.
+        or has_strict_types(backend)
     )
 
     filter_config = conn_obj.filter_config
@@ -512,6 +548,7 @@ async def open_analytics_db(
 
     _resolve_expr = getattr(backend, "resolve_prop_expr", None)
     _get_col_types = getattr(backend, "get_column_types", None)
+    _build_typed_cte = getattr(backend, "build_typed_events_cte", None)
 
     def _resolve(path: str, col_types: dict[str, str]) -> str:
         if path in _src_to_std_name:
@@ -559,11 +596,12 @@ async def open_analytics_db(
         for ff in filter_fields
         if ff["ref"] in _identity_columns
     ]
-    events_cte = (
-        backend.build_events_cte(source, uid_f, ts_f, en_f, custom_props + _filtered)
-        if needs_remap
-        else None
-    )
+
+    def _events_cte(col_types: dict[str, str]) -> str | None:
+        named = (source, uid_f, ts_f, en_f, custom_props + _filtered)
+        if _build_typed_cte is not None:
+            return _build_typed_cte(*named, col_types)
+        return backend.build_events_cte(*named) if needs_remap else None
 
     def _get_available_columns(
         conn: object, col_types: dict[str, str]
@@ -596,7 +634,7 @@ async def open_analytics_db(
         db = AnalyticsDatabase(
             conn,
             backend,
-            events_cte=events_cte,
+            events_cte=_events_cte(col_types),
             available_columns=_get_available_columns(conn, col_types),
             filter_fields=filter_fields,
             filter_exprs=filter_exprs,

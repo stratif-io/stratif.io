@@ -13,6 +13,9 @@ from services.analytics.discovery.unknown import names
         ("bookings", "booked_at", "booking"),
         ("gate_log", "date", "gate log"),
         ("categories", "created_on", "category created"),
+        ("orders", "date_add", "order added"),
+        ("customer_entity", "created_at", "customer created"),
+        ("entity", "created_at", "entity created"),
     ],
 )
 def test_a_date_of_a_table_has_the_name_of_an_action(table, column, said):
@@ -29,7 +32,13 @@ def test_a_word_that_starts_every_name_says_nothing():
 
 
 @pytest.mark.parametrize(
-    "column", ["updated_at", "expires_on", "lastAccess", "date_of_birth", "end_date"]
+    "column",
+    [
+        *("updated_at", "expires_on", "lastAccess", "date_of_birth", "end_date"),
+        *("date_upd", "tms"),
+        # What Airbyte, Fivetran and Stitch add to every table.
+        *("_airbyte_extracted_at", "_fivetran_synced", "_sdc_batched_at"),
+    ],
 )
 def test_some_dates_say_nothing_of_what_people_do(column):
     assert not names.is_date_of_action(column)
@@ -38,6 +47,18 @@ def test_some_dates_say_nothing_of_what_people_do(column):
 @pytest.mark.parametrize("column", ["ended_at", "finished_at", "validated_on", "date"])
 def test_the_others_do(column):
     assert names.is_date_of_action(column)
+
+
+@pytest.mark.parametrize(
+    "column", ["created_at", "createdAt", "date_add", "datec", "date_registered"]
+)
+def test_a_row_says_when_it_was_made(column):
+    assert names.is_creation(column)
+
+
+@pytest.mark.parametrize("column", ["paid_at", "date", "newsletter_date_add"])
+def test_another_date_says_something_else(column):
+    assert not names.is_creation(column)
 
 
 @pytest.mark.parametrize(

@@ -29,6 +29,10 @@ from services.analytics.backends.postgresql import PostgreSQLBackend  # noqa: E4
 
 _register("postgresql", PostgreSQLBackend())
 
+from services.analytics.backends.mysql import MySQLBackend  # noqa: E402
+
+_register("mysql", MySQLBackend())
+
 from services.analytics.backends.databricks import DatabricksBackend  # noqa: E402
 
 _register("databricks", DatabricksBackend())
@@ -40,3 +44,7 @@ _register("snowflake", SnowflakeBackend())
 from services.analytics.backends.clickhouse import ClickHouseBackend  # noqa: E402
 
 _register("clickhouse", ClickHouseBackend())
+
+from services.analytics.backends.bigquery import BigQueryBackend  # noqa: E402
+
+_register("bigquery", BigQueryBackend())

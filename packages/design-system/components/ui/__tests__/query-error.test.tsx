@@ -31,6 +31,16 @@ describe("QueryError", () => {
     ).toBeInTheDocument();
   });
 
+  it("says that a warehouse can have been asleep, where they sleep", () => {
+    const err = new DOMException("Query timeout", "TimeoutError");
+    const { rerender } = render(<QueryError error={err} timeoutSeconds={10} />);
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/asleep/);
+    rerender(<QueryError error={err} timeoutSeconds={10} canBeAsleep />);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /asleep, it can need a few minutes to start/,
+    );
+  });
+
   it("treats AbortError as a timeout too", () => {
     const err = new DOMException("aborted", "AbortError");
     render(<QueryError error={err} timeoutSeconds={5} />);

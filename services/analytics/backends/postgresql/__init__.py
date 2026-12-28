@@ -408,8 +408,14 @@ class PostgreSQLBackend:
     def add_days(self, day: str, days: str) -> str:
         return f"({day} + {days})"
 
+    def window(self, name: str, definition: str) -> tuple[str, str]:
+        return definition, ""
+
     def lead(self, column: str, rows: int, window: str) -> str:
         return f"LEAD({column}, {rows}) OVER ({window})"
+
+    def highest_first(self, expr: str) -> str:
+        return f"{expr} DESC NULLS LAST"
 
     def date_diff_days(self, start: str, end: str) -> str:
         return f"CAST(EXTRACT(DAY FROM ({end}::timestamp - {start}::timestamp)) AS INTEGER)"
@@ -428,6 +434,9 @@ class PostgreSQLBackend:
 
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
+
+    def nested(self, expr: str | None) -> str:
+        return f"CAST({expr or 'NULL'} AS JSONB)"
 
     def as_timestamp(self, expr: str) -> str:
         return f"CAST({expr} AS TIMESTAMP)"

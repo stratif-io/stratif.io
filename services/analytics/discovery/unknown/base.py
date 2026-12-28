@@ -1,6 +1,7 @@
 """The tables of an unknown database, with what their names and their rows say."""
 
 import re
+from collections.abc import Iterable
 from functools import cache
 
 from services.analytics.analyses.units import LATEST
@@ -10,7 +11,7 @@ from services.analytics.discovery.unknown import names
 from services.analytics.discovery.unknown.links import Links
 
 # What many programs write for "never": the zero of a computer, west of Greenwich too.
-NEVER = ("1970-01-01", "1969-12-31", "0001-01-01")
+NEVER = ("1970-01-01", "1969-12-31", "0001-01-01", "0000-00-00")
 
 
 class Base:
@@ -23,6 +24,7 @@ class Base:
         self.nouns = {name: nouns[real[name]] for name in tables}
         self.links = Links(tables, self.nouns)
         self.dates = cache(self._dates)
+        self._counts: dict[tuple[str, str, str], int] = {}
 
     def table(self, name: str, alias: str = "t") -> Table:
         return self.tables.table(name, alias)
@@ -32,16 +34,28 @@ class Base:
         return self.table(table).info.name.rpartition(".")[2]
 
     def count(self, name: str, condition: str = "", alias: str = "t") -> int:
-        where = f" WHERE {condition}" if condition else ""
-        table = self.table(name, alias)
-        return self.tables.rows(f"SELECT COUNT(*) FROM {table}{where}")[0][0]
+        self.count_together([(name, condition)], alias)
+        return self._counts[name, condition, alias]
+
+    def count_together(
+        self, asked: Iterable[tuple[str, str]], alias: str = "t"
+    ) -> None:
+        """What `count` will say of these tables, with one query instead of many."""
+        new = [one for one in dict.fromkeys(asked) if (*one, alias) not in self._counts]
+        counts = self.tables.answers(
+            f"COUNT(*) FROM {self.table(name, alias)}"
+            + (f" WHERE {condition}" if condition else "")
+            for name, condition in new
+        )
+        for one, (count,) in zip(new, counts, strict=True):
+            self._counts[*one, alias] = count
 
     def values(
         self, name: str, column: str, limit: int, condition: str = ""
     ) -> list[tuple[str, int]]:
         """The values of a column, the most common first, and their number of rows."""
         table = self.table(name)
-        value = self.write.cast_to_text(table[column])
+        value = table.text(column)
         where = " AND ".join(filter(None, [f"{value} <> ''", condition]))
         return self.tables.rows(
             f"SELECT {value}, COUNT(*) FROM {table} WHERE {where} "
@@ -87,7 +101,12 @@ class Base:
             and (moment := self._moment(name, table, column))
         }
         # Its creation comes first, whatever the order of the columns.
-        return dict(sorted(found.items(), key=lambda date: "creat" not in date[0]))
+        return dict(
+            sorted(
+                found.items(),
+                key=lambda date: not names.is_creation(table.name_of(date[0])),
+            )
+        )
 
     def _moment(self, name: str, table: Table, column: str) -> str | None:
         value, kind = table[column], table.sql_type_of(column)

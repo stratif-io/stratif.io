@@ -52,11 +52,12 @@ def declare(api: TestClient, connection: str) -> Iterator[Callable[..., None]]:
     """Says what a property is, as in the setup screen: a "number", or a "string"."""
     url = f"/api/connections/{connection}/schema"
     before = api.get(url).json()
+    # Snowflake keeps the name of the column in capitals.
+    column = before["custom_properties"][0]["path"].partition(".")[0]
 
     def declare(name: str, kind: str, field: str = "") -> None:
         others = [p for p in before["custom_properties"] if p["name"] != name]
-        path = f"properties.{field or name}"
-        prop = {"name": name, "path": path, "type": kind}
+        prop = {"name": name, "path": f"{column}.{field or name}", "type": kind}
         schema = {**before, "custom_properties": [*others, prop]}
         assert api.put(url, json=schema).status_code == 200
 
@@ -231,11 +232,15 @@ def test_a_property_that_is_a_filter_is_there_once(
 
 
 @pytest.mark.parametrize("kind", ["number", "string"])
-def test_the_properties_that_are_numbers(ask, declare, kind):
-    """What is in the events counts as much as what was declared."""
+def test_the_properties_that_are_numbers(ask, declare, kind, engine):
+    """What is in the events counts as much as what was declared.
+
+    But not on BigQuery: such a look at the events is billed for all of them.
+    """
     declare("price", kind)
     numbers = ask("pivot/options")["numeric_dimensions"]
-    assert [number["value"] for number in numbers] == ["price"]
+    is_known = kind == "number" or engine != "bigquery"
+    assert [number["value"] for number in numbers] == ["price"] * is_known
 
 
 @pytest.mark.parametrize("name", ["app_version", "OS Version", "order_id", "orderId"])
@@ -246,11 +251,12 @@ def test_what_nobody_adds_up_is_no_number(ask, declare, name):
     assert name not in [number["value"] for number in numbers]
 
 
-def test_a_rate_of_conversion_is_a_number(ask, declare):
-    """It has the word "version" in it."""
+def test_a_rate_of_conversion_is_a_number(ask, declare, engine):
+    """It has the word "version" in it. BigQuery only knows what was declared."""
     declare("conversion_rate", "string", "price")
     numbers = ask("pivot/options")["numeric_dimensions"]
-    assert "conversion_rate" in [number["value"] for number in numbers]
+    is_found = "conversion_rate" in [number["value"] for number in numbers]
+    assert is_found == (engine != "bigquery")
 
 
 @pytest.mark.parametrize(

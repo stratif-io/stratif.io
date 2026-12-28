@@ -23,22 +23,31 @@ REFERRER = re.compile("referr?(er|ing)", re.IGNORECASE)  # "initial_referring_do
 
 def steps(asked: Asked) -> str:
     """A person comes from where they were seen first, even if they come back later."""
-    place = asked.property_of("by")
     return f"""
-        seen AS (
+        arrivals AS (
             SELECT
                 user_id,
-                timestamp,
-                {place} AS place,
-                ROW_NUMBER() OVER (
-                    PARTITION BY user_id
-                    ORDER BY timestamp, CASE WHEN {place} IS NULL THEN 1 ELSE 0 END, {place}
-                ) AS turn,
+                MIN(timestamp) AS arrival,
                 MAX(
                     CASE WHEN {asked.did("event")} AND {asked.in_period} THEN 1 ELSE 0 END
-                ) OVER (PARTITION BY user_id) AS did
+                ) AS did
             FROM {asked.events}
             WHERE {asked.fits}
+            GROUP BY user_id
+        ),
+        seen AS (
+            SELECT user_id, timestamp, {asked.property_of("by")} AS origin
+            FROM {asked.events}
+            WHERE {asked.fits} AND {asked.in_period}
+        ),
+        new_people AS (
+            SELECT
+                arrivals.user_id AS user_id,
+                MIN(origin) AS place,
+                MAX(did) AS did_it
+            FROM arrivals
+            JOIN seen ON seen.user_id = arrivals.user_id AND timestamp = arrival
+            GROUP BY arrivals.user_id
         )
     """
 
@@ -48,12 +57,11 @@ def sql(asked: Asked) -> str:
         SELECT
             place,
             COUNT(*) AS people,
-            SUM(did) AS reached,
+            SUM(did_it) AS reached,
             COUNT(*) OVER () AS places,
             SUM(COUNT(*)) OVER () AS all_people,
-            SUM(SUM(did)) OVER () AS all_reached
-        FROM seen
-        WHERE turn = 1 AND {asked.in_period}
+            SUM(SUM(did_it)) OVER () AS all_reached
+        FROM new_people
         GROUP BY place
         ORDER BY people DESC, CASE WHEN place IS NULL THEN 1 ELSE 0 END, place
         LIMIT {MOST}
@@ -62,13 +70,11 @@ def sql(asked: Asked) -> str:
 
 def new_people(asked: Asked, place: str | None) -> str:
     is_there = f"place = {asked.value(place)}" if place else "place IS NULL"
-    return f"""
-        SELECT user_id FROM seen WHERE turn = 1 AND {asked.in_period} AND {is_there}
-    """
+    return f"SELECT user_id FROM new_people WHERE {is_there}"
 
 
 def who_reached(asked: Asked, place: str | None) -> str:
-    return f"{new_people(asked, place)} AND did = 1"
+    return f"{new_people(asked, place)} AND did_it = 1"
 
 
 def answer(asked: Asked, rows: list[tuple]) -> Answer:

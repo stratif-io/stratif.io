@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
+import itertools
+import json
 import re
+import urllib.request
 from collections.abc import Iterable, Iterator, Sequence
+from http.client import HTTPException
 from typing import Any
+from urllib.error import HTTPError
 
 from pydantic import BaseModel
 
@@ -13,6 +19,7 @@ from services.analytics.backends._utils import (
     _to_named_params,
     finite,
     infer_type,
+    json_properties,
     pick_events_table,
     quoted,
     suggest_fields,
@@ -22,51 +29,78 @@ from services.analytics.backends._utils import (
 from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.databricks.credentials import DatabricksCredentials
 
+# Its driver sends one request at a time on a connection, and a page asks about ten.
+CONNECTIONS = 4
 
-def _parse_struct_fields(sql_type: str, prefix: str = "") -> list[dict]:
-    inner = sql_type.strip()
-    if inner.upper().startswith("STRUCT<") and inner.endswith(">"):
-        inner = inner[7:-1]
-    else:
+
+def _parse_struct_fields(sql_type: str, path: str) -> list[dict]:
+    """The fields of ``struct<device:string,page:struct<url:string>>``, as properties."""
+    if not sql_type.lower().startswith("struct<"):
         return []
-    results: list[dict] = []
-    depth = 0
-    current = ""
-    for ch in inner:
-        if ch in ("<", "("):
-            depth += 1
-            current += ch
-        elif ch in (">", ")"):
-            depth -= 1
-            current += ch
-        elif ch == "," and depth == 0:
-            _parse_struct_field(current.strip(), prefix, results)
-            current = ""
+    fields, depth = [""], 0
+    for sign in sql_type[len("struct<") : -1]:
+        depth += (sign in "<(") - (sign in ">)")
+        if sign == "," and depth == 0:
+            fields.append("")
         else:
-            current += ch
-    if current.strip():
-        _parse_struct_field(current.strip(), prefix, results)
-    return results
+            fields[-1] += sign
+    found = []
+    for field in fields:
+        name, _, kind = field.strip().partition(":")
+        where = f"{path}.{name.strip('`')}"
+        found += _parse_struct_fields(kind.strip(), where) or [
+            {"name": where.partition(".")[2], "path": where, "type": infer_type(kind)}
+        ]
+    return found
 
 
-def _parse_struct_field(field_def: str, prefix: str, results: list) -> None:
-    colon = field_def.find(":")
-    if colon < 0:
-        return
-    name = field_def[:colon].strip().strip("`")
-    type_str = field_def[colon + 1 :].strip()
-    path = f"{prefix}.{name}" if prefix else name
-    upper = type_str.upper()
-    if upper.startswith("STRUCT<"):
-        nested = _parse_struct_fields(type_str, path)
-        results.extend(
-            nested if nested else [{"name": name, "path": path, "type": "string"}]
+def _token_for(creds: DatabricksCredentials) -> str:
+    """What a service principal gets for its secret. It lives longer than a connection.
+
+    https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m
+    """
+    from databricks.sql.exc import OperationalError
+
+    pair = base64.b64encode(f"{creds.client_id}:{creds.client_secret}".encode())
+    try:
+        answer = _ask(
+            creds.host,
+            data=b"grant_type=client_credentials&scope=sql",
+            headers={"Authorization": f"Basic {pair.decode()}"},
         )
-    else:
-        results.append({"name": name, "path": path, "type": infer_type(upper)})
+        return json.loads(answer)["access_token"]
+    except HTTPError as refusal:
+        why = refusal.read(300).decode(errors="replace")
+    except (ValueError, KeyError) as error:
+        why = str(error)
+    raise OperationalError(f"Databricks gave no token to this client ID: {why}")
+
+
+def _find(host: str) -> None:
+    """The driver would look for a wrong host for 15 minutes, before it says so."""
+    # A refusal is an answer: the driver says the rest.
+    with contextlib.suppress(HTTPError):
+        _ask(host)
+
+
+def _ask(host: str, **asked: Any) -> bytes:
+    """What the page of a workspace that gives the tokens says."""
+    from databricks.sql.exc import OperationalError
+
+    try:
+        request = urllib.request.Request(f"https://{host}/oidc/v1/token", **asked)
+        with urllib.request.urlopen(request, timeout=10) as answer:
+            return answer.read()
+    except HTTPError:
+        raise
+    except (OSError, HTTPException, ValueError) as error:
+        raise OperationalError(f"No answer from {host}: {error}") from error
 
 
 class DatabricksBackend:
+    def __init__(self) -> None:
+        self._turn = itertools.cycle(range(CONNECTIONS))
+
     @property
     def dialect_name(self) -> str:
         return "databricks"
@@ -94,22 +128,26 @@ class DatabricksBackend:
         from databricks import sql as dbsql
 
         creds = DatabricksCredentials.model_validate(credentials.model_dump())
+        if creds.token:
+            _find(creds.host)
         return dbsql.connect(
             server_hostname=creds.host,
             http_path=creds.http_path,
-            access_token=creds.token,
+            access_token=creds.token or _token_for(creds),
+            catalog=creds.catalog or None,
+            schema=creds.schema_name or None,
+            # A workspace can have another one, and the days would start elsewhere.
+            session_configuration={"TIMEZONE": "UTC"},
         )
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:
-        return (connection_id, "databricks")
+        return (connection_id, "databricks", next(self._turn))
 
     def is_connection_error(self, exc: Exception) -> bool:
-        try:
-            from databricks.sql.exc import Error as _DatabricksError
+        from databricks.sql.exc import Error, ServerOperationError
 
-            return isinstance(exc, _DatabricksError)
-        except ImportError:
-            return False
+        # That one is what the warehouse says of a query.
+        return isinstance(exc, Error) and not isinstance(exc, ServerOperationError)
 
     def get_table_columns(self, conn: Any, table_expr: str) -> frozenset[str]:
         return frozenset(self.get_column_types(conn, table_expr).keys())
@@ -131,48 +169,45 @@ class DatabricksBackend:
             return {}
 
     def resolve_prop_expr(self, path: str, col_types: dict[str, str]) -> str:
-        """For Databricks: use struct dot-notation for STRUCT/MAP/ARRAY root columns,
-        get_json_object for STRING root columns containing JSON.
-        """
-        parts = path.split(".")
-        if len(parts) == 1:
-            return f"`{parts[0]}`"
-        root = parts[0]
-        root_type = (col_types.get(root) or "").upper()
-        if root_type.startswith(
-            ("STRUCT<", "MAP<", "ARRAY<", "STRUCT", "MAP", "ARRAY")
-        ):
-            # Struct/map field access via dot notation
-            return ".".join(f"`{p}`" for p in parts)
-        # JSON string extraction
-        nested_key = ".".join(parts[1:])
-        return self.json_extract_string(f"`{root}`", nested_key)
+        """A field of a STRUCT or a key of a MAP, or a key of the JSON in a column."""
+        name, _, key = path.partition(".")
+        kind = col_types.get(name)
+        if key and kind not in ("struct", "map"):
+            return self.json_extract_string(f"`{name}`", key)
+        value = quoted(path, "`")
+        # A VARIANT, that the driver calls a string, can be neither grouped nor compared.
+        return f"TRY_CAST({value} AS STRING)" if not key and kind == "string" else value
 
     def table_exists(self, conn: Any, table_name: str) -> bool:
         try:
-            self.execute(conn, f"SELECT 1 FROM {table_name} LIMIT 1", None)
+            query = f"SELECT 1 FROM {self.table_expr(table_name)} LIMIT 1"
+            self.execute(conn, query, None)
             return True
         except Exception:
             return False
 
     def get_tables(self, conn: Any) -> list[str]:
-        cursor = conn.cursor()
-        try:
-            cursor.execute("SELECT current_catalog(), current_database()")
-            row = cursor.fetchone()
-            cat, sch = (row[0], row[1]) if row else ("hive_metastore", "default")
-            cursor.execute(f"SHOW TABLES IN `{cat}`.`{sch}`")
-            rows = cursor.fetchall()
-            return [r[-2] if len(r) > 1 else r[0] for r in rows]
-        finally:
-            with contextlib.suppress(Exception):
-                cursor.close()
+        query = "SELECT current_catalog(), current_database()"
+        [(catalog, schema)] = self.execute(conn, query, None)
+        return self._tables_and_views(conn, catalog, schema)
+
+    def _tables_and_views(self, conn: Any, catalog: str, schema: str) -> list[str]:
+        query = (
+            f"SELECT table_name FROM `{catalog}`.information_schema.tables "
+            "WHERE table_catalog = ? AND table_schema = ? ORDER BY table_name"
+        )
+        # ``hive_metastore``, older than Unity Catalog, has no such list.
+        with contextlib.suppress(Exception):
+            if listed := self.execute(conn, query, [catalog, schema]):
+                return [name for (name,) in listed]
+        query = f"SHOW TABLES IN `{catalog}`.`{schema}`"
+        return [name for *_, name, _ in self.execute(conn, query, None)]
 
     def get_columns_for_browse(self, conn: Any, table: str) -> list[str]:
         try:
             cursor = conn.cursor()
             try:
-                cursor.execute(f"SELECT * FROM {table} LIMIT 0")
+                cursor.execute(f"SELECT * FROM {self.table_expr(table)} LIMIT 0")
                 return [d[0] for d in cursor.description or []]
             finally:
                 with contextlib.suppress(Exception):
@@ -195,16 +230,15 @@ class DatabricksBackend:
                 return [
                     {"name": r[0], "full_name": f"{catalog}.{r[0]}", "kind": "schema"}
                     for r in rows
+                    if r[0] != "information_schema"
                 ]
-            cursor.execute(f"SHOW TABLES IN `{catalog}`.`{schema}`")
-            rows = cursor.fetchall()
             return [
                 {
-                    "name": r[-2],
-                    "full_name": f"{catalog}.{schema}.{r[-2]}",
+                    "name": name,
+                    "full_name": f"{catalog}.{schema}.{name}",
                     "kind": "table",
                 }
-                for r in rows
+                for name in self._tables_and_views(conn, catalog, schema)
             ]
         finally:
             with contextlib.suppress(Exception):
@@ -212,111 +246,115 @@ class DatabricksBackend:
 
     def read_tables(self, conn: Any) -> list[TableInfo]:
         here = self.execute(conn, "SELECT current_database()", None)[0][0]
-        try:
-            columns: Iterable[Sequence] = self.execute(
+        columns: Iterable[Sequence] = []
+        links: list[tuple] = []
+        # ``hive_metastore`` has no such lists.
+        with contextlib.suppress(Exception):
+            columns = self.execute(
                 conn,
-                "SELECT table_schema, table_name, column_name, data_type "
+                # "bigint", when data_type says LONG.
+                "SELECT table_schema, table_name, column_name, full_data_type "
                 "FROM information_schema.columns "
                 "WHERE table_schema <> 'information_schema' "
                 "ORDER BY table_schema, table_name, ordinal_position",
                 None,
             )
-        except Exception:
-            # ``hive_metastore``, older than Unity Catalog, has no such list.
-            columns = self._described(conn, here)
-        return tables_of(columns, [], here)
+            links = self._declared_links(conn)
+        return tables_of(columns or self._described(conn, here), links, here)
+
+    def _declared_links(self, conn: Any) -> list[tuple]:
+        """The foreign keys of one column."""
+        of_the_key = ", ".join(
+            f"MAX({side}.table_schema), MAX({side}.table_name), MAX({side}.column_name)"
+            for side in ("child", "parent")
+        )
+        return self.execute(
+            conn,
+            f"""
+            SELECT {of_the_key}
+            FROM information_schema.referential_constraints AS link
+            JOIN information_schema.key_column_usage AS child
+                ON child.constraint_schema = link.constraint_schema
+                AND child.constraint_name = link.constraint_name
+            JOIN information_schema.key_column_usage AS parent
+                ON parent.constraint_catalog = link.unique_constraint_catalog
+                AND parent.constraint_schema = link.unique_constraint_schema
+                AND parent.constraint_name = link.unique_constraint_name
+                AND parent.ordinal_position = child.position_in_unique_constraint
+            GROUP BY link.constraint_schema, link.constraint_name
+            HAVING COUNT(*) = 1
+            """,
+            None,
+        )
 
     def _described(self, conn: Any, schema: str) -> Iterator[Sequence]:
         """The columns of a schema, one table at a time."""
         for *_, table, is_temporary in self.execute(
             conn, f"SHOW TABLES IN `{schema}`", None
         ):
-            if is_temporary:
-                continue
-            described = self.execute(conn, f"DESCRIBE TABLE `{schema}`.`{table}`", None)
-            for column, sql_type, *_ in described:
-                if not column or column.startswith("#"):
-                    break  # the partitions come next, and are columns already said
-                yield schema, table, column, sql_type
+            if not is_temporary:
+                for column in self._columns(conn, f"{schema}.{table}"):
+                    yield schema, table, column.name, column.type
+
+    def _columns(self, conn: Any, table: str) -> list[ColumnInfo]:
+        """The columns of a table, with their whole type: ``struct<device:string>``."""
+        rows = self.execute(conn, f"DESCRIBE TABLE {self.table_expr(table)}", None)
+        # The partitions come next, after a "#", and are columns already said.
+        named = itertools.takewhile(lambda row: row[0] and row[0][0] != "#", rows)
+        return [ColumnInfo(name, kind) for name, kind, *_ in named]
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
-        cursor = conn.cursor()
-        try:
-            if events_table_hint and events_table_hint.count(".") == 2:
-                cat, sch, tbl = events_table_hint.split(".", 2)
-                cursor.execute(f"DESCRIBE `{cat}`.`{sch}`.`{tbl}`")
-                columns = [
-                    ColumnInfo(name=r[0], type=r[1])
-                    for r in cursor.fetchall()
-                    if r[0] and not r[0].startswith("#")
-                ]
-                tables = [events_table_hint]
-                events_table = events_table_hint
-            else:
-                cursor.execute("SELECT current_catalog(), current_database()")
-                row = cursor.fetchone()
-                default_cat, default_sch = (
-                    (row[0], row[1]) if row else ("hive_metastore", "default")
-                )
-                cursor.execute(f"SHOW TABLES IN `{default_cat}`.`{default_sch}`")
-                rows = cursor.fetchall()
-                tables = [r[-2] if len(r) > 1 else r[0] for r in rows]
-                events_table_name = pick_events_table(tables, events_table_hint)
-                if not events_table_name:
-                    return SchemaInfo(
-                        tables=tables,
-                        events_table="",
-                        columns=[],
-                        suggestions={},
-                        proposed_custom_properties=[],
-                    )
-                events_table = f"{default_cat}.{default_sch}.{events_table_name}"
-                cursor.execute(
-                    f"DESCRIBE `{default_cat}`.`{default_sch}`.`{events_table_name}`"
-                )
-                columns = [
-                    ColumnInfo(name=r[0], type=r[1])
-                    for r in cursor.fetchall()
-                    if r[0] and not r[0].startswith("#")
-                ]
-
-            suggestions = suggest_fields(columns)
-            core_values = set(suggestions.values())
-            proposed: list[dict] = []
-            for col in columns:
-                if col.name in core_values:
-                    continue
-                sql_type = col.type.upper()
-                if sql_type.startswith("STRUCT<"):
-                    nested = _parse_struct_fields(col.type, col.name)
-                    proposed.extend(
-                        nested
-                        if nested
-                        else [{"name": col.name, "path": col.name, "type": "string"}]
-                    )
-                elif "MAP<" in sql_type:
-                    proposed.append(
-                        {"name": col.name, "path": col.name, "type": "string"}
-                    )
-                else:
-                    proposed.append(
-                        {
-                            "name": col.name,
-                            "path": col.name,
-                            "type": infer_type(sql_type),
-                        }
-                    )
-
-            return SchemaInfo(
-                tables=tables,
-                events_table=events_table,
-                columns=columns,
-                suggestions=suggestions,
-                proposed_custom_properties=proposed,
+        if events_table_hint and "." in events_table_hint:
+            tables = [events_table_hint]
+            events_table = events_table_hint
+        else:
+            [here] = self.execute(
+                conn, "SELECT current_catalog(), current_database()", None
             )
-        finally:
-            with contextlib.suppress(Exception):
-                cursor.close()
+            tables = self.get_tables(conn)
+            chosen = pick_events_table(tables, events_table_hint)
+            events_table = ".".join([*here, chosen]) if chosen else ""
+        columns = self._columns(conn, events_table) if events_table else []
+        suggestions = suggest_fields(columns)
+        others = [c for c in columns if c.name not in suggestions.values()]
+        said = self._first_values(conn, events_table, others)
+        return SchemaInfo(
+            tables=tables,
+            events_table=events_table,
+            columns=columns,
+            suggestions=suggestions,
+            proposed_custom_properties=[
+                prop
+                for column in others
+                for prop in _parse_struct_fields(column.type, column.name)
+                or json_properties(column.name, said.get(column.name, ()))
+                or [
+                    {
+                        "name": column.name,
+                        "path": column.name,
+                        "type": infer_type(column.type),
+                    }
+                ]
+            ],
+        )
+
+    def _first_values(
+        self, conn: Any, table: str, columns: list[ColumnInfo]
+    ) -> dict[str, tuple]:
+        """What the columns that can hold a JSON say in the first rows."""
+        texts = {
+            column.name: f"`{column.name}`"
+            if column.type == "string"
+            else f"to_json(`{column.name}`)"
+            for column in columns
+            if column.type.partition("<")[0] in ("string", "variant", "map")
+        }
+        if not texts:
+            return {}
+        names = ", ".join(texts.values())
+        query = f"SELECT {names} FROM {self.table_expr(table)} LIMIT 500"
+        rows = self.execute(conn, query, None)
+        return dict(zip(texts, zip(*rows, strict=True), strict=False))
 
     def execute(self, conn: Any, query: str, params: list | None) -> list[tuple]:
         named_query, named_params = _to_named_params(query, params or [])
@@ -378,8 +416,14 @@ class DatabricksBackend:
     def add_days(self, day: str, days: str) -> str:
         return f"DATE_ADD({day}, {days})"
 
+    def window(self, name: str, definition: str) -> tuple[str, str]:
+        return definition, ""
+
     def lead(self, column: str, rows: int, window: str) -> str:
         return f"LEAD({column}, {rows}) OVER ({window})"
+
+    def highest_first(self, expr: str) -> str:
+        return f"{expr} DESC NULLS LAST"
 
     def date_diff_days(self, start: str, end: str) -> str:
         return f"DATEDIFF({end}, {start})"
@@ -388,7 +432,7 @@ class DatabricksBackend:
         return f"(unix_timestamp({end}) - unix_timestamp({start}))"
 
     def interval_minutes_exceeded(self, earlier: str, later: str, minutes: int) -> str:
-        return f"TIMESTAMPDIFF(MINUTE, {earlier}, {later}) > {minutes}"
+        return f"{later} > {earlier} + INTERVAL '{minutes}' MINUTE"
 
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)
@@ -398,6 +442,9 @@ class DatabricksBackend:
 
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS STRING)"
+
+    def nested(self, expr: str | None) -> str:
+        return f"to_json({expr})" if expr else self.cast_to_text("NULL")
 
     def as_timestamp(self, expr: str) -> str:
         return f"CAST({expr} AS TIMESTAMP)"
@@ -412,8 +459,9 @@ class DatabricksBackend:
         return finite(f"TRY_CAST({expr} AS DOUBLE)")
 
     def json_extract_string(self, col: str, key: str) -> str:
-        parts = key.split(".")
-        return f"get_json_object({col}, '$.{'.'.join(parts)}')"
+        # Between brackets the capitals count. It reads a STRING and a VARIANT.
+        steps = "".join(f"[{self.text(step)}]" for step in key.split("."))
+        return f"TRY_CAST({col}:{steps} AS STRING)"
 
     def extract_hour(self, col: str) -> str:
         return f"CAST(EXTRACT(HOUR FROM {col}) AS INTEGER)"

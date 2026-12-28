@@ -345,9 +345,15 @@ class ClickHouseBackend:
     def add_days(self, day: str, days: str) -> str:
         return f"({day} + {days})"
 
+    def window(self, name: str, definition: str) -> tuple[str, str]:
+        return definition, ""
+
     def lead(self, column: str, rows: int, window: str) -> str:
         whole = "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING"
         return f"leadInFrame({column}, {rows}) OVER ({window} {whole})"
+
+    def highest_first(self, expr: str) -> str:
+        return f"{expr} DESC NULLS LAST"
 
     def date_diff_days(self, start: str, end: str) -> str:
         return f"dateDiff('day', {start}, {end})"
@@ -356,7 +362,8 @@ class ClickHouseBackend:
         return f"dateDiff('second', {start}, {end})"
 
     def interval_minutes_exceeded(self, earlier: str, later: str, minutes: int) -> str:
-        return f"dateDiff('minute', {earlier}, {later}) > {minutes}"
+        # In minutes, dateDiff counts those of the clock, and not those that went by.
+        return f"dateDiff('second', {earlier}, {later}) > {minutes * 60}"
 
     def string_concat(self, *parts: str) -> str:
         return f"concat({', '.join(parts)})"
@@ -366,6 +373,9 @@ class ClickHouseBackend:
 
     def cast_to_text(self, expr: str) -> str:
         return f"toString({expr})"
+
+    def nested(self, expr: str | None) -> str:
+        return f"toJSONString({expr})" if expr else "NULL"
 
     def as_timestamp(self, expr: str) -> str:
         # toDateTime reads neither the T nor the Z that many programs write in a date.

@@ -133,7 +133,6 @@ export interface PivotOptionsResponse {
   dimensions: DimensionOption[]
   measures: DimensionOption[]
   numeric_dimensions?: DimensionOption[]
-  event_names: string[]
   /** Dynamic filter options keyed by field name, e.g. { country: [...], browser: [...] } */
   [key: string]: string[] | DimensionOption[] | undefined
 }
@@ -151,7 +150,15 @@ export interface PivotResponse {
 
 // Connections
 
-export type DbType = 'duckdb' | 'databricks' | 'postgresql' | 'sqlite' | 'snowflake' | 'clickhouse'
+export type DbType =
+  | 'duckdb'
+  | 'databricks'
+  | 'postgresql'
+  | 'mysql'
+  | 'sqlite'
+  | 'snowflake'
+  | 'clickhouse'
+  | 'bigquery'
 export type PropertyType = 'string' | 'number' | 'boolean' | 'timestamp'
 
 export interface CustomProperty {

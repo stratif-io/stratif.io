@@ -2,10 +2,12 @@ import { cn } from '@/lib/utils'
 import type { DbType } from '@/types'
 
 import PostgreSQLIcon from '@/assets/db-logos/postgresql.svg?react'
+import MySQLIcon from '@/assets/db-logos/mysql.svg?react'
 import DuckDBIcon from '@/assets/db-logos/duckdb.svg?react'
 import DatabricksIcon from '@/assets/db-logos/databricks.svg?react'
 import SnowflakeIcon from '@/assets/db-logos/snowflake.svg?react'
 import ClickHouseIcon from '@/assets/db-logos/clickhouse.svg?react'
+import BigQueryIcon from '@/assets/db-logos/bigquery.svg?react'
 import SQLiteIcon from '@/assets/db-logos/sqlite.svg?react'
 
 interface DbLogoProps {
@@ -16,10 +18,12 @@ interface DbLogoProps {
 
 const DB_ICONS: Record<string, React.ComponentType<React.SVGProps<SVGSVGElement>>> = {
   postgresql: PostgreSQLIcon,
+  mysql: MySQLIcon,
   duckdb: DuckDBIcon,
   databricks: DatabricksIcon,
   snowflake: SnowflakeIcon,
   clickhouse: ClickHouseIcon,
+  bigquery: BigQueryIcon,
   sqlite: SQLiteIcon,
 }
 

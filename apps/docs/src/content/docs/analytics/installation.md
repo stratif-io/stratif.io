@@ -1,6 +1,6 @@
 ---
 title: Install stratif.io — Warehouse-Native Product Analytics Setup
-description: Install self-hosted warehouse-native product analytics in one command. stratif.io runs next to your DuckDB, Snowflake, ClickHouse, Databricks, or Postgres warehouse.
+description: Install self-hosted warehouse-native product analytics in one command. stratif.io runs next to your DuckDB, Snowflake, BigQuery, ClickHouse, Databricks, Postgres, or MySQL warehouse.
 ---
 
 There are two ways to run stratif.io. Both start with [sample data](/event-simulator/sample-data/) and need no configuration.

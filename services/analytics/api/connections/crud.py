@@ -42,8 +42,19 @@ from .warehouse import WarehouseDep
 
 router = APIRouter()
 
-# A Databricks warehouse that was asleep needs up to a minute to answer.
-TEST_SECONDS = {"databricks": 90}
+# The driver of Snowflake is slow to load the first time. A warehouse of Databricks that
+# was asleep needs a few seconds to answer, or minutes.
+TEST_SECONDS = {"snowflake": 30, "databricks": 90}
+ASLEEP = {
+    "databricks": ". A warehouse that was asleep may still be starting: "
+    "test it again in a few minutes."
+}
+
+# A credential with one of these words in its name never goes back to the browser.
+SECRETS = ("password", "token", "secret", "key")
+
+# A credential with one of these words in its name never goes back to the browser.
+SECRETS = ("password", "token", "secret", "key")
 
 
 def _now() -> datetime:
@@ -128,7 +139,9 @@ async def update_connection(conn_id: str, body: ConnectionUpdate, session: DBSes
     if body.credentials is not None:
         existing = decrypt_credentials(conn.credentials_encrypted)
         merged = {**existing, **body.credentials}
-        conn.credentials_encrypted = encrypt_credentials(merged)
+        # ``null`` takes one away: a password, when a key takes its place.
+        kept = {name: value for name, value in merged.items() if value is not None}
+        conn.credentials_encrypted = encrypt_credentials(kept)
     conn.updated_at = _now()
     await session.commit()
     await run_in_threadpool(_forget, conn_id)
@@ -161,10 +174,15 @@ async def test_connection(
     request: Request, response: Response, warehouse: WarehouseDep
 ):
     seconds = TEST_SECONDS.get(warehouse.db_type, 10)
+    # Where every query is paid for, an engine has another way to know.
+    hello = getattr(warehouse.backend, "say_hello", None)
 
     def say_hello() -> None:
         with warehouse.connect_alone() as conn:
-            warehouse.backend.execute(conn, "SELECT 1", None)
+            if hello:
+                hello(conn)
+            else:
+                warehouse.backend.execute(conn, "SELECT 1", None)
 
     try:
         with anyio.fail_after(seconds):
@@ -173,7 +191,8 @@ async def test_connection(
     except TimeoutError:
         raise HTTPException(
             status_code=status.HTTP_408_REQUEST_TIMEOUT,
-            detail=f"Connection timed out after {seconds} seconds",
+            detail=f"Connection timed out after {seconds} seconds"
+            + ASLEEP.get(warehouse.db_type, ""),
         ) from None
     except Exception as exc:
         raise HTTPException(
@@ -416,13 +435,7 @@ async def get_connection_credentials(conn_id: str, session: DBSession):
         creds = decrypt_credentials(conn.credentials_encrypted)
         return {
             "fields": {
-                k: (
-                    None
-                    if "password" in k.lower()
-                    or "token" in k.lower()
-                    or "secret" in k.lower()
-                    else v
-                )
+                k: None if any(word in k.lower() for word in SECRETS) else v
                 for k, v in creds.items()
             }
         }

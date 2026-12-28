@@ -85,6 +85,12 @@ describe('CatalogBrowser', () => {
     ])
   })
 
+  it('writes the name of daily tables as BigQuery wants it', async () => {
+    const { user } = open([table('events_*', 'analytics_42')])
+    await user.click(await button('events_*'))
+    expect(onTable).toHaveBeenCalledWith('`analytics_42.events_*`')
+  })
+
   it('has a level for the schemas when there are several, open on the events', async () => {
     const { user } = open([table('raw_events'), table('invoices', 'finance')], {
       '/api/connections/one/schema': { events_table: 'raw_events', custom_properties: [] },

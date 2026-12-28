@@ -238,6 +238,15 @@ describe('Overview', () => {
     })
   })
 
+  it('says that a warehouse of Databricks can have been asleep', async () => {
+    page(AUTUMN, {
+      '/api/connections': [{ id: 'one', name: 'Lakehouse', db_type: 'databricks' }],
+      '/api/connections/one/schema': { query_timeout_seconds: 0.05 },
+      '/api/mission-control/trend': () => new Promise(() => {}),
+    })
+    expect(await screen.findByText(/asleep, it can need a few minutes to start/)).toBeVisible()
+  })
+
   describe('with weeks that are held under the pointer', () => {
     withBox(900, 300)
     // Thirteen points, 60 pixels apart, once the names of the lines have their room.

@@ -10,12 +10,13 @@ Fast path (recommended): set staging_volume in connections.yaml under the databr
 credentials block. The seeder will write a Parquet file locally, PUT it to the UC
 volume, and load it with COPY INTO — orders of magnitude faster than parameterized INSERTs.
 
-Fallback: without staging_volume the seeder falls back to chunked parameterized INSERTs
-(≤555 rows per batch to respect Databricks' 10,000-parameter limit).
+Fallback: without staging_volume the seeder sends the events in the parameter of an
+INSERT, 1,000 at a time.
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 import tempfile
 from pathlib import Path
@@ -31,6 +32,20 @@ from services.event_simulator.connections_config import (
 from services.event_simulator.seeder import BaseSeeder, SeedConfig
 
 log = structlog.get_logger(__name__)
+
+_COLUMNS = {
+    "user_id": "STRING",
+    "event_name": "STRING",
+    "timestamp": "TIMESTAMP",
+    "properties": "MAP<STRING, STRING>",
+    "server": "STRING",
+    "traits": "STRUCT<first_name: STRING, last_name: STRING, phone: STRING, "
+    "email: STRING, date_of_birth: STRING>",
+    "context": "STRUCT<country: STRING, city: STRING, timezone: STRING, "
+    "device_type: STRING, browser: STRING, os: STRING, screen_resolution: STRING, "
+    "referrer: STRING>",
+}
+_EVENT = ", ".join(f"{name}: {kind}" for name, kind in _COLUMNS.items())
 
 
 class DatabricksSeeder(BaseSeeder):
@@ -53,33 +68,10 @@ class DatabricksSeeder(BaseSeeder):
         assert self._conn is not None, "_conn not initialized — call seed() first"
         with self._conn.cursor() as cur:
             self._drop_own_table(cur.execute)
-            cur.execute(f"""
-                CREATE TABLE {self._table_name} (
-                    user_id     STRING      NOT NULL,
-                    event_name  STRING      NOT NULL,
-                    timestamp   TIMESTAMP   NOT NULL,
-                    properties  MAP<STRING, STRING> NOT NULL,
-                    server      STRING      NOT NULL,
-                    traits      STRUCT<
-                                    first_name:     STRING,
-                                    last_name:      STRING,
-                                    phone:          STRING,
-                                    email:          STRING,
-                                    date_of_birth:  STRING
-                                > NOT NULL,
-                    context     STRUCT<
-                                    country:            STRING,
-                                    city:               STRING,
-                                    timezone:           STRING,
-                                    device_type:        STRING,
-                                    browser:            STRING,
-                                    os:                 STRING,
-                                    screen_resolution:  STRING,
-                                    referrer:           STRING
-                                > NOT NULL
-                )
-                USING DELTA
-            """)
+            columns = ", ".join(
+                f"{name} {kind} NOT NULL" for name, kind in _COLUMNS.items()
+            )
+            cur.execute(f"CREATE TABLE {self._table_name} ({columns}) USING DELTA")
 
     # ------------------------------------------------------------------
     # Fast path: Parquet + PUT + COPY INTO (requires staging_volume)
@@ -129,7 +121,8 @@ class DatabricksSeeder(BaseSeeder):
         df = pd.DataFrame(rows)
         # Databricks COPY INTO rejects nanosecond timestamps (Parquet INT64 NANOS).
         # Cast to microseconds, which maps to INT64 MICROS and is always accepted.
-        df["timestamp"] = df["timestamp"].astype("datetime64[us]")
+        moments = pd.to_datetime(df["timestamp"], utc=True)
+        df["timestamp"] = moments.astype("datetime64[us, UTC]")
 
         with tempfile.NamedTemporaryFile(suffix=".parquet", delete=False) as tmp:
             local_file = tmp.name
@@ -177,66 +170,27 @@ class DatabricksSeeder(BaseSeeder):
             Path(local_file).unlink(missing_ok=True)
 
     # ------------------------------------------------------------------
-    # Fallback path: chunked parameterized INSERT
+    # Fallback path: INSERT, with a batch of events in one parameter
     # ------------------------------------------------------------------
 
-    # One placeholder group per row — properties via from_json(), structs via named_struct()
-    _ROW_PLACEHOLDER = (
-        "("
-        "?, ?, ?, "
-        "from_json(?, 'map<string,string>'), "
-        "?, "
-        "named_struct('first_name', ?, 'last_name', ?, 'phone', ?, 'email', ?, 'date_of_birth', ?), "
-        "named_struct('country', ?, 'city', ?, 'timezone', ?, 'device_type', ?, 'browser', ?, 'os', ?, 'screen_resolution', ?, 'referrer', ?)"
-        ")"
-    )
-
-    # Databricks limits parameterized queries to 10,000 parameters.
-    # With 18 params per row, the max safe batch size is 10_000 // 18 = 555.
-    _PARAMS_PER_ROW = 18
-    _MAX_PARAMS = 10_000
-    _MAX_ROWS_PER_INSERT = _MAX_PARAMS // _PARAMS_PER_ROW  # 555
-
     def _insert_events(self, events: list[tuple]) -> None:
-        assert self._conn is not None, "_conn not initialized — call seed() first"
-        if not events:
-            return
-        for i in range(0, len(events), self._MAX_ROWS_PER_INSERT):
-            self._insert_batch(events[i : i + self._MAX_ROWS_PER_INSERT])
+        """A query has at most 255 parameters: a JSON holds many events in one.
 
-    def _insert_batch(self, events: list[tuple]) -> None:
-        params: list = []
-        for e in events:
-            traits: dict = e[5]
-            ctx: dict = e[6]
-            params += [
-                e[0],
-                e[1],
-                e[2],
-                json.dumps({str(k): str(v) for k, v in e[3].items()}),
-                e[4],
-                traits.get("first_name", ""),
-                traits.get("last_name", ""),
-                traits.get("phone", ""),
-                traits.get("email", ""),
-                traits.get("date_of_birth", ""),
-                ctx.get("country", ""),
-                ctx.get("city", ""),
-                ctx.get("timezone", ""),
-                ctx.get("device_type", ""),
-                ctx.get("browser", ""),
-                ctx.get("os", ""),
-                ctx.get("screen_resolution", ""),
-                ctx.get("referrer", ""),
-            ]
-        placeholders = ", ".join(self._ROW_PLACEHOLDER for _ in events)
-        with self._conn.cursor() as cur:
-            cur.execute(
-                f"INSERT INTO {self._table_name} "
-                "(user_id, event_name, timestamp, properties, server, traits, context) "
-                f"VALUES {placeholders}",
-                params,
-            )
+        https://github.com/databricks/databricks-sql-python/blob/main/docs/parameters.md
+        """
+        assert self._conn is not None, "_conn not initialized — call seed() first"
+        for batch in itertools.batched(events, 1000):
+            rows = [dict(zip(_COLUMNS, event, strict=True)) for event in batch]
+            for row in rows:
+                row["properties"] = {k: str(v) for k, v in row["properties"].items()}
+                # Three decimals at most, or from_json gives null.
+                row["timestamp"] = row["timestamp"].isoformat(timespec="milliseconds")
+            with self._conn.cursor() as cur:
+                cur.execute(
+                    f"INSERT INTO {self._table_name} SELECT * FROM "
+                    f"inline(from_json(?, 'events ARRAY<STRUCT<{_EVENT}>>').events)",
+                    [json.dumps({"events": rows})],
+                )
 
     # ------------------------------------------------------------------
     # Seed orchestration
@@ -268,6 +222,10 @@ class DatabricksSeeder(BaseSeeder):
             "server_hostname": host,
             "http_path": creds["http_path"],
             "access_token": token,
+            # Where the app looks for the table, and the days that it counts.
+            "catalog": creds.get("catalog") or None,
+            "schema": creds.get("schema") or None,
+            "session_configuration": {"TIMEZONE": "UTC"},
         }
         if staging_volume:
             connect_kwargs["staging_allowed_local_path"] = tempfile.gettempdir()

@@ -1,16 +1,22 @@
 """Pydantic models for the Connections API."""
 
-import re
 import uuid
 from typing import Any, Literal
 
 from pydantic import BaseModel, field_validator
 
-DbType = Literal[
-    "duckdb", "databricks", "postgresql", "sqlite", "clickhouse", "snowflake"
-]
+from services.analytics.backends.base import PATH
 
-_PATH_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_.\-']*$")
+DbType = Literal[
+    "duckdb",
+    "databricks",
+    "postgresql",
+    "mysql",
+    "sqlite",
+    "clickhouse",
+    "snowflake",
+    "bigquery",
+]
 
 
 class CustomProperty(BaseModel):
@@ -34,8 +40,8 @@ class CustomProperty(BaseModel):
     @field_validator("path")
     @classmethod
     def validate_path(cls, v: str) -> str:
-        if not _PATH_RE.match(v):
-            raise ValueError("path must match ^[a-zA-Z_][a-zA-Z0-9_.\\-']*$")
+        if not PATH.match(v):
+            raise ValueError(f"path must match {PATH.pattern}")
         return v
 
     model_config = {"extra": "ignore"}

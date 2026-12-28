@@ -1,4 +1,4 @@
-# Databases for `uv run seed` and for the tests of Snowflake and Databricks.
+# Databases for `uv run seed` and for the tests of Snowflake, Databricks and BigQuery.
 # Copy to connections.yaml, which git ignores, and fill in what you use.
 #
 # file_path values may be relative to the repo root or absolute.
@@ -23,6 +23,15 @@ backends:
       user: ""
       password: ""
 
+  mysql: # MariaDB too
+    enabled: false
+    credentials:
+      host: localhost
+      port: 3306
+      database: ""
+      user: ""
+      password: ""
+
   clickhouse:
     enabled: false
     credentials:
@@ -36,23 +45,40 @@ backends:
   snowflake:
     enabled: false
     credentials:
-      account: ""
+      account: ""  # such as myorg-account123
       user: ""
-      password: ""
+      password: ""  # or an access token
+      # Instead of a password:
+      # private_key: |
+      #   -----BEGIN PRIVATE KEY-----
+      #   …
+      #   -----END PRIVATE KEY-----
+      # private_key_passphrase: ""
       database: ""
       schema: ""
       warehouse: ""
+      # role: ""
       # Fakesnow (local simulator) overrides — omit for real Snowflake:
       # host: localhost
       # port: 9001
       # protocol: http
 
+  bigquery: # for the tests only
+    enabled: false
+    credentials:
+      project: ""
+      dataset: ""
+      service_account_key: ""  # the JSON of the key, between single quotes
+
   databricks:
     enabled: false
     credentials:
-      host: ""
+      host: ""  # such as dbc-1234abcd-5678.cloud.databricks.com
       http_path: ""
       token: ""
+      # Instead of a token, for a service principal (not in `uv run seed`):
+      # client_id: ""
+      # client_secret: ""
       catalog: ""
       schema: ""
       # staging_volume: "seeds"  # Optional UC Volume name for fast Parquet bulk load.

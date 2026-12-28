@@ -12,7 +12,6 @@ from services.analytics.services.sql_builder import (
     date_trunc,
     epoch_diff_seconds,
     extract_hour,
-    interval_minutes_exceeded,
     string_concat,
 )
 
@@ -65,6 +64,10 @@ class TestDateTrunc:
         result = date_trunc("month", "ts", "bigquery")
         assert result == "DATE_TRUNC(ts, MONTH)"
 
+    def test_a_week_of_bigquery_starts_on_monday(self):
+        result = date_trunc("week", "ts", "bigquery")
+        assert result == "DATE_TRUNC(ts, WEEK(MONDAY))"
+
     def test_default_dialect_is_duckdb(self):
         assert date_trunc("day", "ts") == date_trunc("day", "ts", "duckdb")
 
@@ -100,7 +103,7 @@ class TestDateDiffDays:
 
     def test_bigquery(self):
         result = date_diff_days("s", "e", "bigquery")
-        assert result == "DATE_DIFF(e, s, DAY)"
+        assert result == "DATE_DIFF(CAST(e AS DATE), CAST(s AS DATE), DAY)"
 
     def test_clickhouse(self):
         result = date_diff_days("s", "e", "clickhouse")
@@ -128,6 +131,11 @@ class TestDateDiffMonths:
     def test_databricks(self):
         result = date_diff_months("s", "e", "databricks")
         assert "MONTHS_BETWEEN" in result
+
+    def test_bigquery_counts_the_months_of_dates(self):
+        """Not of timestamps: it has no such function."""
+        result = date_diff_months("s", "e", "bigquery")
+        assert result == "DATE_DIFF(CAST(e AS DATE), CAST(s AS DATE), MONTH)"
 
 
 # ---------------------------------------------------------------------------
@@ -161,37 +169,14 @@ class TestCastToText:
     def test_mysql_uses_char(self):
         assert cast_to_text("x", "mysql") == "CAST(x AS CHAR)"
 
+    def test_bigquery_uses_string(self):
+        assert cast_to_text("x", "bigquery") == "CAST(x AS STRING)"
+
     def test_databricks_uses_string(self):
         assert cast_to_text("x", "databricks") == "CAST(x AS STRING)"
 
     def test_sqlite(self):
         assert cast_to_text("x", "sqlite") == "CAST(x AS TEXT)"
-
-
-# ---------------------------------------------------------------------------
-# interval_minutes_exceeded
-# ---------------------------------------------------------------------------
-
-
-class TestIntervalMinutesExceeded:
-    def test_sqlite_converts_to_seconds(self):
-        result = interval_minutes_exceeded("a", "b", 30, "sqlite")
-        assert "1800" in result  # 30 * 60
-
-    def test_databricks_uses_unix_timestamp(self):
-        result = interval_minutes_exceeded("a", "b", 30, "databricks")
-        assert "unix_timestamp" in result
-        assert "1800" in result
-
-    def test_duckdb_uses_interval_syntax(self):
-        result = interval_minutes_exceeded("a", "b", 30, "duckdb")
-        assert "INTERVAL" in result
-        assert "30 minutes" in result
-
-    def test_mysql_uses_timestampdiff(self):
-        result = interval_minutes_exceeded("a", "b", 30, "mysql")
-        assert "TIMESTAMPDIFF" in result
-        assert "MINUTE" in result
 
 
 # ---------------------------------------------------------------------------
@@ -229,7 +214,7 @@ class TestEpochDiffSeconds:
 
     def test_mysql(self):
         result = epoch_diff_seconds("s", "e", "mysql")
-        assert "TIMESTAMPDIFF(SECOND" in result
+        assert result == "(TIMESTAMPDIFF(MICROSECOND, s, e) / 1e6)"
 
 
 # ---------------------------------------------------------------------------
@@ -249,7 +234,7 @@ class TestDateTruncQuarter:
 
     def test_mysql(self):
         result = date_trunc("quarter", "ts", "mysql")
-        expected = "STR_TO_DATE(CONCAT(YEAR(ts), '-', LPAD((QUARTER(ts)-1)*3+1, 2, '0'), '-01'), '%Y-%m-%d')"
+        expected = "(MAKEDATE(YEAR(ts), 1) + INTERVAL QUARTER(ts) - 1 QUARTER)"
         assert result == expected
 
     def test_bigquery(self):

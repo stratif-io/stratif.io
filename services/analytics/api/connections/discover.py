@@ -55,7 +55,7 @@ def discover_events(warehouse: WarehouseDep, body: DiscoverBody) -> Discovery:
         source = source_of_events(backend, "", found.query)
         events = backend.build_events_cte(source, *found.core, [])
         db = AnalyticsDatabase(conn, backend, events)
-        seen = preview(db)
+        seen = preview(db, found.since)
         return Discovery(
             tool=tool,
             questions=questions,

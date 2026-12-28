@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from services.analytics.backends._utils import (
     finite,
     infer_type,
+    json_properties,
     percent_params,
     pick_events_table,
     quoted,
@@ -20,6 +21,24 @@ from services.analytics.backends._utils import (
 )
 from services.analytics.backends.base import ColumnInfo, SchemaInfo, TableInfo
 from services.analytics.backends.snowflake.credentials import SnowflakeCredentials
+
+# What the driver calls the types that have another name in SQL.
+_SQL_NAMES = {"FIXED": "NUMBER", "REAL": "FLOAT"}
+
+
+def _private_key(pem: str, passphrase: str | None) -> Any:
+    from cryptography.exceptions import UnsupportedAlgorithm
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+    from snowflake.connector.errors import OperationalError
+
+    try:
+        secret = passphrase.encode() if passphrase else None
+        return load_pem_private_key(pem.encode(), secret)
+    except (TypeError, ValueError, UnsupportedAlgorithm):
+        raise OperationalError(
+            "The private key cannot be read. Paste the whole file, from BEGIN to END, "
+            "and give its passphrase if it has one."
+        ) from None
 
 
 class SnowflakeBackend:
@@ -62,20 +81,24 @@ class SnowflakeBackend:
         kwargs: dict = {
             "account": creds.account,
             "user": creds.user,
-            "password": creds.password,
             "warehouse": creds.warehouse,
             "database": creds.database,
             "schema": creds.schema_,
             "login_timeout": 30,  # the connector would retry for 5 minutes
+            # Otherwise a session starts without the warehouse that does not exist.
+            "validate_default_parameters": True,
+            # An account can have others: the days and the weeks would start elsewhere.
+            "timezone": "UTC",
+            "session_parameters": {"WEEK_START": 1},
         }
-        if creds.role:
-            kwargs["role"] = creds.role
-        if creds.host:
-            kwargs["host"] = creds.host
-        if creds.port:
-            kwargs["port"] = creds.port
-        if creds.protocol:
-            kwargs["protocol"] = creds.protocol
+        if creds.private_key:
+            passphrase = creds.private_key_passphrase
+            kwargs["private_key"] = _private_key(creds.private_key, passphrase)
+        else:
+            kwargs["password"] = creds.password
+        for name in ("role", "host", "port", "protocol"):
+            if value := getattr(creds, name):
+                kwargs[name] = value
         return snowflake.connector.connect(**kwargs)
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:
@@ -102,11 +125,38 @@ class SnowflakeBackend:
         except Exception:
             return frozenset()
 
+    def get_column_types(self, conn: Any, table_expr: str) -> dict[str, str]:
+        """The columns of a table or of a query, that Snowflake does not run for it."""
+        from snowflake.connector.constants import FIELD_ID_TO_NAME
+
+        cursor = conn.cursor()
+        try:
+            described = cursor.describe(f"SELECT * FROM {table_expr}")
+            kinds = {
+                column.name: FIELD_ID_TO_NAME[column.type_code] for column in described
+            }
+            return {name: _SQL_NAMES.get(kind, kind) for name, kind in kinds.items()}
+        except Exception:
+            return {}
+        finally:
+            with contextlib.suppress(Exception):
+                cursor.close()
+
+    def resolve_prop_expr(self, path: str, col_types: dict[str, str]) -> str:
+        """The exact name of a column, or a key of the JSON that it holds."""
+        name, _, key = path.partition(".")
+        column = quoted(name, '"')
+        if not key:
+            return column
+        if col_types.get(name) == "TEXT":
+            column = f"TRY_PARSE_JSON({column})"
+        return self.json_extract_string(column, key)
+
     def table_exists(self, conn: Any, table_name: str) -> bool:
         try:
             cursor = conn.cursor()
             try:
-                cursor.execute(f'SELECT 1 FROM "{table_name}" LIMIT 1')
+                cursor.execute(f"SELECT 1 FROM {self.table_expr(table_name)} LIMIT 1")
                 return True
             finally:
                 with contextlib.suppress(Exception):
@@ -117,7 +167,8 @@ class SnowflakeBackend:
     def get_tables(self, conn: Any) -> list[str]:
         cursor = conn.cursor()
         try:
-            cursor.execute("SHOW TABLES")
+            # The tables and the views. Without a place, those of the whole database.
+            cursor.execute("SHOW OBJECTS IN SCHEMA")
             return [r[1] for r in cursor.fetchall()]
         finally:
             with contextlib.suppress(Exception):
@@ -146,7 +197,7 @@ class SnowflakeBackend:
                     for r in rows
                     if r[1].upper() != "INFORMATION_SCHEMA"
                 ]
-            cursor.execute(f'SHOW TABLES IN SCHEMA "{schema}"')
+            cursor.execute(f'SHOW OBJECTS IN SCHEMA "{schema}"')
             rows = cursor.fetchall()
             return [
                 {"name": r[1], "full_name": f"{schema}.{r[1]}", "kind": "table"}
@@ -166,97 +217,60 @@ class SnowflakeBackend:
             None,
         )
         here = self.execute(conn, "SELECT current_schema()", None)[0][0]
+        # Its reference has no way to read the columns of a foreign key.
         return tables_of(columns, [], here)
 
     def detect_schema(self, conn: Any, events_table_hint: str | None) -> SchemaInfo:
+        def types_of(table: str) -> dict[str, str]:
+            return self.get_column_types(conn, self.table_expr(table))
+
         tables = self.get_tables(conn)
-        events_table = pick_events_table(tables, events_table_hint)
-        if not events_table:
-            return SchemaInfo(
-                tables=tables,
-                events_table="",
-                columns=[],
-                suggestions={},
-                proposed_custom_properties=[],
-            )
-        cursor = conn.cursor()
-        try:
-            cursor.execute(
-                "SELECT column_name, data_type FROM information_schema.columns "
-                "WHERE table_name = %s ORDER BY ordinal_position",
-                (events_table,),
-            )
-            # The exact names: queries quote them, and "user_id" is not "USER_ID".
-            columns = [ColumnInfo(name=r[0], type=r[1]) for r in cursor.fetchall()]
-        finally:
-            with contextlib.suppress(Exception):
-                cursor.close()
-
+        events_table = pick_events_table(tables, events_table_hint) or ""
+        if (
+            events_table_hint
+            and "." in events_table_hint
+            and types_of(events_table_hint)
+        ):
+            events_table = events_table_hint
+        # The exact names: queries quote them, and "user_id" is not "USER_ID".
+        columns = [
+            ColumnInfo(name, kind)
+            for name, kind in (types_of(events_table) if events_table else {}).items()
+        ]
         suggestions = suggest_fields(columns)
-        core_values = set(suggestions.values())
-        proposed: list[dict] = []
-        for col in columns:
-            if col.name in core_values:
-                continue
-            sql_type = col.type.upper()
-            if "VARIANT" in sql_type or "OBJECT" in sql_type:
-                # Sample a few rows and collect top-level JSON keys in Python.
-                # Avoids LATERAL FLATTEN, which is slow / buggy on fakesnow.
-                import json as _json
-
-                # Whether every value that was read is a number.
-                keys: dict[str, bool] = {}
-                try:
-                    cur_s = conn.cursor()
-                    try:
-                        cur_s.execute(
-                            f'SELECT "{col.name}" FROM "{events_table}" '
-                            f'WHERE "{col.name}" IS NOT NULL LIMIT 50'
-                        )
-                        for (val,) in cur_s.fetchall():
-                            if val is None:
-                                continue
-                            obj = val if isinstance(val, dict) else _json.loads(val)
-                            if not isinstance(obj, dict):
-                                continue
-                            for key, said in obj.items():
-                                is_number = type(said) in (int, float)
-                                if said is not None:
-                                    keys[key] = keys.get(key, True) and is_number
-                    finally:
-                        with contextlib.suppress(Exception):
-                            cur_s.close()
-                except Exception:
-                    keys = {}
-                if keys:
-                    for key in sorted(keys):
-                        proposed.append(
-                            {
-                                "name": key,
-                                "path": f"{col.name}.{key}",
-                                "type": "number" if keys[key] else "string",
-                            }
-                        )
-                else:
-                    proposed.append(
-                        {"name": col.name.lower(), "path": col.name, "type": "string"}
-                    )
-            else:
-                proposed.append(
-                    {
-                        "name": col.name.lower(),
-                        "path": col.name,
-                        "type": infer_type(sql_type),
-                    }
-                )
-
+        others = [c for c in columns if c.name not in suggestions.values()]
+        # What can hold a JSON: people keep one in a text too.
+        names = [c.name for c in others if c.type in ("VARIANT", "OBJECT", "TEXT")]
+        said = self._first_values(conn, events_table, names)
         return SchemaInfo(
             tables=tables,
             events_table=events_table,
             columns=columns,
             suggestions=suggestions,
-            proposed_custom_properties=proposed,
+            proposed_custom_properties=[
+                prop
+                for column in others
+                for prop in json_properties(column.name, said.get(column.name, ()))
+                or [
+                    {
+                        "name": column.name.lower(),
+                        "path": column.name,
+                        "type": infer_type(column.type),
+                    }
+                ]
+            ],
         )
+
+    def _first_values(
+        self, conn: Any, table: str, columns: list[str]
+    ) -> dict[str, tuple]:
+        """What some columns hold in the first rows."""
+        if not columns:
+            return {}
+        names = ", ".join(f'"{column}"' for column in columns)
+        query = f"SELECT {names} FROM {self.table_expr(table)} LIMIT 500"
+        rows = self.execute(conn, query, None)
+        return dict(zip(columns, zip(*rows, strict=True), strict=False))
 
     def execute(self, conn: Any, query: str, params: list | None) -> list[tuple]:
         if params:
@@ -311,7 +325,11 @@ class SnowflakeBackend:
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         q = query.strip()
-        cte_def = f"events AS {cte_body}"
+        # In two steps: Snowflake lets a step read itself, so a first step called
+        # events could not read a table called EVENTS.
+        cte_def = (
+            f"renamed_events AS {cte_body}, events AS (SELECT * FROM renamed_events)"
+        )
         m = re.match(r"(with\s+)", q, re.IGNORECASE)
         if m:
             return q[: m.end()] + cte_def + ", " + q[m.end() :]
@@ -326,8 +344,14 @@ class SnowflakeBackend:
     def add_days(self, day: str, days: str) -> str:
         return f"({day} + {days})"
 
+    def window(self, name: str, definition: str) -> tuple[str, str]:
+        return definition, ""
+
     def lead(self, column: str, rows: int, window: str) -> str:
         return f"LEAD({column}, {rows}) OVER ({window})"
+
+    def highest_first(self, expr: str) -> str:
+        return f"{expr} DESC NULLS LAST"
 
     def date_diff_days(self, start: str, end: str) -> str:
         return f"DATEDIFF('day', {start}, {end})"
@@ -336,7 +360,8 @@ class SnowflakeBackend:
         return f"DATEDIFF('second', {start}, {end})"
 
     def interval_minutes_exceeded(self, earlier: str, later: str, minutes: int) -> str:
-        return f"DATEDIFF('minute', {earlier}, {later}) > {minutes}"
+        # DATEDIFF counts the minutes of the clock, and not those that went by.
+        return f"{later} > DATEADD('minute', {minutes}, {earlier})"
 
     def string_concat(self, *parts: str) -> str:
         return " || ".join(parts)
@@ -346,6 +371,9 @@ class SnowflakeBackend:
 
     def cast_to_text(self, expr: str) -> str:
         return f"{expr}::string"
+
+    def nested(self, expr: str | None) -> str:
+        return f"{expr or 'NULL'}::variant"
 
     def as_timestamp(self, expr: str) -> str:
         return f"CAST({expr} AS TIMESTAMP_NTZ)"
@@ -361,7 +389,7 @@ class SnowflakeBackend:
         return finite(f"TRY_TO_DOUBLE({self.cast_to_text(expr)})")
 
     def json_extract_string(self, col: str, key: str) -> str:
-        return f"{col}:{key}::string"
+        return f"{col}:{quoted(key, '"')}::string"
 
     def extract_hour(self, col: str) -> str:
         return f"EXTRACT(HOUR FROM {col})"
@@ -378,7 +406,8 @@ class SnowflakeBackend:
         return f"EXTRACT(MONTH FROM {col})"
 
     def extract_week(self, col: str) -> str:
-        return f"EXTRACT(WEEK FROM {col})"
+        # WEEK depends on the settings of the account.
+        return f"EXTRACT(WEEKISO FROM {col})"
 
     def extract_quarter(self, col: str) -> str:
         return f"EXTRACT(QUARTER FROM {col})"

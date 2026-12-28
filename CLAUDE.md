@@ -2,7 +2,7 @@
 
 > **NEVER commit directly to `main`.** All changes go through a branch and a PR to `main`. No exceptions.
 
-stratif.io is a self-hosted product analytics dashboard that queries your data warehouse directly: DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks. React/TypeScript frontend, Python/FastAPI backend, one process in production.
+stratif.io is a self-hosted product analytics dashboard that queries your data warehouse directly: DuckDB, SQLite, PostgreSQL, MySQL, MariaDB, ClickHouse, Snowflake, BigQuery or Databricks. React/TypeScript frontend, Python/FastAPI backend, one process in production.
 
 ## Principles
 
@@ -93,7 +93,12 @@ A page of its own, as below, is for what a figure cannot draw.
 
 ## Adding a tool that we know
 
-One file in `services/analytics/discovery/known/`, that ends with `TOOL = Tool(...)`: the tables that prove that it is there, and the function that writes the query of its events. What it cannot know, it asks, always with a first answer. Its test creates the tables of the tool in `services/analytics/tests/engines/known/`.
+One file in `services/analytics/discovery/known/`, that ends with `TOOL = Tool(...)`: the tables that prove that it is there, and the function that writes the query of its events. Nothing else has to know that it exists.
+
+- A shop, a forum, a CRM: one line for each thing that people do, with its table, its person and its date. `discovery/acts.py` says how to write them, and does the rest. `discourse.py` is the shortest one to start from.
+- A tool that tracks pages has a query of its own, as `umami.py`. What it cannot know, it asks, always with a first answer.
+
+Its test in `services/analytics/tests/engines/known/` creates the tables as the code of the tool does, and says how many people did what. Then say what it finds in `apps/docs/src/content/docs/analytics/connecting-a-warehouse.md`.
 
 ## Adding a page
 

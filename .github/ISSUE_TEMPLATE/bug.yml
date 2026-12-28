@@ -25,8 +25,11 @@ body:
         - DuckDB
         - SQLite
         - PostgreSQL
+        - MySQL
+        - MariaDB
         - ClickHouse
         - Snowflake
+        - BigQuery
         - Databricks
         - None yet, it does not start or connect
     validations:

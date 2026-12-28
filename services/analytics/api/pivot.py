@@ -70,8 +70,7 @@ def _get_dim_expr(field: str, db: AnalyticsDatabase) -> str:
 def get_pivot_options(
     db: EventsDb,
 ) -> dict:
-    """Get available dimensions, measures, and filter options for pivot table."""
-    events = db.execute("SELECT DISTINCT event_name FROM events ORDER BY event_name")
+    """What a question can be about: the dimensions, the measures and the numbers."""
     custom_props = db.get_custom_properties()
     custom_dimensions = {
         p["name"]: p["name"].replace("_", " ").title() for p in custom_props
@@ -92,7 +91,7 @@ def get_pivot_options(
     numeric_names: set[str] = {
         p["name"] for p in custom_props if p.get("type") == "number"
     }
-    if candidates:
+    if candidates and not db.reads_are_paid:
         cast_cols = ", ".join(
             f"MAX({db.to_number(custom_prop_exprs[p['name']])})" for p in candidates
         )
@@ -126,7 +125,6 @@ def get_pivot_options(
             {"value": "unique_users", "label": "Unique Users"},
         ],
         "numeric_dimensions": numeric_dimensions,
-        "event_names": [row[0] for row in events],
     }
     return result
 
@@ -256,10 +254,8 @@ def get_pivot(
 
     if all_dims:
         group_by_clause = "GROUP BY " + ", ".join(dim_exprs)
-        # A row without a value comes last.
-        order_by_clause = (
-            f"ORDER BY {db.quote(measure_alias(measure_list[0]))} DESC NULLS LAST"
-        )
+        first_measure = db.quote(measure_alias(measure_list[0]))
+        order_by_clause = f"ORDER BY {db.highest_first(first_measure)}"
     else:
         group_by_clause = ""
         order_by_clause = ""

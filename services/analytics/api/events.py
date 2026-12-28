@@ -54,9 +54,12 @@ def _page_of_events(
     it stopped.
     """
     raw = "properties" if db.has_column("properties") else "NULL"
-    # Some engines cannot select the same column twice.
+    # Some engines cannot select the same column twice, or two columns of one name.
     exprs = {name: expr for name, expr in _properties(db).items() if name != raw}
-    columns = ["user_id", "event_name", "timestamp", raw, *exprs.values()]
+    values = [
+        f"{expr} AS property_{number}" for number, expr in enumerate(exprs.values())
+    ]
+    columns = ["user_id", "event_name", "timestamp", raw, *values]
     then = [sql for field, sql in SORTS.items() if field != sort_field]
     query = f"""
         SELECT {", ".join(columns)}

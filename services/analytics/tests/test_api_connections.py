@@ -134,6 +134,17 @@ class TestSchemaConfigNewFields:
         assert body["max_concurrent_queries"] == 8
 
 
+def test_no_secret_goes_back_to_the_browser(schema_client):
+    secrets = dict.fromkeys(
+        ("password", "token", "client_secret", "service_account_key"), "hunter2"
+    )
+    credentials = {"dataset": "sales", **secrets}
+    body = {"name": "Sales", "db_type": "bigquery", "credentials": credentials}
+    created = schema_client.post("/api/connections/", json=body).json()
+    saved = schema_client.get(f"/api/connections/{created['id']}/credentials").json()
+    assert saved["fields"] == credentials | dict.fromkeys(secrets)
+
+
 class TestEventsQuery:
     def test_a_query_is_kept_without_its_last_semicolon(self, schema_client):
         body = {"events_query": "\n SELECT 1 AS a; \n", "answers": {"site": "abc"}}

@@ -33,9 +33,15 @@ class Action:
 
 
 def ask_actions(base: Base, people: People, ask: Ask) -> list[Action]:
+    tables = [name for name in _tables(base, people) if base.dates(name)]
+    base.count_together(
+        (name, condition)
+        for name in tables
+        for condition in ("", *(base.happened(name, when) for when in base.dates(name)))
+    )
     actions = {
         action.id: action
-        for name in _tables(base, people)
+        for name in tables
         for action in _actions_of(base, name, people)
         if action.count
     }
@@ -67,8 +73,6 @@ def _tables(base: Base, people: People) -> Iterator[str]:
 
 def _actions_of(base: Base, name: str, people: People) -> Iterator[Action]:
     dates, said = list(base.dates(name)), base.nouns[name]
-    if not dates:
-        return
     table, rows = base.table(name), base.count(name)
     if named_by := _name_column(base, name):
         label = f"{table.info.name}, by {table.name_of(named_by)}"

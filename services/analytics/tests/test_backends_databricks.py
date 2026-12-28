@@ -3,6 +3,12 @@
 from unittest.mock import MagicMock
 
 import pytest
+from databricks.sql.exc import (
+    DatabaseError,
+    InterfaceError,
+    RequestError,
+    ServerOperationError,
+)
 
 from services.analytics.backends.base import ColumnInfo, DatabaseBackend, TableInfo
 from services.analytics.backends.databricks import DatabricksBackend
@@ -21,6 +27,16 @@ def _make_conn(rows=None):
     conn = MagicMock()
     conn.cursor.return_value = cursor
     return conn, cursor
+
+
+def _answering(answers: dict[str, list[tuple]], is_silent: bool = False) -> MagicMock:
+    """A connection that knows these queries. It refuses the others, or finds nothing."""
+    conn, cursor = _make_conn()
+    cursor.execute.side_effect = lambda sql, _=None: setattr(cursor, "asked", sql)
+    cursor.fetchall.side_effect = lambda: (
+        answers.get(cursor.asked, []) if is_silent else answers[cursor.asked]
+    )
+    return conn
 
 
 class TestDatabricksIdentity:
@@ -48,9 +64,12 @@ class TestDatabricksCredentials:
         )
         assert isinstance(creds, DatabricksCredentials)
 
-    def test_pool_key(self, backend):
+    def test_requests_share_four_connections_in_turn(self, backend):
         creds = DatabricksCredentials(host="h", http_path="/p", token="t")
-        assert backend.pool_key("c42", creds) == ("c42", "databricks")
+        keys = [backend.pool_key("c1", creds) for _ in range(8)]
+        assert keys[:4] == keys[4:]
+        assert len(set(keys)) == 4
+        assert {key[0] for key in keys} == {"c1"}
 
 
 class TestDatabricksExecution:
@@ -68,6 +87,21 @@ class TestDatabricksExecution:
     def test_is_connection_error_false_for_generic(self, backend):
         assert backend.is_connection_error(ValueError("nope")) is False
 
+    def test_a_refused_query_is_not_sent_again(self, backend):
+        refused = ServerOperationError("[UNRESOLVED_COLUMN.WITH_SUGGESTION] nothing")
+        assert backend.is_connection_error(refused) is False
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            DatabaseError("Invalid SessionHandle: SessionHandle [01f0]"),
+            RequestError("Error during request to server"),
+            InterfaceError("Cannot create cursor from closed connection"),
+        ],
+    )
+    def test_a_lost_session_is_opened_again(self, backend, error):
+        assert backend.is_connection_error(error) is True
+
 
 class TestDatabricksBrowse:
     def test_browse_no_catalog_returns_catalogs(self, backend):
@@ -81,46 +115,34 @@ class TestDatabricksBrowse:
         items = backend.browse(conn, catalog="main", schema=None)
         assert all(i["kind"] == "schema" for i in items)
 
-    def test_browse_catalog_and_schema_returns_tables(self, backend):
-        # SHOW TABLES returns (namespace, tableName, isTemporary) — 3 columns
-        conn, cursor = _make_conn([("default", "events", False)])
-        items = backend.browse(conn, catalog="main", schema="default")
-        assert all(i["kind"] == "table" for i in items)
-        assert items[0]["name"] == "events"
-        assert items[0]["full_name"] == "main.default.events"
-
-    def test_browse_unity_catalog_show_tables_returns_4_cols(self, backend):
-        """Unity Catalog SHOW TABLES IN catalog.schema returns 4 columns:
-        (catalog, database, tableName, isTemporary).
-        The backend must read tableName from r[-2], not r[1].
-        Without the fix: r[1] = 'default' (schema name, WRONG).
-        With the fix: r[-2] = 'events' (table name, CORRECT).
-        """
-        conn, cursor = _make_conn([("main", "default", "events", False)])
-        items = backend.browse(conn, catalog="main", schema="default")
-        assert len(items) == 1
-        assert items[0]["kind"] == "table"
-        assert items[0]["name"] == "events", (
-            f"Expected table name 'events', got {items[0]['name']!r}. "
-            "Unity Catalog SHOW TABLES returns 4 cols; r[1] is schema name not table name."
+    @pytest.mark.parametrize(
+        "listed", [("web", "events", False), ("hive_metastore", "web", "events", False)]
+    )
+    @pytest.mark.parametrize("is_silent", [False, True])
+    def test_a_catalog_that_does_not_list_its_tables(self, backend, listed, is_silent):
+        """``hive_metastore``, older than Unity Catalog, has no information_schema."""
+        conn = _answering(
+            {
+                "SELECT current_catalog(), current_database()": [
+                    ("hive_metastore", "web")
+                ],
+                "SHOW TABLES IN `hive_metastore`.`web`": [listed],
+            },
+            is_silent,
         )
-        assert items[0]["full_name"] == "main.default.events"
-
-    def test_get_tables_unity_catalog_4_cols(self, backend):
-        """get_tables must also handle the 4-column Unity Catalog SHOW TABLES format."""
-        conn, cursor = _make_conn([("main", "default", "events", False)])
-        # Patch current_catalog/current_database query to return something
-        cursor.fetchone.return_value = ("main", "default")
-        tables = backend.get_tables(conn)
-        assert "events" in tables, (
-            f"Expected 'events' in tables, got {tables}. "
-            "Unity Catalog 4-col format: r[1] is schema name, r[-2] is table name."
-        )
+        assert backend.get_tables(conn) == ["events"]
+        assert backend.browse(conn, "hive_metastore", "web") == [
+            {
+                "name": "events",
+                "full_name": "hive_metastore.web.events",
+                "kind": "table",
+            }
+        ]
 
 
 class TestDatabricksTables:
-    def test_a_catalog_that_does_not_list_its_columns(self, backend):
-        """``hive_metastore``, older than Unity Catalog, has no information_schema."""
+    @pytest.mark.parametrize("is_silent", [False, True])
+    def test_a_catalog_that_does_not_list_its_columns(self, backend, is_silent):
         answers = {
             "SELECT current_database()": [("shop",)],
             "SHOW TABLES IN `shop`": [("shop", "orders", False), ("", "mine", True)],
@@ -132,11 +154,24 @@ class TestDatabricksTables:
                 ("day", "date", None),
             ],
         }
-        conn, cursor = _make_conn()
-        cursor.execute.side_effect = lambda sql, _: setattr(cursor, "asked", sql)
-        cursor.fetchall.side_effect = lambda: answers[cursor.asked]
+        conn = _answering(answers, is_silent)
         columns = [ColumnInfo("id", "bigint"), ColumnInfo("day", "date")]
         assert backend.read_tables(conn) == [TableInfo("orders", columns)]
+
+    def test_two_fields_with_the_same_name_are_two_properties(self, backend):
+        kind = "struct<device:struct<name:string>,page:struct<name:string,views:int>>"
+        answers = {
+            "SELECT current_catalog(), current_database()": [("main", "web")],
+            "SHOW TABLES IN `main`.`web`": [("web", "events", False)],
+            "DESCRIBE TABLE `main`.`web`.`events`": [("about", kind, None)],
+        }
+        found = backend.detect_schema(_answering(answers), None)
+        assert found.events_table == "main.web.events"
+        assert found.proposed_custom_properties == [
+            {"name": "device.name", "path": "about.device.name", "type": "string"},
+            {"name": "page.name", "path": "about.page.name", "type": "string"},
+            {"name": "page.views", "path": "about.page.views", "type": "number"},
+        ]
 
 
 class TestDatabricksCTE:
@@ -159,8 +194,10 @@ class TestDatabricksSQLFragments:
     def test_cast_to_text_uses_string(self, backend):
         assert "STRING" in backend.cast_to_text("x").upper()
 
-    def test_json_extract_uses_get_json_object(self, backend):
-        assert "get_json_object" in backend.json_extract_string("p", "k").lower()
+    def test_a_key_is_read_by_its_exact_name(self, backend):
+        """After a dot, Databricks does not look at the capitals of a STRING."""
+        read = backend.json_extract_string("`p`", "page.first-title")
+        assert read == "TRY_CAST(`p`:['page']['first-title'] AS STRING)"
 
     def test_epoch_diff_seconds_uses_unix_timestamp(self, backend):
         assert "unix_timestamp" in backend.epoch_diff_seconds("a", "b").lower()
@@ -185,11 +222,6 @@ class TestDatabricksSQLFragments:
     def test_date_diff_days_with_alias(self, backend):
         result = backend.date_diff_days("a", "b")
         assert "DATEDIFF" in result.upper() or "TIMESTAMPDIFF" in result.upper()
-
-    def test_json_extract_string(self, backend):
-        result = backend.json_extract_string("v", "key")
-        assert "v" in result and "key" in result
-        assert "get_json_object" in result.lower() or ":" in result
 
     def test_build_events_cte_no_exclude(self, backend):
         cte = backend.build_events_cte("raw", "uid", "ts", "action", [])

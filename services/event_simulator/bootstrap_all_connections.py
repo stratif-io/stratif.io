@@ -54,12 +54,13 @@ AUTO_FILTER_NAMES = ("country", "city")
 AUTO_FILTER_ICONS = {"country": "globe", "city": "map-pin"}
 
 # Backends excluded from bootstrap regardless of connections.yaml `enabled` flag.
-SKIP_BACKENDS: frozenset[str] = frozenset({"snowflake"})
+SKIP_BACKENDS: frozenset[str] = frozenset({"snowflake", "bigquery"})
 
 DISPLAY_NAMES = {
     "duckdb": "Sample DuckDB",
     "sqlite": "Sample SQLite",
     "postgresql": "Sample PostgreSQL",
+    "mysql": "Sample MySQL",
     "clickhouse": "Sample ClickHouse",
     "databricks": "Sample Databricks",
 }
@@ -68,6 +69,7 @@ SEEDER_MODULES = {
     "duckdb": "services.event_simulator.seeder_duckdb",
     "sqlite": "services.event_simulator.seeder_sqlite",
     "postgresql": "services.event_simulator.seeder_postgresql",
+    "mysql": "services.event_simulator.seeder_mysql",
     "clickhouse": "services.event_simulator.seeder_clickhouse",
     "databricks": "services.event_simulator.seeder_databricks",
 }

@@ -109,7 +109,6 @@ def _fetch_single_metric(
         "avg_events_per_session",
     ):
         timeout = db.get_session_timeout_minutes()
-        dialect = db.get_dialect()
 
         # A session that is already open at the start does not start in the period.
         since = db.moment(period.start - timedelta(minutes=timeout))
@@ -129,7 +128,7 @@ def _fetch_single_metric(
             agg = "AVG(ds.event_count)"
 
         sql = f"""
-            WITH {session_ctes(timeout, dialect, events_prefilter=events_prefilter_sql)}
+            WITH {session_ctes(timeout, db, events_prefilter=events_prefilter_sql)}
             SELECT {agg} FROM derived_sessions ds
             WHERE ds.start_time >= ? AND ds.start_time <= ?
             """
@@ -333,14 +332,13 @@ def _fetch_single_metric_all_time(
         "avg_events_per_session",
     ):
         timeout = db.get_session_timeout_minutes()
-        dialect = db.get_dialect()
         if metric == "total_sessions":
             agg = "COUNT(*)"
         elif metric == "avg_session_duration_sec":
             agg = "AVG(ds.duration_sec)"
         else:
             agg = "AVG(ds.event_count)"
-        sessions = session_ctes(timeout, dialect, events_prefilter=ev_where_sql)
+        sessions = session_ctes(timeout, db, events_prefilter=ev_where_sql)
         sql = f"WITH {sessions} SELECT {agg} FROM derived_sessions ds"
         rows = db.execute(sql, filter_params)
         return (round(rows[0][0] or 0.0, 2) if rows else 0.0), interpolate_sql(
@@ -618,7 +616,7 @@ def _trend_query(
         }[metric]
         unit = date_trunc(granularity, "ds.start_time", dialect)
         timeout = db.get_session_timeout_minutes()
-        sessions = session_ctes(timeout, dialect, events_prefilter=between)
+        sessions = session_ctes(timeout, db, events_prefilter=between)
         # A session that is already open at the start does not start in the period.
         since = db.moment(period.start - timedelta(minutes=timeout))
         params = [since, end, *filter_params, start, end]
@@ -700,7 +698,9 @@ def _trend_query(
     if metric in ("churned_users", "retention_rate"):
         # The people of a unit count for the one after it: did they come back then?
         after = db.first_day(unit, db.add_days(unit, str(A_UNIT_LATER[unit])))
-        in_order = f"PARTITION BY user_id ORDER BY {unit}"
+        in_order, clause = db.window(
+            "in_order", f"PARTITION BY user_id ORDER BY {unit}"
+        )
         came_back = (
             f"SUM(CASE WHEN next_visit = next_{unit} THEN next_in_period ELSE 0 END)"
         )
@@ -723,7 +723,7 @@ def _trend_query(
                     {after} AS next_{unit},
                     {db.lead(unit, 1, in_order)} AS next_visit,
                     {db.lead("in_period", 1, in_order)} AS next_in_period
-                FROM user_{unit}s
+                FROM user_{unit}s {clause}
             )
             SELECT next_{unit} AS {unit}, {figure} AS {metric}
             FROM user_returns

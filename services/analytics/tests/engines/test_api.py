@@ -12,37 +12,39 @@ WRONG = {
     "duckdb": {"file_path": "/nowhere/test.duckdb"},
     "sqlite": {"file_path": "/nowhere/test.sqlite"},
     "postgresql": {"password": "wrong"},
+    "mysql": {"password": "wrong"},
     "clickhouse": {"password": "wrong"},
     "snowflake": {"user": None},  # the simulator accepts any password
     "databricks": {"token": "wrong"},
+    "bigquery": {"dataset": "nowhere"},  # the emulator accepts everybody
 }
 
 
-def test_the_right_credentials_connect(api, engine, connection):
+def test_the_right_credentials_connect(api, db_type, connection):
     response = api.post(f"/api/connections/{connection}/test")
-    assert response.json() == {"ok": True, "db_type": engine}
+    assert response.json() == {"ok": True, "db_type": db_type}
 
 
-def test_the_wrong_credentials_do_not(api, engine, credentials):
-    body = {"db_type": engine, "credentials": {**credentials, **WRONG[engine]}}
+def test_the_wrong_credentials_do_not(api, db_type, credentials):
+    body = {"db_type": db_type, "credentials": {**credentials, **WRONG[db_type]}}
     created = api.post("/api/connections/", json={"name": "wrong", **body}).json()
     response = api.post(f"/api/connections/{created['id']}/test")
     api.delete(f"/api/connections/{created['id']}")
     assert response.status_code == 400
 
 
-def test_new_credentials_apply_at_once(api, engine, credentials):
-    body = {"name": "edited", "db_type": engine, "credentials": credentials}
+def test_new_credentials_apply_at_once(api, db_type, credentials):
+    body = {"name": "edited", "db_type": db_type, "credentials": credentials}
     url = "/api/connections/" + api.post("/api/connections/", json=body).json()["id"]
     before = api.get(f"{url}/tables").status_code
-    api.patch(url, json={"credentials": WRONG[engine]})
+    api.patch(url, json={"credentials": WRONG[db_type]})
     after = api.get(f"{url}/tables").status_code
     api.delete(url)
     assert (before, after) == (200, 400)
 
 
-def test_a_deleted_connection_is_closed(api, engine, credentials):
-    body = {"name": "deleted", "db_type": engine, "credentials": credentials}
+def test_a_deleted_connection_is_closed(api, db_type, credentials):
+    body = {"name": "deleted", "db_type": db_type, "credentials": credentials}
     connection = api.post("/api/connections/", json=body).json()["id"]
     api.get(f"/api/connections/{connection}/tables")
     api.delete(f"/api/connections/{connection}")
@@ -52,7 +54,8 @@ def test_a_deleted_connection_is_closed(api, engine, credentials):
 def test_the_schema_is_detected(api, connection):
     response = api.get(f"/api/connections/{connection}/schema/detect")
     detected = json.loads(response.text.lower())  # Snowflake answers in capitals
-    assert detected["events_table"] == TABLE_NAME
+    # Databricks says its catalog and its schema too.
+    assert detected["events_table"].rpartition(".")[2] == TABLE_NAME
     assert detected["suggestions"] == {
         "user_id_field": "user_id",
         "timestamp_field": "timestamp",

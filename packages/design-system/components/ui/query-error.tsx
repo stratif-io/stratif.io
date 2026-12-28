@@ -12,13 +12,23 @@ interface QueryErrorProps {
   next?: { label: string; onSelect: () => void };
   /** The limit set on the connection, to name it when it was reached. */
   timeoutSeconds?: number;
+  /** Whether the warehouse stops when nobody uses it, and is slow to start again. */
+  canBeAsleep?: boolean;
 }
 
-function reason(error: unknown, timeoutSeconds?: number) {
+function reason(
+  error: unknown,
+  timeoutSeconds?: number,
+  canBeAsleep?: boolean,
+) {
   if (isTimeoutError(error))
     return `No answer came in ${
       timeoutSeconds ? `${timeoutSeconds} seconds` : "time"
-    }, so this page stopped waiting. A shorter period, or fewer conditions, will be faster.`;
+    }, so this page stopped waiting. A shorter period, or fewer conditions, will be faster.${
+      canBeAsleep
+        ? " If the warehouse was asleep, it can need a few minutes to start: try again then."
+        : ""
+    }`;
   if (error instanceof Error) return error.message;
   return "The server did not say why.";
 }
@@ -31,6 +41,7 @@ export function QueryError({
   onRetry,
   next,
   timeoutSeconds,
+  canBeAsleep,
 }: QueryErrorProps) {
   if (!error) return null;
   return (
@@ -40,7 +51,7 @@ export function QueryError({
     >
       <h2 className={TYPOGRAPHY.sectionTitle}>{title}</h2>
       <p className="max-w-[72ch] whitespace-pre-wrap break-words text-muted-foreground">
-        {reason(error, timeoutSeconds)}
+        {reason(error, timeoutSeconds, canBeAsleep)}
       </p>
       {(onRetry || next) && (
         <div className="mt-2 flex flex-wrap gap-2">

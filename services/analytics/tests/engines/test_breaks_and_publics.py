@@ -331,9 +331,11 @@ def newcomers(connected) -> Iterator[dict[Story, str]]:
 
 
 @pytest.fixture
-def found(ask, newcomers):
+def found(ask, newcomers, is_slow):
     def found(story: Story, days: int = 7 * (WEEKS - CHANGE)) -> dict:
         """What the page says so many days after the change."""
+        if is_slow and story not in (dearer, passing, unlabelled):
+            pytest.skip("the other stories ask the same queries")
         last = STARTS[story] + CHANGE * WEEK + timedelta(days) - DAY
         there = {"connection_id": newcomers[story]} if story in newcomers else {}
         return ask("breaks", end_date=str(last), **there)
