@@ -696,7 +696,7 @@ describe('Overview', () => {
     expect(doors.slice(1)).toEqual([
       expect.stringMatching(/^Audience80% of new people come from France/),
       expect.stringMatching(/^Behavior100 people did “Signed up”/),
-      expect.stringMatching(/^Conversion60 people stop before “Created project”/),
+      expect.stringMatching(/^Conversion60 people did not go on to “Created project” by Dec 13/),
       expect.stringMatching(/^Retention60% of people come back the week after/),
     ])
   })
@@ -1062,7 +1062,7 @@ describe('Overview', () => {
   ])('keeps the other answers when the one of %s is missing', async (section, path) => {
     page(AUTUMN, { [path]: () => Promise.reject(new Error('Too slow')) })
     expect(await door(`${section} No answer yet`)).toBeVisible()
-    expect(await door(/60 people stop before/)).toBeVisible()
+    expect(await door(/60 people did not go on to “Created project”/)).toBeVisible()
   })
 
   it('does not wait for a funnel when the events are not known', async () => {

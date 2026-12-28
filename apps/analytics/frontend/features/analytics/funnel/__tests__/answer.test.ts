@@ -33,6 +33,21 @@ describe('funnelOf', () => {
     expect(funnelOf(rows(3, 2).map((row) => ({ ...row, event }))).title).toBe(title)
   })
 
+  it.each([
+    ['Paid', '1 person did not go on to do “Paid” again by Nov 30'],
+    ['/demo', '1 person did not go on to see /demo again by Nov 30'],
+  ])('says until when it looked: some may have gone on later: %s', (event, title) => {
+    const twice = rows(3, 2).map((row) => ({ ...row, event }))
+    expect(funnelOf(twice, ' by Nov 30').title).toBe(title)
+  })
+
+  it('only speaks of those who got that far: many others did not do it either', () => {
+    expect(funnelOf(rows(100, 80, 20), ' by Nov 30')).toMatchObject({
+      title: '60 people did not go on to “Invited teammate” by Nov 30',
+      detail: 'That is 75% of those who got that far. 20 of 100 go all the way, 20.0%.',
+    })
+  })
+
   it('has no worst step when everybody goes on', () => {
     expect(funnelOf(rows(12, 12))).toMatchObject({
       title: 'Everybody goes all the way',

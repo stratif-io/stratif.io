@@ -26,12 +26,21 @@ describe('Funnel', () => {
   it('starts with steps that make sense, and puts them in the address', async () => {
     const { words } = page()
     expect(
-      await screen.findByRole('heading', { name: '400 people stop before “Opened project”' })
+      await screen.findByRole('heading', {
+        name: '400 people did not go on to “Opened project” by Dec 13',
+      })
     ).toBeVisible()
     expect(words().events).toBe('Signed up,Opened project,Created project,Upgraded plan')
     expect(sentence()).toMatch(
       /^How many people did Signed up, then Opened project, then Created project, then Upgraded plan +all together, +between Sep 14/
     )
+  })
+
+  it('says who stops when the period goes on', async () => {
+    page('/funnel?from=2026-12-01&to=2026-12-23&per=week')
+    expect(
+      await screen.findByRole('heading', { name: '400 people stop before “Opened project”' })
+    ).toBeVisible()
   })
 
   it('knows that a page is seen, not done', async () => {
@@ -147,7 +156,7 @@ describe('Funnel', () => {
       await user.click(screen.getByRole('option', { name: 'all together' }))
       expect(words()).not.toHaveProperty('by')
       expect(words()).not.toHaveProperty('group')
-      await title(/^400 people stop/)
+      await title(/^400 people did not go on to “Opened project” by Dec 13$/)
     })
 
     it('is not for an event, nor for each person', async () => {

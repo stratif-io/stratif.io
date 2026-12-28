@@ -1,14 +1,5 @@
 import { count, percent } from '@stratif-io/design-system'
-import {
-  endOfMonth,
-  format,
-  isSameDay,
-  isSameMonth,
-  isSameYear,
-  min,
-  parseISO,
-  startOfDay,
-} from 'date-fns'
+import { endOfMonth, format, isSameDay, isSameMonth, isSameYear, min, parseISO } from 'date-fns'
 import type { Analysis, Stitch, ThreadLine, ThreadLook } from '@/types'
 import { saidBehind } from './behind'
 import {
@@ -19,7 +10,7 @@ import {
   withArticle,
   type Property,
 } from './conditions'
-import { said } from './period'
+import { byEnd, said } from './period'
 import { capital, didEvent, doEvent, eventName, listed, onlyTop, people } from './words'
 
 /**
@@ -182,11 +173,10 @@ function around(before: Stitch[]): Around {
   return { steps: stepsOf(before), named }
 }
 
-/** " by Nov 30": the last of the days that count, once they are over. Nobody looked further. */
+/** " by Nov 30": the last of the days that count, once they are over. */
 function over(before: Stitch[], { until, now }: About): string {
   const ends = before.flatMap((one) => ('from' in one && !one.not ? [parseISO(one.to)] : []))
-  const last = startOfDay(min(until ? [...ends, until] : ends))
-  return last < startOfDay(now) ? ` by ${said({ from: last, to: last }, now).words}` : ''
+  return byEnd(min(until ? [...ends, until] : ends), now)
 }
 
 /** What these people did, were or had, from the first stitch to the last one. */

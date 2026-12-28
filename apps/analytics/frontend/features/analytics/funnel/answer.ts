@@ -1,12 +1,15 @@
 import { count, percent } from '@stratif-io/design-system'
-import { didEvent, eventName, people, verbOf } from '@/lib/words'
+import { didEvent, doEvent, eventName, people, verbOf } from '@/lib/words'
 import type { FunnelGoing, FunnelStepData } from '@/types'
 import { isAgain, type Step } from './steps'
 
 type Row = Pick<FunnelStepData, 'event' | 'users' | 'optional' | 'went_on'>
 
-/** Where people stop on the way from the first step to the last. */
-export function funnelOf(rows: (Row & Pick<FunnelStepData, 'occurrences'>)[]) {
+/**
+ * Where people stop on the way from the first step to the last. `by` is the end of a period that is
+ * over, " by Nov 30": some of them may have gone on later.
+ */
+export function funnelOf(rows: (Row & Pick<FunnelStepData, 'occurrences'>)[], by = '') {
   let line = 0 // how many did the last step that nobody can skip
   const steps = rows.map(({ event, users, occurrences, optional, went_on }, k) => {
     /** People who did the step before, and not this one. Nobody stops for skipping one. */
@@ -17,7 +20,7 @@ export function funnelOf(rows: (Row & Pick<FunnelStepData, 'occurrences'>)[]) {
   })
   const lost = Math.max(...steps.map((step) => step.lost))
   const worst = lost > 0 ? steps.findIndex((step) => step.lost === lost) : -1
-  return { steps, worst, ...say(rows, lost, worst) }
+  return { steps, worst, ...say(rows, lost, worst, by) }
 }
 
 export type Funnel = ReturnType<typeof funnelOf>
@@ -96,7 +99,14 @@ function beforeStep(rows: Row[], at: number) {
   return again ? `${verbOf(event, 'do')}ing ${eventName(event)}${again}` : eventName(event)
 }
 
-function say(rows: Row[], lost: number, worst: number) {
+function stopped(rows: Row[], lost: number, worst: number, by: string) {
+  const { event } = rows[worst]
+  const again = againAt(rows, worst)
+  if (by) return `did not go on to ${again ? `${doEvent(event)}${again}` : eventName(event)}${by}`
+  return `${lost === 1 ? 'stops' : 'stop'} before ${beforeStep(rows, worst)}`
+}
+
+function say(rows: Row[], lost: number, worst: number, by: string) {
   const { users } = goingOf(rows)
   if (!users[0])
     return {
@@ -108,9 +118,7 @@ function say(rows: Row[], lost: number, worst: number) {
   if (aside?.some) return { title: aside.says, detail: `That is ${aside.some}. ${end}` }
 
   const title =
-    worst < 0
-      ? 'Everybody goes all the way'
-      : `${people(lost)} ${lost === 1 ? 'stops' : 'stop'} before ${beforeStep(rows, worst)}`
+    worst < 0 ? 'Everybody goes all the way' : `${people(lost)} ${stopped(rows, lost, worst, by)}`
   if (aside) return { title, detail: `${aside.says}. ${end}` }
   if (worst < 0) return { title, detail: `${people(users[0])} did every step.` }
   const share = percent(lost / (lost + users[worst]))

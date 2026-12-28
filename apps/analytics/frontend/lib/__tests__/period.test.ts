@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   bestUnit,
+  byEnd,
   clock,
   closer,
   dates,
@@ -93,6 +94,17 @@ describe('said', () => {
     const later = new Date('2027-03-01T00:00')
     expect(said(range('09-14', '12-13'), later).words).toBe('Sep 14 and Dec 13, 2026')
     expect(said({ from: at('12-14'), to: later }, later).words).toBe('Dec 14, 2026 and Mar 1')
+  })
+})
+
+describe('byEnd', () => {
+  it('says the last day that counts once it is over', () => {
+    expect(byEnd(at('11-30T23:59'), NOW)).toBe(' by Nov 30')
+    expect(byEnd(at('11-30'), new Date('2027-01-02T10:00'))).toBe(' by Nov 30, 2026')
+  })
+
+  it('has nothing to say while the period goes on', () => {
+    expect(byEnd(NOW, NOW)).toBe('')
   })
 })
 

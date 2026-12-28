@@ -149,6 +149,12 @@ export function dates(period: Period | null): { start_date?: string; end_date?: 
   }
 }
 
+/** " by Nov 30": the last day that counts, once it is over. Nobody looked further. */
+export function byEnd(last: Date, now: Date): string {
+  const day = startOfDay(last)
+  return day < startOfDay(now) ? ` by ${said({ from: day, to: day }, now).words}` : ''
+}
+
 /** The period in the sentence: a small word, then the ones that can change. */
 export function said({ from, to }: DateRange, now: Date): { before: string; words: string } {
   if (!from || !to) return { before: 'since', words: 'the first event' }

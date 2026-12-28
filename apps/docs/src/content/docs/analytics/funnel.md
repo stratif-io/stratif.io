@@ -47,6 +47,7 @@ Here, 75% of the people who start the checkout order without a refused payment. 
 - The steps are in order. What people do in between does not matter.
 - The same event can be two steps: the second one counts those who came back to it later.
 - All the steps are inside the period. There is no other time limit: two steps can be a minute or a month apart.
+- When the period is over, the answer says so: "418 people did not go on to “subscribed” by Nov 30". Some of them can have done it since.
 - A condition applies to every step. With "on mobile", a step done on a computer does not count.
 - The first step says in which group people are. Somebody who adds to the cart on a phone and pays on a computer is with the phones.
 - A step that people can skip counts when it comes after the step before it, and before the first time they did the next one. The other steps have the same numbers with it and without it.
