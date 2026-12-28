@@ -73,9 +73,10 @@ def who_reached(asked: Asked, place: str | None) -> str:
 
 def answer(asked: Asked, rows: list[tuple]) -> Answer:
     event, by = asked.words["event"], (asked.words["by"] or "").replace("_", " ")
-    come, those, said = "come from", "Those from", str
+    come, came, those, said = "come from", "came from", "Those from", str
     if asked.words["by"] == EVENT_NAME:
-        by, come, those, said = "event", "start with", "Those who start with", named
+        by, come, came = "event", "start with", "started with"
+        those, said = "Those who start with", named
     places = [(place, int(count), int(reached)) for place, count, reached, *_ in rows]
     number, everybody, all_reached = map(int, rows[0][3:])
 
@@ -98,6 +99,9 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
             "It can be a typed address, a bookmark, a link in an app or an email, "
             f"or a robot. {detail}"
         )
+    if number == 1 and first:
+        # 100% says nothing: this can be the condition of the question itself.
+        title = f"{counted(count, 'new person', 'new people')} {came} {said(first)}"
     if number == 1 and not first:
         title = f"The first event of new people has no {by}"
         detail = "This is where the answer is read: choose a property that it has."

@@ -309,6 +309,7 @@ export function finding(
   const isPlain = isAll || !isAlone || isUnknown || rows.length === 1 || kind === 'returned'
   const isFair = others !== null && line.others > 0 && (Boolean(loud) || line.people >= FEW)
   if (next && (loud ? !isFair : isPlain)) return ''
+  if (isFair && isAll && others === line.others) return `${who} ${did}, like everybody else`
   if (isFair) return `${who} ${did}, ${against(others, line, about, { thread })}`
   return `${who} ${did}${loud || isPlain ? '' : `, more than ${rest(look, stitch, about)}`}`
 }

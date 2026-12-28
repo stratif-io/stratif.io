@@ -100,6 +100,16 @@ def test_a_property_that_no_first_event_has_is_said(answer):
     )
 
 
+def test_everybody_from_one_place_are_counted(answer):
+    """100% says nothing: this can be the condition of the question itself."""
+    rows = [("Meta Ads", 3_120, 60, 1, 3_120, 60)]
+    sources = answer("sources", rows, by="source", event="buy")
+    assert sources.title == "3,120 new people came from Meta Ads"
+    assert sources.detail == "60 people of 3,120 then did “buy”: 2%."
+    alone = answer("sources", [("Meta Ads", 1, 0, 1, 1, 0)], by="source", event="buy")
+    assert alone.title == "1 new person came from Meta Ads"
+
+
 def test_a_first_event_can_be_the_best_source(answer):
     totals = 2, 1_000, 60
     rows = [("Home", 700, 14, *totals), ("Pricing", 300, 46, *totals)]

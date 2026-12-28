@@ -348,6 +348,16 @@ describe('what a line has found', () => {
     )
   })
 
+  it('does not compare a number with itself when everybody did it', () => {
+    const opened = { did: 'Opened' }
+    const said = (others: number) => {
+      const look = { kind: 'events', values: 1, first: true, rows: [row(opened, 100, others)] }
+      return finding(look as ThreadLook, line({ split: iceland }), about, [iceland])
+    }
+    expect(said(200)).toBe('All of them did “Opened”, like everybody else')
+    expect(said(190)).toBe('All of them did “Opened”, against 95% of the 200 others')
+  })
+
   it('has nothing to add when most of them have not said it', () => {
     const unknown = country(row({ is: 'country', value: null }, 60), row(iceland, 30))
     expect(finding(unknown, line({}), about)).toBe('60% have no known country')
