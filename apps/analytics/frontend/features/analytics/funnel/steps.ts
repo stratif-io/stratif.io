@@ -9,7 +9,10 @@ export interface Step {
 export const WORD = 'events'
 const OPTIONAL = 'optional' // the numbers of the steps that people can skip: the first step is 1
 
-export const namesIn = (text: string | null) => text?.split(',').filter(Boolean) ?? []
+/** Names in one text, "a,b". The comma of a name comes after a backslash. */
+export const joined = (names: string[]) => names.map((name) => name.replace(/,/g, '\\,')).join()
+export const namesIn = (text: string | null) =>
+  text?.match(/(\\,|[^,])+/g)?.map((name) => name.replace(/\\,/g, ',')) ?? []
 
 /** A step that is between two others can be skipped, unless people can skip one of these. */
 export function canSkip(steps: Step[], at: number): boolean {
@@ -40,10 +43,11 @@ export function readSteps(address: URLSearchParams): Step[] {
   return tidy(steps)
 }
 
+/** What the address says of these steps. It is what the server is asked too. */
 export function wordsOf(steps: Step[]) {
   const skipped = tidy(steps).flatMap(({ optional }, k) => (optional ? k + 1 : []))
   return {
-    [WORD]: steps.map(({ name }) => name).join(),
+    [WORD]: joined(steps.map(({ name }) => name)),
     [OPTIONAL]: skipped.join() || null,
   }
 }

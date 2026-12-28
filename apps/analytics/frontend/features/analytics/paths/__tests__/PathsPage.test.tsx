@@ -85,6 +85,13 @@ describe('Paths', () => {
     expect([last.path(), last.words().events]).toEqual(['/funnel', 'Signed up,Upgraded plan'])
   })
 
+  it('opens a way with a comma in a name', async () => {
+    const data = [row('Signed up, with Google -> Upgraded plan', 12)]
+    const { user, words } = page(BOTH, { '/api/path-analysis': { data } })
+    await user.click(await button('See the first one as a funnel'))
+    expect(words().events).toBe('Signed up\\, with Google,Upgraded plan')
+  })
+
   it('becomes a tree when one end is open, and leads back to a list', async () => {
     const { user, words, asked } = page(BOTH)
     await user.click(await button('To: Upgraded plan'))

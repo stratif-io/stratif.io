@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, WayTree, Ways, WordMenu, count } from '@stratif-io/design-system'
 import { useSteps } from '@/features/analytics/funnel/hooks/useSteps'
-import { WORD as STEPS } from '@/features/analytics/funnel/steps'
+import { joined, WORD as STEPS } from '@/features/analytics/funnel/steps'
 import { Ending } from '@/features/question/components/Ending'
 import { EventWord } from '@/features/question/components/EventWord'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
@@ -40,7 +40,7 @@ export function PathsPage() {
   const { query, sql, answer } = usePaths(question)
   const { ways = [], list, tree } = answer ?? {}
   const shown = count(ways.length)
-  const asFunnel = (way: Way) => ask({ path: '/funnel', words: { [STEPS]: way.steps.join() } })
+  const asFunnel = (way: Way) => ask({ path: '/funnel', words: { [STEPS]: joined(way.steps) } })
 
   const nextOf = () => {
     if (ways.length && list)

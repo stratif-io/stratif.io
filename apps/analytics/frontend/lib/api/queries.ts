@@ -258,10 +258,11 @@ export const fetchFirstSteps = async (params: { connection_id?: string; start_da
 
 export const fetchPathFunnel = (
   params: Scoped & {
-    events: string[]
+    /** The steps, "a,b,c". The comma of a name comes after a backslash. */
+    events: string
     by?: string
-    /** The numbers of the steps that people can skip. The first step is 1. */
-    optional?: number[]
+    /** The numbers of the steps that people can skip, "2,4". The first step is 1. */
+    optional?: string | null
   },
   opts?: TaskOpts
 ) => fetchApi<PathFunnelResponse>(addressOf('/api/path-funnel', params), undefined, opts)

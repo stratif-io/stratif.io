@@ -7,7 +7,7 @@ import { fetchPathFunnel } from '@/lib/api'
 import { withCondition } from '@/lib/conditions'
 import { byEnd, clock } from '@/lib/period'
 import { funnelOf } from '../answer'
-import type { Step } from '../steps'
+import { wordsOf, type Step } from '../steps'
 
 /**
  * How many people did each step, in this order, and how many of each group with a property to
@@ -21,15 +21,10 @@ export function useFunnel(steps: Step[] | undefined, search: UseQueryResult, by?
     'funnel',
     [steps, by],
     async (question) => {
-      const events = steps!.map(({ name }) => name)
+      const querySnippet = steps!.map(({ name }) => name).join(', then ')
       const { sql, ...answer } = await fetchPathFunnel(
-        {
-          ...question,
-          events,
-          by,
-          optional: steps!.flatMap(({ optional }, k) => (optional ? k + 1 : [])),
-        },
-        { meta: { cardName: 'Funnel', querySnippet: events.join(', then ') } }
+        { ...question, ...wordsOf(steps!), by },
+        { meta: { cardName: 'Funnel', querySnippet } }
       )
       // The question goes with its answer: the page may already be asking the next one.
       return { ...answer, by, period, sql: [sql ?? []].flat()[0] } // the others count the last step again

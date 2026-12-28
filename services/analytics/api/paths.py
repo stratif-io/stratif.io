@@ -1,6 +1,7 @@
 """Paths API endpoints."""
 
 import json
+import re
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -18,6 +19,7 @@ router = APIRouter(
 )
 
 COMPARISONS = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
+BETWEEN_NAMES = re.compile(r"(?<!\\),")
 
 
 def _event_filters_clause(
@@ -185,7 +187,8 @@ def get_first_steps(
 def get_path_funnel(
     db: EventsDb,
     events: str = Query(
-        ..., description="Comma-separated list of events in the funnel"
+        ...,
+        description=r"The events of the funnel: a,b. The comma of a name is written \,",
     ),
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
@@ -216,7 +219,8 @@ def get_path_funnel(
     biggest group first. People are in the group of their first step. `others` adds up
     the values that have no row.
     """
-    event_list = [e.strip() for e in events.split(",") if e.strip()]
+    names = (name.replace(r"\,", ",") for name in BETWEEN_NAMES.split(events))
+    event_list = [name.strip() for name in names if name.strip()]
     if len(event_list) < 2:
         return {"error": "At least 2 events are required for a funnel", "data": []}
     conditions = json.loads(filters or "{}")

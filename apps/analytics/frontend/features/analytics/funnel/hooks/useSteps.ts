@@ -5,7 +5,7 @@ import { useScope } from '@/features/question/hooks/useScope'
 import { daysAgo, useEvents } from '@/features/question/hooks/useWarehouse'
 import { fetchFirstSteps } from '@/lib/api'
 import { QUERY_STALE_TIME } from '@/lib/constants'
-import { namesIn, readSteps, type Step } from '../steps'
+import { joined, namesIn, readSteps, type Step } from '../steps'
 
 const placeOf = (connection: string | null) => `stratifio_funnel_${connection}`
 const NONE: string[] = []
@@ -60,6 +60,6 @@ export function useSteps() {
 export function useLastSteps(steps: string[] | undefined) {
   const { connection } = useScope()
   useEffect(() => {
-    if (steps?.length) localStorage.setItem(placeOf(connection), steps.join())
+    if (steps?.length) localStorage.setItem(placeOf(connection), joined(steps))
   }, [connection, steps])
 }

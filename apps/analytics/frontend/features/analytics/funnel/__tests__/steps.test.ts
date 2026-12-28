@@ -31,6 +31,13 @@ describe('the steps of an address', () => {
     expect(wordsOf(read('a,b'))).toEqual({ events: 'a,b', optional: null })
   })
 
+  it('can have a comma in their name', () => {
+    const steps = [{ name: 'Signed up, with Google' }, { name: 'Paid' }]
+    const { events } = wordsOf(steps)
+    expect(events).toBe('Signed up\\, with Google,Paid')
+    expect(read(events!).map(({ name }) => name)).toEqual(steps.map(({ name }) => name))
+  })
+
   it('forgets a mark that a change makes senseless', () => {
     const steps = read('a,b,c', '2')
     expect(wordsOf(steps.slice(0, 2))).toEqual({ events: 'a,b', optional: null })

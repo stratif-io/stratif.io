@@ -148,6 +148,25 @@ def test_groups_of_the_same_size_have_the_same_order_everywhere(ask, connected):
     assert [one["value"] for one in groups] == ["TV", "laptop", "tablet"]
 
 
+def test_an_event_with_a_comma_in_its_name_is_one_step(ask, connected):
+    events = [
+        EventRow(
+            user_id="ann",
+            timestamp=f"2026-11-0{day} 10:00:00",
+            event_name=what,
+            properties="{}",
+        )
+        for day, what in enumerate(["Signed up, with Google", "Paid"], 1)
+    ]
+    with connected("test_funnel_comma", events) as connection:
+        asked = {"connection_id": connection, "events": r"Signed up\, with Google,Paid"}
+        steps = ask("path-funnel", **asked)["data"]
+    assert [(step["event"], step["users"]) for step in steps] == [
+        ("Signed up, with Google", 1),
+        ("Paid", 1),
+    ]
+
+
 def test_nobody_did_the_first_step(ask):
     answer = ask("path-funnel", events="refund,cart", by="device")
     assert [step["users"] for step in answer["data"]] == [0, 0]
