@@ -1,6 +1,6 @@
 ---
 title: Product analytics overview
-description: What goes wrong, how many people came, what happened since the first event, and whether it is more than before. Users, events, visits, retention and stickiness, computed on your own warehouse.
+description: What goes wrong and what goes better, how many people came, what happened since the first event, and whether it is more than before. Users, events, visits, retention and stickiness, computed on your own warehouse.
 ---
 
 The first page answers "What happened?". The first time, it tells the history of your application since its first event. Then it is the one to open in the morning.
@@ -11,24 +11,52 @@ The first page answers "What happened?". The first time, it tells the history of
 
 ## What goes wrong, first
 
-You do not have to know where to look. The page compares your platforms, versions, countries, plans or customers by itself, and when something breaks for some of them, it starts with that:
+You do not have to know where to look. The page watches by itself whether people finish what they start, whether new ones come back, where they come from, and who leaves. When something breaks, it starts with that:
 
-![What goes wrong: on Android with the version 5.2, a lesson that starts is completed half as often as elsewhere, and people on Android stopped coming](/screenshots/what-goes-wrong.webp)
+![What goes wrong: in German, a recipe leads to a planned menu much less often than elsewhere. Under it, fewer new people come back since an ad brings many of them, and people cook more recipes since October](/screenshots/what-goes-wrong.webp)
 
-Each chart shows the last weeks, in red since the day it started. The page looks for two things:
+Each chart shows the last weeks, in red since the day it started. The page looks for four things:
 
-| What goes wrong        | What it is                                                                                                                                                        |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A step that breaks** | An event that usually follows another one within a day, and that now follows it much less often, for everybody or only for some people                            |
-| **People who leave**   | People of the same customer, country or platform. Many of those who came in one month have not come once in the last three weeks, much more often than the others |
+| What goes wrong                     | What it is                                                                                                                                                        |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A step that breaks**              | An event that usually follows another one within a day, and that now follows it much less often, for everybody or only for some people                            |
+| **A source that stops**             | A campaign, a site or a channel that brought people every week, and that has brought a quarter of them at most for three weeks                                    |
+| **New people who do not come back** | Of those who come for the first time, fewer come again within a week                                                                                              |
+| **People who leave**                | People of the same customer, country or platform. Many of those who came in one month have not come once in the last three weeks, much more often than the others |
 
-It reads the 26 weeks that end with the period, and tells three things at most: first the steps, then the people who leave, each time the worst first. What is over is not told, nor what chance can explain. **Follow these people**, for those who leave, or an underlined number, opens the [thread](/analytics/thread/) of those it touches.
+It compares your platforms, versions, countries, plans or customers to say for whom. It reads the 26 weeks that end with the period, and a whole year for the new people. It tells three things at most: one of each kind, in the order of this table, then the others. What is over is not told, nor what chance can explain. The last day of your events does not count: it may not be over.
 
-**See how many people stop there** opens the [funnel](/analytics/funnel/) of the step that breaks, with these people next to the others. The chart above counts times, and the funnel counts people: somebody who pays at the second try has not stopped there.
+### When other people come
 
-No news is not good news. The page says nothing of a few people, of a small decline, or of a property that changes from one event to the next, such as a page. With a condition, such as **on iPhone**, it only looks for steps that break: it does not see the rest of what people do, so it cannot say that they left. It looks for nothing when you ask about a single event, or about people picked in a thread. And an event that you rename looks like a step that breaks.
+A number can fall while nobody does anything differently. An ad brings people who do not stay, more carts have to pay their delivery, robots open your pages. The page then says who they are:
 
-On a large warehouse, this search can take a few seconds the first time. The title waits for it, for five seconds at most, and the rest of the page does not. After one minute it stops, and tells what it has found so far. Its answer is kept for six hours at most.
+> **36% of new people came back within a week, against 55% before.** Between Jun 15 and Dec 20, more of them came from Meta Ads. 13% of these 3,702 people came back, against 54% of the others.
+
+On the chart, the grey line is their part of the new people. The date is the one when they start to be more: it can take weeks before the number of everybody falls. The page only says so when more of these people come, while they and the others do as they did before.
+
+### When a source stops
+
+Two things can happen: people no longer come from there, or they still do and nothing says it any more, because a link lost its label. The page looks for another place that has gained about as many people in the four weeks that follow, and names it. It cannot tell whether they are the same people.
+
+It reads the properties that are in the category **Marketing**, such as a source, a campaign or a referrer. The setup of the connection chooses them by their name, and [you can change it](/analytics/connecting-a-warehouse/#event-properties).
+
+### One thing that goes better
+
+When there is room left, the page ends with good news, in teal: something that people finish more often than before, with a new version for example. It has to last for four weeks, and after twelve it is no longer news.
+
+### Where it leads
+
+An underlined number opens the [thread](/analytics/thread/) of these people. **See how many people stop, by app version** opens the [funnel](/analytics/funnel/) of the step that breaks, with these people next to the others. The chart counts times, and the funnel counts people: somebody who pays at the second try has not stopped there. Each person is there once, with the version of their first try, so a group can have fewer people than in the sentence.
+
+### What it does not see
+
+No news is not good news. The page says nothing of a few people, nor of a small decline. It compares people, so it does not look for the page or the product that has a problem. New people are only known after eight weeks of events: before that, most of them are only new for your warehouse. With [Umami](/analytics/connecting-a-warehouse/#the-tools-that-it-knows), nobody can tell who is new, unless your site calls `umami.identify()`: everybody has another identity each month.
+
+An event that your servers send about somebody, such as a mail, counts as something that this person did.
+
+With a condition, such as **on iPhone**, it only looks at the steps and at the sources: it does not see the rest of what people do, so it cannot say who is new, nor who left. It looks for nothing when you ask about a single event, or about people picked in a thread. And an event that you rename looks like a step that breaks.
+
+On a large warehouse, this search can take half a minute the first time. The title waits for it, for five seconds at most, and the rest of the page does not. After one minute it stops, and tells what it has found so far. Its answer is kept for six hours at most.
 
 ## Compared with the period before
 

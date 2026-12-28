@@ -167,7 +167,7 @@ These are the words that a question can use: "in France", "on mobile", "by plan"
 - **Name**: how the questions call it
 - **Column**: where it is. For something inside a JSON column, write its path, such as `traits.plan`
 - **Type**: text, number, yes or no, date. A `number` can be summed and averaged, in the [trends](/analytics/trends/) and the [pivot](/analytics/pivot/)
-- **Category**: the group where the menus show it. It comes from the name, and you can change it
+- **Category**: the group where the menus show it. It comes from the name, and you can change it. The [overview](/analytics/overview/#when-a-source-stops) watches those in **Marketing**: they say where people come from
 - **Filter**: the first two that are on end every question, as in "in **all countries**, on **all devices**". All the others are one click away, behind the **+**
 
 The name also gives the flags and the logos. When it says `country`, `browser`, `os`, `device`, `referrer` or `source`, its values have their icon on every page: `FR` and `France` have the same flag, and `google.com` has its logo.
