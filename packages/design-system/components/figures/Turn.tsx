@@ -16,41 +16,60 @@ import { HALO } from "./Axes";
 interface Line {
   /** One for each week. `null` when there is nothing to say. */
   points: (number | null)[];
-  /** What is written at its end, at the height of this number. */
-  end: { value: number; text: string };
+  /** What it is, at its end: "Android". A number there would be the one of the last week. */
+  name?: string;
 }
 
-export interface FallProps {
+export interface TurnProps {
   /** What it shows, for people who cannot see it. */
   label: string;
   /** Those to look at. */
   line: Line;
-  /** All the others. */
+  /** All the others, or what explains it. */
   others?: Line;
-  /** The week in which it starts, and the day: "Nov 16". */
+  /** The week in which it turns, and the day: "Nov 16". */
   since: { at: number; day: string };
   /** A round number on the side: "100%", "30 people a week". */
   format: (value: number) => string;
+  /** Good news has the colour of the data. Red is for what goes wrong. */
+  better?: boolean;
   className?: string;
 }
+
+const COLOURS = {
+  wrong: {
+    line: "stroke-hot",
+    day: "stroke-hot/60",
+    dot: "fill-hot",
+    text: "fill-hot-ink",
+  },
+  better: {
+    line: "stroke-data",
+    day: "stroke-data/60",
+    dot: "fill-data",
+    text: "fill-data",
+  },
+};
 
 const LETTER = 7.2; // the width of one, on average
 const APART = 10; // between a line and the words at its end
 const DATE = 24; // half the width of the day
 
-/** What goes wrong: a line that falls, red since then, next to the one of the others. */
-export function Fall({
+/** What changed one day: a line with a colour since then, next to the one of the others. */
+export function Turn({
   label,
   line,
   others,
   since,
   format,
+  better = false,
   className,
-}: FallProps) {
+}: TurnProps) {
+  const colour = COLOURS[better ? "better" : "wrong"];
   const id = useId();
   const { ref, width, height } = useBox<HTMLDivElement>();
   const lines = [...(others ? [others] : []), line];
-  const longest = Math.max(...lines.map(({ end }) => end.text.length));
+  const longest = Math.max(...lines.map(({ name = "" }) => name.length));
   const scale = scaleFor(
     Math.max(0, ...lines.flatMap(({ points }) => points.map((n) => n ?? 0))),
     5,
@@ -71,13 +90,14 @@ export function Fall({
         value === null ? [] : [[xOf(frame, i), yOf(frame, value)]],
       ),
     );
-  // A point is a whole week: the first bad one starts halfway from the one before.
+  // A point is a whole week: the first one since then starts halfway from the one before.
   const start = Math.max(0, xOf(frame, since.at - 0.5));
-  const known = line.points.flatMap((value, i) => (value === null ? [] : i));
-  const isLine = known.length > 1 && known[known.length - 1] >= since.at;
-  const byHeight = [...lines].sort((a, b) => b.end.value - a.end.value);
+  const lastOf = ({ points }: Line) =>
+    points.reduce<number>((last, value) => value ?? last, 0);
+  const isAlone = line.points.filter((value) => value !== null).length === 1;
+  const byHeight = [...lines].sort((a, b) => lastOf(b) - lastOf(a));
   const places = dodge(
-    byHeight.map(({ end }) => yOf(frame, end.value)),
+    byHeight.map((one) => yOf(frame, lastOf(one))),
     16,
     frame.top,
     base,
@@ -118,21 +138,21 @@ export function Fall({
           />
           <path
             d={`M${start} ${frame.top - 8}V${base + 6}`}
-            className="stroke-hot/60"
+            className={colour.day}
           />
           <path
             d={pathOf(line)}
             strokeWidth={3}
             strokeLinecap="round"
             clipPath={`url(#${id})`}
-            className="fill-none stroke-hot"
+            className={cn("fill-none", colour.line)}
           />
-          {!isLine && (
+          {isAlone && (
             <circle
               cx={frame.width}
-              cy={yOf(frame, line.end.value)}
+              cy={yOf(frame, lastOf(line))}
               r={4.5}
-              className="fill-hot"
+              className={colour.dot}
             />
           )}
           <text
@@ -164,11 +184,11 @@ export function Fall({
               className={cn(
                 "text-[13px]",
                 one === line
-                  ? "fill-hot-ink font-[660]"
+                  ? cn("font-[660]", colour.text)
                   : "fill-muted-foreground font-medium",
               )}
             >
-              {one.end.text}
+              {one.name}
             </text>
           ))}
         </svg>

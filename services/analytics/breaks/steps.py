@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from services.analytics.analyses.asked import Asked
+from services.analytics.breaks.tries import tries
 from services.analytics.breaks.weeks import DAY, WEEK, Weeks
 from services.analytics.services.first_steps import UNDONE
 
@@ -30,6 +31,17 @@ class Step:
 
     start: str
     end: str
+
+    @property
+    def said(self) -> dict[str, str]:
+        """What it is, for whoever says it."""
+        return {"kind": "step", "start": self.start, "end": self.end}
+
+    def tries(self, asked: Asked, weeks: Weeks, more: Mapping[str, str]) -> str:
+        """The first steps of a query, that ``tries`` explains."""
+        # What starts on the last day can end on the next one.
+        read = asked.between(str(weeks.first), str(weeks.last + DAY))
+        return tries(asked, self.start, self.end, more, f"{read} AND {asked.fits}")
 
 
 def steps_of(asked: Asked, weeks: Weeks, people: Sequence[int]) -> list[Step]:

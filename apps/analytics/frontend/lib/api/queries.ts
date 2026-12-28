@@ -19,7 +19,7 @@ import {
   FilterConfigBody,
   SchemaDetectResponse,
   Answers,
-  Break,
+  Found,
   Discovery,
   TablesResponse,
   MissionControlMetricResponse,
@@ -233,15 +233,9 @@ export const fetchThread = (
 export const fetchStory = (scope: Scoped, opts?: TaskOpts) =>
   fetchApi<Story>(addressOf('/api/story', scope), undefined, opts)
 
-/** What goes wrong, the worst first. */
-export const fetchBreaks = async (scope: Scoped, opts?: TaskOpts) => {
-  const { breaks } = await fetchApi<{ breaks: Break[] }>(
-    addressOf('/api/breaks', scope),
-    undefined,
-    opts
-  )
-  return breaks
-}
+/** What goes wrong, and what goes better. */
+export const fetchBreaks = (scope: Scoped, opts?: TaskOpts) =>
+  fetchApi<Found>(addressOf('/api/breaks', scope), undefined, opts)
 
 export const fetchLoyalty = (scope: Scoped, opts?: TaskOpts) =>
   fetchApi<Loyalty>(addressOf('/api/loyalty', scope), undefined, opts)

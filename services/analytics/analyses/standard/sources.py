@@ -153,7 +153,7 @@ ANALYSIS = Analysis(
     sql=sql,
     answer=answer,
     people={
-        "New people": People("first came {row}", new_people),
+        "New people": People("first came {row}", new_people, needs=("by",)),
         "Then did it": People("first came {row} and then did {event}", who_reached),
     },
     figure="ranks",

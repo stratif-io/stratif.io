@@ -4,13 +4,16 @@ import { useScope } from '@/features/question/hooks/useScope'
 import { usePivotOptions } from '@/features/question/hooks/useWarehouse'
 import { useAbout } from '@/features/thread/hooks/useThread'
 import { fetchBreaks } from '@/lib/api'
+import type { Found } from '@/types'
 
 const LONG = 5000 // ms: the title of the page does not wait for more
+/** The same one each time: the page does not draw it again. */
+export const NOTHING: Found = { breaks: [], better: null }
 const WHAT = { cardName: 'What goes wrong', querySnippet: 'the last weeks' }
 
 /**
- * What goes wrong at the end of the period, the worst first. It is asked once the page has its
- * first number: a warehouse can have a single question at a time.
+ * What goes wrong at the end of the period, and what goes better. It is asked once the page has
+ * its first number: a warehouse can have a single question at a time.
  */
 export function useBreaks(isReady: boolean) {
   const { asked, filters, people } = useScope()
@@ -24,7 +27,7 @@ export function useBreaks(isReady: boolean) {
     'breaks',
     [],
     async (asked, { signal }) => ({
-      breaks: await fetchBreaks(asked, { signal, meta: WHAT }),
+      found: await fetchBreaks(asked, { signal, meta: WHAT }),
       until,
     }),
     // Every period that ends on the same day has the same answer.
@@ -46,13 +49,12 @@ export function useBreaks(isReady: boolean) {
   }, [isWaiting])
 
   const shown = isKnown ? data : isWaiting ? before : undefined
-  const breaks = shown?.breaks ?? []
   return {
-    breaks,
+    found: shown?.found ?? NOTHING,
     /** What their words are about: their own page. */
     about: { ...about, until: shown?.until },
     /** They answer the question before. */
-    old: isWaiting && breaks.length > 0,
+    old: isWaiting && shown !== undefined,
     /** The first one can still be the title. */
     isExpected: isWaiting && !before,
     error: isKnown ? null : error,

@@ -35,14 +35,15 @@ def count_people(
 ) -> dict[Group, list[int]]:
     """How many people of each group came, week after week."""
     people: dict[Group, list[int]] = {None: [0] * weeks.count}
-    for group, week, _, number in _each_week(
+    rows = _rows(
         asked,
         weeks,
         properties,
-        row="user_id AS count_person, '' AS count_event",
-        by="user_id",
-        number="COUNT(DISTINCT count_person)",
-        most=CLIENTS,
+        "user_id",
+        "user_id AS count_person, '' AS count_event",
+    )
+    for group, week, _, number in _each_week(
+        asked, weeks, properties, rows, "COUNT(DISTINCT count_person)", most=CLIENTS
     ):
         people.setdefault(group, [0] * weeks.count)[week] = number
     return people
@@ -51,56 +52,75 @@ def count_people(
 def count_times(
     asked: Asked, weeks: Weeks, properties: Sequence[str], events: Sequence[str]
 ) -> Counts:
+    is_one = f"event_name IN ({', '.join(map(asked.value, events))})"
+    rows = _rows(
+        asked, weeks, properties, "event_name", "event_name AS count_event", is_one
+    )
+    return times_of(asked, weeks, properties, rows)
+
+
+def times_of(
+    asked: Asked, weeks: Weeks, properties: Sequence[str], rows: str
+) -> Counts:
+    """``rows`` is explained in ``_each_week``."""
     times: dict[Group, dict[str, list[int]]] = {}
     for group, week, event, number in _each_week(
-        asked,
-        weeks,
-        properties,
-        row="event_name AS count_event",
-        by="event_name",
-        number="SUM(count_times)",
-        most=MOST,
-        where=f"event_name IN ({', '.join(map(asked.value, events))})",
+        asked, weeks, properties, rows, "SUM(count_times)", most=MOST
     ):
         each = times.setdefault(group, {})
         each.setdefault(event, [0] * weeks.count)[week] = number
     return Counts(weeks.count, times)
 
 
-def _each_week(
+def _rows(
     asked: Asked,
     weeks: Weeks,
     properties: Sequence[str],
-    *,
-    row: str,
     by: str,
-    number: str,
-    most: int,
+    row: str,
     where: str = ALWAYS,
-) -> Iterator[tuple[Group, int, str, int]]:
-    """A group, a week, an event, and their number.
-
-    One query reads the events once, whatever the number of groups. They are first put
-    together ``by`` person or by event, with all their properties. Each of these rows then
-    goes to its groups, one for each property. Everybody comes last, apart: PostgreSQL
-    keeps the rows that are read twice. Read once, it would compute them again for each
-    property.
-    """
+) -> str:
+    """The events of these weeks, put together ``by`` person or by event."""
     texts = [asked.text_of(name) for name in properties]
     named = "".join(f", {text} AS value_{at}" for at, text in enumerate(texts))
-    kinds = " UNION ALL ".join(f"SELECT {at} AS kind" for at in range(len(texts) + 1))
-    cases = [f"WHEN kind = {at} THEN value_{at}" for at in range(len(texts))]
-    # The last kind has no value, for events without any property.
-    value = f"CASE {' '.join(cases)} WHEN 1 = 0 THEN '' END"
-    week = weeks.of_event(asked)
-    query, values = asked.query(f"""
-        WITH count_rows AS (
+    week = weeks.sql(asked, "DATE(timestamp)")
+    return f"""
+        count_rows AS (
             SELECT {row}, {week} AS count_week, COUNT(*) AS count_times{named}
             FROM events
             WHERE {asked.between(str(weeks.first), str(weeks.last))}
                 AND {asked.fits} AND user_id IS NOT NULL AND {where}
             GROUP BY {", ".join([by, week, *texts])}
-        ),
+        )
+    """
+
+
+def _each_week(
+    asked: Asked,
+    weeks: Weeks,
+    properties: Sequence[str],
+    rows: str,
+    number: str,
+    *,
+    most: int,
+) -> Iterator[tuple[Group, int, str, int]]:
+    """A group, a week, an event, and their number.
+
+    ``rows`` is the beginning of the query, until its step ``count_rows``: a
+    ``count_event`` and its ``count_week``, with the values of the properties.
+
+    One query reads the events once, whatever the number of groups. Each row goes to its
+    groups, one for each property. Everybody comes last, apart: PostgreSQL keeps the rows
+    that are read twice. Read once, it would compute them again for each property.
+    """
+    kinds = " UNION ALL ".join(
+        f"SELECT {at} AS kind" for at in range(len(properties) + 1)
+    )
+    cases = [f"WHEN kind = {at} THEN value_{at}" for at in range(len(properties))]
+    # The last kind has no value, for events without any property.
+    value = f"CASE {' '.join(cases)} WHEN 1 = 0 THEN '' END"
+    query, values = asked.query(f"""
+        WITH {rows},
         count_each AS (
             SELECT
                 kind, {value} AS count_value, count_week, count_event,

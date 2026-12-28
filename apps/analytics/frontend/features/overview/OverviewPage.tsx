@@ -18,13 +18,14 @@ import { MeasureCurve } from './components/MeasureCurve'
 import { Measures } from './components/Measures'
 import { MeasureTab } from './components/MeasureTab'
 import { StoryOf } from './components/StoryOf'
-import { useBreaks } from './hooks/useBreaks'
+import { NOTHING, useBreaks } from './hooks/useBreaks'
 import { useCurve } from './hooks/useCurve'
 import { useFigure } from './hooks/useFigure'
 import { usePicked } from './hooks/usePicked'
 import { useStory } from './hooks/useStory'
-import { useWayTo } from './hooks/useWayTo'
+import { useWay } from './hooks/useWay'
 import { MEASURES, type Measure } from './measures'
+import { nextOf } from './ways'
 
 const WORD = 'measure'
 const measure = (key: Measure['key']) => MEASURES.find((one) => one.key === key)!
@@ -54,11 +55,13 @@ export function OverviewPage() {
   const drawn = useCurve(open)
 
   const { period, filters } = useScope()
-  const wayTo = useWayTo()
-  const { breaks, about, old, isExpected, ...search } = useBreaks(
+  const go = useWay()
+  const { found, about, old, isExpected, ...search } = useBreaks(
     Boolean(people.figure) && !isPlaceholderData
   )
+  const { breaks, better } = found
   const [first] = breaks
+  const next = first && nextOf(first, about)
   const story = useStory()
   const [lit, setLit] = useState<StoryMoment | null>(null)
   const known = story.isPlaceholderData ? undefined : story.data
@@ -68,7 +71,10 @@ export function OverviewPage() {
   return (
     <QuestionPage
       chart="overview"
-      query={{ error, refetch, isPlaceholderData: isPlaceholderData || (old && !isEmpty) }}
+      query={{
+        ...{ error, refetch },
+        isPlaceholderData: isPlaceholderData || (old && Boolean(first) && !isEmpty),
+      }}
       answer={
         people.figure &&
         (first
@@ -76,11 +82,7 @@ export function OverviewPage() {
               title: titleOf(first, about),
               detail: detailOf(first, about),
               // With other conditions, they are other people.
-              next: old
-                ? undefined
-                : first.kind === 'step'
-                  ? { label: 'See how many people stop there', onSelect: () => wayTo.funnel(first) }
-                  : { label: 'Follow these people', onSelect: () => wayTo.people(first) },
+              next: old ? undefined : { label: next.label, onSelect: () => go(next.way) },
             }
           : {
               ...overviewOf(
@@ -100,7 +102,11 @@ export function OverviewPage() {
       }
       isEmpty={isEmpty}
       views={['chart', 'sql']}
-      sql={[figure?.sql, drawn.shown?.sql, story.data?.sql, breaks.map(({ sql }) => sql)]
+      sql={[figure?.sql, drawn.shown?.sql, story.data?.sql]
+        .concat(
+          breaks.map(({ sql }) => sql),
+          better?.sql
+        )
         .flat()
         .filter(Boolean)
         .join(';\n\n')}
@@ -115,7 +121,7 @@ export function OverviewPage() {
       }
       top={
         <>
-          <Breaks breaks={people.figure ? breaks : []} about={about} old={old} />
+          <Breaks found={people.figure ? found : NOTHING} about={about} old={old} />
           {search.error && (
             <Failed
               query={search}

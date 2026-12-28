@@ -8,6 +8,7 @@ import pytest
 
 from services.analytics.tests.engines.dataset import EventRow
 
+NOTHING = {"breaks": [], "better": None}
 WEEK = timedelta(days=7)
 FIRST, WEEKS = date(2025, 1, 6), 16
 LAST = FIRST + WEEKS * WEEK - timedelta(days=1)  # the day after is not over
@@ -36,7 +37,8 @@ def quizzes() -> Iterator[EventRow]:
     """Everybody starts a quiz each week, and finishes four in five of them.
 
     One of them finishes the others two days later: it is too late. Those who leave have
-    the same first name, and it is nobody's group.
+    the same first name, and it is nobody's group. A device has the same people as its
+    platform: one name is enough.
     """
     for number in range(WEEKS):
         for one in range(PEOPLE):
@@ -47,6 +49,7 @@ def quizzes() -> Iterator[EventRow]:
             is_new = number >= NEW_VERSION and one % 4 < 2
             who = {
                 "platform": "Android" if one % 2 else "iPhone",
+                "device": "Pixel" if one % 2 else "Mini",
                 "version": "2.0" if is_new else "1.0",
                 "customer_name": company,
                 "first_name": "Ann" if leaves else "Bob" if one % 3 else "Eve",
@@ -88,7 +91,6 @@ def test_it_finds_the_step_that_breaks_and_for_whom(ask):
         "from": week(NEW_VERSION),
         "to": str(LAST),
         "people": 20,
-        "times": 132,
         "share": pytest.approx(27 / 132),
         "elsewhere": pytest.approx(317 / 396),
         # Nobody had this version.
@@ -140,7 +142,7 @@ def test_they_are_the_people_of_a_thread(ask):
     ],
 )
 def test_it_says_nothing_when_nothing_is_wrong(ask, asked):
-    assert ask("breaks", **asked) == {"breaks": []}
+    assert ask("breaks", **asked) == NOTHING
 
 
 def test_it_only_looks_at_the_people_of_the_page(ask):
@@ -173,7 +175,7 @@ def test_it_does_not_say_that_people_left_when_it_only_sees_a_part_of_them(
         for platform in (None, "Android"):
             asked = json.dumps({"platform": platform})
             found = ask("breaks", connection_id=here, filters=asked)
-            assert found == {"breaks": []}
+            assert found == NOTHING
 
 
 def test_a_property_that_cannot_be_read_hides_nothing(api, ask, connected):

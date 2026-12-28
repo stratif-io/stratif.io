@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
+import { NextQuestion, type NextQuestionProps } from "./next-question";
 import { Skeleton } from "./skeleton";
 
 /** Some words, or a number and the way to its people. */
@@ -89,8 +90,14 @@ export function Chapter({ title, says, adds, lit, onLight }: ChapterProps) {
   );
 }
 
+export interface HabitProps {
+  says: Told[];
+  next?: NextQuestionProps;
+  old?: boolean;
+}
+
 /** What people do, whatever the moment. */
-export function Habit({ says, old }: { says: Told[]; old?: boolean }) {
+export function Habit({ says, next, old }: HabitProps) {
   return (
     <p
       className={cn(
@@ -99,24 +106,36 @@ export function Habit({ says, old }: { says: Told[]; old?: boolean }) {
       )}
     >
       <Sayings of={says} />
+      {next && (
+        <>
+          {" "}
+          <NextQuestion {...next} />
+        </>
+      )}
     </p>
   );
 }
 
+const MARK = /^[,.:]/;
+
 function Sayings({ of }: { of: Told[] }) {
-  return of.map((one, i) =>
-    typeof one === "string" ? (
-      one
-    ) : (
-      <button
-        key={i}
-        type="button"
-        onClick={one.onSelect}
-        className="cursor-needle whitespace-nowrap border-b-2 border-mark font-semibold leading-[1.3] text-foreground transition-colors hover:border-data hover:text-data focus-visible:rounded-[3px]"
-      >
-        {one.text}
-        <span className="sr-only">: follow them</span>
-      </button>
-    ),
-  );
+  return of.map((one, i) => {
+    // A comma stays with the number before it: it never starts a line.
+    if (typeof one === "string")
+      return typeof of[i - 1] === "object" ? one.replace(MARK, "") : one;
+    const after = of[i + 1];
+    return (
+      <span key={i} className="whitespace-nowrap">
+        <button
+          type="button"
+          onClick={one.onSelect}
+          className="cursor-needle border-b-2 border-mark font-semibold leading-[1.3] text-foreground transition-colors hover:border-data hover:text-data focus-visible:rounded-[3px]"
+        >
+          {one.text}
+          <span className="sr-only">: follow them</span>
+        </button>
+        {typeof after === "string" && after.match(MARK)}
+      </span>
+    );
+  });
 }

@@ -19,18 +19,22 @@ KNOWN, SINGLE = 0.3, 0.9
 VALUES = 0.5
 
 
-def groups_of(asked: Asked, weeks: Weeks) -> list[str]:
-    """``platform``, ``country``, ``plan``: not what each person does, nor their name."""
+def groups_of(asked: Asked, weeks: Weeks) -> tuple[list[str], list[str]]:
+    """``platform``, ``country``, ``plan``: not what each person does, nor their name.
+
+    Then all the properties that can be read, and that are not about a single person.
+    """
     names = [
         name
         for name in asked.db.get_custom_prop_exprs()
         if is_client_name(name) or not is_personal(name)
     ]
     try:
-        return _among(asked, weeks, names)
+        return _among(asked, weeks, names), names
     except HTTPException:
         # A name that the engine cannot write, a column that is gone: the others are fine.
-        return _among(asked, weeks, [name for name in names if _can_read(asked, name)])
+        names = [name for name in names if _can_read(asked, name)]
+        return _among(asked, weeks, names), names
 
 
 def _can_read(asked: Asked, name: str) -> bool:

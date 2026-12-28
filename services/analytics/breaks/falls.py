@@ -1,4 +1,4 @@
-"""Since when a number is lower than it was, and whether it can be chance."""
+"""Since when a number is lower than it was, or higher, and whether it can be chance."""
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -27,7 +27,9 @@ Days = Mapping[date, tuple[int, int]]
 
 
 @dataclass(frozen=True)
-class Fall:
+class Move:
+    """The first week of a fall, or of a rise."""
+
     week: int
     # In standard deviations.
     strength: float
@@ -35,7 +37,7 @@ class Fall:
 
 def fall_of(
     started: Sequence[int], ended: Sequence[int], usual: Sequence[float], *, less: float
-) -> Fall | None:
+) -> Move | None:
     """The week from which people end fewer of the things that they start, until now.
 
     ``usual`` is the share that the others end, each week: what moves for everybody says
@@ -46,6 +48,21 @@ def fall_of(
     falls = [_from(parts[:at], parts[at:], less) for at in range(BEFORE, len(parts))]
     best = max(filter(None, falls), key=lambda fall: fall.strength, default=None)
     return best if best and best.strength >= CERTAIN else None
+
+
+def rise_of(
+    started: Sequence[int], ended: Sequence[int], *, less: float
+) -> Move | None:
+    """The week from which people end more of the things that they start, until now.
+
+    From the last week to the first one, it is a fall: they ended at most ``less`` of what
+    they end now. Both have to last.
+    """
+    weeks = len(started)
+    back = fall_of(started[::-1], ended[::-1], [1.0] * weeks, less=less)
+    if not back or weeks - back.week < BEFORE:
+        return None
+    return Move(weeks - back.week, back.strength)
 
 
 @dataclass(frozen=True)
@@ -91,7 +108,7 @@ def _parts(
     return parts if parts and parts[0].tries >= TRIES else []
 
 
-def _from(before: Sequence[_Part], since: Sequence[_Part], less: float) -> Fall | None:
+def _from(before: Sequence[_Part], since: Sequence[_Part], less: float) -> Move | None:
     levels = sorted(part.level for part in before)
     if max(part.level for part in since) >= levels[len(levels) // EXCEPTION]:
         return None
@@ -102,7 +119,7 @@ def _from(before: Sequence[_Part], since: Sequence[_Part], less: float) -> Fall 
     spread = expected * max(1 - expected / now.tries, LEAST_SPREAD)
     # What was usual is not known for sure either.
     spread *= 1 + expected / past.done
-    return Fall(now.week, (expected - now.done) / sqrt(spread + 0.5))
+    return Move(now.week, (expected - now.done) / sqrt(spread + 0.5))
 
 
 def day_of_fall(days: Days, *, less: float) -> date | None:
@@ -112,23 +129,38 @@ def day_of_fall(days: Days, *, less: float) -> date | None:
     single share says it as well. What comes little by little starts before that day,
     unless people ended it again in between.
     """
-    best = _best_cut(days, less)
+    return _day_of_turn(days, less, up=False)
+
+
+def day_of_rise(days: Days, *, less: float) -> date | None:
+    """The same when they end more of it: before, it was at most ``less`` of that."""
+    return _day_of_turn(days, less, up=True)
+
+
+def _day_of_turn(days: Days, less: float, *, up: bool) -> date | None:
+    best = _best_cut(days, less, up=up)
     if not best:
         return None
     earlier = {day: days[day] for day in days if day < best}
-    start = _best_cut(earlier, less)
+    start = _best_cut(earlier, less, up=up)
     if start and start >= best - SPREADS * WEEK:
-        best = best if is_over(earlier, start, less=less) else start
-    return _first_unusual(days, best, less)
+        best = best if is_over(earlier, start, less=less, up=up) else start
+    return _first_unusual(days, best, less, up=up)
 
 
-def _first_unusual(days: Days, since: date, less: float) -> date:
-    """The first day, from this one, that is not as low every week, as a Sunday can be."""
+def _has_turned(before: float, since: float, less: float, *, up: bool) -> bool:
+    low, high = (before, since) if up else (since, before)
+    return low <= less * high
+
+
+def _first_unusual(days: Days, since: date, less: float, *, up: bool) -> date:
+    """The first day, from this one, that is not the same every week, as a Sunday can be."""
     before = {day: counts for day, counts in days.items() if day < since}
     broken = _share([counts for day, counts in days.items() if day >= since])
     for day in sorted(day for day in days if day >= since):
         same = [before[other] for other in before if other.weekday() == day.weekday()]
-        if not same or _share(same) > less * _share(before.values()):
+        usual = _share(before.values())
+        if not same or not _has_turned(usual, _share(same), less, up=up):
             return day
         if _fits(*days[day], broken) > _fits(*days[day], _share(same)):
             return day
@@ -139,19 +171,25 @@ def _share(counts: Collection[tuple[int, int]]) -> float:
     return sum(done for _, done in counts) / sum(tries for tries, _ in counts)
 
 
-def _best_cut(days: Days, less: float) -> date | None:
+def _best_cut(days: Days, less: float, *, up: bool) -> date | None:
     known = min(days) + BEFORE * WEEK
-    cuts = [cut for cut in _cuts(days) if cut.day >= known]
-    falls = [cut for cut in cuts if cut.since <= less * cut.before]
-    best = max(falls, key=lambda cut: cut.gain, default=None)
+    turns = [
+        cut
+        for cut in _cuts(days)
+        if cut.day >= known and _has_turned(cut.before, cut.since, less, up=up)
+    ]
+    best = max(turns, key=lambda cut: cut.gain, default=None)
     return best.day if best and best.gain >= CLEAR else None
 
 
-def is_over(days: Days, since: date, *, less: float) -> bool:
-    """Whether another day separates them later: people end it again since then."""
+def is_over(days: Days, since: date, *, less: float, up: bool = False) -> bool:
+    """Whether another day separates them later: people end it as before since then."""
     usual = _share([counts for day, counts in days.items() if day < since])
     later = _cuts({day: counts for day, counts in days.items() if day >= since})
-    return any(cut.since > less * usual and cut.gain >= CLEAR for cut in later)
+    return any(
+        cut.gain >= CLEAR and not _has_turned(usual, cut.since, less, up=up)
+        for cut in later
+    )
 
 
 @dataclass(frozen=True)

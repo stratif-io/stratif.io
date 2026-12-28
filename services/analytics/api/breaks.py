@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 
 from services.analytics.api.events_db import EventsDb
 from services.analytics.api.waiting import IsWaitedFor
-from services.analytics.breaks import find_breaks
+from services.analytics.breaks import NOTHING, Found, find_breaks
 from services.analytics.core.auth import get_current_user
 from services.analytics.services import query_cache
 
@@ -26,20 +26,32 @@ def get_breaks(
     is_waited_for: IsWaitedFor,
     end_date: str | None = Query(None, description="Last day (YYYY-MM-DD)"),
     filters: str | None = Query(None, description="JSON dict of conditions"),
-) -> dict:
-    """The steps that people no longer end, and the people who no longer come.
+) -> Found:
+    """What goes wrong without anybody asking, and one thing that goes better.
 
-    Up to three, the worst first, and nothing when nothing goes wrong. Each one lasts
-    until the last day that is over, and `group` has the properties of those it touches:
-    `{}` is everybody. `share` is how often the `start` is followed by the `end` within a
-    day, in the `times` it was done `from` this day. `people` of a client or a country who
-    `came` in some weeks are `gone` when nobody has seen them in the `away` ones: it does
-    not look for them with `filters`, which hide a part of what people do. `elsewhere` is
-    the same number for all the others, and `before` for the same people.
+    Up to three `breaks`: the worst of each kind, then the others. Each one lasts until the
+    last day that is over, and `group` has the properties of those it touches: `{}` is
+    everybody. `elsewhere` is the same number for all the others, and `before` for the same
+    people.
+
+    - `step`: `share` is how often the `start` is followed by the `end` within a day, `from`
+      this day.
+    - `return`: `share` of the people who came for the first time `from` this day came again
+      within a week.
+    - `source`: so many `people` come from there each week on average, and not `before` any
+      more. `also` has the values that stopped with it, and `gained` the one that has as many
+      more people since then: `null` when nothing says where they come from.
+    - `people`: those of a client or a country who `came` in some weeks are `gone` when
+      nobody has seen them in the `away` ones.
+
+    With `because`, nobody does it less: these people do it less than the others, and make a
+    `part` of the tries instead of `part_before`. `better` is a step or a return that rises.
+    `filters` hide a part of what people do: then nobody knows who is new, nor who left, and
+    it only looks at the steps and at the sources.
     """
     if db.people:
         # They were picked for what they did, or no longer do: it would be found again.
-        return {"breaks": []}
+        return NOTHING
     asked = "breaks", date.today(), end_date, filters
     found = query_cache.get(db.connection_id, *asked)
     if found is None:
@@ -60,4 +72,4 @@ def get_breaks(
         if is_last():
             kept = KEPT if is_all else query_cache.TTL_SECONDS
             query_cache.set(db.connection_id, found, *asked, ttl=kept)
-    return {"breaks": found}
+    return found

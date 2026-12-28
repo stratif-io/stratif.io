@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lastScope } from '@/features/question/hooks/useScope'
 import { useAppStore } from '@/stores'
 import { ANALYSES, iconsIn, openPage, type Answer } from '@/test/app'
-import type { Break, Stitch, Story, StoryMoment } from '@/types'
+import type { Break, Found, Stitch, Story, StoryMoment } from '@/types'
 import { OverviewPage } from '../OverviewPage'
 
 const AUTUMN = '/dashboard?from=2026-09-14&to=2026-12-13&per=week'
@@ -82,11 +82,16 @@ const engagement = (asked: URLSearchParams) => ({
     { name: 'Share who did more than one thing', kind: 'percent' },
     { name: 'Share who came back', kind: 'percent' },
   ],
-  ...ENGAGEMENT[asked.get('by')!],
+  // In a test, the page is still there after a click that leads to another one.
+  ...(ENGAGEMENT[asked.get('by')!] ?? ENGAGEMENT.plan),
 })
+/** What the search answers. A function that is written once is known from the top. */
+function found(...breaks: Break[]): Found {
+  return { breaks, better: null }
+}
 const SERVER: Record<string, Answer> = {
   '/api/story': STORY,
-  '/api/breaks': { breaks: [] },
+  '/api/breaks': found(),
   '/api/mission-control/metric': (asked) => {
     const [current, previous] = FIGURES[asked.get('metric')!]
     return { current, previous, sql: ['SELECT COUNT(DISTINCT user_id) FROM events', 'SELECT 2'] }
@@ -289,7 +294,6 @@ describe('Overview', () => {
       from: '2026-11-16',
       to: '2026-12-12',
       people: 1300,
-      times: 2500,
       share: 0.42,
       elsewhere: 0.9,
       before: 0.94,
@@ -299,7 +303,7 @@ describe('Overview', () => {
       ],
       sql: 'SELECT step',
     }
-    const BROKEN = { '/api/breaks': { breaks: [STEP, LEAVING] } }
+    const BROKEN = { '/api/breaks': found(STEP, LEAVING) }
     const USUAL = '7,520 people, 49% more than in the 13 weeks before'
     const LED = 'In France, “Opened checkout” led to “Paid” 42% of the time, against 90% elsewhere'
     // Or it came because the page gave up on the search.
@@ -340,7 +344,9 @@ describe('Overview', () => {
       await title(
         'In France, “Opened checkout” led to “Paid” 42% of the time, against 90% elsewhere'
       )
-      await user.click(screen.getByRole('button', { name: /^See how many people stop there/ }))
+      await user.click(
+        screen.getByRole('button', { name: /^See how many people stop, by country/ })
+      )
       expect([path(), words()]).toEqual([
         '/funnel',
         {
@@ -352,11 +358,153 @@ describe('Overview', () => {
     })
 
     it('but to the people themselves when they no longer come', async () => {
-      const { user, path, words } = page(AUTUMN, { '/api/breaks': { breaks: [LEAVING] } })
+      const { user, path, words } = page(AUTUMN, { '/api/breaks': found(LEAVING) })
       await title('260 of the 300 people with plan Team stopped coming, against 11% of the others')
       await user.click(screen.getByRole('button', { name: /^Follow these people/ }))
       expect(path()).toBe('/thread')
       expect(JSON.parse(words().thread)).toHaveLength(3)
+    })
+
+    const BECAUSE = {
+      ...{ group: { channel: 'Ads' }, people: 700, part: 0.6, part_before: 0.25 },
+      ...{ share: 0.12, share_before: 0.12, elsewhere: 0.5 },
+    }
+    const RETURN: Break = {
+      kind: 'return',
+      group: {},
+      from: '2026-10-19',
+      to: '2026-12-05',
+      people: 1100,
+      share: 0.3,
+      elsewhere: null,
+      before: 0.4,
+      because: BECAUSE,
+      weeks: [
+        { from: '2026-10-12', share: 0.4, elsewhere: null, part: 0.25 },
+        { from: '2026-10-19', share: 0.3, elsewhere: null, part: 0.6 },
+      ],
+      sql: 'SELECT new people',
+    }
+    const SOURCE: Break = {
+      kind: 'source',
+      group: { channel: 'Ads' },
+      from: '2026-11-16',
+      to: '2026-12-12',
+      people: 20,
+      before: 250,
+      also: [],
+      gained: { value: 'Direct', people: 240 },
+      weeks: [
+        { from: '2026-09-20', people: 250, gained: 300 },
+        { from: '2026-11-15', people: 20, gained: 540 },
+      ],
+      sql: 'SELECT places',
+    }
+    const BETTER = {
+      ...{ ...STEP, group: {}, elsewhere: null, share: 0.6, before: 0.5 },
+      ...{ start: 'Opened project', end: 'Invited teammate', sql: 'SELECT better' },
+    }
+    const PLACES = {
+      ...{ conn: 'one', from: '2026-09-20', to: '2026-12-12', per: 'week' },
+      ...{ by: 'channel', measure: 'unique_users' },
+    }
+
+    it('leads to the new people who explain that fewer come back', async () => {
+      const { user, path, words } = page(AUTUMN, { '/api/breaks': found(RETURN) })
+      await title('30% of new people came back within a week, against 40% before')
+      await user.click(screen.getByRole('button', { name: /^Follow those with channel Ads/ }))
+      const { thread, ...scope } = words()
+      expect([path(), scope, JSON.parse(thread)]).toEqual([
+        '/thread',
+        { ...SCOPE, from: '2026-10-19', to: '2026-12-05' },
+        [{ analysis: 'sources', count: 'New people', row: 'Ads', words: { by: 'channel' } }],
+      ])
+    })
+
+    it('leads to all the places when people no longer come from one', async () => {
+      const { user, path, words } = page(`${AUTUMN}&f_device_type=mobile`, {
+        '/api/breaks': found(SOURCE),
+      })
+      await title('20 people a week came with channel Ads, against 250 before')
+      await user.click(screen.getByRole('button', { name: /^See where people come from/ }))
+      expect([path(), words()]).toEqual(['/trends', { ...PLACES, f_device_type: 'mobile' }])
+    })
+
+    it('and after its sentence, when it is not the title', async () => {
+      const { user, path } = page(AUTUMN, { '/api/breaks': found(STEP, SOURCE) })
+      await title(LED)
+      const says = screen.getByText(/^20 people a week came with channel Ads/)
+      await user.click(within(says).getByRole('button', { name: /^See where people come from/ }))
+      expect(path()).toBe('/trends')
+    })
+
+    it('says last what goes better, and leads to these people', async () => {
+      const { user, path, words } = page(AUTUMN, {
+        '/api/breaks': { ...found(STEP), better: BETTER },
+      })
+      await title(LED)
+      expect(screen.getByText(/60% of the time, up from 50%/)).toBeVisible()
+      await user.click(screen.getByRole('button', { name: '1,300 people: follow them' }))
+      expect(path()).toBe('/thread')
+      expect(JSON.parse(words().thread)).toEqual([{ did: 'Opened project' }])
+    })
+
+    it('has no way to the people of everybody', async () => {
+      const everybody = { ...RETURN, because: undefined }
+      const { user, path } = page(AUTUMN, { '/api/breaks': found(STEP, everybody) })
+      await title(LED)
+      const says = screen.getByText(/1,100 people came for the first time\./)
+      const buttons = within(says).getAllByRole('button')
+      expect(buttons.map((button) => button.textContent)).toEqual([
+        'See when they stop coming back',
+      ])
+      await user.click(buttons[0])
+      expect(path()).toBe('/retention')
+    })
+
+    it('is not the title when it only goes better', async () => {
+      const sql = { better: BETTER, breaks: [] }
+      const { user } = page(AUTUMN, { '/api/breaks': sql })
+      await title(USUAL)
+      expect(await screen.findByText(/60% of the time, up from 50%/)).toBeVisible()
+      expect(screen.getByRole('button', { name: /^Follow these people/ })).toBeVisible()
+      await user.click(screen.getByRole('radio', { name: 'SQL' }))
+      expect(await screen.findByText(/better/)).toBeVisible()
+    })
+
+    it('nor makes it pale while another answer comes', async () => {
+      const answer: Answer = (asked) =>
+        asked.get('end_date') === '2026-12-13' ? { breaks: [], better: BETTER } : NEVER()
+      const { user } = page(AUTUMN, { '/api/breaks': answer })
+      const good = await screen.findByText(/60% of the time, up from 50%/, {}, SOON)
+      await lastThirtyDays(user)
+      const now = await title('7,520 people, 49% more than in the 30 days before')
+      await waitFor(() => expect(now).not.toHaveClass('opacity-40'), SOON)
+      expect(good.closest('[inert]')).not.toBeNull()
+    })
+
+    describe('with its figure', () => {
+      withBox(900, 150)
+      const figure = (name: RegExp) => screen.findByRole('img', { name }, SOON)
+
+      it.each<[Break, RegExp, string]>([
+        [STEP, /^How often “Opened checkout” leads to “Paid” in France,/, 'elsewhereFrance'],
+        [RETURN, /^How many new people come back within a week,/, 'part with channel Adseverybody'],
+        [SOURCE, /^How many people come with channel Ads,/, 'Directchannel Ads'],
+        // The last week of those who left: it is the last point too.
+        [LEAVING, /^How many of them came,/, '90'],
+      ])('has a name at the end of each line: $0.kind', async (one, name, ends) => {
+        page(AUTUMN, { '/api/breaks': found(one) })
+        // After the day when it turned.
+        expect((await figure(name)).textContent).toMatch(new RegExp(`\\d${ends}$`))
+      })
+
+      it('is red, but for what goes better', async () => {
+        page(AUTUMN, { '/api/breaks': { ...found(STEP), better: BETTER } })
+        const red = async (name: RegExp) => (await figure(name)).querySelector('.stroke-hot')
+        expect(await red(/^How often “Opened checkout”/)).not.toBeNull()
+        expect(await red(/^How often “Opened project”/)).toBeNull()
+      })
     })
 
     it('has the SQL that found it, after the one of the page', async () => {
@@ -441,14 +589,14 @@ describe('Overview', () => {
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Asking your warehouse')
       stopWaiting(later)
       expect(await title(USUAL)).toBeVisible()
-      answer({ breaks: [LEAVING] })
+      answer(found(LEAVING))
       await title('260 of the 300 people with plan Team stopped coming, against 11% of the others')
     })
 
     it('says nothing of the question before for more than a few seconds', async () => {
       const later = vi.spyOn(globalThis, 'setTimeout')
       const answer: Answer = (asked) =>
-        asked.get('end_date') === '2026-12-13' ? { breaks: [STEP, LEAVING] } : new Promise(() => {})
+        asked.get('end_date') === '2026-12-13' ? found(STEP, LEAVING) : new Promise(() => {})
       const { user } = page(AUTUMN, { '/api/breaks': answer })
       expect(await title(LED)).not.toHaveClass('opacity-40')
       await lastThirtyDays(user)
@@ -468,7 +616,7 @@ describe('Overview', () => {
 
     it('does not keep the title pale when there was nothing to say', async () => {
       const answer: Answer = (asked) =>
-        asked.get('end_date') === '2026-12-13' ? { breaks: [] } : new Promise(() => {})
+        asked.get('end_date') === '2026-12-13' ? found() : new Promise(() => {})
       const { user } = page(AUTUMN, { '/api/breaks': answer })
       await title(USUAL)
       await lastThirtyDays(user)
@@ -479,9 +627,7 @@ describe('Overview', () => {
     it('keeps the words of what is pale', async () => {
       // On a page that ends today, it "leads" there.
       const answer: Answer = (asked) =>
-        asked.get('end_date') === '2026-12-13'
-          ? { breaks: [{ ...STEP, to: '2026-12-22' }] }
-          : NEVER()
+        asked.get('end_date') === '2026-12-13' ? found({ ...STEP, to: '2026-12-22' }) : NEVER()
       const { user } = page(AUTUMN, { '/api/breaks': answer })
       await title(LED)
       await lastThirtyDays(user)
@@ -560,8 +706,7 @@ describe('Overview', () => {
 
     it('says that nobody can say, and looks again', async () => {
       let isUp = false
-      const answer = () =>
-        isUp ? { breaks: [LEAVING] } : Promise.reject(new Error('Too many queries'))
+      const answer = () => (isUp ? found(LEAVING) : Promise.reject(new Error('Too many queries')))
       const { user } = page(AUTUMN, { '/api/breaks': answer })
       expect(await title(USUAL)).toBeVisible()
       expect(screen.getByText(/could not look for what goes wrong/)).toBeVisible()

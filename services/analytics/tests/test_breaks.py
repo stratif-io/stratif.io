@@ -6,7 +6,6 @@ import pytest
 from fastapi import HTTPException
 
 from services.analytics.breaks.broken import (
-    each_week,
     has_same_cause,
     is_another_public,
     is_ended_less,
@@ -16,17 +15,29 @@ from services.analytics.breaks.broken import (
     who_falls,
 )
 from services.analytics.breaks.checks import (
-    Held,
+    Part,
+    Parts,
     Regulars,
     Side,
+    Tries,
+    each_week,
+    has_habits,
+    is_new_name,
     last_loaded,
     that_holds,
 )
 from services.analytics.breaks.counts import Counts
-from services.analytics.breaks.falls import day_of_fall, fall_of, is_over
+from services.analytics.breaks.everybody import is_ended_more, is_more_often, is_news
+from services.analytics.breaks.falls import (
+    day_of_fall,
+    day_of_rise,
+    fall_of,
+    is_over,
+    rise_of,
+)
 from services.analytics.breaks.groups import that_say_who
 from services.analytics.breaks.leaving import Loss, Seen, by_name, have_left, left_since
-from services.analytics.breaks.search import first_ones
+from services.analytics.breaks.search import to_tell, what_is_found, what_to_tell
 from services.analytics.breaks.steps import Step, that_are_read, that_lead
 from services.analytics.breaks.weeks import DAY, WEEK, Weeks
 
@@ -205,6 +216,38 @@ def test_a_break_is_over_when_people_end_it_again(since, over):
 
 
 @pytest.mark.parametrize(
+    ("ended", "week"),
+    [
+        pytest.param([80] * 8 + [120] * 6, 8, id="more people end it"),
+        pytest.param([80] * 8 + [120] * 3, None, id="nobody knows whether it lasts"),
+        pytest.param([80] * 3 + [120] * 8, None, id="nobody knows what is usual"),
+        pytest.param([80] * 8 + [120] * 5 + [80], None, id="it is over"),
+        pytest.param([120] * 6 + [80] * 5 + [120] * 5, None, id="it is repaired"),
+        pytest.param([80] * 8 + [85] * 6, None, id="hardly more"),
+    ],
+)
+def test_a_rise_lasts_for_weeks_and_until_now(ended, week):
+    rise = rise_of([200] * len(ended), ended, less=0.9)
+    assert (rise and rise.week) == week
+
+
+def test_a_small_rise_has_no_day():
+    """Chance cannot make it: a thousand people try each day."""
+    days = {MONDAY + timedelta(at): (1000, 600 + 30 * (at >= 40)) for at in range(80)}
+    assert day_of_rise(days, less=0.9) is None
+    assert day_of_rise(days, less=0.99) == MONDAY + timedelta(40)
+
+
+def test_the_day_of_a_rise_is_the_first_one_that_is_better():
+    days = each_day(*[3] * 40, *[6] * 40)
+    assert day_of_rise(days, less=0.9) == MONDAY + timedelta(40)
+    # Even when it is recent.
+    days = each_day(*[3] * 40, *[6] * 20)
+    assert day_of_rise(days, less=0.9) == MONDAY + timedelta(40)
+    assert day_of_rise(each_day(*[6] * 40, *[3] * 40), less=0.9) is None
+
+
+@pytest.mark.parametrize(
     ("ended", "last"),
     [
         pytest.param([0, 1, 2, 5, 6], 6, id="yesterday"),
@@ -277,6 +320,56 @@ def test_new_people_who_end_it_less_break_nothing(regulars, is_rarer, is_another
     assert is_another_public(now, is_rarer=is_rarer) == is_another
 
 
+@pytest.mark.parametrize(("weeks", "found"), [(3, False), (4, True), (12, True)])
+def test_what_goes_better_is_told_once_it_lasts(weeks, found):
+    assert is_news(MONDAY, MONDAY + weeks * WEEK - DAY) == found
+
+
+def test_and_not_for_months():
+    """What is broken is told until it is repaired. The rest becomes usual."""
+    assert not is_news(MONDAY, MONDAY + 12 * WEEK)
+
+
+@pytest.mark.parametrize(
+    ("ended", "more"),
+    [
+        pytest.param([6] * 40 + [9] * 14, True, id="more each day"),
+        pytest.param([9] * 40 + [6] * 28 + [9] * 14, True, id="than just before"),
+        pytest.param([6] * 40 + [6] * 14, False, id="as many"),
+        pytest.param([6] * 40 + [7] * 14, False, id="a bit more, by chance"),
+        pytest.param([600] * 40 + [630] * 14, False, id="hardly more"),
+    ],
+)
+def test_they_end_it_more_times(ended, more):
+    assert is_ended_more(each_day(*ended), MONDAY + timedelta(len(ended) - 14)) == more
+
+
+MORE, SAME = Regulars(90, 0.8, 0.5), Regulars(90, 0.5, 0.5)
+FEW = Regulars(24, 0.5, 0.5)
+
+
+@pytest.mark.parametrize(
+    ("before", "regulars", "others_come", "is_better"),
+    [
+        pytest.param(0.5, MORE, False, True, id="those of before do it more"),
+        pytest.param(0.5, SAME, False, False, id="they do it as before"),
+        pytest.param(0.5, SAME, True, True, id="others come, who do it more"),
+        pytest.param(0.5, NOBODY, False, True, id="nobody is known twice"),
+        pytest.param(0.5, FEW, False, True, id="a few of them are"),
+        pytest.param(0.3, MORE, True, False, id="it is a new thing to do"),
+        pytest.param(0.78, MORE, True, False, id="it can be chance"),
+    ],
+)
+def test_people_do_it_more(before, regulars, others_come, is_better):
+    now = some(100, 0.8, regulars=regulars)
+    assert is_more_often(now, some(100, before), others_come=others_come) == is_better
+
+
+def test_a_few_people_who_do_it_more_prove_nothing():
+    few = some(9, 0.9, regulars=Regulars(9, 0.9, 0.5))
+    assert not is_more_often(few, some(99, 0.5), others_come=True)
+
+
 def test_a_few_regulars_do_not_speak_for_everybody():
     """Nine people out of ten: as many as the group, and nothing to rely on."""
     now = some(10, 0.4, regulars=Regulars(9, 0.8, 0.8))
@@ -292,6 +385,12 @@ def test_a_few_regulars_do_not_speak_for_everybody():
         pytest.param([9] * 28 + [9] * 5, [9] * 28 + [27] * 5, True, id="a sale"),
         pytest.param([9] * 28 + [3] * 5, [9] * 28 + [3] * 5, False, id="a holiday"),
         pytest.param([9] * 28 + [3] * 5, [1] + [0] * 32, True, id="almost no others"),
+        # Robots come where people are a few. These ones do as they always did.
+        pytest.param([1] * 28 + [1, 0, 1, 1, 0], [], False, id="a few, by chance"),
+        pytest.param([9] * 33, [1] * 28 + [2, 2, 2, 1, 1], False, id="nor do they"),
+        pytest.param([900] * 28 + [800] * 5, [], False, id="a bit less"),
+        pytest.param([0] * 33, [], False, id="nobody ever did"),
+        pytest.param([9] * 28 + [3] * 5, [9] * 28 + [0] * 5, False, id="all stopped"),
         # What is older than four weeks says nothing of today.
         pytest.param([1] * 60 + [9] * 28 + [3] * 5, [], True, id="it grew"),
     ],
@@ -303,23 +402,120 @@ def test_a_break_takes_ends_away(here, others, is_rarer):
     assert found == is_rarer
 
 
+def parts_of(**versions: tuple[tuple[int, int], tuple[int, int]]) -> Parts:
+    """What each version tried and ended, before a day and since. Two countries are alike."""
+    parts = {
+        ("version", version): Part(Tries(*before), Tries(*since))
+        for version, (before, since) in versions.items()
+    }
+    both = sum(parts.values(), Part())
+    before, since = (
+        Tries(one.started // 2, one.ended // 2) for one in (both.before, both.since)
+    )
+    return parts | {("country", at): Part(before, since) for at in ("FR", "DE")}
+
+
 @pytest.mark.parametrize(
-    ("versions", "found"),
+    ("old", "new", "found"),
     [
-        pytest.param([(100, 20), (100, 80)], ("version", "0"), id="it has all of it"),
-        pytest.param([(180, 36), (30, 6)], None, id="the others are not back"),
-        pytest.param([(180, 0), (60, 40)], None, id="the others are almost back"),
-        pytest.param([(190, 40), (10, 8)], None, id="almost no others"),
-        pytest.param([(180, 120), (20, 15)], None, id="the others, by chance"),
-        pytest.param([(90, 40), (90, 66), (90, 66)], None, id="a part of it"),
+        pytest.param((100, 80), (100, 20), "new", id="it has all of it"),
+        pytest.param((30, 6), (180, 36), None, id="the others are not back"),
+        pytest.param((60, 40), (180, 0), None, id="the others are almost back"),
+        pytest.param((10, 8), (190, 40), None, id="almost no others"),
+        pytest.param((20, 15), (180, 120), None, id="the others, by chance"),
     ],
 )
-def test_a_value_has_the_whole_break_when_the_others_have_nothing(versions, found):
-    """Eight in ten are usual. Two countries break alike."""
-    tries, done = (sum(one) for one in zip(*versions, strict=True))
-    held: Held = {("version", str(at)): one for at, one in enumerate(versions)}
-    held |= {("country", at): (tries // 2, done // 2) for at in ("FR", "DE")}
-    assert that_holds(held, 0.8) == found
+def test_a_value_has_the_whole_break_when_the_others_have_nothing(old, new, found):
+    """Eight in ten are usual, for a version that nobody had."""
+    parts = parts_of(old=((1000, 800), old), new=((0, 0), new))
+    assert that_holds(parts, 0.8) == (found and ("version", found))
+
+
+def test_a_value_can_have_a_part_of_it():
+    values = {"a": (90, 40), "b": (90, 66), "c": (90, 66)}
+    parts = parts_of(**{name: ((300, 240), one) for name, one in values.items()})
+    assert that_holds(parts, 0.8) is None
+
+
+def test_those_who_never_ended_it_much_do_not_have_the_break():
+    """Everybody ends it a third less. On the web, they already ended it six times less."""
+    web, app = ((900, 90), (400, 27)), ((900, 540), (400, 160))
+    assert that_holds(parts_of(web=web, app=app), 0.35) is None
+
+
+def test_those_who_are_more_do_not_have_the_break():
+    """The delivery is paid more often. Those who pay it still order half of the time."""
+    parts = parts_of(paid=((400, 180), (700, 315)), free=((600, 480), (300, 240)))
+    assert that_holds(parts, 0.66) is None
+
+
+def test_the_others_never_ended_it_much():
+    """Nobody pays on the web any more. In the shop, one in ten does, as always."""
+    web, shop = ((900, 540), (400, 8)), ((900, 90), (400, 40))
+    assert that_holds(parts_of(web=web, shop=shop), 0.35) == ("version", "web")
+
+
+@pytest.mark.parametrize(
+    ("started", "by_all", "known"),
+    [
+        pytest.param(100, 1000, True, id="one in ten"),
+        pytest.param(90, 1000, False, id="nearly nobody"),
+        pytest.param(15, 100, False, id="a few times"),
+    ],
+)
+def test_a_group_has_habits_when_it_did_it_enough(started, by_all, known):
+    these, everybody = Part(Tries(started, 0)), Part(Tries(by_all, 0))
+    assert has_habits(these, everybody) == known
+
+
+@pytest.mark.parametrize(
+    ("before", "since", "is_new"),
+    [
+        pytest.param(100, 0, True, id="a version writes it"),
+        pytest.param(100, 60, True, id="this version reaches them little by little"),
+        pytest.param(15, 0, False, id="nearly all of them had one"),
+        pytest.param(50, 95, False, id="those who had one no longer come"),
+    ],
+)
+def test_a_property_is_new_when_the_others_get_a_value(before, since, is_new):
+    """Of a hundred tries of the others, so many have none."""
+    nameless = Part(Tries(before), Tries(since))
+    assert is_new_name(Part(Tries(100), Tries(100)), nameless) == is_new
+
+
+def test_a_property_that_is_new_accuses_nobody():
+    """Everybody orders less since a version, which says how they pay."""
+    parts: Parts = {
+        ("payment", None): Part(Tries(1000, 700)),
+        ("payment", "card"): Part(since=Tries(500, 350)),
+        ("payment", "transfer"): Part(since=Tries(500, 150)),
+    }
+    assert that_holds(parts, 0.7) is None
+
+
+def test_a_version_is_broken_from_its_first_day():
+    """A few people had it for two days, before the fall of everybody showed."""
+    parts = parts_of(old=((9900, 7920), (1000, 800)), new=((100, 40), (1200, 480)))
+    assert that_holds(parts, 0.8) == ("version", "new")
+
+
+def test_a_few_tries_do_not_say_what_is_usual_for_the_others():
+    """They are new too. The first ten of them all ended it."""
+    parts = parts_of(old=((10, 10), (200, 140)), new=((0, 0), (500, 100)))
+    assert that_holds(parts, 0.7) == ("version", "new")
+
+
+@pytest.mark.parametrize("names", [("os", "device"), ("device", "os")])
+def test_the_same_people_have_the_same_name(names):
+    """The rows of a query come in any order."""
+    broken = Part(Tries(500, 400), Tries(100, 20))
+    others = Part(Tries(500, 400), Tries(100, 80))
+    parts: Parts = {
+        (name, value): part
+        for name in names
+        for value, part in (("Phone", broken), ("Computer", others))
+    }
+    assert that_holds(parts, 0.8) == ("device", "Phone")
 
 
 @pytest.mark.parametrize(
@@ -353,6 +549,50 @@ def test_everybody_ends_it_less_when_no_group_makes_most_of_it(belgium, everywhe
         },
     )
     assert is_everywhere(counts, Step("cart", "order"), 4) == everywhere
+
+
+def test_a_small_group_makes_a_small_part_of_it():
+    """Everybody orders less. In a small country, nobody orders any more."""
+    whole = {"cart": [100] * 8, "order": [80] * 4 + [50] * 4}
+    malta = {"cart": [5] * 8, "order": [4] * 4 + [0] * 4}
+    counts = Counts(8, {None: whole, ("country", "MT"): malta})
+    assert is_everywhere(counts, Step("cart", "order"), 4)
+
+
+def test_those_who_no_longer_come_do_not_make_it():
+    """A version is gone, and the others order more."""
+    whole = {"cart": [100] * 8, "order": [70] * 4 + [75] * 4}
+    old = {"cart": [50] * 4 + [0] * 4, "order": [35] * 4 + [0] * 4}
+    counts = Counts(8, {None: whole, ("version", "1.0"): old})
+    assert is_everywhere(counts, Step("cart", "order"), 4)
+
+
+def test_a_version_that_comes_out_broken_makes_most_of_it():
+    """A few people had it the week before the fall of everybody."""
+    old = {
+        "cart": [500] * 3 + [460] + [200] * 4,
+        "order": [400] * 3 + [368] + [160] * 4,
+    }
+    new = {"cart": [0] * 3 + [40] + [300] * 4, "order": [0] * 3 + [8] + [60] * 4}
+    whole = {
+        event: [sum(week) for week in zip(old[event], new[event], strict=True)]
+        for event in old
+    }
+    versions = {("version", "5.2"): new, ("version", "5.1"): old}
+    counts = Counts(8, {None: whole, **versions})
+    assert not is_everywhere(counts, Step("cart", "order"), 4)
+    # When the version was not written before, nobody knows that it is new.
+    nameless = Counts(8, {None: whole, ("version", "5.2"): new})
+    assert not is_everywhere(nameless, Step("cart", "order"), 4)
+
+
+def test_everybody_ends_it_less_when_their_name_is_new():
+    """Those who pay by transfer already ordered less. It was not written."""
+    card = {"cart": [0] * 4 + [50] * 4, "order": [0] * 4 + [35] * 4}
+    transfer = {"cart": [0] * 4 + [50] * 4, "order": [0] * 4 + [15] * 4}
+    whole = {"cart": [100] * 8, "order": [70] * 4 + [50] * 4}
+    ways = {("payment", "card"): card, ("payment", "transfer"): transfer}
+    assert is_everywhere(Counts(8, {None: whole, **ways}), Step("cart", "order"), 4)
 
 
 def orders_of(**platforms: tuple[int, list[int]]) -> Counts:
@@ -408,25 +648,70 @@ def test_a_group_is_looked_at_first_when_it_explains_the_fall(counts, groups):
     assert fallen and fallen.groups == groups
 
 
+@pytest.mark.parametrize("names", [("os", "platform"), ("platform", "os")])
+def test_the_same_people_are_looked_at_under_the_same_name(names):
+    """The rows of a query come in any order."""
+    counts = orders_of(android=(100, BROKEN), ios=(900, [720] * 10))
+    android = counts.times["platform", "android"]
+    times = {None: counts.times[None]} | {(name, "android"): android for name in names}
+    fallen = who_falls(Counts(counts.weeks, times), Step("cart", "order"))
+    assert fallen and fallen.groups == [("platform", "android")]
+
+
 def test_nobody_is_looked_at_when_nothing_falls():
     counts = orders_of(android=(100, FINE), ios=(100, FINE))
     assert who_falls(counts, Step("cart", "order")) is None
 
 
+def told(group: dict[str, str], day: int = 3, kind: str = "step", **more) -> dict:
+    return {"kind": kind, "from": f"2025-04-{day:02}", "group": group, **more}
+
+
+IOS, WEB = {"os": "iOS"}, {"os": "Web"}
+
+
 @pytest.mark.parametrize(
     ("other", "is_same"),
     [
-        pytest.param({"from": "2025-04-03", "group": {"os": "iOS"}}, True, id="same"),
-        pytest.param({"from": "2025-04-01", "group": {}}, True, id="more people"),
-        pytest.param({"from": "2025-04-20", "group": {"os": "iOS"}}, False, id="later"),
+        pytest.param(told(IOS), True, id="same"),
+        pytest.param(told({}, 1), True, id="more people"),
+        pytest.param(told(IOS, 6), False, id="three days later"),
+        pytest.param(told(WEB), False, id="others"),
+        pytest.param(told({}, because={"group": IOS}), True, id="they are more"),
+        pytest.param(told({}, because={"group": WEB}), False, id="others are more"),
+        pytest.param(told(IOS, kind="source"), True, id="where they come from"),
+        # What is broken for them is not that they left.
+        pytest.param(told(IOS, kind="people"), False, id="they leave"),
+    ],
+)
+def test_what_comes_from_the_same_people_is_told_once(other, is_same):
+    one = told({**IOS, "version": "5.2"})
+    assert has_same_cause(one, other) == is_same
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
         pytest.param(
-            {"from": "2025-04-03", "group": {"os": "Web"}}, False, id="others"
+            told(IOS, kind="source"),
+            told(IOS, 9, kind="people"),
+            id="they leave with it",
+        ),
+        pytest.param(
+            told(WEB, kind="source", also=["Linux", "iOS"]),
+            told(IOS, 9, kind="people"),
+            id="they leave with others",
+        ),
+        pytest.param(
+            told({}, because={"group": IOS}),
+            told({}, 9, kind="return", because={"group": IOS}),
+            id="they are more",
         ),
     ],
 )
-def test_the_steps_that_break_together_are_told_once(other, is_same):
-    one = {"from": "2025-04-03", "group": {"os": "iOS", "version": "5.2"}}
-    assert has_same_cause(one, other) == is_same
+def test_some_days_are_only_known_to_a_week(one, other):
+    assert has_same_cause(one, other)
+    assert not has_same_cause(one, {**other, "from": "2025-04-12"})
 
 
 @pytest.mark.parametrize(
@@ -519,17 +804,33 @@ def test_a_week_with_enough_tries_is_read_alone():
     assert each_week(days, weeks, weeks.start(3)) == [None, 0.75, 0.5, 0.25]
 
 
-def test_it_tells_three_things_and_looks_no_further():
-    candidates = iter([{"at": 0}, None, {"at": 1}, {"at": 2}, {"at": 3}])
-    first = [{"at": 0}, {"at": 1}, {"at": 2}]
-    assert first_ones(candidates, goes_on=lambda: True) == (first, True)
-    assert list(candidates) == [{"at": 3}]
+def test_it_tells_one_thing_for_each_cause():
+    candidates = [told(IOS), None, told(IOS, 4), told(WEB)]
+    found = [told(IOS), told(WEB)]
+    assert what_is_found(candidates, goes_on=lambda: True) == (found, True)
+
+
+GOOD = told({"version": "2.0"})
+
+
+def test_one_good_news_comes_last():
+    better = iter([None, GOOD, told(WEB)])
+    found = what_to_tell([told(IOS)], better, goes_on=lambda: True)
+    assert found == ({"breaks": [told(IOS)], "better": GOOD}, True)
+    # Nobody looks for another one.
+    assert list(better) == [told(WEB)]
+
+
+def test_it_leaves_its_place_to_what_goes_wrong():
+    wrong = [told(IOS), told(WEB), told({"platform": "Android"})]
+    found = what_to_tell(wrong, [GOOD], goes_on=lambda: True)
+    assert found == ({"breaks": wrong, "better": None}, True)
 
 
 def test_it_stops_when_it_took_too_long():
-    candidates = iter([None, {"at": 0}])
-    assert first_ones(candidates, goes_on=lambda: False) == ([], False)
-    assert list(candidates) == [{"at": 0}]
+    candidates = iter([None, told(IOS)])
+    assert what_is_found(candidates, goes_on=lambda: False) == ([], False)
+    assert list(candidates) == [told(IOS)]
 
 
 def test_it_tells_what_it_knows_when_a_question_has_no_answer():
@@ -537,7 +838,22 @@ def test_it_tells_what_it_knows_when_a_question_has_no_answer():
         yield from known
         raise HTTPException(504, "Too long a question")
 
-    one = {"at": 0}
-    assert first_ones(ask_too_much(one), goes_on=lambda: True) == ([one], False)
+    one = told(IOS)
+    assert what_is_found(ask_too_much(one), goes_on=lambda: True) == ([one], False)
     with pytest.raises(HTTPException):
-        first_ones(ask_too_much(), goes_on=lambda: True)
+        what_is_found(ask_too_much(), goes_on=lambda: True)
+
+
+@pytest.mark.parametrize(
+    ("found", "first"),
+    [
+        pytest.param("step step step people", "step people step", id="of each kind"),
+        pytest.param("people people people people", "people people people", id="three"),
+        pytest.param(
+            "step source return people", "step source return", id="in this order"
+        ),
+    ],
+)
+def test_what_to_look_at_first(found, first):
+    kinds = [told({"at": str(at)}, kind=kind) for at, kind in enumerate(found.split())]
+    assert [one["kind"] for one in to_tell(kinds)] == first.split()

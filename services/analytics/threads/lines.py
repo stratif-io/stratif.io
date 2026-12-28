@@ -282,7 +282,7 @@ def _behind(asked: Asked, above: Line, stitch: Behind) -> str:
         raise HTTPException(400, f"There are no people behind {name}")
     # ClickHouse mixes up two steps that have the same name.
     events = "events" if above.events == "events" else "line_events"
-    words = analysis.read(stitch.words)
+    words = analysis.read(stitch.words, people)
     asked = asked.about(words, stitch.unit, stitch.filters, events)
     try:
         chosen = people.sql(asked, stitch.row)

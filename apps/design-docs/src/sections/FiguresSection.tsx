@@ -9,7 +9,6 @@ import {
   Compare,
   Curves,
   Crowd,
-  Fall,
   Flow,
   Hill,
   Layers,
@@ -22,6 +21,7 @@ import {
   Segmented,
   Thread,
   ThreadLine,
+  Turn,
   WayTree,
   Ways,
   YearStrip,
@@ -491,30 +491,45 @@ export function FiguresSection() {
         </div>
       </ComponentRow>
 
-      <ComponentRow label="Fall">
-        <div className="grid w-full gap-8 md:grid-cols-[1.6fr_1fr]">
-          <Fall
+      <ComponentRow label="Turn. What changed one day: red when it goes wrong, teal when it goes better">
+        <div className="grid w-full gap-8 md:grid-cols-[1.6fr_1fr_1fr]">
+          <Turn
             label="How often a checkout is paid, week after week"
             line={{
               points: [0.93, 0.95, 0.94, 0.92, 0.96, 0.52, 0.38, 0.44, 0.41],
-              end: { value: 0.42, text: "42%" },
+              name: "Android 5.2",
             }}
             others={{
               points: [0.9, 0.91, 0.89, 0.9, 0.92, 0.9, 0.91, 0.9, 0.89],
-              end: { value: 0.9, text: "90% elsewhere" },
+              name: "elsewhere",
             }}
             since={{ at: 5, day: "Nov 16" }}
             format={percent}
             className="h-[150px]"
           />
-          <Fall
+          <Turn
             label="How many people came, week after week"
             line={{
               points: [30, 30, 29, 30, 28, 16, 9, 5, 2],
-              end: { value: 2, text: "2 last week" },
+              name: "2 last week",
             }}
             since={{ at: 5, day: "Nov 16" }}
             format={(value) => `${value} people a week`}
+            className="h-[150px]"
+          />
+          <Turn
+            better
+            label="How often a cart becomes an order, week after week"
+            line={{
+              points: [0.31, 0.3, 0.32, 0.3, 0.31, 0.38, 0.44, 0.47, 0.46],
+              name: "everybody",
+            }}
+            others={{
+              points: [0, 0, 0, 0, 0, 0.3, 0.52, 0.6, 0.62],
+              name: "part with version 2.0",
+            }}
+            since={{ at: 5, day: "Nov 16" }}
+            format={percent}
             className="h-[150px]"
           />
         </div>

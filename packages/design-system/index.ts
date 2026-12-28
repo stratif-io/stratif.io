@@ -135,7 +135,7 @@ export {
   type Cohort,
 } from "./components/figures/Cohorts";
 export { Curves, type CurvesProps } from "./components/figures/Curves";
-export { Fall, type FallProps } from "./components/figures/Fall";
+export { Turn, type TurnProps } from "./components/figures/Turn";
 export { Ways, type Way } from "./components/figures/Ways";
 export { WayTree, type WayNode } from "./components/figures/WayTree";
 export { Life, type LifeEvent } from "./components/figures/Life";

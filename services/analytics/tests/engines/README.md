@@ -32,6 +32,8 @@ a single engine.
   that its numbers are those of the thread.
 - `test_breaks_are_fair.py`: what looks like it and is not: a holiday, a season, a habit,
   an event that is sent twice, orders that are not loaded yet.
+- `test_breaks_and_publics.py`: what moves for everybody, because other people come, or
+  because nothing says any more where they come from. And what goes better.
 - `test_properties.py`: events that lack a property, texts that are not numbers.
 - `analyses/`: each question of `analyses/standard/` on a small story, and the same
   answer on every engine.

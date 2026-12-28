@@ -539,31 +539,66 @@ export type HabitChange = Days & {
   before: { people: number; of: number }
 }
 
-/** What goes wrong since `from`, until the last day that is over. */
-interface Wrong extends Days {
+/** What changed since `from`, until the last day that is over. */
+interface Changed extends Days {
   /** The properties of those it touches. None is everybody. */
   group: Record<string, string>
   people: number
   sql: string
 }
 
-/** People do `end` less often than usual in the day that follows `start`. */
-export interface BrokenStep extends Wrong {
-  kind: 'step'
-  start: string
-  end: string
-  /** They did `start` so many times, and `share` of them led to `end`. */
-  times: number
+/** Those who are more than before. They seldom end it, or often, and always did. */
+export interface Because {
+  group: Record<string, string>
+  people: number
+  /** Their part of all these times, now and before. */
+  part: number
+  part_before: number
+  /** What they end, now and before, and what all the others end now. */
+  share: number
+  share_before: number | null
+  elsewhere: number
+}
+
+/** How often something ends. */
+interface Often extends Changed {
+  /** Of the times that these people started it. */
   share: number
   /** The share of all the others, when they are not too few. */
   elsewhere: number | null
   /** The one of the same people, before. */
   before: number | null
-  weeks: { from: string; share: number | null; elsewhere: number | null }[]
+  /** Everybody ends it more, or less, because others come. */
+  because?: Because
+  weeks: { from: string; share: number | null; elsewhere: number | null; part?: number | null }[]
+}
+
+/** People do `end` in the day that follows `start`. */
+export interface ChangedStep extends Often {
+  kind: 'step'
+  start: string
+  end: string
+}
+
+/** New people come back in the week that follows their first day. */
+export interface ChangedReturn extends Often {
+  kind: 'return'
+}
+
+/** A place where people no longer come from: so many still do in a week, on average. */
+export interface SourceStopped extends Changed {
+  kind: 'source'
+  /** How many came in a week. */
+  before: number
+  /** Other values of the same property, that stopped with it. */
+  also: string[]
+  /** So many more come from another one. `null` when nothing says where they come from. */
+  gained: { value: string | null; people: number } | null
+  weeks: { from: string; people: number; gained: number | null }[]
 }
 
 /** People who `came` in some weeks: so many are `gone`, nobody saw them in the last ones. */
-export interface PeopleLeaving extends Wrong {
+export interface PeopleLeaving extends Changed {
   kind: 'people'
   came: Days
   away: Days
@@ -573,7 +608,13 @@ export interface PeopleLeaving extends Wrong {
   weeks: { from: string; people: number }[]
 }
 
-export type Break = BrokenStep | PeopleLeaving
+export type Break = ChangedStep | ChangedReturn | SourceStopped | PeopleLeaving
+
+/** What goes wrong, the worst first, and what goes better when there is room for it. */
+export interface Found {
+  breaks: Break[]
+  better: ChangedStep | ChangedReturn | null
+}
 
 /** Those who came on `days` days or more, and on less than the next group. */
 export interface LoyaltyGroup {

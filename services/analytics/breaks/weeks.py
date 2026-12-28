@@ -18,15 +18,9 @@ class Weeks:
     count: int
 
     @classmethod
-    def of(cls, asked: Asked, end: date | None) -> "Weeks | None":
-        """The last ones that are known. Nobody knows whether the last day is whole."""
-        known = asked.known_days()
-        if not known:
-            return None
-        oldest, newest = known
-        last = min(newest - DAY, date.today() - DAY, end or date.max)
-        count = min(MOST, ((last - oldest).days + 1) // 7)
-        return cls(last, count) if count > 0 else None
+    def between(cls, first: date, last: date, most: int = MOST) -> "Weeks":
+        """The last whole ones of these days, both included. There can be none."""
+        return cls(last, max(0, min(most, ((last - first).days + 1) // 7)))
 
     @property
     def first(self) -> date:
@@ -44,10 +38,11 @@ class Weeks:
     def _until_sunday(self) -> int:
         return 6 - self.last.weekday()
 
-    def of_event(self, asked: Asked) -> str:
-        """SQL date: the same for all the events of a week."""
-        later = asked.db.add_days("DATE(timestamp)", str(self._until_sunday))
-        return asked.db.first_day("week", later)
+    def sql(self, asked: Asked, day: str) -> str:
+        """SQL date: the same for all the days of a week."""
+        return asked.db.first_day(
+            "week", asked.db.add_days(day, str(self._until_sunday))
+        )
 
     def at(self, monday: object) -> int | None:
         """The number of the week that this date stands for, if it is one of these.

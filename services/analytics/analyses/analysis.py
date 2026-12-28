@@ -39,6 +39,8 @@ class People:
     # The last SELECT, which gives their ``user_id``, for the first cell of a row. When
     # it cannot be one, a ValueError.
     sql: Callable[[Asked, str | None], str]
+    # The words of the question that say who they are, when another one does not matter.
+    needs: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -77,14 +79,17 @@ class Analysis:
         """The numbers."""
         return f"WITH {self.steps(asked)} {self.sql(asked)}"
 
-    def read(self, words: Mapping[str, str]) -> dict[str, str | None]:
+    def read(
+        self, words: Mapping[str, str], people: People | None = None
+    ) -> dict[str, str | None]:
         """The words of the question. One that is wrong, or missing, is not kept quiet."""
+        needed = self.words if not people or people.needs is None else people.needs
         for name in words:
             if name not in self.words:
                 raise HTTPException(400, f"This question has no word {name!r}")
         for name, word in self.words.items():
             can_be_anything = isinstance(word, Unit) or getattr(word, "any", None)
-            if not words.get(name) and not can_be_anything:
+            if name in needed and not words.get(name) and not can_be_anything:
                 raise HTTPException(400, f"This question needs its word {name!r}")
             is_unknown = (
                 isinstance(word, Choice) and words.get(name) not in word.options

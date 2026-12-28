@@ -158,6 +158,10 @@ function StoryDemo() {
           ".",
         ]}
       />
+      <Habit
+        says={["28 people a week came from the ads, against 330 before."]}
+        next={{ label: "See where people come from", onSelect: () => {} }}
+      />
       <Chapters label="Still loading" />
     </div>
   );

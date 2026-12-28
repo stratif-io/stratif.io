@@ -69,4 +69,28 @@ describe("Habit", () => {
     await userEvent.click(screen.getByRole("button", { name: /^80 people/ }));
     expect(onSelect).toHaveBeenCalledOnce();
   });
+
+  it("keeps a comma with the number before it, on the same line", () => {
+    const them = { text: "80 people", onSelect: vi.fn() };
+    render(
+      <Habit says={["Of these ", them, ", half left. ", them, " came."]} />,
+    );
+    expect(screen.getByRole("paragraph")).toHaveTextContent(
+      "Of these 80 people: follow them, half left. 80 people: follow them came.",
+    );
+    const [first, second] = screen.getAllByRole("button");
+    expect(first.parentElement).toHaveTextContent(/^80 people: follow them,$/);
+    expect(first.parentElement).toHaveClass("whitespace-nowrap");
+    expect(second.parentElement).toHaveTextContent(/follow them$/);
+  });
+
+  it("leads to the next question, when no number in it is one of people", async () => {
+    const next = { label: "See where people come from", onSelect: vi.fn() };
+    render(<Habit says={["28 people a week come from ads."]} next={next} />);
+    expect(screen.getByRole("paragraph")).toHaveTextContent(
+      "28 people a week come from ads. See where people come from",
+    );
+    await userEvent.click(screen.getByRole("button", { name: next.label }));
+    expect(next.onSelect).toHaveBeenCalledOnce();
+  });
 });
