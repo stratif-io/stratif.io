@@ -1,17 +1,22 @@
 """The tables of a database, and what it takes to write a query on them."""
 
+import contextlib
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
+from itertools import batched
 
 from services.analytics.backends._utils import infer_type
-from services.analytics.backends.base import DatabaseBackend, TableInfo
+from services.analytics.backends.base import ColumnInfo, DatabaseBackend, TableInfo
 
 # Enough rows to know what a column holds, and few enough to read them at once.
 FIRST_ROWS = 10_000
 # A list as short as the countries is worth a filter. A longer one is a text.
 MANY_VALUES = 250
+# What goes in one query. A warehouse needs about half a second for any of them.
+MANY_QUESTIONS = 50
+MANY_SAMPLES = 10
 
 
 @dataclass(frozen=True)
@@ -44,6 +49,12 @@ class Table(Mapping[str, str]):
     def __str__(self) -> str:
         return f"{self._backend.table_expr(self.info.name)} AS {self.alias}"
 
+    @property
+    def of_period(self) -> str:
+        """The same, for a log that nobody changes: ``FROM {table.of_period}``."""
+        rows = self.info.of_period
+        return f"{rows} AS {self.alias}" if rows else str(self)
+
     def __iter__(self) -> Iterator[str]:
         return iter(self._columns)
 
@@ -51,9 +62,17 @@ class Table(Mapping[str, str]):
         return len(self._columns)
 
     def __getitem__(self, column: str) -> str:
-        mark = self._backend.identifier_quote_char
-        name = self._columns[column].name.replace(mark, mark * 2)
-        return f"{self.alias}.{mark}{name}{mark}"
+        mark, found = self._backend.identifier_quote_char, self._columns[column]
+        name = found.name.replace(mark, mark * 2)
+        return found.read_as.format(f"{self.alias}.{mark}{name}{mark}")
+
+    def text(self, column: str) -> str:
+        """Its values as texts. One with others inside is a JSON: Databricks makes no
+        text of the VARIANT that holds an object."""
+        value = self[column]
+        if self.is_nested(column):
+            value = self._backend.nested(value)
+        return self._backend.cast_to_text(value)
 
     def name_of(self, column: str) -> str:
         """The name with its capitals, that can separate words: ``createdAt``."""
@@ -69,6 +88,11 @@ class Table(Mapping[str, str]):
     def type_of(self, column: str) -> str:
         """``string``, ``number``, ``boolean`` or ``timestamp``."""
         return infer_type(self._columns[column].type)
+
+    def is_nested(self, column: str) -> bool:
+        """Whether its values have others inside, each with a name."""
+        kinds = ("json", "struct", "map", "variant", "object")
+        return column in self and self.sql_type_of(column).startswith(kinds)
 
 
 class Tables:
@@ -93,65 +117,149 @@ class Tables:
     def table(self, name: str, alias: str) -> Table:
         return Table(self._infos[name], alias, self.backend)
 
+    def after(self, prefix: str) -> "Tables":
+        """Those whose names start with it, by the rest of their names."""
+        mine = Tables(self.backend, self.conn, [])
+        mine._infos = {
+            name.removeprefix(prefix): info
+            for name, info in self._infos.items()
+            if name.startswith(prefix)
+        }
+        return mine
+
     def rows(self, query: str) -> list[tuple]:
         return self.backend.execute(self.conn, query, None)
 
+    def answers(self, questions: Iterable[str]) -> list[tuple]:
+        """The row of each question, such as ``COUNT(*) FROM orders``, many at a time."""
+        found = []
+        for some in batched(questions, MANY_QUESTIONS):
+            numbered = (
+                f"SELECT {n} AS n, {question}" for n, question in enumerate(some)
+            )
+            rows = self.rows("\nUNION ALL\n".join(numbered))
+            found += [row[1:] for row in sorted(rows, key=lambda row: row[0])]
+        return found
+
     def forget_unreadable(self) -> list[str]:
-        """Leaves out the tables that give an error: a view on a table that is gone."""
-        unreadable = []
-        for name in self:
+        """Leaves out what gives an error: a view on a table that is gone, or a column
+        that makes no text, such as a VECTOR of Snowflake."""
+        # The widest first: its columns give their types to those of the others.
+        by_width = sorted(self, key=lambda name: -len(self._infos[name].columns))
+        for some in batched(by_width, MANY_SAMPLES):
+            # One that gives an error leaves the others for later, one by one.
+            with contextlib.suppress(Exception):
+                self._read(some)
+        left_out = []
+        for name in list(self):
             try:
                 self.sample(name)
             except Exception:
                 # This gives an error too, when the database is what does not answer.
                 self.rows("SELECT 1")
-                unreadable.append(name)
+                left_out += self._forget_in(name)
                 # Without a table to read, the reason is worth more than their names.
-                if len(unreadable) == len(self):
+                if not self:
                     raise
-        return [self._infos.pop(name).name for name in unreadable]
+        return left_out
+
+    def _forget_in(self, name: str) -> list[str]:
+        """The names of the columns that give an error, or else the one of the table."""
+        info = self._infos[name]
+        with contextlib.suppress(Exception):
+            self.rows(f"SELECT 1 FROM {self.table(name, 't')} LIMIT 1")
+            if readable := self._readable(info, info.columns):
+                self._infos[name] = replace(info, columns=readable)
+                self._read([name])
+                left_out = [one.name for one in info.columns if one not in readable]
+                return [f"{info.name}.{column}" for column in left_out]
+        del self._infos[name]
+        return [info.name]
+
+    def _readable(self, info: TableInfo, columns: list[ColumnInfo]) -> list[ColumnInfo]:
+        """Those that give no error, by halves: a table can have hundreds of them."""
+        name, half = last_name(info.name), len(columns) // 2
+        self._infos[name] = replace(info, columns=columns)
+        try:
+            self._read([name])
+            return columns
+        except Exception:
+            if not half:
+                return []
+        first, last = columns[:half], columns[half:]
+        return [*self._readable(info, first), *self._readable(info, last)]
 
     def sample(self, name: str) -> dict[str, Sample]:
         """What each column of a table holds, read once."""
         if name not in self._samples:
-            table = self.table(name, "t")
-            texts, reads = [], []
-            for number, value in enumerate(table.values()):
-                texts.append(f"{self.backend.cast_to_text(value)} AS c{number}")
-                reads += [
-                    read.format(f"c{number}")
-                    for read in (
-                        "COUNT({})",
-                        "COUNT(DISTINCT {})",
-                        "MIN({})",
-                        "MAX({})",
-                    )
-                ]
-            rows = f"SELECT {', '.join(texts)} FROM {table} LIMIT {FIRST_ROWS}"
-            found = self.rows(f"SELECT {', '.join(reads)} FROM ({rows}) AS some_rows")[
-                0
-            ]
-            self._samples[name] = {
-                column: Sample(*found[4 * number : 4 * number + 4])
-                for number, column in enumerate(table)
-            }
+            self._read([name])
         return self._samples[name]
 
-    def is_unique(self, name: str, column: str) -> bool:
-        """Whether no two rows have the same value, in the whole table."""
-        sample = self.sample(name)[column]
-        if sample.values < sample.filled:
-            return False
-        if sample.filled < FIRST_ROWS:
-            return True
-        if (name, column) not in self._doubles:
-            table = self.table(name, "t")
-            doubles = self.rows(
-                f"SELECT {table[column]} FROM {table} WHERE {table[column]} IS NOT NULL "
-                "GROUP BY 1 HAVING COUNT(*) > 1 LIMIT 1"
+    def _read(self, names: Sequence[str]) -> None:
+        free = {name: said for name in names if (said := self._for_free(name))}
+        self._samples |= free
+        names = [name for name in names if name not in free]
+        width = len(self._infos[names[0]].columns) if names else 0
+        found = self.answers(self._reads(name, width) for name in names)
+        for name, said in zip(names, found, strict=True):
+            self._samples[name] = {
+                column: Sample(*said[4 * number : 4 * number + 4])
+                for number, column in enumerate(self.table(name, "t"))
+            }
+
+    def _for_free(self, name: str) -> dict[str, Sample] | None:
+        """On the engines where a query is paid for, and the first rows are not."""
+        read = getattr(self.backend, "first_rows", None)
+        rows = read and read(self.conn, self._infos[name].name, FIRST_ROWS)
+        return rows and {
+            column.lower(): Sample(
+                len(texts),
+                len(set(texts)),
+                min(texts, default=""),
+                max(texts, default=""),
             )
-            self._doubles[name, column] = bool(doubles)
-        return not self._doubles[name, column]
+            for column, texts in rows.items()
+        }
+
+    def _reads(self, name: str, width: int) -> str:
+        """The question of a sample. It has as many answers as the widest table."""
+        table = self.table(name, "t")
+        texts, reads = [], []
+        for number, column in enumerate(table):
+            texts.append(f"{table.text(column)} AS c{number}")
+            reads += [
+                read.format(f"c{number}")
+                for read in ("COUNT({})", "COUNT(DISTINCT {})", "MIN({})", "MAX({})")
+            ]
+        reads += ["NULL"] * (4 * width - len(reads))
+        rows = f"SELECT {', '.join(texts)} FROM {table} LIMIT {FIRST_ROWS}"
+        return f"{', '.join(reads)} FROM ({rows}) AS some_rows"
+
+    def is_unique(self, name: str, column: str) -> bool:
+        return (name, column) in self.unique([(name, column)])
+
+    def unique(self, columns: Iterable[tuple[str, str]]) -> set[tuple[str, str]]:
+        """Those that never have the same value twice, in the whole of their table."""
+        seem, unsure = set(), []
+        for name, column in dict.fromkeys(columns):
+            sample = self.sample(name)[column]
+            if sample.values == sample.filled:
+                seem.add((name, column))
+                if sample.filled >= FIRST_ROWS and (name, column) not in self._doubles:
+                    unsure.append((name, column))
+        doubles = self.answers(self._doubles_of(*one) for one in unsure)
+        self._doubles |= {
+            one: bool(n) for one, (n,) in zip(unsure, doubles, strict=True)
+        }
+        return {one for one in seem if not self._doubles.get(one)}
+
+    def _doubles_of(self, name: str, column: str) -> str:
+        table = self.table(name, "t")
+        return (
+            f"COUNT(*) FROM (SELECT {table[column]} FROM {table} "
+            f"WHERE {table[column]} IS NOT NULL "
+            "GROUP BY 1 HAVING COUNT(*) > 1 LIMIT 1) AS doubles"
+        )
 
     def quoted(self, name: str) -> str:
         """A name that we gave, as Snowflake keeps it: without capitals."""

@@ -15,14 +15,14 @@ When you come from the menu, the page suggests a first query: every event of the
 
 ## Write your own
 
-- `events` is your events table, whatever its real name. It has the columns `user_id`, `event_name` and `timestamp`, and your own.
-- Any other table of the warehouse works too. They are listed on the left with their columns: click a name to write it in the query.
+- `events` is your events, whatever your setup reads them from. It is the first of the list on the left, with its columns: `user_id`, `event_name`, `timestamp`, and your own. Click a name to write it in the query. A property that is inside a JSON comes with the SQL that reads it.
+- The tables of the warehouse are under it, with their own names and columns, and they all work too.
 - Write the SQL of your warehouse. Nothing translates it, so a Snowflake function works on Snowflake.
 
 **Run**, or **Cmd + Enter** (**Ctrl + Enter** on Windows and Linux), shows the result under the query. To keep an answer light, stratif.io asks for 1,000 rows at most when your query sets no limit. Untick the box to get them all.
 
 :::note
-On DuckDB, SQLite and PostgreSQL, stratif.io opens your database to read it only: a query that would change a table gives an error. This is there for mistakes. What protects your data from everything else is the account that you give to the connection, and it is the only protection on ClickHouse, Snowflake and Databricks: give one that can only read.
+On DuckDB, SQLite, PostgreSQL, MySQL, MariaDB, and BigQuery with a key, stratif.io opens your database to read it only: a query that would change a table gives an error. This is there for mistakes. What protects your data from everything else is the account that you give to the connection, and it is the only protection on ClickHouse, Snowflake and Databricks: give one that can only read.
 
 On DuckDB, a query can also reach the files of the computer that runs stratif.io, to read a Parquet file or to write a CSV one. Keep it in mind before you [open it to others](/analytics/installation/#open-it-to-others).
 :::

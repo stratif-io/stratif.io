@@ -104,6 +104,15 @@ describe('listOf', () => {
     })
   })
 
+  it('has no quotes around the address of a page', () => {
+    const ways = [way('/demo > /pricing > signup', 40), way('/demo > /pricing > /docs > signup', 9)]
+    const question = about('start=/demo&end=signup')
+    expect(listOf(ways, question, [{ name: '/pricing', events: 50, people: 50 }])).toMatchObject({
+      title: '49 of 49 people go through /pricing',
+      detail: expect.stringMatching(/^2 ways lead from \/demo to “signup” in/),
+    })
+  })
+
   it('speaks of one way, and of one person', () => {
     expect(listOf([way('Signed up > Added task > Upgraded plan', 1)], UPGRADE, EVENTS)).toEqual({
       common: 'Added task',

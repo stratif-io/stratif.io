@@ -25,3 +25,5 @@ class SilentObserver {
 vi.stubGlobal("ResizeObserver", SilentObserver);
 vi.stubGlobal("IntersectionObserver", SilentObserver);
 Element.prototype.scrollIntoView ??= () => {};
+// The pointer of a test is not a real one, that an element could keep.
+Element.prototype.setPointerCapture = () => {};

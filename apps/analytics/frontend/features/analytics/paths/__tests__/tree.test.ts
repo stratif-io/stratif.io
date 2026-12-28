@@ -86,12 +86,22 @@ describe('treeOf', () => {
   })
 
   it.each([
-    ['start=Added+task', 'After “Added task”, people do it again 60% of the time'],
-    ['end=Added+task', 'Before “Added task”, people had already done it 60% of the time'],
-  ])('says it when people do the same thing twice: %s', (address, title) => {
-    const ways = [way('Added task > Added task', 9, 60)]
-    const { title: said } = treeOf(ways, about(`${address}&max=2`), { events: 100, people: 10 })
-    expect(said).toBe(title)
+    ['Added task', 'start', 'After “Added task”, people do it again 60% of the time'],
+    ['Added task', 'end', 'Before “Added task”, people had already done it 60% of the time'],
+    ['/demo', 'start', 'After /demo, people see it again 60% of the time'],
+    ['/demo', 'end', 'Before /demo, people had already seen it 60% of the time'],
+  ])('says it when people do the same thing twice: %s, %s', (event, side, title) => {
+    const ways = [way(`${event} > ${event}`, 9, 60)]
+    const question = about(`${new URLSearchParams({ [side]: event, max: '2' })}`)
+    expect(treeOf(ways, question, { events: 100, people: 10 }).title).toBe(title)
+  })
+
+  it('knows that a page is seen, not done', () => {
+    const ways = [way('/demo > /pricing', 60)]
+    expect(treeOf(ways, about('start=/demo&max=2'), EVERYBODY)).toMatchObject({
+      title: 'After /demo, 60% go to /pricing',
+      detail: '100 people saw /demo. 40 of them did nothing more in this period.',
+    })
   })
 
   it('does not say that people stopped when there may be ways it has not seen', () => {

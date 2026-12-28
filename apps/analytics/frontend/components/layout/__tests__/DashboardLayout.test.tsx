@@ -45,10 +45,10 @@ describe('the menu', () => {
     open()
     await screen.findByRole('link', { name: 'Habits' })
     expect(sections()).toEqual([
-      'AudienceSources, People',
-      'BehaviorTrendsPaths',
+      'AudienceSources, Engagement, People',
+      'BehaviorTrendsPathsHours',
       'ConversionFunnel',
-      'RetentionCohorts, Habits, Lifecycle',
+      'RetentionCohorts, Loyalty, Habits, Lifecycle',
       'DataEvents, Pivot, SQL, Setup',
     ])
     expect(link('Trends')).toHaveAttribute('aria-current', 'page')
@@ -87,6 +87,23 @@ describe('the menu', () => {
       '/funnel',
       { conn: 'one', from: '2026-09-14', to: '2026-12-13', per: 'week', f_country: 'FR' },
     ])
+  })
+
+  it('takes some people to the next page, and opens their thread', async () => {
+    const thread = [{ did: '/demo' }]
+    const who = JSON.stringify([{ from: '2026-10-01', to: '2026-10-31', thread }])
+    const { user, path, words } = open(`/trends?${AUTUMN}&who=${encodeURIComponent(who)}`)
+    await user.click(link('Funnel'))
+    expect(words().who).toBe(who)
+    await user.click(link('Thread'))
+    expect(path()).toBe('/thread')
+    expect(words()).toEqual({
+      conn: 'one',
+      from: '2026-10-01',
+      to: '2026-10-31',
+      per: 'week',
+      thread: JSON.stringify(thread),
+    })
   })
 
   it('finds a page the way it was left', async () => {
@@ -194,7 +211,7 @@ describe('the connection', () => {
   it('is the first one when the last one is gone', async () => {
     open(undefined, { '/api/connections': [{ id: 'three', name: 'New', db_type: 'sqlite' }] })
     await waitFor(() => expect(useAppStore.getState().activeConnectionId).toBe('three'))
-    expect(screen.getByText('The page')).toBeInTheDocument()
+    expect(await screen.findByText('The page')).toBeInTheDocument()
   })
 })
 
@@ -210,7 +227,7 @@ describe('the menu of a phone', () => {
     const { menu } = await openMenu()
     await menu.findByRole('link', { name: 'Habits' })
     const [audience] = menu.getAllByRole('group')
-    expect(audience).toHaveTextContent('AudienceSourcesPeople')
+    expect(audience).toHaveTextContent('AudienceSourcesEngagementPeople')
   })
 
   it('is over the page until another one is chosen', async () => {

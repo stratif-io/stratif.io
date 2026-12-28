@@ -1,5 +1,5 @@
-import { startOfDay } from 'date-fns'
-import type { Granularity } from '@/types'
+import { max, min, startOfDay, subDays, subSeconds } from 'date-fns'
+import type { DateRange, Granularity } from '@/types'
 import type { Period } from './period'
 
 /**
@@ -87,6 +87,21 @@ export function bucketsBetween(first: string, last: string, unit: Granularity): 
   return names
 }
 
+/** Fifty years of days: more than a page can draw. */
+const MOST = 20_000
+
+/**
+ * From the first of these units to the last one, with those where nothing happened. A date can be
+ * wrong: with one in the year 9999, only those that are known, and not millions of empty ones.
+ */
+export function filled(known: string[], unit: Granularity): string[] {
+  if (known.length === 0) return []
+  const [first, last] = [known[0], known[known.length - 1]]
+  const start = timeOf(first)
+  const isTooMany = (timeOf(last) - start) / (next(start, unit) - start) > MOST
+  return isTooMany ? known : bucketsBetween(first, last, unit)
+}
+
 /** The unit that comes just after this one. */
 export function bucketAfter(bucket: string, unit: Granularity): string {
   return nameOf(next(timeOf(bucket), unit), unit)
@@ -96,6 +111,26 @@ export function bucketAfter(bucket: string, unit: Granularity): string {
 export function buckets({ from, to }: Pick<Period, 'from' | 'to'>, unit: Granularity): string[] {
   const start = (date: Date) => nameOf(startOf(onTheWall(date), unit), unit)
   return bucketsBetween(start(from), start(to), unit)
+}
+
+/** When a bucket starts, for the clock of the browser. */
+const startsAt = (bucket: string) =>
+  new Date(bucket.length > 10 ? `${bucket}:00` : `${bucket}T00:00`)
+
+/** The days of a page from one bucket to another one, both whole, or the hours between them. */
+export function rangeBetween(
+  first: string,
+  last: string,
+  unit: Granularity,
+  page: Period | null,
+  now: Date
+): DateRange {
+  const from = page ? max([startsAt(first), page.from]) : startsAt(first)
+  const to = page?.to ?? now
+  const after = startsAt(bucketAfter(last, unit))
+  return unit === 'hour'
+    ? { from, to: min([to, subSeconds(after, 1)]) }
+    : { from: startOfDay(from), to: min([startOfDay(to), subDays(after, 1)]) }
 }
 
 /** The unit that was going on at the same moment, some days earlier. */
@@ -120,6 +155,18 @@ export function cutEnds({ from, to, open }: Period, unit: Granularity, now: Date
 export function openEnds(names: string[], unit: Granularity, now: Date) {
   const isNow = names.at(-1) === nameOf(startOf(onTheWall(now), unit), unit)
   return { first: true, last: isNow, isNow }
+}
+
+/**
+ * What to say of a unit that is not whole: it is still going on, or the period cuts it. Nobody
+ * knows when "all the time" really started.
+ */
+export function partOf(name: string, period: Period | null, unit: Granularity, now: Date): string {
+  const at = (date: Date) => nameOf(startOf(onTheWall(date), unit), unit)
+  if (!period) return name === at(now) ? 'so far' : ''
+  const { first, last, isNow } = cutEnds(period, unit, now)
+  if (last && name === at(period.to)) return isNow ? 'so far' : 'in part'
+  return first && name === at(period.from) ? 'in part' : ''
 }
 
 const say = (time: number, options: Intl.DateTimeFormatOptions) =>

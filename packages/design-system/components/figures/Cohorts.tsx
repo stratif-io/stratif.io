@@ -1,7 +1,9 @@
 import { count } from "../../lib/format";
+import { FOLLOW } from "../../lib/sew";
 import { heat } from "../../lib/tones";
 import { useBox } from "../../lib/use-box";
 import { cn } from "../../lib/utils";
+import { Follow } from "../ui/follow";
 
 export interface Cohort {
   /** When these people arrived: "Nov 2". */
@@ -17,6 +19,8 @@ export interface CohortsProps {
   unit: string;
   /** The row from which things change, or -1. */
   turn: number;
+  /** Takes the people of a row, or those of them who came back in unit 1, 2, 3… */
+  onSelect?: (row: number, unit: number) => void;
   className?: string;
 }
 
@@ -38,7 +42,13 @@ function shades(rows: Cohort[]) {
 }
 
 /** Who came back, by the moment people arrived. */
-export function Cohorts({ rows, unit, turn, className }: CohortsProps) {
+export function Cohorts({
+  rows,
+  unit,
+  turn,
+  onSelect,
+  className,
+}: CohortsProps) {
   const { ref, height } = useBox<HTMLDivElement>();
   const units = unitsOf(rows);
   const shade = shades(rows);
@@ -89,20 +99,41 @@ export function Cohorts({ rows, unit, turn, className }: CohortsProps) {
                 {cohort.label}
               </th>
               <td className="pr-3.5 text-right text-sm text-muted-foreground">
-                {count(cohort.size)}
+                <Follow
+                  onSelect={onSelect && (() => onSelect(k, 0))}
+                  label={`${cohort.label}: ${count(cohort.size)} people`}
+                >
+                  {count(cohort.size)}
+                </Follow>
               </td>
               {Array.from({ length: units }, (_, i) => {
                 const share = cohort.shares[i] ?? null;
-                return share === null ? (
-                  <td key={i} />
-                ) : (
+                if (share === null) return <td key={i} />;
+                const back = `${count(share * cohort.size)} of ${count(cohort.size)}`;
+                const isDoor = onSelect && share > 0;
+                return (
                   <td
                     key={i}
-                    title={`${count(share * cohort.size)} of ${count(cohort.size)}`}
-                    className="rounded-[3px] text-center text-sm font-[560]"
+                    title={isDoor ? undefined : back}
+                    className="group relative rounded-[3px] text-center text-sm font-[560]"
                     style={shade(share)}
                   >
-                    {Math.round(100 * share)}
+                    {isDoor ? (
+                      <>
+                        <span className="decoration-[1.5px] underline-offset-4 group-hover:underline">
+                          {Math.round(100 * share)}
+                        </span>
+                        <button
+                          type="button"
+                          title={`${back}, ${FOLLOW}`}
+                          aria-label={`${cohort.label}, ${unit} ${i + 1}: ${back}`}
+                          onClick={() => onSelect(k, i + 1)}
+                          className="absolute inset-0 cursor-needle rounded-[3px]"
+                        />
+                      </>
+                    ) : (
+                      Math.round(100 * share)
+                    )}
                   </td>
                 );
               })}
@@ -120,6 +151,7 @@ const ENOUGH = 8; // with more units than that, the 4 would touch the first one
 export function MiniCohorts({ rows, unit, turn, className }: CohortsProps) {
   const units = unitsOf(rows);
   const shade = shades(rows);
+  const letters = Math.max(0, ...rows.map((row) => row.label.length));
   return (
     <div
       role="img"
@@ -132,7 +164,7 @@ export function MiniCohorts({ rows, unit, turn, className }: CohortsProps) {
       >
         <thead>
           <tr className="whitespace-nowrap text-left text-xs leading-none text-faint [&>th]:p-0 [&>th]:pb-0.5 [&>th]:font-normal">
-            <th className="w-[52px]" />
+            <th style={{ width: `calc(${letters}ch + 4px)` }} />
             {Array.from({ length: units }, (_, i) => (
               <th key={i} className={cn(i > 0 && "text-center")}>
                 {i === 0 && `${capital(unit)} 1`}

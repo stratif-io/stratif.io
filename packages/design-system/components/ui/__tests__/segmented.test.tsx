@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ArrowDown, ArrowRight } from "lucide-react";
 import { Segmented } from "../segmented";
 
 const options = [
@@ -36,6 +37,33 @@ describe("Segmented", () => {
     await user.click(screen.getByRole("radio", { name: "viral" }));
     expect(onChange).toHaveBeenCalledWith("viral");
   });
+
+  it.each([
+    ["{ArrowRight}", "viral"],
+    ["{ArrowDown}", "viral"],
+    ["{ArrowLeft}", "weak"],
+    ["{ArrowRight}{ArrowRight}", "weak"],
+  ])("goes to another option with the arrows: %s", async (keys, value) => {
+    const onChange = vi.fn();
+    render(<Segmented options={options} value="strong" onChange={onChange} />);
+    screen.getByRole("radio", { name: "strong" }).focus();
+    await userEvent.keyboard(keys);
+    expect(onChange).toHaveBeenLastCalledWith(value);
+    expect(screen.getByRole("radio", { name: value })).toHaveFocus();
+  });
+
+  it.each(["Meta", "Alt", "Control"])(
+    "leaves %s and an arrow to the browser, which goes back",
+    async (key) => {
+      const onChange = vi.fn();
+      render(
+        <Segmented options={options} value="strong" onChange={onChange} />,
+      );
+      screen.getByRole("radio", { name: "strong" }).focus();
+      await userEvent.keyboard(`{${key}>}{ArrowLeft}{/${key}}`);
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
 
   it("default option (not selected) has ring-1 class", () => {
     render(
@@ -78,6 +106,26 @@ describe("Segmented", () => {
     await user.hover(screen.getByRole("radio", { name: "A" }));
     expect(
       await screen.findByRole("tooltip", { name: "Alpha" }),
+    ).toBeInTheDocument();
+  });
+
+  it("can show an icon, whose name comes under the pointer", async () => {
+    const user = userEvent.setup();
+    render(
+      <Segmented
+        options={[
+          { value: "across", label: "Left to right", icon: ArrowRight },
+          { value: "down", label: "Top to bottom", icon: ArrowDown },
+        ]}
+        value="across"
+        onChange={() => {}}
+      />,
+    );
+    const down = screen.getByRole("radio", { name: "Top to bottom" });
+    expect(down).toHaveTextContent(/^$/);
+    await user.hover(down);
+    expect(
+      await screen.findByRole("tooltip", { name: "Top to bottom" }),
     ).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { count } from "../../lib/format";
 import {
   bandPath,
@@ -12,11 +12,14 @@ import {
   type Frame,
   type Point,
 } from "../../lib/geometry";
+import { FOLLOW } from "../../lib/sew";
 import { useBox } from "../../lib/use-box";
 import { useReading } from "../../lib/use-reading";
+import { RELEASE, ZOOM, useStretch } from "../../lib/use-stretch";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
-import { Dates, Levels, Numbers, OpenEnds, type Open } from "./Axes";
+import { Follow } from "../ui/follow";
+import { Band, Dates, Levels, Numbers, OpenEnds, type Open } from "./Axes";
 
 export interface Layer {
   name: string;
@@ -24,6 +27,8 @@ export interface Layer {
   values: (number | null)[];
   /** A CSS colour, from lib/tones. */
   fill: string;
+  /** Takes the people of this layer in a period. */
+  onSelect?: (at: number) => void;
 }
 
 export interface LayersProps {
@@ -37,6 +42,8 @@ export interface LayersProps {
   unit: string;
   format?: (value: number) => string;
   open?: Open;
+  /** Looks closer at some periods, those that the pointer goes over while it is held down. */
+  onStretch?: (first: number, last: number) => void;
   className?: string;
 }
 
@@ -46,6 +53,9 @@ const ROW = 27; // a line of the legend, on a narrow screen
 const FADED = "opacity-[0.28]";
 
 const numbersOf = ({ values }: Layer) => values.map((value) => value ?? 0);
+/** What takes the people of a layer in a period, when there are some. */
+const doorOf = ({ values, onSelect }: Layer, at: number | null) =>
+  onSelect && at !== null && values[at] ? () => onSelect(at) : undefined;
 const isUnder = (values: number[]) => values.some((value) => value < 0);
 
 /** The two sides of each layer. They pile up from the ground, or go down from it. */
@@ -72,11 +82,13 @@ function sidesOf(
 function Bands({
   layers,
   frame,
+  read,
   lit,
   onLight,
 }: {
   layers: Layer[];
   frame: Frame;
+  read: number | null;
   lit: number | null;
   onLight: (index: number) => void;
 }) {
@@ -84,6 +96,11 @@ function Bands({
     layers.map((layer) => sharesOf(numbersOf(layer), frame)),
   );
   const sides = sidesOf(shares, { ...frame, max: 1 });
+  const periodAt = ({ currentTarget, clientX }: MouseEvent<SVGPathElement>) =>
+    indexAt(
+      frame,
+      clientX - currentTarget.ownerSVGElement!.getBoundingClientRect().left,
+    );
   return (
     <g>
       {layers.map((layer, i) => (
@@ -93,11 +110,15 @@ function Bands({
           style={{ fill: layer.fill }}
           strokeWidth={i ? 1.5 : 0}
           onPointerEnter={() => onLight(i)}
+          onClick={(event) => doorOf(layer, periodAt(event))?.()}
           className={cn(
             "stroke-background transition-opacity duration-150",
             lit !== null && lit !== i && FADED,
+            doorOf(layer, read) && "cursor-needle",
           )}
-        />
+        >
+          {doorOf(layer, read) && <title>{FOLLOW}</title>}
+        </path>
       ))}
     </g>
   );
@@ -111,11 +132,18 @@ export function Layers({
   unit,
   format = count,
   open,
+  onStretch,
   className,
 }: LayersProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
   const last = labels.length - 1;
-  const { read, setRead, keys } = useReading(labels.length, last);
+  const { setRead, keys, ...reading } = useReading(labels.length, {
+    shown: last,
+  });
+  const periodAt = ({ currentTarget, clientX }: MouseEvent) =>
+    indexAt(frame, clientX - currentTarget.getBoundingClientRect().left);
+  const { stretch, hold } = useStretch(periodAt, onStretch);
+  const read = stretch ? null : reading.read;
   const [lit, setLit] = useState<number | null>(null);
 
   const small = width < NARROW;
@@ -162,6 +190,9 @@ export function Layers({
   );
   const places = layers.map((_, i) => heights[order.indexOf(i)]);
 
+  const canHold = read !== null && onStretch && !small;
+  const hint = stretch ? RELEASE : canHold ? ZOOM : undefined;
+
   const leave = () => {
     setRead(null);
     setLit(null);
@@ -181,17 +212,28 @@ export function Layers({
             width={width}
             height={height}
             aria-hidden="true"
-            className="absolute inset-0 block touch-pan-y overflow-visible"
+            className={cn(
+              "absolute inset-0 block touch-pan-y select-none overflow-visible",
+              stretch && "cursor-ew-resize",
+            )}
+            {...hold}
             onPointerMove={(event) => {
               const box = event.currentTarget.getBoundingClientRect();
               const x = event.clientX - box.left;
               if (x < frame.left - 10 || x > right + 12) return leave();
-              setRead(indexAt(frame, x));
+              setRead(periodAt(event));
             }}
             onPointerLeave={leave}
           >
+            {stretch && <Band isHeld frame={whole} stretch={stretch} />}
             <Levels frame={frame} scale={scale} />
-            <Bands layers={layers} frame={frame} lit={lit} onLight={setLit} />
+            <Bands
+              layers={layers}
+              frame={frame}
+              read={read}
+              lit={stretch ? null : lit}
+              onLight={setLit}
+            />
             <OpenEnds frame={whole} open={open} />
             <Numbers
               frame={frame}
@@ -227,14 +269,32 @@ export function Layers({
             <p
               aria-live="polite"
               className={cn(
-                "whitespace-nowrap text-[13px] text-faint",
-                small ? "mb-1.5" : "absolute left-7 top-0",
+                "text-[13px] text-faint",
+                small ? "mb-1.5" : "absolute left-7 right-0 top-0",
+                !stretch && "whitespace-nowrap",
               )}
             >
-              <b className="text-[15px] font-[640] text-foreground">
-                {format(totals[at])}
-              </b>{" "}
-              <span>{`${unit}, ${labels[at]}`}</span>
+              {stretch ? (
+                `${labels[stretch[0]]} to ${labels[stretch[1]]}`
+              ) : (
+                <>
+                  <b className="text-[15px] font-[640] text-foreground">
+                    {format(totals[at])}
+                  </b>{" "}
+                  <span>{`${unit}, ${labels[at]}`}</span>
+                </>
+              )}
+              {hint && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    small ? "before:mx-1.5 before:content-['·']" : "block",
+                    hint === ZOOM && "pointer-coarse:hidden",
+                  )}
+                >
+                  {hint}
+                </span>
+              )}
             </p>
             {!small && (
               <svg
@@ -275,9 +335,13 @@ export function Layers({
                       style={{ background: layer.fill }}
                     />
                     <span className="truncate">{layer.name}</span>
-                    <b className="ml-auto font-medium text-muted-foreground">
-                      {value === null ? "–" : format(Math.abs(value ?? 0))}
-                    </b>
+                    {!stretch && (
+                      <b className="ml-auto font-medium text-muted-foreground">
+                        <Follow onSelect={doorOf(layer, at)}>
+                          {value === null ? "–" : format(Math.abs(value ?? 0))}
+                        </Follow>
+                      </b>
+                    )}
                   </li>
                 );
               })}

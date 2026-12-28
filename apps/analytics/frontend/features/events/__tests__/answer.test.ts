@@ -33,6 +33,13 @@ describe('the answer', () => {
     })
   })
 
+  it('knows that a page is seen, not done', () => {
+    const last = event({ event_name: '/pricing' })
+    expect(answerOf({ total: 2, data: [last] }, NOW).detail).toBe(
+      'The last one: prescott.pearl saw /pricing on Dec 13 at 23:55.'
+    )
+  })
+
   it('does not need to know who it was', () => {
     const last = event({ user_id: null as unknown as string })
     expect(answerOf({ total: 2, data: [last] }, NOW).detail).toBe(

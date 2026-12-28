@@ -1,8 +1,10 @@
 import "./index.css";
 
 export { cn } from "./lib/utils";
+export { deal } from "./lib/beads";
 export { copyText } from "./lib/copy-text";
 export { randomId } from "./lib/random-id";
+export { finder } from "./lib/search";
 
 export { Button, type ButtonProps } from "./components/ui/button";
 export { Card, CardContent } from "./components/ui/card";
@@ -90,6 +92,8 @@ export {
   type NumberTabProps,
 } from "./components/ui/number-tabs";
 export { Door, type DoorProps } from "./components/ui/door";
+export { Follow } from "./components/ui/follow";
+export { Chapter, Chapters, Habit, type Told } from "./components/ui/story";
 export { CardLoadingBar } from "./components/ui/card-loading-bar";
 export { SaveStatus } from "./components/ui/save-status";
 export { SqlViewer } from "./components/ui/sql-viewer";
@@ -120,18 +124,43 @@ export { Compare, type CompareProps } from "./components/figures/Compare";
 export { Rings, type RingsProps } from "./components/figures/Rings";
 export { Flow, MiniFlow, type FlowStep } from "./components/figures/Flow";
 export {
+  RingFlow,
+  type RingFlowProps,
+  type RingGroup,
+} from "./components/figures/RingFlow";
+export type { Direction, RingStep } from "./lib/ring-flow";
+export {
   Cohorts,
   MiniCohorts,
   type Cohort,
 } from "./components/figures/Cohorts";
 export { Curves, type CurvesProps } from "./components/figures/Curves";
+export { Turn, type TurnProps } from "./components/figures/Turn";
 export { Ways, type Way } from "./components/figures/Ways";
 export { WayTree, type WayNode } from "./components/figures/WayTree";
 export { Life, type LifeEvent } from "./components/figures/Life";
 export { YearStrip } from "./components/figures/YearStrip";
 export { Ranks } from "./components/figures/Ranks";
+export {
+  Thread,
+  ThreadLine,
+  type ThreadPart,
+} from "./components/figures/Thread";
 export { Columns } from "./components/figures/Columns";
+export {
+  Beads,
+  type BeadsPack,
+  type BeadsProps,
+} from "./components/figures/Beads";
+export { Clock } from "./components/figures/Clock";
 export { Bars } from "./components/figures/Bars";
+export { Hill, type HillPoint } from "./components/figures/Hill";
+export {
+  Crowd,
+  type CrowdChoice,
+  type CrowdStage,
+} from "./components/figures/Crowd";
+export { type CrowdPerson } from "./lib/crowd";
 export {
   colourAt,
   colourOf,
@@ -141,5 +170,5 @@ export {
   type Paint,
   type Tone,
 } from "./lib/tones";
-export { count, percent } from "./lib/format";
+export { average, count, percent } from "./lib/format";
 export { FLAGS, LOGOS } from "./lib/icon-files";

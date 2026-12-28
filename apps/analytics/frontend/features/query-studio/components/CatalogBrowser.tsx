@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
-import { Input, Skeleton, cn } from '@stratif-io/design-system'
+import { Input, Skeleton, cn, finder } from '@stratif-io/design-system'
 import { useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
 import { useScope } from '@/features/question/hooks/useScope'
-import { fetchConnectionColumns, fetchConnectionTables } from '@/lib/api'
+import { fetchConnectionColumns, fetchConnectionTables, fetchEventColumns } from '@/lib/api'
 import { QUERY_STALE_TIME } from '@/lib/constants'
 import type { TableEntry } from '@/types'
 
@@ -13,15 +13,17 @@ const MANY = 8 // from here on, searching is faster than reading
 const about = (querySnippet: string) => ({
   meta: { cardName: 'SQL', querySnippet, auxiliary: true },
 })
+/** BigQuery reads the daily tables together, and wants this name between backticks. */
+const inQuery = (name: string) => (name.endsWith('*') ? `\`${name}\`` : name)
 const line = 'flex min-h-7 w-full items-center rounded-md px-2 text-left transition-colors'
 
 interface CatalogBrowserProps {
-  /** The full name of a table: "main.events". */
+  /** The full name of a table: "main.orders". */
   onTable: (name: string) => void
   onColumn: (name: string) => void
 }
 
-/** What the warehouse has. A click writes the name in the query. */
+/** What a query can read. A click writes the name in the query. */
 export function CatalogBrowser({ onTable, onColumn }: CatalogBrowserProps) {
   const { connection } = useScope()
   const { data: schema, isPending } = useSchemaConfig(connection ?? '')
@@ -34,8 +36,9 @@ export function CatalogBrowser({ onTable, onColumn }: CatalogBrowserProps) {
   })
 
   const all = data?.tables ?? []
-  const wanted = search.trim().toLowerCase()
-  const found = all.filter(({ name }) => name.toLowerCase().includes(wanted))
+  const wanted = search.trim()
+  const isFound = finder(wanted)
+  const found = all.filter(({ name }) => isFound(name))
   const events = schema?.events_table
   const isEvents = ({ name, full_name }: TableEntry) => events === full_name || events === name
   const isOpen = (tables: TableEntry[]) => Boolean(wanted) || tables.some(isEvents)
@@ -52,6 +55,7 @@ export function CatalogBrowser({ onTable, onColumn }: CatalogBrowserProps) {
         />
       )}
       <div className="-mx-2 min-h-0 flex-1 overflow-y-auto font-mono text-[13.5px] [&_button]:-outline-offset-2">
+        {schema && <Events onTable={onTable} onColumn={onColumn} />}
         {isError ? (
           <Missing>Your tables could not be listed.</Missing>
         ) : !data || isPending ? (
@@ -62,13 +66,7 @@ export function CatalogBrowser({ onTable, onColumn }: CatalogBrowserProps) {
               <Level tables={tables} by="table_schema" isOpen={isOpen}>
                 {(tables) =>
                   tables.map((table) => (
-                    <Table
-                      key={table.full_name}
-                      table={table}
-                      startsOpen={isEvents(table)}
-                      onTable={onTable}
-                      onColumn={onColumn}
-                    />
+                    <Table key={table.full_name} {...{ table, onTable, onColumn }} />
                   ))
                 }
               </Level>
@@ -77,6 +75,36 @@ export function CatalogBrowser({ onTable, onColumn }: CatalogBrowserProps) {
         )}
       </div>
     </nav>
+  )
+}
+
+/** The events with the names that the setup gives them: those of every query. */
+function Events({ onTable, onColumn }: CatalogBrowserProps) {
+  const { connection } = useScope()
+  const { data, isError } = useQuery({
+    queryKey: ['query-studio-events', connection],
+    queryFn: () => fetchEventColumns(connection!, about('the columns of the events')),
+    staleTime: QUERY_STALE_TIME.never,
+  })
+  return (
+    <>
+      <button
+        type="button"
+        title="Write events"
+        onClick={() => onTable('events')}
+        className={cn(line, 'font-bold hover:bg-accent')}
+      >
+        events
+      </button>
+      {isError ? (
+        <Missing>Its columns could not be listed.</Missing>
+      ) : !data ? (
+        <Skeleton className="mx-2 my-1 h-20" />
+      ) : (
+        data.columns.map((column) => <Column key={column.name} {...column} onColumn={onColumn} />)
+      )}
+      <p className="px-2 pb-1 pt-4 font-sans text-[13px] text-muted-foreground">In the warehouse</p>
+    </>
   )
 }
 
@@ -129,18 +157,17 @@ function Fold({
 
 interface TableProps extends CatalogBrowserProps {
   table: TableEntry
-  startsOpen: boolean
 }
 
-function Table({ table: { name, full_name }, startsOpen, onTable, onColumn }: TableProps) {
-  const [isOpen, setOpen] = useState(startsOpen)
+function Table({ table: { name, full_name }, onTable, onColumn }: TableProps) {
+  const [isOpen, setOpen] = useState(false)
   return (
     <div className="pb-1.5">
       <div className={cn(line, 'pr-0 hover:bg-accent')}>
         <button
           type="button"
           title={`Write ${full_name}`}
-          onClick={() => onTable(full_name)}
+          onClick={() => onTable(inQuery(full_name))}
           className="-ml-2 min-w-0 flex-1 truncate py-1 pl-2 text-left font-bold"
         >
           {name}
@@ -169,17 +196,27 @@ function Columns({ table, onColumn }: { table: string; onColumn: (name: string) 
   })
   if (isError) return <Missing>Its columns could not be listed.</Missing>
   if (!data) return <Skeleton className="mx-2 my-1 h-20" />
-  return data.columns.map((column) => (
+  return data.columns.map((name) => <Column key={name} {...{ name, onColumn }} />)
+}
+
+interface ColumnProps {
+  name: string
+  /** How a query reads it, when it is not its name. */
+  sql?: string
+  onColumn: (sql: string) => void
+}
+
+function Column({ name, sql = name, onColumn }: ColumnProps) {
+  return (
     <button
-      key={column}
       type="button"
-      title={`Write ${column}`}
-      onClick={() => onColumn(column)}
+      title={`Write ${sql}`}
+      onClick={() => onColumn(sql)}
       className={cn(line, 'hover:bg-accent')}
     >
-      <span className="truncate">{column}</span>
+      <span className="truncate">{name}</span>
     </button>
-  ))
+  )
 }
 
 function Missing({ children }: { children: string }) {

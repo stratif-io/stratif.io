@@ -162,6 +162,9 @@ function ExactDays({
       <Button type="submit" disabled={!isRight} className="ml-auto">
         Show these days
       </Button>
+      <p className="w-full text-[13px] text-faint">
+        Days and hours are those of your warehouse, whatever the clock of this computer says.
+      </p>
     </form>
   )
 }

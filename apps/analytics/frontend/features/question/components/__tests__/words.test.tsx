@@ -46,6 +46,12 @@ describe('PeriodWord', () => {
     expect(words()).toMatchObject({ from: '2026-12-01T09:30', to: '2026-12-02' })
   })
 
+  it('says whose days and hours they are', async () => {
+    const { user } = page()
+    await user.click(word(/^Period/))
+    expect(await screen.findByText(/^Days and hours are those of your warehouse/)).toBeVisible()
+  })
+
   it('refuses a period that ends before it starts', async () => {
     const { user } = page()
     await user.click(word(/^Period/))
@@ -78,7 +84,7 @@ describe('EventWord', () => {
 })
 
 describe('Ending', () => {
-  const people = (property: string, rows: [string, number][]) => ({
+  const people = (property: string, rows: [string | null, number][]) => ({
     [`/api/pivot?${property}`]: {
       data: rows.map(([value, unique_users]) => ({ [property]: value, unique_users })),
     },
@@ -116,10 +122,32 @@ describe('Ending', () => {
       row_dimensions: 'country',
       start_date: '2026-09-14',
       filters: '{"plan":"Team"}',
-      limit: '200',
+      limit: '5000',
     })
     await user.click(screen.getByRole('option', { name: /France/ }))
     expect(words().f_country).toBe('France')
+  })
+
+  it('finds a value that few people have, and says how many there are', async () => {
+    const companies = Array.from({ length: 440 }, (_, i): [string, number] => [`Company ${i}`, 440])
+    const { user } = page(AUTUMN, people('country', [...companies, ['Électricité Moreau', 1]]))
+    await user.click(await screen.findByRole('button', { name: /^Country/ }))
+    expect(await screen.findByText('The first 100 of 441')).toBeVisible()
+    await user.type(screen.getByRole('combobox'), 'electricite')
+    expect(options()).toEqual(['Électricité Moreau1 person'])
+  })
+
+  it('takes any value when the list is cut, for those who have none too', async () => {
+    const answer = Array.from({ length: 5000 }, (_, i): [string | null, number] => [
+      i ? `Company ${i}` : null,
+      9,
+    ])
+    const { user, words } = page(AUTUMN, people('country', answer))
+    await user.click(await screen.findByRole('button', { name: /^Country/ }))
+    expect(await screen.findByText('The first 100 of more than 4,999')).toBeVisible()
+    await user.type(screen.getByRole('combobox'), 'Company 7421')
+    await user.click(screen.getByRole('option', { name: /^Company 7421/ }))
+    expect(words().f_country).toBe('Company 7421')
   })
 
   it('shows what each value looks like', async () => {
@@ -180,6 +208,42 @@ describe('Ending', () => {
     expect(sentence()).toBe(
       'Events, between Sep 14 and Dec 13, in all countries, on all devices, with plan Team? '
     )
+  })
+
+  describe('among some people', () => {
+    const DEMO = [{ thread: [{ did: '/demo' }, { is: 'country', value: 'France' }] }]
+    const AMONG = `${AUTUMN}&who=${encodeURIComponent(JSON.stringify(DEMO))}`
+    const those = /^People: saw \/demo and were in France/
+
+    it('says who they are, and only asks about them', async () => {
+      const { asked, user } = page(AMONG)
+      await screen.findByRole('button', { name: 'Country: all countries' })
+      expect(sentence()).toBe(
+        'Events, between Sep 14 and Dec 13, among those who saw /demo and were in France at any time, in all countries, on all devices? '
+      )
+      await user.click(word(/^Country/))
+      await screen.findByRole('option', { name: /France/ })
+      expect(JSON.parse(asked('/api/pivot')[0].people)).toEqual(DEMO)
+    })
+
+    it('goes back to their thread', async () => {
+      const { user, words, path } = page(AMONG)
+      await user.click(await screen.findByRole('button', { name: those }))
+      await user.click(screen.getByRole('option', { name: 'Open their thread' }))
+      expect(path()).toBe('/thread')
+      expect(JSON.parse(words().thread)).toEqual(DEMO[0].thread)
+      expect(words()).toMatchObject({ period: 'all' })
+      expect(words()).not.toHaveProperty('who')
+    })
+
+    it('goes back to everybody', async () => {
+      const { user, words, path } = page(AMONG)
+      await user.click(await screen.findByRole('button', { name: those }))
+      await user.click(word('Everybody again'))
+      expect(path()).toBe('/trends')
+      expect(words()).toMatchObject({ from: '2026-09-14' })
+      expect(words()).not.toHaveProperty('who')
+    })
   })
 
   it('takes away a condition that was added', async () => {

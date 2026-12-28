@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   bestUnit,
+  byEnd,
   clock,
+  closer,
   dates,
   earlier,
   fit,
@@ -95,6 +97,17 @@ describe('said', () => {
   })
 })
 
+describe('byEnd', () => {
+  it('says the last day that counts once it is over', () => {
+    expect(byEnd(at('11-30T23:59'), NOW)).toBe(' by Nov 30')
+    expect(byEnd(at('11-30'), new Date('2027-01-02T10:00'))).toBe(' by Nov 30, 2026')
+  })
+
+  it('has nothing to say while the period goes on', () => {
+    expect(byEnd(NOW, NOW)).toBe('')
+  })
+})
+
 describe('span', () => {
   it.each([
     [1, 'day'],
@@ -133,10 +146,36 @@ describe('units', () => {
   })
 })
 
+describe('closer', () => {
+  it.each([
+    ['day', 2, 'hour'],
+    ['day', 7, 'day'],
+    ['week', 35, 'day'],
+    ['week', 84, 'week'],
+    ['month', 61, 'day'],
+    ['month', 92, 'week'],
+    ['year', 1461, 'month'],
+    // Never less than before.
+    ['day', 120, 'day'],
+    ['hour', 5, 'hour'],
+  ] as const)('by %s, %i days are seen by %s', (unit, days, next) => {
+    expect(closer(unit, days)).toBe(next)
+  })
+
+  it('leaves out the units that a number does not have', () => {
+    expect(closer('day', 2, ['hour'])).toBe('day')
+  })
+})
+
 describe('in the address', () => {
   it.each([
     [range('09-14', '12-13'), { from: '2026-09-14', to: '2026-12-13' }],
     [range('09-14T09:00', '12-13T17:30'), { from: '2026-09-14T09:00', to: '2026-12-13T17:30' }],
+    // The end of an hour, without which its last events are lost.
+    [
+      range('12-13T09:00', '12-13T17:59:59'),
+      { from: '2026-12-13T09:00', to: '2026-12-13T17:59:59' },
+    ],
     [{ from: null, to: null }, { period: 'all' }],
   ])('%j comes back as it was', (dates, address) => {
     expect(writePeriod(dates)).toEqual(address)

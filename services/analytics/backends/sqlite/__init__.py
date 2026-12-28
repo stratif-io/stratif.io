@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import sqlite3 as _sqlite3
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -48,9 +49,12 @@ class SQLiteBackend:
 
     def open(self, credentials: BaseModel, read_only: bool = True) -> Any:
         creds = SQLiteCredentials.model_validate(credentials.model_dump())
-        conn = _sqlite3.connect(creds.file_path, check_same_thread=False)
-        if read_only:
-            conn.execute("PRAGMA query_only = ON")
+        if not read_only:
+            return _sqlite3.connect(creds.file_path, check_same_thread=False)
+        # Without a mode, it makes an empty file at an address where there is none.
+        file = f"{Path(creds.file_path).absolute().as_uri()}?mode=rw"
+        conn = _sqlite3.connect(file, uri=True, check_same_thread=False)
+        conn.execute("PRAGMA query_only = ON")
         return conn
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:
@@ -267,6 +271,9 @@ class SQLiteBackend:
     def prepend_events_cte(self, cte_body: str, query: str) -> str:
         return _EVENTS_REF_RE.sub(lambda m: f"{m.group(1)} {cte_body}", query.strip())
 
+    def step(self, name: str, sql: str) -> str:
+        return f"{name} AS ({sql})"
+
     def date_trunc(self, unit: str, col: str) -> str:
         _map = {
             "hour": f"STRFTIME('%Y-%m-%d %H:00:00', {col})",
@@ -284,8 +291,14 @@ class SQLiteBackend:
     def add_days(self, day: str, days: str) -> str:
         return f"DATE({day}, {days} || ' days')"
 
+    def window(self, name: str, definition: str) -> tuple[str, str]:
+        return definition, ""
+
     def lead(self, column: str, rows: int, window: str) -> str:
         return f"LEAD({column}, {rows}) OVER ({window})"
+
+    def highest_first(self, expr: str) -> str:
+        return f"{expr} DESC NULLS LAST"
 
     def date_diff_days(self, start: str, end: str) -> str:
         return f"CAST(julianday({end}) - julianday({start}) AS INTEGER)"
@@ -304,6 +317,9 @@ class SQLiteBackend:
 
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
+
+    def nested(self, expr: str | None) -> str:
+        return expr or "NULL"
 
     def as_timestamp(self, expr: str) -> str:
         return f"datetime({expr})"

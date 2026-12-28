@@ -1,4 +1,5 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
+import { takeNext } from "../../lib/arrows";
 import { cn } from "../../lib/utils";
 import { Skeleton } from "./skeleton";
 import {
@@ -18,24 +19,12 @@ export interface NumberTabsProps {
 
 /** A few numbers side by side. The one that is open has its figure below. */
 export function NumberTabs({ label, children, className }: NumberTabsProps) {
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const tabs = [
-      ...event.currentTarget.querySelectorAll<HTMLElement>("[role=tab]"),
-    ];
-    const at = tabs.indexOf(event.target as HTMLElement);
-    const next = tabs[(at + step + tabs.length) % tabs.length];
-    next.focus();
-    next.click();
-  };
   return (
     <TooltipProvider delayDuration={400}>
       <div
         role="tablist"
         aria-label={label}
-        onKeyDown={onKeyDown}
+        onKeyDown={takeNext}
         className={cn(
           "grid gap-y-3.5 max-desk:grid-cols-[repeat(auto-fit,minmax(118px,1fr))] max-tablet:grid-cols-2",
           // The text of the first one lines up with the page. Its line is cut off.

@@ -1,13 +1,14 @@
 """Pivot API endpoints: figures by any dimension, in rows and in columns."""
 
 import json
+import re
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import get_analytics_db
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import date_trunc, extract_hour
 from services.analytics.services.validators import interpolate_sql
@@ -16,6 +17,11 @@ router = APIRouter(
     prefix="/api", tags=["pivot"], dependencies=[Depends(get_current_user)]
 )
 
+
+# The average of the versions 5.1 and 5.2 says nothing, nor the sum of two IDs.
+NAMED_IN_DIGITS = re.compile(
+    r"(?i:(?<!con)version|(^|[ _-])(id|zip|code|phone)$)|[a-z]Id$"
+)
 
 # The dimensions of every connection. The others are its properties.
 AVAILABLE_DIMENSIONS = {
@@ -62,10 +68,9 @@ def _get_dim_expr(field: str, db: AnalyticsDatabase) -> str:
 
 @router.get("/pivot/options")
 def get_pivot_options(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
 ) -> dict:
-    """Get available dimensions, measures, and filter options for pivot table."""
-    events = db.execute("SELECT DISTINCT event_name FROM events ORDER BY event_name")
+    """What a question can be about: the dimensions, the measures and the numbers."""
     custom_props = db.get_custom_properties()
     custom_dimensions = {
         p["name"]: p["name"].replace("_", " ").title() for p in custom_props
@@ -79,13 +84,14 @@ def get_pivot_options(
         p
         for p in custom_props
         if p.get("name")
+        and not NAMED_IN_DIGITS.search(p["name"])
         and p.get("type") != "number"
         and custom_prop_exprs.get(p["name"])
     ]
     numeric_names: set[str] = {
         p["name"] for p in custom_props if p.get("type") == "number"
     }
-    if candidates:
+    if candidates and not db.reads_are_paid:
         cast_cols = ", ".join(
             f"MAX({db.to_number(custom_prop_exprs[p['name']])})" for p in candidates
         )
@@ -119,14 +125,13 @@ def get_pivot_options(
             {"value": "unique_users", "label": "Unique Users"},
         ],
         "numeric_dimensions": numeric_dimensions,
-        "event_names": [row[0] for row in events],
     }
     return result
 
 
 @router.get("/pivot")
 def get_pivot(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     row_dimensions: str = Query(
         "", description="Comma-separated list of row dimensions (optional)"
     ),
@@ -158,10 +163,12 @@ def get_pivot(
         return {"error": "At least one measure is required", "data": []}
 
     custom_props = db.get_custom_properties()
-    valid_dims = set(AVAILABLE_DIMENSIONS.keys()) | {p["name"] for p in custom_props}
 
-    invalid_row_dims = [d for d in row_dims if d not in valid_dims]
-    invalid_col_dims = [d for d in col_dims if d not in valid_dims]
+    def is_known(dim: str) -> bool:
+        return dim in AVAILABLE_DIMENSIONS or db.has_property(dim)
+
+    invalid_row_dims = [d for d in row_dims if not is_known(d)]
+    invalid_col_dims = [d for d in col_dims if not is_known(d)]
     if invalid_row_dims:
         return {"error": f"Invalid row dimensions: {invalid_row_dims}", "data": []}
     if invalid_col_dims:
@@ -237,7 +244,8 @@ def get_pivot(
     all_dims = row_dims + col_dims
     dim_exprs = [_get_dim_expr(dim, db) for dim in all_dims]
     select_parts = [
-        f"{expr} AS {db.quote(dim)}"
+        # "$email_field": not every engine takes the sign in a name.
+        f"{expr} AS {db.quote(dim.lstrip('$'))}"
         for expr, dim in zip(dim_exprs, all_dims, strict=True)
     ]
     select_parts += [
@@ -246,10 +254,8 @@ def get_pivot(
 
     if all_dims:
         group_by_clause = "GROUP BY " + ", ".join(dim_exprs)
-        # A row without a value comes last.
-        order_by_clause = (
-            f"ORDER BY {db.quote(measure_alias(measure_list[0]))} DESC NULLS LAST"
-        )
+        first_measure = db.quote(measure_alias(measure_list[0]))
+        order_by_clause = f"ORDER BY {db.highest_first(first_measure)}"
     else:
         group_by_clause = ""
         order_by_clause = ""

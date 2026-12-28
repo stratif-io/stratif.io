@@ -33,7 +33,52 @@ class Unit:
     kind: Literal["unit"] = "unit"
 
 
-Word = Event | Property | Unit
+@dataclass(frozen=True)
+class Choice:
+    """One of a few that are always the same, as the days of the week."""
+
+    options: tuple[str, ...]
+    # What the question says when it is none of them: "any day".
+    any: str
+    kind: Literal["choice"] = "choice"
+
+
+Word = Event | Property | Unit | Choice
+
+
+LONGEST = 80  # characters of an address in a sentence
+
+
+def _is_page(event: str | None) -> bool:
+    """Many tools name the event of a page by its address."""
+    return event is not None and "/" in event and len(event.split()) == 1
+
+
+def named(event: str | None) -> str:
+    """An event in a sentence, as the interface says it: ``/demo``, ``“sign up”``."""
+    name = event or ""
+    short = f"{name[:LONGEST]}…" if len(name) > LONGEST else name
+    return short if _is_page(event) else f"“{short}”"
+
+
+# Why nobody would be seen from one month to the next.
+NEW_IDENTITY = "Some tools, like Umami, give everybody a new identity each month."
+SEEN = {"did": "saw", "do": "see", "does": "sees"}
+
+
+def verb(event: str | None, said: str) -> str:
+    """People see a page, and do anything else."""
+    return SEEN[said] if _is_page(event) else said
+
+
+def did(event: str | None) -> str:
+    """``saw /demo``, ``did “sign up”``."""
+    return f"{verb(event, 'did')} {named(event)}"
+
+
+def do(event: str | None) -> str:
+    """``see /demo``, ``do “sign up”``."""
+    return f"{verb(event, 'do')} {named(event)}"
 
 
 def counted(count: int, one: str, many: str = "") -> str:

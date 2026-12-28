@@ -2,13 +2,11 @@
 
 import json
 from datetime import date, timedelta
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import get_analytics_db
-from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import (
     date_diff_days,
     date_diff_months,
@@ -42,7 +40,7 @@ def _start_of_unit(cohort: date, unit: int, granularity: str) -> date:
 
 @router.get("/retention")
 def get_retention(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
     granularity: str | None = Query(
@@ -58,8 +56,9 @@ def get_retention(
     keeps the cohorts that start in it. A time also cuts them by the moment people
     arrived.
 
-    ``retention_series`` has one percentage per unit, 0 being the unit of arrival,
-    and ``null`` for a unit that is not over: today, or where the data stops.
+    ``people_series`` and ``retention_series`` have one number and one percentage per
+    unit, 0 being the unit of arrival, and ``null`` for a unit that is not over: today,
+    or where the data stops.
     """
     start_date = parse_date(start_date)
     end_date = parse_date(end_date)
@@ -154,27 +153,33 @@ def get_retention(
 
     rows = db.execute(query, params)
     covered = date.today()  # every day before this one is over, and in the data
-    if rows:
-        covered = min(covered, _as_date(rows[0][4]) + timedelta(days=1))
+    if rows and (last := _as_date(rows[0][4])) < covered:
+        covered = last + timedelta(days=1)
 
     cohorts: dict[date, tuple[int, dict[int, int]]] = {}
     for first_day, size, unit, people, _ in rows:
         _, came_back = cohorts.setdefault(_as_date(first_day), (int(size), {}))
         came_back[int(unit)] = int(people)
 
-    data = [
-        {
-            "cohort_date": str(cohort),
-            "cohort_size": size,
-            "retention_series": [
-                round(100 * came_back.get(unit, 0) / size, 1)
-                if _start_of_unit(cohort, unit + 1, gran) <= covered
-                else None
-                for unit in range(MAX_UNITS[gran] + 1)
-            ],
-        }
-        for cohort, (size, came_back) in cohorts.items()
-    ]
+    data = []
+    for cohort, (size, came_back) in cohorts.items():
+        series = [
+            came_back.get(unit, 0)
+            if cohort <= covered and _start_of_unit(cohort, unit + 1, gran) <= covered
+            else None
+            for unit in range(MAX_UNITS[gran] + 1)
+        ]
+        data.append(
+            {
+                "cohort_date": str(cohort),
+                "cohort_size": size,
+                "people_series": series,
+                "retention_series": [
+                    None if came is None else round(100 * came / size, 1)
+                    for came in series
+                ],
+            }
+        )
 
     return {
         "sql": interpolate_sql(query, params),

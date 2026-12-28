@@ -1,6 +1,7 @@
 """Tests for backend.services.connection_executor internals."""
 
 import inspect
+from unittest.mock import MagicMock
 
 from services.analytics.services.connection_executor import get_analytics_db
 
@@ -16,10 +17,13 @@ def test_get_analytics_db_accepts_registry_param():
 
 
 import duckdb  # noqa: E402
+import psycopg2  # noqa: E402
 import pytest  # noqa: E402
 from fastapi import HTTPException  # noqa: E402
 
 from services.analytics.backends.duckdb import DuckDBBackend  # noqa: E402
+from services.analytics.backends.postgresql import PostgreSQLBackend  # noqa: E402
+from services.analytics.services import pool  # noqa: E402
 from services.analytics.services.connection_executor import (  # noqa: E402
     AnalyticsDatabase,
     _to_named_params,
@@ -212,7 +216,7 @@ def test_execute_raises_503_on_stale_databricks_connection():
     with pytest.raises(HTTPException) as exc_info:
         db.execute("SELECT 1")
     assert exc_info.value.status_code == 503
-    assert "retry" in exc_info.value.detail.lower()
+    assert exc_info.value.detail == "Connection closed"
 
 
 def test_execute_raises_503_on_stale_postgres_connection():
@@ -363,6 +367,16 @@ class TestOpenAnalyticsDbIdentityFieldFilters:
         }
         base.update(overrides)
         return base
+
+    async def test_a_property_has_the_category_of_its_name_until_somebody_chooses(self):
+        """As the interface shows it."""
+        known = [
+            {"name": "referrer", "path": "referrer", "category": None},
+            {"name": "channel", "path": "channel", "category": "other"},
+        ]
+        db = await self._open_db(self._default_schema(custom_properties=known), [])
+        kinds = [one["category"] for one in db.get_custom_properties()]
+        assert kinds == ["marketing", "other"]
 
     async def test_first_name_identity_field_included_in_filter_exprs(self):
         schema = self._default_schema(first_name_field="first_name")
@@ -620,26 +634,49 @@ async def test_dotted_events_table_quoted_per_part():
     columns.assert_not_called()
 
 
-def test_execute_reconnects_when_the_shared_connection_died(monkeypatch):
-    """PostgreSQL restarted: the request in progress must not notice."""
-    from unittest.mock import MagicMock
+@pytest.fixture()
+def restarted(monkeypatch):
+    """PostgreSQL restarted: ``restarted(fresh)`` is a database that lost its connection.
 
-    import psycopg2
-
-    from services.analytics.backends.postgresql import PostgreSQLBackend
-    from services.analytics.services import pool
-
-    dead, fresh = MagicMock(), MagicMock()
+    ``fresh`` is what the next one runs, or why it does not open.
+    """
+    dead = MagicMock()
     dead.cursor().execute.side_effect = psycopg2.OperationalError("server closed")
-    fresh.cursor().fetchall.return_value = [(1,)]
     key = ("conn-3", "postgres")
     monkeypatch.setattr(pool, "_pool", {})
     pool._pool_get(key, lambda: dead)
 
-    db = AnalyticsDatabase(conn=dead, backend=PostgreSQLBackend(), events_cte=None)
-    db._pooled, db._pool_key, db._pool_factory = True, key, lambda: fresh
+    def restarted(fresh: MagicMock) -> AnalyticsDatabase:
+        db = AnalyticsDatabase(conn=dead, backend=PostgreSQLBackend(), events_cte=None)
+        db._pooled, db._pool_key, db._pool_factory = True, key, fresh
+        return db
+
+    return restarted
+
+
+def test_execute_reconnects_when_the_shared_connection_died(restarted):
+    """The request in progress must not notice."""
+    fresh = MagicMock()
+    fresh.cursor().fetchall.return_value = [(1,)]
+    db = restarted(lambda: fresh)
     assert db.execute("SELECT 1") == [(1,)]
-    assert pool._pool_get(key, lambda: "a third one") == (fresh, {})
+    assert pool._pool_get(db._pool_key, lambda: "a third one") == (fresh, {})
+
+
+def test_a_warehouse_that_does_not_come_back_says_why(restarted):
+    refuse = MagicMock(side_effect=psycopg2.OperationalError("Connection refused"))
+    with pytest.raises(HTTPException) as error:
+        restarted(refuse).execute("SELECT 1")
+    assert (error.value.status_code, error.value.detail) == (503, "Connection refused")
+
+
+def test_what_a_warehouse_refuses_after_it_came_back_is_the_query(restarted):
+    fresh = MagicMock()
+    fresh.cursor().execute.side_effect = psycopg2.ProgrammingError("no table named x")
+    with pytest.raises(HTTPException) as error:
+        restarted(lambda: fresh).execute("SELECT 1 FROM x")
+    assert error.value.status_code == 400
+    assert error.value.detail.endswith("did not run this query: no table named x")
 
 
 @pytest.mark.asyncio

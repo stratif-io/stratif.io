@@ -46,12 +46,20 @@ it("is one stop for the keyboard, and goes round with the arrows", async () => {
   expect(document.body).toHaveFocus();
 });
 
+it("leaves the other arrows to the page, and the shortcuts to the browser", async () => {
+  render(<Figures />);
+  await userEvent.tab();
+  await userEvent.keyboard("{ArrowDown}{Meta>}{ArrowLeft}{/Meta}");
+  expect(tab(/People/)).toHaveFocus();
+});
+
 it("says what it counts", async () => {
   render(<Figures />);
   await userEvent.hover(tab(/Events/));
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "What Events means",
-  );
+  const hint = await screen.findByRole("tooltip");
+  expect(hint).toHaveTextContent("What Events means");
+  // The row cuts what goes over its ends: a hint inside would not be seen.
+  expect(screen.getByRole("tablist")).not.toContainElement(hint);
 });
 
 it("waits for its number without its change", () => {

@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
+import { hold } from "../../../test/hold";
 import { wait, withMotion } from "../../../test/motion";
 import { colourAt } from "../../../lib/tones";
 import { Rings } from "../Rings";
@@ -251,6 +252,96 @@ describe("Rings", () => {
   });
 });
 
+describe("Rings, whose people can be followed", () => {
+  withBox(1000, 600);
+  const HINT = "click to follow the people behind";
+  const MAC = { ...ring("Mac", [30, 30, 20, 20]), id: "mac" };
+  const LINUX = { ...ring("Linux", [0, 25, 25, 25], "violet"), id: "linux" };
+  const taken = (rows: ReturnType<typeof ring>[] = [MAC, LINUX]) => {
+    const onSelect = vi.fn();
+    figure({ rows, onSelect });
+    return onSelect.mock.calls;
+  };
+  /** The middle of the ring of a period, or of the curve above it. */
+  const over = (fill: string, at = 0) => {
+    const one = rings(fill)[at];
+    return { clientX: numberIn(one, "cx"), clientY: numberIn(one, "cy") };
+  };
+
+  it("take a period on the curve, and say so", () => {
+    const calls = taken();
+    const place = { ...over("gold", 1), clientY: 60 };
+    fireEvent.pointerMove(drawing(), place);
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    fireEvent.click(drawing(), place);
+    expect(calls).toEqual([[{ at: 1 }]]);
+  });
+
+  it("take a value in a period, on its ring", () => {
+    const calls = taken();
+    fireEvent.pointerMove(drawing(), over("violet"));
+    expect(screen.getByText(`Linux: ${HINT}`)).toBeInTheDocument();
+    fireEvent.click(drawing(), over("violet"));
+    expect(calls).toEqual([[{ at: 1, id: "linux" }]]);
+  });
+
+  it("take a value in all of them, by its name", async () => {
+    const calls = taken();
+    await userEvent.click(screen.getByRole("button", { name: "Mac" }));
+    await userEvent.click(screen.getByRole("button", { name: "All events" }));
+    expect(calls).toEqual([[{ id: "mac" }], [{}]]);
+  });
+
+  it("have nobody to take where there is no ring, nor for a row without a name of its own", () => {
+    const calls = taken([ring("no country", [30, 30, 20, 20]), LINUX]);
+    const nowhere = { ...over("violet"), clientX: over("gold").clientX };
+    fireEvent.click(drawing(), nowhere);
+    fireEvent.click(drawing(), over("gold"));
+    fireEvent.pointerMove(drawing(), over("gold"));
+    expect(calls).toEqual([]);
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "no country" })).toBeNull();
+  });
+
+  it("take the period that is read with the keyboard", async () => {
+    const calls = taken();
+    await press("{ArrowRight}{ArrowRight}{Enter}");
+    expect(calls).toEqual([[{ at: 1 }]]);
+  });
+});
+
+describe("Rings, to look at closer", () => {
+  withBox(1000, 600);
+  const held = () => {
+    const takes = { onStretch: vi.fn(), onSelect: vi.fn() };
+    figure(takes);
+    const [, second, third] = rings("gold").map((one) => numberIn(one, "cx"));
+    return { ...takes, release: hold(drawing(), second, third) };
+  };
+
+  it("take the periods that the pointer goes over, and nobody behind them", () => {
+    const { release, onStretch, onSelect } = held();
+    release();
+    expect(onStretch.mock.calls).toEqual([[1, 2]]);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("say which ones meanwhile, with the numbers of the whole period", () => {
+    held();
+    expect(screen.getByText(/^week of Sep 21 to/)).toHaveTextContent(
+      "week of Sep 21 to week of Sep 28release to zoom in",
+    );
+    expect(document.querySelector("[data-held]")).toBeInTheDocument();
+    expect(rows()[1]).toBe("Mac50% of the events100");
+  });
+
+  it("say that they can be", () => {
+    figure({ onStretch: vi.fn() });
+    fireEvent.pointerMove(drawing(), { clientX: 500, clientY: 60 });
+    expect(screen.getByText("drag to zoom in")).toBeInTheDocument();
+  });
+});
+
 describe("Rings, when nothing separates them", () => {
   withBox(1000, 600);
 
@@ -267,7 +358,31 @@ describe("Rings, when nothing separates them", () => {
     await press("{ArrowRight}{ArrowRight}");
     const said = screen.getByText("week of Sep 21");
     expect(said).toHaveTextContent("week of Sep 21: 60 events");
-    expect(parseInt(said.style.left)).toBeLessThan(500);
+    const { width } = (said.previousElementSibling as HTMLElement).style;
+    expect(parseFloat(width) - 12).toBeCloseTo(
+      numberIn(document.querySelector("circle.fill-data")!, "cx"),
+    );
+  });
+
+  it("say that a period has no number, and are not at zero there", async () => {
+    const values = [40, 40, null, 40];
+    figure({ rows: [], whole: { name: "Average price", values, total: 40 } });
+    expect(new Set(curve().filter((_, i) => i % 2)).size).toBe(1);
+    await press("{ArrowRight}{ArrowRight}{ArrowRight}");
+    expect(screen.getByText("week of Sep 28")).toHaveTextContent(
+      "week of Sep 28: no number",
+    );
+    expect(document.querySelector("circle.fill-data")).toBeNull();
+  });
+
+  it("stop with the last number, when there is none so far", () => {
+    figure({
+      rows: [],
+      whole: { name: "Average price", values: [40, 60, 50, null], total: 50 },
+      open: { first: false, last: true, isNow: true },
+    });
+    expect(curve().slice(-2)[0]).toBeLessThan(800);
+    expect(document.querySelector("[stroke-dasharray]")).toBeNull();
   });
 
   it("keep what is under zero above the dates", () => {
@@ -494,6 +609,17 @@ describe("Rings on a phone", () => {
       parseInt(screen.getByTitle(name).closest("li")!.style.top);
     const middle = numberIn(rings("gold")[0], "cy");
     expect(top("Mac")).toBeLessThan(middle - 40);
+  });
+
+  it("keep the words of a flag clear of the total, that is above them", () => {
+    figure({
+      whole: { name: "All events", values: [40, 60, 60, 60], total: 220 },
+      mark: { at: 1, text: "+50% in one week" },
+    });
+    const total = screen.getByTitle("All events").closest("li")!.style.top;
+    const words = numberIn(screen.getByText("+50% in one week"), "y");
+    // Its letters are 10 pixels high, and a line of text is 22.
+    expect(words - 10).toBeGreaterThanOrEqual(parseInt(total) + 22 + 4);
   });
 
   it("leave out the numbers of the curve that a flag would cross", () => {

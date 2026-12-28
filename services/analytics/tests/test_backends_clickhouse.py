@@ -95,8 +95,9 @@ class TestClickHouseDialect:
         assert "dateDiff" in result and "'second'" in result
 
     def test_interval_minutes_exceeded(self, backend):
+        """In minutes, dateDiff would count those of the clock."""
         result = backend.interval_minutes_exceeded("a", "b", 30)
-        assert "dateDiff" in result and "30" in result
+        assert result == "dateDiff('second', a, b) > 1800"
 
     def test_string_concat_two(self, backend):
         result = backend.string_concat("a", "b")
@@ -160,10 +161,6 @@ class TestClickHouseSQLFragments:
     def test_build_events_cte_no_exclude(self, backend):
         cte = backend.build_events_cte("raw", "uid", "ts", "action", [])
         assert "EXCLUDE" not in cte
-
-    def test_interval_minutes_exceeded(self, backend):
-        result = backend.interval_minutes_exceeded("a", "b", 30)
-        assert "30" in result
 
     def test_extract_hour(self, backend):
         result = backend.extract_hour("ts")

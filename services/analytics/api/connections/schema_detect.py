@@ -4,13 +4,17 @@ import difflib
 import re
 
 from fastapi import APIRouter, HTTPException
+from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
 from services.analytics.backends._utils import validate_identifier
 from services.analytics.backends.base import SchemaInfo
 from services.analytics.product_db.deps import DBSession
+from services.analytics.product_db.models import ConnectionSchemaConfig
+from services.analytics.services.analytics_db import source_of_events
+from services.analytics.services.categories import infer_category
 
-from .warehouse import get_warehouse
+from .warehouse import explained, get_warehouse
 
 router = APIRouter()
 
@@ -183,67 +187,32 @@ def _parse_struct_field(field_def: str, prefix: str, results: list) -> None:
         results.append({"name": name, "path": path, "type": _infer_type(upper)})
 
 
-# ---------------------------------------------------------------------------
-# Category inference — mirrors apps/web/frontend/config/dimension-categories.json
-# ---------------------------------------------------------------------------
-
-_CATEGORY_PATTERNS: list[tuple[str, list[str]]] = [
-    (
-        "time",
-        [
-            r"^ts_",
-            r"^timestamp$",
-            r"^(date|week|hour|month|quarter|year)$",
-            r"_(at|date|time|ts)$",
-        ],
-    ),
-    ("event", [r"^event_", r"^day_of_week$"]),
-    (
-        "user",
-        [
-            r"^user_",
-            r"_(user|account|customer|tenant)$",
-            r"^(email|first_name|last_name|phone|date_of_birth)$",
-            r"_(email|first_name|last_name|phone)$",
-            r"\.(email|first_name|last_name|phone|date_of_birth)$",
-        ],
-    ),
-    (
-        "geography",
-        [
-            r"(country|city|region|state|geo|locale|timezone)",
-            r"(^|_)(pays|ville)(_|$)",
-        ],
-    ),
-    ("device", [r"(device|browser|platform|screen|viewport)", r"(^|_)os(_|$)"]),
-    (
-        "marketing",
-        [
-            r"^utm_",
-            r"(referrer|campaign|channel|source|medium)",
-            r"(^|_)(origine?|provenance|canal)(_|$)",
-        ],
-    ),
-    ("other", [r".*"]),
-]
-
-_COMPILED_PATTERNS: list[tuple[str, list[re.Pattern]]] = [
-    (cat, [re.compile(p) for p in patterns]) for cat, patterns in _CATEGORY_PATTERNS
-]
-
-
-def infer_category(name: str) -> str:
-    """Return the dimension category id that best matches the property name."""
-    lower = name.lower()
-    for cat, regexes in _COMPILED_PATTERNS:
-        if any(rx.search(lower) for rx in regexes):
-            return cat
-    return "other"
-
-
 def assign_categories(proposed: list[dict]) -> list[dict]:
     """Return a copy of proposed custom properties with `category` set."""
     return [{**p, "category": infer_category(p["name"])} for p in proposed]
+
+
+@router.get("/{conn_id}/schema/columns")
+async def list_event_columns(conn_id: str, session: DBSession) -> dict[str, list[str]]:
+    """Every column that a setup can use: those of its table, or of its query."""
+    warehouse = await get_warehouse(conn_id, session)
+    saved = await session.execute(
+        select(
+            ConnectionSchemaConfig.events_table, ConnectionSchemaConfig.events_query
+        ).where(ConnectionSchemaConfig.connection_id == conn_id)
+    )
+    table, query = saved.one_or_none() or ("events", "")
+    source = source_of_events(warehouse.backend, table, query)
+
+    def read() -> list[str]:
+        backend = warehouse.backend
+        with explained("Reading the columns"), warehouse.connect_alone() as conn:
+            listed = [] if query else backend.get_columns_for_browse(conn, table)
+            # Nothing is listed of a table that cannot be read: this one says why.
+            everything = f"SELECT * FROM {source} LIMIT 0"
+            return listed or backend.execute_with_columns(conn, everything, None)[0]
+
+    return {"columns": await run_in_threadpool(read)}
 
 
 @router.get("/{conn_id}/schema/detect")

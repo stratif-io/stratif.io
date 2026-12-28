@@ -1,4 +1,27 @@
-"""Integration tests for POST /api/query-studio/execute endpoint."""
+"""The SQL page: the queries that people write, and the names that it proposes."""
+
+import duckdb
+
+from services.analytics.backends.duckdb import DuckDBBackend
+from services.analytics.services.analytics_db import AnalyticsDatabase
+from services.analytics.tests.api_over import api_over
+
+
+def test_a_click_writes_a_name_that_a_query_accepts():
+    conn = duckdb.connect(":memory:")
+    conn.execute(
+        "CREATE TABLE events (user_id TEXT, timestamp TIMESTAMP, event_name TEXT, "
+        '"order" INT, "Total, in €" INT)'
+    )
+    with api_over(AnalyticsDatabase(conn, DuckDBBackend(), None)) as client:
+        columns = client.get("/api/query-studio/events").json()["columns"]
+    names = ["user_id", "timestamp", "event_name", "order", "Total, in €"]
+    assert [column["name"] for column in columns] == names
+    assert [column["sql"] for column in columns] == [
+        *names[:3],
+        '"order"',
+        '"Total, in €"',
+    ]
 
 
 class TestQueryStudioExecute:

@@ -46,6 +46,21 @@ def test_the_properties_of_the_query_are_conditions(ask):
     assert events["data"] == [{"count_events": len(in_paris)}]
 
 
+def test_the_sql_page_lists_the_names_that_a_query_knows(ask):
+    """Not those that they have in the warehouse."""
+    columns = ask("query-studio/events")["columns"]
+    listed = {column["name"].lower() for column in columns}
+    assert listed >= {"user_id", "timestamp", "event_name", "properties", "city"}
+    assert not listed & {"person", "moment", "deed"}
+
+
+def test_the_setup_knows_every_column_of_the_query(api, connection):
+    """With their own names, whether a page uses them or not."""
+    url = f"/api/connections/{connection}/schema/columns"
+    columns = [name.lower() for name in api.get(url).json()["columns"]]
+    assert columns == ["person", "moment", "deed", "properties"]
+
+
 @pytest.mark.parametrize(
     ("path", "params"),
     [
@@ -97,6 +112,17 @@ def test_the_columns_of_a_query_are_read(read, stored_name):
     assert found["preview"]["events"] == len(EVENTS)
 
 
+def test_what_only_later_events_say_is_read_too(read):
+    """A promo code came after a year: the first events know nothing of it."""
+    later = "timestamp >= '2024-01-01' THEN '{\"promo\": \"LEA10\"}'"
+    answer = read(
+        f"SELECT user_id, timestamp, event_name, CASE WHEN {later} ELSE '{{}}' END "
+        "AS extras FROM test_queried ORDER BY timestamp"
+    )
+    properties = answer.json()["settings"]["custom_properties"]
+    assert [prop["path"].lower() for prop in properties] == ["extras.promo"]
+
+
 def test_two_properties_never_have_the_same_name(read):
     answer = read(
         "SELECT user_id, timestamp, event_name, 'Lyon' AS city, properties "
@@ -115,8 +141,9 @@ def test_a_query_that_gives_a_name_twice_can_be_saved_or_says_why(
         "FROM test_queried"
     )
     url = f"/api/connections/{connection}/schema"
-    settings = answer.json().get("settings")
+    before, settings = api.get(url).json(), answer.json().get("settings")
     is_saved = settings and api.put(url, json=settings).status_code == 200
+    api.put(url, json=before)
     assert is_saved or (answer.status_code, "country" in answer.text) == (400, True)
 
 
@@ -126,6 +153,31 @@ def test_a_query_without_the_three_columns_is_refused(read):
     assert answer.json()["detail"] == (
         "The query must give user_id, timestamp and event_name. There is no event_name."
     )
+
+
+@pytest.fixture
+def broken(api, connection) -> Iterator[str]:
+    """The table of the query has gone."""
+    url = f"/api/connections/{connection}/schema"
+    before = api.get(url).json()
+    api.put(url, json={**before, "events_query": QUERY.replace("test_queried", "gone")})
+    yield connection
+    api.put(url, json=before)
+
+
+@pytest.mark.parametrize(
+    "path", ["events/top", "retention", "story", "thread", "raw/events", "loyalty"]
+)
+def test_a_page_says_why_the_warehouse_refused(api, broken, path):
+    answer = api.get(f"/api/{path}", params={"connection_id": broken})
+    assert answer.status_code == 400
+    assert "gone" in answer.json()["detail"].lower()
+
+
+def test_the_setup_says_why_the_columns_are_not_known(api, broken):
+    answer = api.get(f"/api/connections/{broken}/schema/columns")
+    assert answer.status_code == 400
+    assert "gone" in answer.json()["detail"].lower()
 
 
 @pytest.fixture

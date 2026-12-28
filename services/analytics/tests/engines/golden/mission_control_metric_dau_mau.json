@@ -1,9 +1,5 @@
 {
   "metric": "dau_mau_ratio",
-  "current": 1.0,
-  "previous": 0.0,
-  "breakdown": {
-    "avg_dau": 10.0,
-    "mau_30d": 10
-  }
+  "current": 0.0985,
+  "previous": 0.0
 }

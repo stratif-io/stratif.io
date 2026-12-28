@@ -7,6 +7,9 @@ import os
 for name in [name for name in os.environ if name.startswith(("STRATIFIO_", "SEED_"))]:
     del os.environ[name]
 os.environ["STRATIFIO_ENCRYPTION_KEY"] = "a-key-used-only-by-the-tests-32-chars"
+# Nor does a test ever have the Google account of the computer.
+os.environ.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
+os.environ |= {"CLOUDSDK_CONFIG": os.devnull, "NO_GCE_CHECK": "true"}
 
 from services.analytics.config import Settings, settings  # noqa: E402
 

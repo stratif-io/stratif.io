@@ -26,6 +26,7 @@ export function useWords({ words: kinds }: Analysis, chosen: URLSearchParams) {
       const step = steps?.at(word.step === 'first' ? 0 : -1)
       return word.any ? '' : (step ?? (steps && events?.[0]?.name))
     }
+    if (word.kind === 'choice') return ''
     if (word.kind !== 'property' || !options.data) return undefined
     const [best = EVENT] = word.categories.flatMap((category) =>
       properties.filter((property) => property.category === category)

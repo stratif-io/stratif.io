@@ -14,9 +14,9 @@ from services.analytics.services.analytics_db import (
     AnalyticsDatabase,
     source_of_events,
 )
+from services.analytics.services.categories import infer_category
 
 from .models import CustomProperty, FilterField, SchemaConfigBody
-from .schema_detect import infer_category
 from .warehouse import WarehouseDep, explained
 
 router = APIRouter()
@@ -55,7 +55,7 @@ def discover_events(warehouse: WarehouseDep, body: DiscoverBody) -> Discovery:
         source = source_of_events(backend, "", found.query)
         events = backend.build_events_cte(source, *found.core, [])
         db = AnalyticsDatabase(conn, backend, events)
-        seen = preview(db)
+        seen = preview(db, found.since)
         return Discovery(
             tool=tool,
             questions=questions,

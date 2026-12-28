@@ -6,7 +6,7 @@ import { TYPOGRAPHY } from '@/lib/constants'
 import { listed } from '@/lib/words'
 import type { CustomProperty, FilterField } from '@/types'
 import type { SchemaForm } from '../../hooks/useSchemaForm'
-import { propertyName, type UserIdentityKey } from '../../utils/schema'
+import { hasColumn, propertyName, type UserIdentityKey } from '../../utils/schema'
 import { Problem, Step } from '../Step'
 import { CATEGORIES, OTHER, iconOf } from './fieldmap/categories'
 import { Choice } from './fieldmap/Choice'
@@ -38,11 +38,13 @@ function endingOf(filters: FilterField[]) {
 
 interface FieldMapStepProps {
   settings: SchemaForm
+  /** Every column of the events, once they are read. */
+  columns?: string[]
   onNext: () => void
 }
 
 /** Which column holds what. */
-export function FieldMapStep({ settings, onNext }: FieldMapStepProps) {
+export function FieldMapStep({ settings, columns: known, onNext }: FieldMapStepProps) {
   const {
     form,
     updateForm,
@@ -66,15 +68,22 @@ export function FieldMapStep({ settings, onNext }: FieldMapStepProps) {
   } = settings
   const { customProps, userIdentityFields } = form
 
-  // The groups are closed, except while there is something to review in them.
+  const isColumn = (path: string) => !known || hasColumn(known, path)
+  const isMissing = (path: string | null) => !!path && !isColumn(path)
+  const identities = Object.values(userIdentityFields)
+  const mappedTo = [...REQUIRED.map(({ key }) => form[key]), ...customProps.map(({ path }) => path)]
+  const missing = [...new Set([...mappedTo, ...identities].filter(isMissing))]
+
+  // The groups are closed, except while there is something to see to in them.
   const isReviewing = pendingDetections.length > 0
   const [opened, setOpened] = useState<Record<string, boolean>>({})
-  const isOpen = (group: string) => opened[group] ?? isReviewing
+  const isOpen = (group: string, paths: (string | null)[]) =>
+    opened[group] ?? (isReviewing || paths.some(isMissing))
   const open = (group: string, isOpen = true) =>
     setOpened((others) => ({ ...others, [group]: isOpen }))
 
   const suggestionFor = (key: string) => pendingDetections.find(({ fieldKey }) => fieldKey === key)
-  const columns = detectedColumns.map(({ name }) => name)
+  const columns = [...(known ?? []), ...detectedColumns.map(({ name }) => name)]
   const used = new Set([
     ...REQUIRED.map(({ key }) => form[key]),
     ...IDENTITY.map(({ key }) => suggestionFor(key)?.proposedColumn ?? userIdentityFields[key]),
@@ -84,6 +93,7 @@ export function FieldMapStep({ settings, onNext }: FieldMapStepProps) {
   function setIdentity(key: UserIdentityKey, column: string | null) {
     updateForm({ userIdentityFields: { ...userIdentityFields, [key]: column } })
     rejectDetection(key)
+    open(PERSON)
   }
 
   function add(category?: string) {
@@ -120,15 +130,17 @@ export function FieldMapStep({ settings, onNext }: FieldMapStepProps) {
         ])
       )
     )
-    if (category) open(category)
+    // It stays in sight, even when it was open only for what was wrong.
+    open(category ?? properties[0].category ?? OTHER)
   }
 
-  const groups = CATEGORIES.map((category) => ({
-    ...category,
-    properties: customProps.filter((property) => (property.category ?? OTHER) === category.id),
-  })).filter(({ properties }) => properties.length > 0)
+  const groups = CATEGORIES.map((category) => {
+    const properties = customProps.filter((one) => (one.category ?? OTHER) === category.id)
+    const paths = properties.map(({ path }) => path)
+    return { ...category, properties, isShown: isOpen(category.id, paths) }
+  }).filter(({ properties }) => properties.length > 0)
+  const isPersonOpen = isOpen(PERSON, identities)
   const mapped = REQUIRED.filter(({ key }) => form[key]).length
-  const known = IDENTITY.filter(({ key }) => userIdentityFields[key]).length
 
   return (
     <Step
@@ -154,6 +166,12 @@ export function FieldMapStep({ settings, onNext }: FieldMapStepProps) {
       }
     >
       {detect.error && <Problem>The columns could not be read: {detect.error.message}</Problem>}
+      {missing.length > 0 && (
+        <Problem>
+          Your events have no {missing.length === 1 ? 'column' : 'columns'} called{' '}
+          {listed(missing.map((path) => `“${path}”`))}. Choose another one, or remove what uses it.
+        </Problem>
+      )}
       {foundNothing && (
         <p role="status" className="mt-3 text-sm">
           Nothing new in {form.eventsTable}.
@@ -196,6 +214,7 @@ export function FieldMapStep({ settings, onNext }: FieldMapStepProps) {
           value={form[key]}
           pending={suggestionFor(key)}
           colNames={columns}
+          isColumn={isColumn}
           filterEnabled={!!ref && !!form[key] && !!enabledFields[ref]}
           onFilterToggle={ref ? () => toggleFilter(ref, label, 'Activity') : undefined}
           onAccept={() => acceptDetection(key)}
@@ -228,14 +247,14 @@ export function FieldMapStep({ settings, onNext }: FieldMapStepProps) {
           </button>
         </div>
       )}
-      {groups.map(({ id: category, label, properties }) => (
+      {groups.map(({ id: category, label, properties, isShown }) => (
         <PropertyGroup
           key={category}
           title={label}
           names={properties.map(propertyName)}
           count={properties.length}
-          isOpen={isOpen(category)}
-          onToggle={() => open(category, !isOpen(category))}
+          isOpen={isShown}
+          onToggle={() => open(category, !isShown)}
         >
           <PropertyHeads />
           {properties.map((property) => (
@@ -243,6 +262,7 @@ export function FieldMapStep({ settings, onNext }: FieldMapStepProps) {
               key={property.id}
               property={property}
               colNames={free}
+              isColumn={isColumn}
               isFilter={!!enabledFields[property.id!]}
               onChange={(patch) => change([property], patch)}
               onFilterToggle={() =>
@@ -282,9 +302,9 @@ export function FieldMapStep({ settings, onNext }: FieldMapStepProps) {
       <PropertyGroup
         title="User identity"
         names={IDENTITY.map(({ label }) => label.toLowerCase())}
-        count={`${known} / ${IDENTITY.length} mapped`}
-        isOpen={isOpen(PERSON)}
-        onToggle={() => open(PERSON, !isOpen(PERSON))}
+        count={`${identities.filter(Boolean).length} / ${IDENTITY.length} mapped`}
+        isOpen={isPersonOpen}
+        onToggle={() => open(PERSON, !isPersonOpen)}
       >
         <p className="pb-1 text-sm text-muted-foreground">
           No page shows these columns: they are only useful as filters.
@@ -297,6 +317,7 @@ export function FieldMapStep({ settings, onNext }: FieldMapStepProps) {
             value={userIdentityFields[key] ?? ''}
             pending={suggestionFor(key)}
             colNames={columns}
+            isColumn={isColumn}
             filterEnabled={!!userIdentityFields[key] && !!enabledFields[`$${key}`]}
             onFilterToggle={() => toggleFilter(`$${key}`, label, 'CircleUserRound')}
             onAccept={() => acceptDetection(key)}

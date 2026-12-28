@@ -1,9 +1,9 @@
 import { TooltipProvider } from '@stratif-io/design-system'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { vi } from 'vitest'
 import { useUrlSync } from '@/hooks'
 import { useAppStore } from '@/stores'
@@ -31,8 +31,8 @@ const EVENTS = [
   { event_name: 'Upgraded plan', count_events: 20, unique_users: 20 },
 ]
 
-/** Three of the analyses that the server knows, one of each figure. */
-const ANALYSES: Analysis[] = [
+/** Five of the analyses that the server knows, one of each figure. */
+export const ANALYSES: Analysis[] = [
   {
     id: 'habits',
     section: 'Retention',
@@ -42,6 +42,7 @@ const ANALYSES: Analysis[] = [
     words: { unit: { kind: 'unit' }, event: { kind: 'event', any: 'anything', step: 'last' } },
     figure: 'columns',
     counts: 'people',
+    people: { People: 'did {event} during {row} different {unit}s' },
   },
   {
     id: 'lifecycle',
@@ -52,6 +53,7 @@ const ANALYSES: Analysis[] = [
     words: { unit: { kind: 'unit' } },
     figure: 'layers',
     counts: 'people',
+    people: { New: 'came for the first time {row}', Gone: 'did not come {row}' },
   },
   {
     id: 'sources',
@@ -65,6 +67,35 @@ const ANALYSES: Analysis[] = [
     },
     figure: 'ranks',
     counts: 'people',
+    people: { 'New people': 'first came {row}', 'Then did it': 'first came {row} and did {event}' },
+  },
+  {
+    id: 'engagement',
+    section: 'Audience',
+    name: 'Engagement',
+    icon: 'M3 3h18',
+    question: 'Do people do more than one thing, and come back, by {by}',
+    words: { by: { kind: 'property', categories: ['marketing', 'geography', 'device'] } },
+    figure: 'beads',
+    counts: 'people',
+    people: {
+      People: 'first came {row}',
+      'Did a single thing': 'first came {row} and did a single thing',
+    },
+  },
+  {
+    id: 'hours',
+    section: 'Behavior',
+    name: 'Hours',
+    icon: 'M3 3h18',
+    question: 'At what time do people do {event} on {day}s,',
+    words: {
+      event: { kind: 'event', any: 'anything', step: 'last' },
+      day: { kind: 'choice', options: ['Monday'], any: 'any day' },
+    },
+    figure: 'clock',
+    counts: 'people',
+    people: { 'All week': 'did {event} at {row}', Monday: 'did {event} on a Monday at {row}' },
   },
 ]
 
@@ -129,14 +160,17 @@ export function openAt(address: string, page: ReactNode, answers: Record<string,
         init?.signal?.addEventListener('abort', () => stop(init.signal!.reason))
       })
       const given = typeof answer === 'function' ? answer(asked, sent) : answer
-      return Response.json(await Promise.race([given, stopped]))
+      const said = await Promise.race([given, stopped])
+      return said instanceof Response ? said : Response.json(said)
     })
   )
 
   let here = ''
+  let go: ReturnType<typeof useNavigate>
   function Address() {
     const { pathname, search } = useLocation()
     here = pathname + search
+    go = useNavigate()
     return null
   }
   const { unmount } = render(
@@ -157,6 +191,8 @@ export function openAt(address: string, page: ReactNode, answers: Record<string,
     /** The words of the address. */
     words: () => Object.fromEntries(new URL(here, 'http://localhost').searchParams),
     path: () => here.split('?')[0],
+    /** The button of the browser. */
+    back: () => act(() => void go(-1)),
     /** What the server was asked, the last question first. */
     asked: (path: string) =>
       questions

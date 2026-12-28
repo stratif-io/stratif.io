@@ -82,6 +82,21 @@ describe('Pivot', () => {
     expect(country.querySelector('.lucide-flag')).toBeInTheDocument()
   })
 
+  it('has no row for the e-mail: it is only a condition', async () => {
+    const { user } = page(DECEMBER, {
+      '/api/connections/one/filters': { filter_fields: [{ ref: '$email_field', label: 'Email' }] },
+      '/api/pivot?$email_field': {
+        data: [{ $email_field: 'ann@example.com', count_events: 3, unique_users: 1 }],
+      },
+    })
+    await user.click(await word(/^Rows/))
+    expect(await screen.findByRole('option', { name: 'country' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'email' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(await word(/^Email/))
+    expect(await screen.findByRole('option', { name: /ann@example\.com/ })).toBeInTheDocument()
+  })
+
   it('can do without rows', async () => {
     const { user, words } = page()
     await user.click(await word(/^Rows/))
@@ -116,6 +131,7 @@ describe('Pivot', () => {
     expect((await table()).map(([name]) => name)).toEqual(['Week', 'All', 'Nov 30', 'Dec 7'])
     await user.click(within(await column()).getByRole('button'))
     expect(words().sort).toBe('count_events')
+    expect(await screen.findByText(/^The lowest week is Dec 7, with/)).toBeVisible()
   })
 
   it('starts over', async () => {

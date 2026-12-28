@@ -5,7 +5,9 @@ import { Ending } from '@/features/question/components/Ending'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
 import { UnitWord } from '@/features/question/components/UnitWord'
 import { useAsk, type Question } from '@/features/question/hooks/useAsk'
+import { useFollow } from '@/features/question/hooks/useFollow'
 import { useSqlWords } from '@/features/question/hooks/useSqlWords'
+import { useZoom } from '@/features/question/hooks/useZoom'
 import { EVENT } from '@/features/question/hooks/useWarehouse'
 import { optionOf } from '@/features/question/options'
 import { useAnalytics } from '@/lib/analytics'
@@ -14,7 +16,7 @@ import { bestUnit } from '@/lib/period'
 import { TrendFigure } from './components/TrendFigure'
 import { TrendTable } from './components/TrendTable'
 import { useTrend, useTrendWords, type Shown } from './hooks/useTrend'
-import type { Trend } from './answer'
+import { leftOut, type Trend } from './answer'
 import { EVENTS } from './measures'
 
 const QUARTER = 91
@@ -42,6 +44,9 @@ export function TrendsPage() {
   const { measure, measures, split, splits } = useTrendWords()
   const { query, shown, trend, paint } = useTrend(measure, split)
   const ask = useAsk()
+  const { sew } = useFollow()
+  const zoom = useZoom()
+  const view = address.get('view')
   const next = shown && trend && nextOf(shown, trend)
   const words = useSqlWords({
     Measure: measure === EVENTS ? ['COUNT(*)'] : [measure.column, 'COUNT(DISTINCT user_id)'],
@@ -56,7 +61,7 @@ export function TrendsPage() {
       answer={
         trend && {
           title: trend.title,
-          detail: trend.detail,
+          detail: [trend.detail, leftOut(trend, view)].filter(Boolean).join(' '),
           next: next && { label: next[0], onSelect: () => ask(next[1]) },
         }
       }
@@ -68,7 +73,7 @@ export function TrendsPage() {
       sql={shown?.sql}
       words={words}
       actions={
-        address.get('view') === 'table' && (
+        view === 'table' && (
           <Button
             variant="ghost"
             onClick={() =>
@@ -118,7 +123,7 @@ export function TrendsPage() {
         </>
       }
     >
-      {shown && trend && <TrendFigure shown={shown} trend={trend} paint={paint} />}
+      {shown && trend && <TrendFigure {...{ shown, trend, paint, sew, zoom }} />}
     </QuestionPage>
   )
 }

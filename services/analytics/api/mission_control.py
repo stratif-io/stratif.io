@@ -3,14 +3,16 @@
 import json
 from collections import defaultdict
 from collections.abc import Iterator
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from inspect import cleandoc
 from statistics import mean
-from typing import Annotated, NamedTuple
+from typing import NamedTuple
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 
-from services.analytics.services import get_analytics_db, query_cache
+from services.analytics.analyses.units import LATEST
+from services.analytics.api.events_db import EventsDb
+from services.analytics.services import query_cache
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import date_diff_days, date_trunc
 from services.analytics.services.validators import (
@@ -107,7 +109,6 @@ def _fetch_single_metric(
         "avg_events_per_session",
     ):
         timeout = db.get_session_timeout_minutes()
-        dialect = db.get_dialect()
 
         # A session that is already open at the start does not start in the period.
         since = db.moment(period.start - timedelta(minutes=timeout))
@@ -117,14 +118,7 @@ def _fetch_single_metric(
         events_prefilter_params.extend(filter_params)
         events_prefilter_sql = "WHERE " + " AND ".join(events_prefilter_where)
 
-        sess_where: list[str] = ["ds.start_time >= ?", "ds.start_time <= ?"]
-        sess_params: list = list(events_prefilter_params) + [ps, pe]
-        if filter_clauses:
-            sess_where.append(
-                f"ds.user_id IN (SELECT DISTINCT user_id FROM events {ev_where_sql})"
-            )
-            sess_params.extend(ev_params)
-        sess_where_sql = "WHERE " + " AND ".join(sess_where)
+        sess_params: list = [*events_prefilter_params, ps, pe]
 
         if metric == "total_sessions":
             agg = "COUNT(*)"
@@ -134,8 +128,9 @@ def _fetch_single_metric(
             agg = "AVG(ds.event_count)"
 
         sql = f"""
-            WITH {session_ctes(timeout, dialect, events_prefilter=events_prefilter_sql)}
-            SELECT {agg} FROM derived_sessions ds {sess_where_sql}
+            WITH {session_ctes(timeout, db, events_prefilter=events_prefilter_sql)}
+            SELECT {agg} FROM derived_sessions ds
+            WHERE ds.start_time >= ? AND ds.start_time <= ?
             """
         rows = db.execute(sql, sess_params)
         return (round(rows[0][0] or 0.0, 2) if rows else 0.0), interpolate_sql(
@@ -289,31 +284,27 @@ def _fetch_single_metric(
     if metric != "dau_mau_ratio":
         raise ValueError(f"Unknown metric: {metric}")
 
-    # Single-query implementation: deduplicate to (user_id, day) pairs once,
-    # then derive both MAU (distinct users in window) and avg DAU
-    # (COUNT(*) / COUNT(DISTINCT d) == SUM of daily active users / num days)
-    # from the same scan.
-    mau_start = last_day - timedelta(days=29)  # 30-day window
-    mau_where: list[str] = ["timestamp >= ?", "timestamp <= ?"]
-    mau_params: list = [db.moment(f"{mau_start} 00:00:00"), pe]
-    mau_where.extend(filter_clauses)
-    mau_params.extend(filter_params)
-    mau_where_sql = "WHERE " + " AND ".join(mau_where)
-    sql = f"""
-        WITH user_days AS (
-            SELECT DISTINCT user_id, DATE(timestamp) AS d
-            FROM events {mau_where_sql}
-        )
-        SELECT
-            COUNT(DISTINCT user_id) AS mau,
-            1.0 * COUNT(*) / NULLIF(COUNT(DISTINCT d), 0) AS avg_dau
-        FROM user_days
-        """
-    rows = db.execute(sql, mau_params)
-    mau = rows[0][0] if rows else 0
-    avg_dau = rows[0][1] if rows else 0.0
-    value = round((avg_dau or 0.0) / mau, 4) if mau else 0.0
-    return value, interpolate_sql(sql, mau_params)
+    # The average of its days, the ones that its line draws.
+    sql, params = _trend_query(db, metric, "day", period, filter_clauses, filter_params)
+    shares = _each_dau_mau(db.execute(sql, params), period)
+    value = round(mean(shares.values() or [0]), 4)
+    return value, interpolate_sql(cleandoc(sql), params)
+
+
+def _each_dau_mau(rows: list[tuple], period: Period) -> dict[str, float]:
+    """DAU / MAU, each day of the period that has a MAU: somebody came in its 30 days.
+
+    A day without anybody is 0. Before the first event of all, it is not known.
+    """
+    shares = {str(day): float(share or 0) for day, share in rows}
+    known = {
+        date.fromisoformat(came) + timedelta(days=later)
+        for came in shares
+        for later in range(30)
+    }
+    return {
+        str(day): shares.get(str(day), 0.0) for day in period.days() if day in known
+    }
 
 
 def _fetch_single_metric_all_time(
@@ -341,18 +332,14 @@ def _fetch_single_metric_all_time(
         "avg_events_per_session",
     ):
         timeout = db.get_session_timeout_minutes()
-        dialect = db.get_dialect()
         if metric == "total_sessions":
             agg = "COUNT(*)"
         elif metric == "avg_session_duration_sec":
             agg = "AVG(ds.duration_sec)"
         else:
             agg = "AVG(ds.event_count)"
-        if ev_where_sql:
-            sess_where_sql = f"WHERE ds.user_id IN (SELECT DISTINCT user_id FROM events {ev_where_sql})"
-        else:
-            sess_where_sql = ""
-        sql = f"WITH {session_ctes(timeout, dialect)} SELECT {agg} FROM derived_sessions ds {sess_where_sql}"
+        sessions = session_ctes(timeout, db, events_prefilter=ev_where_sql)
+        sql = f"WITH {sessions} SELECT {agg} FROM derived_sessions ds"
         rows = db.execute(sql, filter_params)
         return (round(rows[0][0] or 0.0, 2) if rows else 0.0), interpolate_sql(
             sql, filter_params
@@ -461,7 +448,7 @@ A_UNIT_LATER = {"day": 1, "week": 7, "month": 31, "quarter": 92, "year": 366}
 
 @router.get("/mission-control/metric")
 def get_mission_control_metric(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     metric: str = Query(..., description="Metric name"),
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
@@ -474,9 +461,8 @@ def get_mission_control_metric(
             detail=f"Unsupported metric '{metric}'. Supported: {sorted(SUPPORTED_METRICS)}",
         )
 
-    cached = query_cache.get(
-        db.connection_id, "mc_metric", metric, start_date, end_date, filters
-    )
+    asked = "mc_metric", metric, db.people, start_date, end_date, filters
+    cached = query_cache.get(db.connection_id, *asked)
     if cached is not None:
         return cached
 
@@ -548,36 +534,6 @@ def get_mission_control_metric(
             "prev_unique_users": int(prev_uniq_b),
         }
 
-    if metric == "dau_mau_ratio" and start_date and end_date:
-        mau_start_bk = period.end.date() - timedelta(days=29)  # 30-day window
-        mau_where_bk: list[str] = ["timestamp >= ?", "timestamp <= ?"]
-        mau_params_bk: list = [
-            db.moment(f"{mau_start_bk} 00:00:00"),
-            db.moment(period.end),
-        ]
-        mau_where_bk.extend(filter_clauses)
-        mau_params_bk.extend(filter_params)
-        mau_where_sql_bk = "WHERE " + " AND ".join(mau_where_bk)
-        bk_rows = db.execute(
-            f"""
-            WITH user_days AS (
-                SELECT DISTINCT user_id, DATE(timestamp) AS d
-                FROM events {mau_where_sql_bk}
-            )
-            SELECT
-                COUNT(DISTINCT user_id) AS mau,
-                1.0 * COUNT(*) / NULLIF(COUNT(DISTINCT d), 0) AS avg_dau
-            FROM user_days
-            """,
-            mau_params_bk,
-        )
-        mau_bk = bk_rows[0][0] if bk_rows else 0
-        dau_bk = round(bk_rows[0][1] or 0.0, 2) if bk_rows else 0.0
-        breakdown = {
-            "avg_dau": dau_bk,
-            "mau_30d": int(mau_bk),
-        }
-
     all_sqls: list[str] = []
     for s in [current_sql] if isinstance(current_sql, str) else (current_sql or []):
         if s:
@@ -593,9 +549,7 @@ def get_mission_control_metric(
         "sql": all_sqls if len(all_sqls) > 1 else (all_sqls[0] if all_sqls else ""),
         **({"breakdown": breakdown} if breakdown is not None else {}),
     }
-    query_cache.set(
-        db.connection_id, result, "mc_metric", metric, start_date, end_date, filters
-    )
+    query_cache.set(db.connection_id, result, *asked)
     return result
 
 
@@ -662,18 +616,14 @@ def _trend_query(
         }[metric]
         unit = date_trunc(granularity, "ds.start_time", dialect)
         timeout = db.get_session_timeout_minutes()
-        sessions = session_ctes(timeout, dialect, events_prefilter=between)
+        sessions = session_ctes(timeout, db, events_prefilter=between)
         # A session that is already open at the start does not start in the period.
         since = db.moment(period.start - timedelta(minutes=timeout))
         params = [since, end, *filter_params, start, end]
-        who = ""
-        if filter_clauses:
-            who = f"AND ds.user_id IN (SELECT DISTINCT user_id FROM events {between})"
-            params += in_period
         figures = f"""
             SELECT {unit}, {figure} AS {metric}
             FROM derived_sessions ds
-            WHERE ds.start_time >= ? AND ds.start_time <= ? {who}
+            WHERE ds.start_time >= ? AND ds.start_time <= ?
             GROUP BY {unit}
             ORDER BY 1
             """
@@ -748,7 +698,9 @@ def _trend_query(
     if metric in ("churned_users", "retention_rate"):
         # The people of a unit count for the one after it: did they come back then?
         after = db.first_day(unit, db.add_days(unit, str(A_UNIT_LATER[unit])))
-        in_order = f"PARTITION BY user_id ORDER BY {unit}"
+        in_order, clause = db.window(
+            "in_order", f"PARTITION BY user_id ORDER BY {unit}"
+        )
         came_back = (
             f"SUM(CASE WHEN next_visit = next_{unit} THEN next_in_period ELSE 0 END)"
         )
@@ -771,7 +723,7 @@ def _trend_query(
                     {after} AS next_{unit},
                     {db.lead(unit, 1, in_order)} AS next_visit,
                     {db.lead("in_period", 1, in_order)} AS next_in_period
-                FROM user_{unit}s
+                FROM user_{unit}s {clause}
             )
             SELECT next_{unit} AS {unit}, {figure} AS {metric}
             FROM user_returns
@@ -833,34 +785,53 @@ def _trend_query(
             """
         return query, params
 
-    # DAU / MAU goes day by day: each one looks at the 30 days that end with it.
-    days_ago = date_diff_days("w.d", "t.d", dialect)
+    # DAU / MAU goes day by day. Who comes one day is among the people of the last 30 days
+    # until they come again, which counts them anew, or until 30 days have passed.
+    next_day = db.lead("d", 1, "PARTITION BY user_id ORDER BY d")
     query = f"""
         WITH user_days AS (
             SELECT DISTINCT user_id, DATE(timestamp) AS d
             FROM events
-            {between}
+            {between} AND user_id IS NOT NULL
+        ),
+        stays AS (
+            SELECT d, {next_day} AS next_d, {db.add_days("d", "30")} AS month_later
+            FROM user_days
+        ),
+        changes AS (
+            SELECT d AS day, 1 AS came, 1 AS more FROM stays
+            UNION ALL
+            SELECT
+                CASE
+                    WHEN next_d > d AND next_d < month_later THEN next_d
+                    ELSE month_later
+                END,
+                0,
+                -1
+            FROM stays
+        ),
+        days AS (
+            SELECT day, SUM(came) AS dau, SUM(more) AS more_people
+            FROM changes
+            GROUP BY day
+        ),
+        months AS (
+            SELECT day, dau, SUM(more_people) OVER (ORDER BY day) AS mau
+            FROM days
         )
-        SELECT
-            t.d,
-            1.0 * COUNT(DISTINCT CASE WHEN t.d = w.d THEN w.user_id END)
-                / COUNT(DISTINCT w.user_id) AS dau_mau_ratio
-        FROM (
-            SELECT DISTINCT d FROM user_days
-            WHERE d >= ? AND d <= ?
-        ) t
-        JOIN user_days w ON 1 = 1 -- ClickHouse cannot join on an inequality
-        WHERE {days_ago} BETWEEN 0 AND 29
-        GROUP BY t.d
-        ORDER BY t.d
+        -- Before the period, only who came is known: their own month is not read.
+        SELECT day, CASE WHEN day >= ? THEN 1.0 * dau / mau END AS dau_mau_ratio
+        FROM months
+        WHERE dau > 0
+        ORDER BY day
         """
     since = db.moment(f"{first_day - timedelta(days=29)} 00:00:00")
-    return query, [since, end, *filter_params, str(first_day), str(last_day)]
+    return query, [since, end, *filter_params, str(first_day)]
 
 
 @router.get("/mission-control/trend")
 def get_mission_control_trend(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     metric: str = Query(..., description="Metric name"),
     granularity: str = Query("day", description="Aggregation granularity"),
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
@@ -883,9 +854,16 @@ def get_mission_control_trend(
             f"Supported: {', '.join(SUPPORTED_GRANULARITIES)}",
         )
 
-    cached = query_cache.get(
-        db.connection_id, "mc_trend", metric, granularity, start_date, end_date, filters
+    asked = (
+        "mc_trend",
+        metric,
+        granularity,
+        db.people,
+        start_date,
+        end_date,
+        filters,
     )
+    cached = query_cache.get(db.connection_id, *asked)
     if cached is not None:
         return cached
 
@@ -916,16 +894,22 @@ def get_mission_control_trend(
         if not events:
             sql = interpolate_sql(bounds, filter_params)
             return {"sql": sql, "metric": metric, "data": []}
-        first, last = (datetime.fromisoformat(str(day)) for day in days)
+        today = datetime.combine(date.today(), time())
+        first, last = (
+            day if day.date() <= LATEST else today
+            for day in map(datetime.fromisoformat, map(str, days))
+        )
         period = Period(first, last + timedelta(hours=23, minutes=59, seconds=59))
 
     query, params = _trend_query(
         db, metric, granularity, period, filter_clauses, filter_params
     )
     decimals = 2 if metric.startswith("avg_") else 4
+    rows = db.execute(query, params)
+    if metric == "dau_mau_ratio":
+        rows = _each_dau_mau(rows, period).items()
     figures = {
-        str(moment): round(float(figure or 0), decimals)
-        for moment, figure in db.execute(query, params)
+        str(moment): round(float(figure or 0), decimals) for moment, figure in rows
     }
     if metric not in BY_HOUR:
         # Every unit has a figure, even without anybody.
@@ -934,7 +918,9 @@ def get_mission_control_trend(
             days[str(_trunc_to_bucket(day, granularity))].append(str(day))
         if metric == "dau_mau_ratio":
             figures = {
-                unit: round(mean(figures.get(day, 0.0) for day in its_days), 4)
+                unit: round(
+                    mean([figures[d] for d in its_days if d in figures] or [0]), 4
+                )
                 for unit, its_days in days.items()
             }
         figures = {unit: figures.get(unit, 0.0) for unit in days}
@@ -944,14 +930,5 @@ def get_mission_control_trend(
         "metric": metric,
         "data": [{"date": unit, "value": value} for unit, value in figures.items()],
     }
-    query_cache.set(
-        db.connection_id,
-        trend_result,
-        "mc_trend",
-        metric,
-        granularity,
-        start_date,
-        end_date,
-        filters,
-    )
+    query_cache.set(db.connection_id, trend_result, *asked)
     return trend_result

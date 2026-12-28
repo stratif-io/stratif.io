@@ -1,18 +1,71 @@
 import * as React from "react";
 import { cn } from "../../lib/utils";
 
+/** Scrolls to a cell that is out of sight. The first column can stay over the others. */
+function reveal(box: HTMLElement, cell: Element) {
+  const edge = box.getBoundingClientRect();
+  const { left, right } = cell.getBoundingClientRect();
+  const first = box.querySelector("th, td")!;
+  const isKept =
+    first !== cell && getComputedStyle(first).position === "sticky";
+  const start = edge.left + (isKept ? first.getBoundingClientRect().width : 0);
+  if (right > edge.right) box.scrollLeft += right - edge.right;
+  else if (left < start) box.scrollLeft -= start - left;
+}
+
+/** Wider than its place, it scrolls, and fades at its edge as long as there is more to see. */
 const Table = React.forwardRef<
   HTMLTableElement,
   React.HTMLAttributes<HTMLTableElement>
->(({ className, ...props }, ref) => (
-  <div className="relative w-full overflow-auto">
-    <table
-      ref={ref}
-      className={cn("w-full caption-bottom text-sm", className)}
-      {...props}
-    />
-  </div>
-));
+>(({ className, ...props }, ref) => {
+  const box = React.useRef<HTMLDivElement>(null);
+  /** How wide the scroll bar beside the fading edge is. Nothing when all of it is there. */
+  const [bar, setBar] = React.useState<number>();
+
+  const look = React.useCallback(() => {
+    const { scrollLeft, scrollWidth, clientWidth, offsetWidth } = box.current!;
+    const hasMore = scrollWidth - clientWidth - scrollLeft > 1;
+    setBar(hasMore ? Math.max(0, offsetWidth - clientWidth) : undefined);
+  }, []);
+
+  React.useLayoutEffect(() => {
+    look();
+    const observer = new ResizeObserver(look);
+    observer.observe(box.current!);
+    observer.observe(box.current!.firstElementChild!);
+    return () => observer.disconnect();
+  }, [look]);
+
+  const hasMore = bar !== undefined;
+  return (
+    <div
+      ref={box}
+      data-more={hasMore || undefined}
+      className="relative w-full overflow-auto"
+      style={
+        hasMore
+          ? {
+              maskImage: `linear-gradient(to left, #000 ${bar}px, transparent ${bar}px, #000 ${bar + 64}px)`,
+            }
+          : undefined
+      }
+      onScroll={look}
+      onFocus={({ target, currentTarget }) => {
+        // The head of a table stays in place: browsers do not scroll to what is in it.
+        // Only for the keyboard: a click would not end on the button where it started.
+        const cell = target.closest("th, td");
+        if (cell && target.matches(":focus-visible"))
+          reveal(currentTarget, cell);
+      }}
+    >
+      <table
+        ref={ref}
+        className={cn("w-full caption-bottom text-sm", className)}
+        {...props}
+      />
+    </div>
+  );
+});
 Table.displayName = "Table";
 
 const TableHeader = React.forwardRef<

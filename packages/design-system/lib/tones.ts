@@ -68,6 +68,22 @@ const COLOURS = new Map<string, string>(
 /** The colour of a value that has a logo. A flag gives none: most are blue or red. */
 export const colourOf = (icon = ""): string | undefined => COLOURS.get(icon);
 
+/** How much is left of a colour each time it comes back, and at the very least. */
+const [EACH, LAST] = [0.6, 0.3];
+
+/**
+ * The colours of some values side by side, where nothing else tells them apart: two phones of the
+ * same brand, two values without a colour. One that comes back is lighter each time.
+ */
+export const distinct = (fills: string[]): string[] =>
+  fills.map((fill, i) => {
+    const before = fills.slice(0, i).filter((one) => one === fill).length;
+    if (!before) return fill;
+    const again = fills.filter((one) => one === fill).length - 1;
+    const share = Math.max(EACH, LAST ** (1 / again)) ** before;
+    return `color-mix(in oklab, ${fill} ${Math.round(100 * share)}%, hsl(var(--background)))`;
+  });
+
 /** The colour of a share between 0 and 1: the higher, the further from the ground. */
 export function heat(share: number): Paint {
   const at = Math.min(1, Math.max(0, share)) * STEPS;

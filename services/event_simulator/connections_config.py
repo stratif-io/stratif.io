@@ -67,6 +67,11 @@ def get_postgresql_credentials(cfg: dict) -> dict:
     return _get_credentials(cfg, "postgresql")
 
 
+def get_mysql_credentials(cfg: dict) -> dict:
+    """Return credentials dict for the MySQL backend, which MariaDB uses too."""
+    return _get_credentials(cfg, "mysql")
+
+
 def get_clickhouse_credentials(cfg: dict) -> dict:
     """Return credentials dict for the ClickHouse backend."""
     return _get_credentials(cfg, "clickhouse")

@@ -2,9 +2,10 @@
 
 import re
 from collections.abc import Iterable, Iterator, Mapping
+from copy import copy
 from datetime import date
 
-from services.analytics.analyses.units import LONGEST, next_unit, start_of
+from services.analytics.analyses.units import LONGEST, day_of, next_unit, start_of
 from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.services.validators import parse_date
 
@@ -29,11 +30,26 @@ class Asked:
         unit: str = "day",
     ):
         self.db = db
+        # What is written after FROM.
+        self.events = "events"
         self.words = words
         self.unit = unit
         self._period = parse_date(start_date), parse_date(end_date)
         self._filters = filters or {}
         self._values: list = []
+
+    def about(
+        self,
+        words: Mapping[str, str | None],
+        unit: str,
+        filters: Mapping[str, str | None],
+        events: str,
+    ) -> "Asked":
+        """Another question, inside the same query: same period, and more conditions."""
+        other = copy(self)  # it keeps the values of both
+        other.words, other.unit, other.events = words, unit, events
+        other._filters = {**self._filters, **filters}
+        return other
 
     def value(self, value: object) -> str:
         """A value of the query. It goes to the warehouse on its own, never as SQL."""
@@ -43,7 +59,22 @@ class Asked:
     @property
     def in_period(self) -> str:
         """SQL condition: the event is in the period."""
-        return self._all(*self.db.between(*self._period))
+        return self.between(*self._period)
+
+    def between(
+        self, start: str | None, end: str | None, column: str = "timestamp"
+    ) -> str:
+        """SQL condition: the event is in these days, both included."""
+        return self._all(*self.db.between(start, end, column))
+
+    @property
+    def until_now(self) -> str:
+        """SQL condition: without an end, the period goes until today.
+
+        A later date is no moment: many programs write 9999-12-31 for "never".
+        """
+        _, end = self._period
+        return ALWAYS if end else self.between(None, str(date.today()))
 
     @property
     def fits(self) -> str:
@@ -57,7 +88,10 @@ class Asked:
 
     def property_of(self, word: str) -> str:
         """SQL text of the property of this word, or NULL when the event has none."""
-        name = self.words[word] or ""
+        return self.text_of(self.words[word] or "")
+
+    def text_of(self, name: str) -> str:
+        """SQL text of a property, or NULL when the event has none."""
         if name == EVENT_NAME:
             return EVENT_NAME
         return f"NULLIF({self.db.as_text(self.db.get_property_expr(name))}, '')"
@@ -91,6 +125,16 @@ class Asked:
         while day and last and day <= last:
             yield day
             day = next_unit(self.unit, day)
+
+    def known_days(self) -> tuple[date, date] | None:
+        """The days of the first event and of the last one, whatever the period."""
+        query, values = self.query(f"""
+            SELECT COUNT(*), MIN(timestamp), MAX(timestamp)
+            FROM events
+            WHERE {self.fits}
+        """)
+        [(events, oldest, newest)] = self.db.execute(query, values)
+        return (day_of(oldest), day_of(newest)) if events else None
 
     def _ends(self) -> tuple[date | None, date | None]:
         """The first days of the first and of the last unit of the period."""

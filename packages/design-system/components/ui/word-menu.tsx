@@ -6,6 +6,8 @@ import {
   type ReactNode,
 } from "react";
 import { Check, X } from "lucide-react";
+import { count } from "../../lib/format";
+import { finder } from "../../lib/search";
 import { cn } from "../../lib/utils";
 import {
   Command,
@@ -30,6 +32,14 @@ export interface WordOption {
   icon?: IconName;
   /** Options that go together share a heading. */
   group?: string;
+}
+
+/** Something else to do, at the bottom of a menu: "Remove this step". */
+export interface WordAction {
+  label: string;
+  /** For what is true or not: "People can skip it". */
+  isOn?: boolean;
+  onSelect: () => void;
 }
 
 interface WordPopoverProps {
@@ -99,8 +109,7 @@ export interface WordMenuProps {
   open?: boolean;
   /** Somebody else does the search, and changes the options. */
   onSearch?: (query: string) => void;
-  /** Something else to do, at the bottom: "Remove this step". */
-  last?: { label: string; onSelect: () => void };
+  last?: WordAction[];
 }
 
 const MANY = 8; // from here on, searching is faster than reading
@@ -130,7 +139,7 @@ export function WordOptions({
   loading = false,
   open = false,
   onSearch,
-  last,
+  last = [],
   close,
 }: WordOptionsProps) {
   const isOn = (value: string) =>
@@ -147,10 +156,11 @@ export function WordOptions({
     [searchable], // the field comes with the options
   );
   const written = query.trim();
-  const wanted = onSearch ? "" : written.toLowerCase();
-  const found = options
-    .filter((option) => option.label.toLowerCase().includes(wanted))
-    .slice(0, SHOWN);
+  const isWanted = finder(onSearch ? "" : written);
+  const wanted = options.filter(({ label }) => isWanted(label));
+  const all = wanted.filter(({ value }) => !value).length; // "all countries" is not one of them
+  const found = wanted.slice(0, all + SHOWN);
+  const many = wanted.length - all;
   if (open && written && !options.some((option) => option.value === written))
     found.push({ value: written, label: written, note: "as written" });
   const groups = [...new Set(found.map((option) => option.group ?? ""))];
@@ -242,21 +252,41 @@ export function WordOptions({
           </CommandGroup>
         ))}
       </CommandList>
-      {last && (
-        <button
-          type="button"
-          onClick={() => {
-            last.onSelect();
-            close();
-          }}
-          className="mx-1.5 mb-1.5 flex min-h-[34px] items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-desk:min-h-11"
-        >
-          <X className="size-4" aria-hidden="true" />
-          {last.label}
-        </button>
+      {many > SHOWN && (
+        <p className="px-4 pb-2.5 pt-1.5 text-[12.5px] text-faint">
+          {`The first ${SHOWN} of ${open ? "more than " : ""}${count(many)}`}
+        </p>
+      )}
+      {last.length > 0 && (
+        <div className="mx-1.5 mb-1.5 grid" onKeyDown={keepPress}>
+          {last.map(({ label, isOn, onSelect }) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={isOn}
+              onClick={() => {
+                onSelect();
+                close();
+              }}
+              className="flex min-h-[34px] items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-desk:min-h-11"
+            >
+              {isOn === undefined ? (
+                <X className="size-4" aria-hidden="true" />
+              ) : (
+                <Tick on={isOn} />
+              )}
+              {label}
+            </button>
+          ))}
+        </div>
       )}
     </Command>
   );
+}
+
+/** The list takes the option that is lit with these keys. Here, they press the button. */
+function keepPress(event: KeyboardEvent) {
+  if (event.key === "Enter" || event.key === " ") event.stopPropagation();
 }
 
 /** Adds the value to the others, where a click on its line would replace them. */
@@ -279,16 +309,22 @@ function Box({
       }}
       className="-my-2 -ml-2.5 grid shrink-0 cursor-pointer place-items-center py-2 pl-2.5"
     >
-      <span
-        className={cn(
-          "grid size-4 place-items-center rounded-[4px] border-[1.5px] transition-colors",
-          on
-            ? "border-foreground bg-foreground text-background"
-            : "border-mark hover:border-foreground",
-        )}
-      >
-        {on && <Check className="size-3" strokeWidth={3} aria-hidden="true" />}
-      </span>
+      <Tick on={on} />
+    </span>
+  );
+}
+
+function Tick({ on }: { on: boolean }) {
+  return (
+    <span
+      className={cn(
+        "grid size-4 place-items-center rounded-[4px] border-[1.5px] transition-colors",
+        on
+          ? "border-foreground bg-foreground text-background"
+          : "border-mark hover:border-foreground",
+      )}
+    >
+      {on && <Check className="size-3" strokeWidth={3} aria-hidden="true" />}
     </span>
   );
 }

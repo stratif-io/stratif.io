@@ -38,6 +38,6 @@ def test_what_they_did_after_the_period_does_not_count(analyse):
 def test_people_can_be_told_apart_by_the_first_thing_they_did(analyse):
     """Every database has this one, even when its events have no property."""
     answer = analyse("sources", by="event_name", event="buy")
-    assert answer["title"] == "100% of new people start with “visit”"
+    assert answer["title"] == "5 new people started with “visit”"
     assert answer["columns"][0]["name"] == "event"
     assert answer["rows"] == [["visit", 5, 2, 0.4]]

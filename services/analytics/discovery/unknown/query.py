@@ -28,6 +28,18 @@ class Query:
                 actions, lambda one: (one.table, one.when, one.others_than)
             )
         ]
+        # Several tables give one type to each column. Alone, a table keeps its own.
+        self._is_alone = len(self._branches) == 1
+        paths = [people.paths.get(one.table, []) for one in actions]
+        keys = {path[-1].key if path else people.column for path in paths}
+        # The column of the people that every row leads to, and whether the rows can hold
+        # it as it is. As texts, some databases compare each row with everybody.
+        self._key = keys.pop() if len(keys) == 1 else people.column
+        self._ways = {one.table: self._way(one.table) for one in actions}
+        self._is_held = self._person is not None and all(
+            here.sql_type_of(column) == self._person.sql_type_of(self._key)
+            for here, column, _ in self._ways.values()
+        )
         # The same for what they do. A column that two of these have is one column.
         self._of_action: dict[str, str] = {}
         self.properties = list(self._properties(actions))
@@ -82,10 +94,11 @@ class Query:
         return self._base.tables.select(columns, *clauses)
 
     def _about(self, person: Table) -> tuple[dict[str, str], list[str]]:
-        """What is known of the people, and the joins that read it."""
+        """Who the people are, what is known of them, and the joins that read it."""
         text, quoted = self._base.write.cast_to_text, self._base.tables.quoted
-        key = text(person[self._people.column])
-        columns, joins = {}, [f"JOIN {person} ON {key} = {self._read('person')}"]
+        columns = {"user_id": text(person[self._people.column])}
+        key = person[self._key] if self._is_held else text(person[self._key])
+        joins = [f"JOIN {person} ON {key} = {self._read('person')}"]
         for number, (name, paths) in enumerate(self._sheets.items(), start=1):
             if name == self._people.table:
                 columns |= {path: person[column] for column, path in paths.items()}
@@ -107,7 +120,7 @@ class Query:
                 # Otherwise ClickHouse says 0 of the people who have no row.
                 known = f"CASE WHEN {value} IS NOT NULL THEN {value} END"
             else:
-                known = f"NULLIF({text(value)}, '')"
+                known = f"NULLIF({table.text(column)}, '')"
             columns[path] = f"MAX({known})"
         return self._base.tables.select(columns, f"FROM {table}", "GROUP BY 1")
 
@@ -116,32 +129,41 @@ class Query:
 
     def _branch(self, actions: list[Action]) -> str:
         """The rows of one date of one table."""
-        first = actions[0]
-        table = self._base.table(first.table)
-        person, joins = self._way(first.table, table)
+        first, write = actions[0], self._base.write
+        table, text = self._base.table(first.table), write.cast_to_text
+        here, column, joins = self._ways[first.table]
         label, conditions = self._label(table, actions)
         conditions.append(self._base.happened(first.table, first.when))
         if not self._person:
             conditions.append(f"{table[self._people.column]} IS NOT NULL")
         columns = {
-            "person": person,
+            "person": here[column] if self._is_held else text(here[column]),
             "timestamp": self._base.dates(first.table)[first.when],
             "event_name": label,
         }
         for column, path in self._of_action.items():
-            # Several tables give one type to each column. Alone, a table keeps its own.
             is_said = first.table not in self._sheets and column in table
-            value = table[column] if is_said else "NULL"
-            is_alone = len(self._branches) == 1
-            columns[path] = value if is_alone else self._base.write.cast_to_text(value)
+            value = table[column] if is_said else None
+            if not self._is_alone and self._is_nested(column):
+                value = write.nested(value if table.is_nested(column) else None)
+            elif not self._is_alone:
+                value = text(value or "NULL")
+            columns[path] = value or "NULL"
         where = f"WHERE {' AND '.join(conditions)}"
         return self._base.tables.select(columns, f"FROM {table}", *joins, where)
+
+    def _is_nested(self, column: str) -> bool:
+        """In one of the tables at least."""
+        tables = (self._base.table(first.table) for first, *_ in self._branches)
+        return any(table.is_nested(column) for table in tables)
 
     def _label(self, table: Table, actions: list[Action]) -> tuple[str, list[str]]:
         """What the rows are called, and which ones have a name."""
         first, write = actions[0], self._base.write
         if first.named_by:
-            return self._name(first.table, first.named_by), []
+            name = self._name(first.table, first.named_by)
+            # In a union, a name can have other letters than the next one.
+            return name if self._is_alone else write.cast_to_text(name), []
         if not first.kind:
             return write.text(first.label), []
         value = write.cast_to_text(table[first.kind])
@@ -161,17 +183,17 @@ class Query:
         text, noun = self._base.write.cast_to_text(name), self._base.nouns[table]
         return f"COALESCE({text}, {self._base.write.text(noun)})"
 
-    def _way(self, name: str, here: Table) -> tuple[str, list[str]]:
-        """From a row to its person: the column to read, and the joins to reach it."""
-        text, joins = self._base.write.cast_to_text, []
+    def _way(self, name: str) -> tuple[Table, str, list[str]]:
+        """From a row to its person: the column that says who, and the joins to read it."""
+        here, joins = self._base.table(name), []
         for step, link in enumerate(self._people.paths.get(name, []), start=2):
-            if (link.table, link.key) == (self._people.table, self._people.column):
-                return text(here[link.column]), joins
+            if (link.table, link.key) == (self._people.table, self._key):
+                return here, link.column, joins
             there = self._base.table(link.table, f"t{step}")
             same = self._base.links.same(here, link.column, there, link.key)
             joins.append(f"JOIN {there} ON {same}")
             here = there
-        return text(here[self._people.column]), joins
+        return here, self._key, joins
 
 
 def _sheets(base: Base, people: People) -> Iterator[str]:

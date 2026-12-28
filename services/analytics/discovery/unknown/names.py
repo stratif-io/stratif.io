@@ -32,10 +32,12 @@ _IDENTITIES = {"anonymous", "distinct", "device", "cookie"}
 KINDS = {"type", "kind", "way", "direction", "sens"}
 _ROLES = {"role", "type", "kind", "group", "category", "genre"}
 
+_CREATION = re.compile(r"creat|^(datec|(add|insert|join|register)(ed)?|registered)$")
+# The last ones are those of a loader: Airbyte, Fivetran, Stitch and dlt.
 _NOT_A_DATE_OF_ACTION = re.compile(
     r"(^|_)(updat|modif|last|expir|birth|born|naissance|derni|deadline|echeance|schedul"
-    r"|planned|prevu|(end|ends|start|starts|begin|debut|fin|until|due|next|valid|dob|maj)"
-    r"(_|$))"
+    r"|planned|prevu|(end|ends|start|starts|begin|debut|fin|until|due|next|valid|dob|maj"
+    r"|upd|tms)(_|$)|airbyte|fivetran|sdc|dlt)"
 )
 _DATE = re.compile(r"date|time|creat|(^|_)(at|on|ts|day|jour|le)(_|$)")
 _AFTERTHOUGHT = re.compile(r"(^|_)(delet|archiv|read|seen|synced|suppr|lue?(_|$))")
@@ -49,6 +51,8 @@ _PERSONAL = re.compile(
     r"|mail|phone|mobile|address|street|birth|passw|secret|token|hash"
     r"|(^|_)(ip|iban|nom|prenom|adresse)(_|$)"
 )
+# Several people share it in a product for companies: it is then the name of theirs.
+_CLIENT = re.compile(r"^(customer|client|account)_?name$|^nom_(client|compte)$")
 _NOT_COUNTED = re.compile(
     r"(^|[^a-z])(test|staff|admin|internal|employee|bot|robot|demo|fake|qa|interne)"
     r"s?([^a-z]|$)",
@@ -86,6 +90,9 @@ def nouns(tables: Iterable[str]) -> dict[str, str]:
 def _noun(said: list[str], skipped: set[str]) -> str:
     while len(said) > 1 and said[0] in skipped:
         said = said[1:]
+    # Some programs write "customer_entity" for a customer.
+    if len(said) > 1 and said[-1] == "entity":
+        said = said[:-1]
     return " ".join([*said[:-1], singular(said[-1])])
 
 
@@ -102,7 +109,7 @@ def verb(column: str) -> str:
     """``shipped_at`` says "shipped", and ``date`` nothing."""
     empty = {"at", "on", "le", "date", "day", "jour", "time", "timestamp", "ts"}
     said = " ".join(word for word in words(column) if word not in empty)
-    return re.sub(r"^time(?=.)|(?<=ed)at$", "", said)
+    return re.sub(r"\badd$", "added", re.sub(r"^time(?=.)|(?<=ed)at$", "", said))
 
 
 def action(noun: str, column: str) -> str:
@@ -110,6 +117,11 @@ def action(noun: str, column: str) -> str:
     how = verb(column)
     repeats = any(word[:4] == how[:4] for word in noun.split())
     return f"{noun} {how}" if how and not repeats else noun
+
+
+def is_creation(column: str) -> bool:
+    """Whether a date is the one of the row itself, and not of what came next."""
+    return bool(_CREATION.search(verb(column)))
 
 
 def is_date_of_action(column: str) -> bool:
@@ -132,9 +144,19 @@ def is_personal(column: str) -> bool:
     return bool(_PERSONAL.search("_".join(words(column))))
 
 
+def is_client_name(column: str) -> bool:
+    return bool(_CLIENT.search("_".join(words(column))))
+
+
 def is_not_counted(text: str) -> bool:
     """Whether a role or a yes/no column says "not a customer"."""
     return bool(_NOT_COUNTED.search(text))
+
+
+def is_own(column: str) -> bool:
+    """Whether a column only tells the rows of its table apart: a loader adds one to
+    every table, such as ``_airbyte_raw_id``."""
+    return column.startswith("_") or column in ("uuid", "guid") or is_key(column)
 
 
 def is_sent(noun: str) -> bool:
@@ -162,6 +184,11 @@ def names_the_action(noun: str, column: str) -> bool:
     if re.fullmatch(r"(event|action|activity)(name|type)?", said):
         return True
     return noun.split()[-1] in _LOGS and said in {"name", "type", "kind"}
+
+
+def is_key(column: str) -> bool:
+    """Whether a column tells the rows of a table apart, in any table."""
+    return column in ("id", "rowid", "entity_id")
 
 
 def pointed_at(column: str) -> str:

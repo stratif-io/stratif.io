@@ -66,7 +66,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--only",
         type=str,
         default=None,
-        help="Seed only this backend (e.g. duckdb, sqlite, postgresql, clickhouse, snowflake, databricks)",
+        help="Seed only this backend (e.g. duckdb, sqlite, postgresql, mysql, clickhouse, snowflake, databricks)",
     )
 
     # Axis overrides — one flag per axis name. Only the values provided are applied.

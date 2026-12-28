@@ -42,6 +42,12 @@ describe('the queries of the session', () => {
     expect(screen.getByText('1 running, 3 waiting, 1 failed.')).toBeVisible()
   })
 
+  it('may have been stopped, which is not a failure', () => {
+    open([query('a', { status: 'stopped' }), query('b')])
+    expect(screen.getByText('1 stopped.')).toBeVisible()
+    expect(lines()[0]).toBe('Trendsabout astopped after 412 ms10:00:00')
+  })
+
   it('have a line each: what for, how long and when', () => {
     open([
       query('b', {

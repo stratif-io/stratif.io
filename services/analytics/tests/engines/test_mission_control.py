@@ -33,7 +33,7 @@ EVERYBODY = {
     "retention_rate": 1,
     "wau": 10,
     "avg_active_days": 1,
-    "dau_mau_ratio": 1,
+    "dau_mau_ratio": round(1 / 7, 4),  # everybody, on one day of seven
 }
 UNTIL_10_10 = {
     **EVERYBODY,
@@ -61,7 +61,7 @@ UNTIL_10_10 = {
                 "new_users": 10,
                 "avg_active_days": 72,
                 "power_users": 10,
-                "dau_mau_ratio": 1,
+                "dau_mau_ratio": round(72 / 731, 4),
             },
             NOBODY,
         ),
@@ -72,23 +72,18 @@ UNTIL_10_10 = {
         (
             "2024-12-10",
             "2024-12-15T09:00:00",
-            {**NOBODY, "churned_users": 10, "dau_mau_ratio": 1},
-            EVERYBODY,
+            {**NOBODY, "churned_users": 10},
+            {**EVERYBODY, "dau_mau_ratio": round(1 / 6, 4)},
         ),
         # The same, one day longer: at 9:00 on the 8th, nobody had come either.
-        (
-            "2024-12-09",
-            "2024-12-15T09:00:00",
-            {**NOBODY, "dau_mau_ratio": 1},
-            {**NOBODY, "dau_mau_ratio": 1},
-        ),
+        ("2024-12-09", "2024-12-15T09:00:00", NOBODY, NOBODY),
         # The very first day.
         ("2022-12-26", "2023-01-01T09:00:00", NOBODY, NOBODY),
         # Before that hour of the very first day, there was nobody to come back.
         (
             "2023-01-02",
             "2023-01-09T09:00:00",
-            {**EVERYBODY, "retention_rate": 0},
+            {**EVERYBODY, "retention_rate": 0, "dau_mau_ratio": round(1 / 8, 4)},
             NOBODY,
         ),
         # The first visit started before the period: it is not counted, nobody is new.
@@ -102,6 +97,7 @@ UNTIL_10_10 = {
                 "avg_events_per_session": 1.9,
                 "retention_rate": 0,
                 "avg_active_days": 1.9,
+                "dau_mau_ratio": round(2 / 8, 4),
             },
             NOBODY,
         ),
@@ -118,24 +114,7 @@ def test_the_period_before_stops_at_the_same_time(ask, start, end, current, prev
     assert {name: answer["previous"] for name, answer in answers.items()} == previous
 
 
-@pytest.mark.parametrize(
-    ("metric", "start", "end", "breakdown"),
-    [
-        (
-            "retention_rate",
-            "2024-12-09",
-            "2024-12-15T09:00:00",
-            {"retained_count": 0, "prev_unique_users": 0},
-        ),
-        (
-            "dau_mau_ratio",
-            "2023-01-01",
-            "2023-01-01T09:00:00",
-            {"avg_dau": 0, "mau_30d": 0},
-        ),
-    ],
-)
-def test_the_breakdown_stops_at_the_same_time(ask, metric, start, end, breakdown):
-    period = {"start_date": start, "end_date": end}
-    answer = ask("mission-control/metric", metric=metric, **period)
-    assert answer["breakdown"] == breakdown
+def test_the_breakdown_stops_at_the_same_time(ask):
+    period = {"start_date": "2024-12-09", "end_date": "2024-12-15T09:00:00"}
+    answer = ask("mission-control/metric", metric="retention_rate", **period)
+    assert answer["breakdown"] == {"retained_count": 0, "prev_unique_users": 0}

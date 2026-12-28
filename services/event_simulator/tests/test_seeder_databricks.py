@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
-import json
+import contextlib
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
+import pyarrow
+import pyarrow.parquet
 import pytest
 
+from services.analytics.backends import get_backend
+from services.analytics.tests.engines import databricks_stub
 from services.event_simulator.seeder import SeedConfig
 from services.event_simulator.seeder_databricks import DatabricksSeeder
 
@@ -65,64 +70,6 @@ def test_create_events_table_uses_struct_and_map_columns(seeder, mock_connect):
     assert "context" in ddl
 
 
-def test_insert_events_uses_batch_insert(seeder, mock_connect):
-    mock_sql, mock_conn, mock_cursor = mock_connect
-    seeder._conn = mock_conn
-
-    props = {"amount": 10, "page_url": "/checkout"}
-    traits = {
-        "first_name": "Alice",
-        "last_name": "Smith",
-        "phone": "555-0100",
-        "email": "a@b.com",
-        "date_of_birth": "1990-01-01",
-    }
-    context = {
-        "country": "US",
-        "city": "NYC",
-        "timezone": "EST",
-        "device_type": "desktop",
-        "browser": "Chrome",
-        "os": "macOS",
-        "screen_resolution": "1920x1080",
-        "referrer": "google.com",
-    }
-    events = [
-        (
-            "user1",
-            "Purchase",
-            "2024-01-01T00:00:00",
-            props,
-            "server.us.1",
-            traits,
-            context,
-        ),
-        ("user2", "Search", "2024-01-01T01:00:00", {}, "server.eu.1", traits, context),
-    ]
-    seeder._insert_events(events)
-
-    # Single execute call with multi-row VALUES — not executemany
-    mock_cursor.execute.assert_called_once()
-    mock_cursor.executemany.assert_not_called()
-    sql_arg, params_arg = mock_cursor.execute.call_args[0]
-    assert "INSERT INTO stratifio_events" in sql_arg
-    assert "from_json" in sql_arg
-    assert "named_struct" in sql_arg
-    # 2 rows × 18 params (3 scalars + 1 json props + 1 server + 5 traits fields + 8 context fields)
-    assert len(params_arg) == 36
-
-    # properties passed as JSON string
-    row1_props_json = params_arg[3]
-    assert isinstance(row1_props_json, str)
-    assert json.loads(row1_props_json)["amount"] == "10"
-
-    # traits fields flattened — first_name is index 5
-    assert params_arg[5] == "Alice"
-
-    # context fields start at index 10 — country is first
-    assert params_arg[10] == "US"
-
-
 def test_insert_events_no_op_on_empty(seeder, mock_connect):
     mock_sql, mock_conn, mock_cursor = mock_connect
     seeder._conn = mock_conn
@@ -167,48 +114,6 @@ def test_seed_skips_schema_when_overwrite_false(mock_connect):
     assert not any("CREATE TABLE" in sql for sql in calls)
 
 
-def test_insert_events_splits_large_batches_to_respect_param_limit(
-    seeder, mock_connect
-):
-    """A batch exceeding _MAX_ROWS_PER_INSERT must be split into multiple INSERT calls."""
-    mock_sql, mock_conn, mock_cursor = mock_connect
-    seeder._conn = mock_conn
-
-    row = (
-        "u",
-        "E",
-        "2024-01-01T00:00:00",
-        {},
-        "srv",
-        {},
-        {},
-    )
-    # Use exactly _MAX_ROWS_PER_INSERT + 1 rows to force a split into 2 calls
-    n = seeder._MAX_ROWS_PER_INSERT + 1
-    seeder._insert_events([row] * n)
-
-    assert mock_cursor.execute.call_count == 2
-    first_call_params = mock_cursor.execute.call_args_list[0][0][1]
-    second_call_params = mock_cursor.execute.call_args_list[1][0][1]
-    assert (
-        len(first_call_params) == seeder._MAX_ROWS_PER_INSERT * seeder._PARAMS_PER_ROW
-    )
-    assert len(second_call_params) == 1 * seeder._PARAMS_PER_ROW
-
-
-def test_insert_events_never_exceeds_databricks_param_limit(seeder, mock_connect):
-    """No single INSERT call may exceed _MAX_PARAMS parameters."""
-    mock_sql, mock_conn, mock_cursor = mock_connect
-    seeder._conn = mock_conn
-
-    row = ("u", "E", "2024-01-01T00:00:00", {}, "srv", {}, {})
-    seeder._insert_events([row] * 5000)
-
-    for call in mock_cursor.execute.call_args_list:
-        params = call[0][1]
-        assert len(params) <= seeder._MAX_PARAMS
-
-
 CREDS_WITH_VOLUME = {
     **CREDS,
     "catalog": "workspace",
@@ -232,10 +137,11 @@ def seeder_with_volume():
         return DatabricksSeeder(config=SeedConfig(seed_users=2, seed_days=1))
 
 
+# As the simulator makes them.
 _FAKE_EVENT = (
     "user-1",
     "PageView",
-    "2024-01-01T00:00:00",
+    datetime(2024, 1, 1, 10, 0, 0, 829730, UTC),
     {"page": "/"},
     "srv",
     {
@@ -292,31 +198,6 @@ def test_bulk_load_volume_path_uses_catalog_schema_volume(
     mock_sql, mock_conn, mock_cursor = mock_connect
     seeder_with_volume._conn = mock_conn
 
-    event = (
-        "u1",
-        "PageView",
-        "2024-01-01T00:00:00",
-        {"page": "/home"},
-        "srv",
-        {
-            "first_name": "A",
-            "last_name": "B",
-            "phone": "",
-            "email": "a@b.com",
-            "date_of_birth": "",
-        },
-        {
-            "country": "US",
-            "city": "NY",
-            "timezone": "EST",
-            "device_type": "desktop",
-            "browser": "Chrome",
-            "os": "macOS",
-            "screen_resolution": "1920x1080",
-            "referrer": "",
-        },
-    )
-
     tmp_obj = MagicMock()
     tmp_obj.name = "/tmp/seed_events.parquet"
     with (
@@ -328,7 +209,7 @@ def test_bulk_load_volume_path_uses_catalog_schema_volume(
     ):
         mock_tmp.return_value.__enter__ = MagicMock(return_value=tmp_obj)
         mock_tmp.return_value.__exit__ = MagicMock(return_value=False)
-        seeder_with_volume._bulk_load_parquet([event])
+        seeder_with_volume._bulk_load_parquet([_FAKE_EVENT])
 
     all_sql = " ".join(c[0][0] for c in mock_cursor.execute.call_args_list)
     assert "/Volumes/workspace/default/seeds/" in all_sql
@@ -336,6 +217,81 @@ def test_bulk_load_volume_path_uses_catalog_schema_volume(
     assert "COPY INTO" in all_sql
     assert "FILEFORMAT = PARQUET" in all_sql
     assert "REMOVE" in all_sql
+
+
+def test_the_fast_way_takes_the_dates_of_the_simulator(
+    seeder_with_volume, mock_connect, tmp_path
+):
+    """Moments in UTC, to the microsecond: Databricks refuses the nanoseconds."""
+    seeder_with_volume._conn = mock_connect[1]
+    file = tmp_path / "events.parquet"
+    with (
+        patch("services.event_simulator.seeder_databricks.Path"),
+        patch(
+            "services.event_simulator.seeder_databricks.tempfile.NamedTemporaryFile"
+        ) as temporary,
+    ):
+        temporary.return_value.__enter__.return_value.name = str(file)
+        seeder_with_volume._bulk_load_parquet([_FAKE_EVENT])
+    [moment] = pyarrow.parquet.read_table(file).column("timestamp")
+    assert moment.type == pyarrow.timestamp("us", "UTC")
+    assert moment.as_py() == _FAKE_EVENT[2]
+
+
+@pytest.fixture
+def workspace():
+    """The imitation of the tests of the engines. It refuses more than 255 parameters."""
+    imitation = databricks_stub.Workspace()
+    creds = {
+        **imitation.credentials,
+        "catalog": "workspace",
+        "schema": "sales",
+        "table_name": "stratifio_events",
+    }
+    module = "services.event_simulator.seeder_databricks"
+    with (
+        imitation.open(),
+        patch(f"{module}.get_databricks_credentials", return_value=creds),
+        patch(f"{module}.load_connections_yaml", return_value={}),
+    ):
+        imitation.create_schema("workspace.sales")
+        yield creds
+
+
+def read(creds: dict, sql: str) -> list[tuple]:
+    """As the app does it."""
+    backend = get_backend("databricks")
+    with contextlib.closing(backend.open(backend.parse_credentials(creds))) as conn:
+        return backend.execute(conn, sql, None)
+
+
+def test_the_app_finds_every_event(workspace):
+    stats = DatabricksSeeder(SeedConfig(seed_users=100, seed_days=30)).seed()
+    assert stats["total_events"] > 1000
+    counted = "SELECT COUNT(*), COUNT(DISTINCT user_id) FROM stratifio_events"
+    assert read(workspace, counted) == [(stats["total_events"], stats["total_users"])]
+
+
+def test_an_event_is_read_as_it_was_made(workspace):
+    """To the millisecond, in UTC, which a session of the app does not repeat."""
+    seeder = DatabricksSeeder(SeedConfig(seed_users=1, seed_days=1))
+    with patch.object(seeder, "events_via_engine", return_value=iter([[_FAKE_EVENT]])):
+        seeder.seed()
+    [found] = read(
+        workspace,
+        "SELECT user_id, event_name, timestamp, properties['page'], server, "
+        "traits.email, context.country FROM stratifio_events",
+    )
+    user, name, moment, properties, server, traits, context = _FAKE_EVENT
+    assert found == (
+        user,
+        name,
+        moment.replace(microsecond=829000, tzinfo=None),
+        properties["page"],
+        server,
+        traits["email"],
+        context["country"],
+    )
 
 
 def test_seed_returns_stats(seeder, mock_connect):

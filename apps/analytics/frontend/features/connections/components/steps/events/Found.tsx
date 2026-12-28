@@ -4,16 +4,31 @@ import { TYPOGRAPHY } from '@/lib/constants'
 import { listed } from '@/lib/words'
 import type { Discovery } from '@/types'
 import type { SchemaForm } from '../../../hooks/useSchemaForm'
+import { withFound, type SchemaFormState } from '../../../utils/schema'
 
 interface FoundProps {
+  /** The setup that this one would replace. */
+  form: SchemaFormState
   found: Discovery
   /** Another answer is on its way. */
   isOld: boolean
 }
 
 /** What a setup gives, to check it before it is used. */
-export function Found({ found: { preview, settings, notes }, isOld }: FoundProps) {
+export function Found({ form, found: { preview, settings, notes }, isOld }: FoundProps) {
   const more = preview.kinds - preview.actions.length
+  const [before, names] = [form, withFound(form, settings)].map(({ customProps }) =>
+    customProps.map(({ name }) => name)
+  )
+  const lost = before.filter((name) => !names.includes(name))
+  const known = [
+    ...(lost.length
+      ? [
+          `You will lose ${listed(lost)}: this setup does not have ${lost.length > 1 ? 'them' : 'it'}.`,
+        ]
+      : []),
+    ...notes,
+  ]
   return (
     <div
       aria-busy={isOld}
@@ -29,13 +44,12 @@ export function Found({ found: { preview, settings, notes }, isOld }: FoundProps
       <div className="flex flex-col gap-8">
         <Part title="What each one says">
           <p className="break-words text-muted-foreground">
-            {listed(settings.custom_properties.map(({ name }) => name)) ||
-              'Who did it, and when. Nothing more.'}
+            {listed(names) || 'Who did it, and when. Nothing more.'}
           </p>
         </Part>
-        {notes.length > 0 && (
+        {known.length > 0 && (
           <Part title="Good to know">
-            {notes.map((note) => (
+            {known.map((note) => (
               <p key={note} className="mb-3 text-muted-foreground">
                 {note}
               </p>
@@ -60,12 +74,21 @@ interface UseProps {
   found: Discovery
   settings: SchemaForm
   isOld: boolean
+  /** Asks first, when something would be lost. */
+  replacing?: (act: () => void) => void
   onUsed: (found: Discovery) => void
   onNext: () => void
 }
 
 /** Saves the setup and opens the pages, or goes on with the one that is saved. */
-export function UseIt({ found, settings, isOld, onUsed, onNext }: UseProps) {
+export function UseIt({
+  found,
+  settings,
+  isOld,
+  replacing = (act) => act(),
+  onUsed,
+  onNext,
+}: UseProps) {
   const { form, adopt, upsert } = settings
   if (form.eventsQuery === found.settings.events_query && !upsert.isPending)
     return <Button onClick={onNext}>Next</Button>
@@ -73,7 +96,7 @@ export function UseIt({ found, settings, isOld, onUsed, onNext }: UseProps) {
     <Button
       disabled={isOld}
       loading={upsert.isPending}
-      onClick={() => adopt(found, { onSuccess: () => onUsed(found) })}
+      onClick={() => replacing(() => adopt(found, { onSuccess: () => onUsed(found) }))}
     >
       Use this setup
     </Button>

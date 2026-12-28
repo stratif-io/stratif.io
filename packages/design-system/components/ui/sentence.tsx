@@ -38,7 +38,7 @@ export const Word = forwardRef<
     aria-label={`${name}: ${children}`}
     data-word={name}
     className={cn(
-      "-mx-px inline whitespace-normal border-b-2 border-mark px-px pt-px text-left font-semibold leading-[1.3] text-foreground transition-colors hover:border-foreground hover:bg-accent focus-visible:rounded-[3px] aria-expanded:border-foreground aria-expanded:bg-accent",
+      "-mx-px inline whitespace-normal wrap-anywhere border-b-2 border-mark px-px pt-px text-left font-semibold leading-[1.3] text-foreground transition-colors hover:border-foreground hover:bg-accent focus-visible:rounded-[3px] aria-expanded:border-foreground aria-expanded:bg-accent",
       className,
     )}
     {...props}

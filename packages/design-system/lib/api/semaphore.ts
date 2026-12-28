@@ -28,11 +28,15 @@ export type QueryMeta = {
 export type TaskOpts = {
   groupKey?: string;
   timeoutMs?: number;
+  /** Aborted when nobody waits for the answer any more. */
+  signal?: AbortSignal;
   meta?: QueryMeta;
 };
 
 type TaskStartCallback = (id: string, meta: QueryMeta) => void;
-type TaskFinishCallback = (id: string, status: "done" | "failed") => void;
+/** `stopped` when nobody waited for it any more: nothing went wrong. */
+export type TaskEnd = "done" | "failed" | "stopped";
+type TaskFinishCallback = (id: string, status: TaskEnd) => void;
 
 type SemaphoreHooks = {
   onTaskStart?: TaskStartCallback;
@@ -78,7 +82,7 @@ export class QuerySemaphore {
     task: (signal?: AbortSignal) => Promise<T>,
     opts?: TaskOpts,
   ): Promise<T> {
-    const groupKey = opts?.groupKey;
+    const { groupKey, timeoutMs, signal, meta } = opts ?? {};
 
     if (this.running < this._max) {
       this.running++;
@@ -92,30 +96,35 @@ export class QuerySemaphore {
       // Slot already accounted for by dispatcher (running++ and group inc done there).
     }
 
-    const controller = opts?.timeoutMs ? new AbortController() : undefined;
-    const timer = opts?.timeoutMs
+    const controller = timeoutMs || signal ? new AbortController() : undefined;
+    const stop = () => controller!.abort(signal!.reason);
+    signal?.addEventListener("abort", stop);
+    const timer = timeoutMs
       ? setTimeout(
           () =>
             controller!.abort(
               new DOMException("Query timeout", "TimeoutError"),
             ),
-          opts.timeoutMs,
+          timeoutMs,
         )
       : undefined;
 
-    const meta = opts?.meta;
-    const taskId = meta ? (meta.id ?? randomId()) : undefined;
-    if (meta && taskId) this.onTaskStart?.(taskId, meta);
-
-    let status: "done" | "failed" = "done";
+    let taskId: string | undefined;
+    let status: TaskEnd = "done";
     try {
+      signal?.throwIfAborted();
+      if (meta) {
+        taskId = meta.id ?? randomId();
+        this.onTaskStart?.(taskId, meta);
+      }
       return await task(controller?.signal);
     } catch (err) {
-      status = "failed";
+      status = signal?.aborted ? "stopped" : "failed";
       throw err;
     } finally {
       if (timer) clearTimeout(timer);
-      if (meta && taskId) this.onTaskFinish?.(taskId, status);
+      signal?.removeEventListener("abort", stop);
+      if (taskId) this.onTaskFinish?.(taskId, status);
       this.running--;
       // Dispatch BEFORE decrementing the finishing task's group so a queued task
       // with the same groupKey is preferred over an unrelated FIFO head.
@@ -185,7 +194,8 @@ export function initSemaphore(opts: CountChangeCallback | InitOpts): void {
 
 export async function fetchWithSemaphore(
   input: RequestInfo | URL,
-  init?: RequestInit,
+  /** What stops it is in the options. */
+  init?: Omit<RequestInit, "signal">,
   opts?: TaskOpts,
 ): Promise<Response> {
   return getSemaphore().run(

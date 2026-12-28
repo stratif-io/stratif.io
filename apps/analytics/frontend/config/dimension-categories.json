@@ -52,7 +52,7 @@
     "icon": "Target",
     "patterns": [
       "^utm_",
-      "(referrer|campaign|channel|source|medium)",
+      "(referrer|campaign|channel|medium|(^|[^e]|[^r]e)source)",
       "(^|_)(origine?|provenance|canal)(_|$)"
     ]
   },

@@ -9,6 +9,7 @@ const memory: Scope = {
   range: { from: day('12-17'), to: day('12-23') },
   unit: 'day',
   filters: { country: 'France' },
+  people: '[{"thread":[{"did":"signup"}]}]',
 }
 const read = (address: string) => readScope(new URLSearchParams(address), memory)
 
@@ -23,7 +24,13 @@ describe('readScope', () => {
       range: AUTUMN,
       unit: 'month',
       filters: { plan: 'Team|Pro' },
+      people: null,
     })
+  })
+
+  it('is about some people when the address says who', () => {
+    expect(read('who=[{}]').people).toBe('[{}]')
+    expect(read('from=2026-09-14&to=2026-12-13&who=[{}]').people).toBe('[{}]')
   })
 
   it('understands the conditions of older versions', () => {
@@ -51,10 +58,11 @@ describe('writeScope', () => {
     range: AUTUMN,
     unit: 'week',
     filters: { country: 'France', plan: null },
+    people: '[{}]',
   }
 
   it('says everything, and leaves the words of the page alone', () => {
-    const address = writeScope(new URLSearchParams('by=plan&f_city=Lyon&period=all'), scope)
+    const address = writeScope(new URLSearchParams('by=plan&f_city=Lyon&period=all&who=x'), scope)
     expect(Object.fromEntries(address)).toEqual({
       by: 'plan',
       conn: 'one',
@@ -62,7 +70,9 @@ describe('writeScope', () => {
       to: '2026-12-13',
       per: 'week',
       f_country: 'France',
+      who: '[{}]',
     })
+    expect(writeScope(address, { ...scope, people: null }).has('who')).toBe(false)
   })
 
   it('comes back as it was', () => {
@@ -90,6 +100,6 @@ describe('follow: the unit, when the period changes', () => {
 })
 
 it('knows the words of the page from the others', () => {
-  const address = new URLSearchParams('conn=one&from=x&to=y&per=day&f_plan=Pro&start=A&end=B')
+  const address = new URLSearchParams('conn=one&from=x&to=y&per=day&f_plan=Pro&who=z&start=A&end=B')
   expect(pageWords(address)).toBe('start=A&end=B')
 })

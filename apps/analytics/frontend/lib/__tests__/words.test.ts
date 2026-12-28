@@ -1,5 +1,37 @@
 import { describe, expect, it } from 'vitest'
-import { brief, changeOf, duration, signed, versus } from '../words'
+import { brief, changeOf, comingBack, duration, eventName, often, signed, versus } from '../words'
+
+describe('often', () => {
+  it.each([
+    [1234.4, 'day', '1,234 people a day'],
+    [2.44, 'Monday', '2.4 people on a Monday'],
+    [1, 'day', '1 person a day'],
+    [0.8, 'day', '0.8 people a day'],
+    [0.24, 'day', '1 person every 4 days'],
+    [0.5, 'Monday', '1 person every 2 Mondays'],
+    [0, 'day', 'nobody'],
+  ])('%s on average each %s is "%s"', (average, day, words) => {
+    expect(often(average, day)).toBe(words)
+  })
+})
+
+describe('eventName', () => {
+  it('leaves the numbers of a sentence where they are, whatever the way it is written', () => {
+    expect(eventName('Signed up')).toBe('“Signed up”')
+    expect(eventName('دفع')).toBe('“\u2068دفع\u2069”')
+  })
+})
+
+describe('comingBack', () => {
+  it.each([
+    [undefined, ''],
+    ['signup', 'Here, to come back is to do “signup” again.'],
+    ['/demo|signup', 'Here, to come back is to see /demo or do “signup” again.'],
+    ['a|b|c', 'Here, to come back is to do one of these 3 events again.'],
+  ])('on a page about %s, says "%s"', (events, words) => {
+    expect(comingBack(events)).toBe(words)
+  })
+})
 
 describe('changeOf', () => {
   it.each([

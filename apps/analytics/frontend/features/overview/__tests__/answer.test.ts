@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { curveOf, overviewOf, sizeOf } from '../answer'
+import { curveOf, overviewOf, sizeOf, stretchOf } from '../answer'
 import { MEASURES } from '../measures'
 
 const day = (text: string) => new Date(`${text}T00:00`)
@@ -10,6 +10,8 @@ const period = (from: string, to: string, days: number, open = false) => ({
   open,
 })
 const NOW = { people: 7520, events: 308_677, visits: 56_817, seconds: 287.4 }
+
+const measure = (key: string) => MEASURES.find((one) => one.key === key)!
 
 describe('overviewOf', () => {
   it('says how many people came, and what they did', () => {
@@ -33,10 +35,10 @@ describe('overviewOf', () => {
     )
   })
 
-  it('counts one of each', () => {
+  it('counts one of each, whose time is not known', () => {
     expect(overviewOf({ people: 1, events: 1, visits: 1, seconds: 0 }, null, null)).toEqual({
       title: '1 person',
-      detail: '1 event in 1 visit of 0s on average.',
+      detail: '1 event in 1 visit.',
     })
   })
 
@@ -48,9 +50,33 @@ describe('overviewOf', () => {
   })
 })
 
-describe('sizeOf', () => {
-  const measure = (key: string) => MEASURES.find((one) => one.key === key)!
+describe('the title of everything there is', () => {
+  it('says how long it has been, once its days are known', () => {
+    const told = { from: '2026-06-11', to: '2026-12-27' }
+    expect(overviewOf(NOW, null, null, told).title).toBe(
+      '7,520 people came in six and a half months'
+    )
+    expect(overviewOf(NOW, null, null).title).toBe('7,520 people')
+  })
+})
 
+describe('stretchOf', () => {
+  const months = ['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01']
+
+  it.each([
+    [months, '2026-05-01', '2026-06-30', [1, 2]],
+    [months, '2026-07-01', '2026-07-12', [3, 3]],
+    [months, '2026-04-22', '2026-04-22', [0, 0]],
+    [months, '2026-01-01', '2026-02-28', undefined],
+    [['2026-04-06', '2026-04-13', '2026-04-20'], '2026-04-01', '2026-04-30', [0, 2]],
+    [['2026-04-06T22', '2026-04-06T23', '2026-04-07T00'], '2026-04-06', '2026-04-06', [0, 1]],
+    [[], '2026-04-01', '2026-04-30', undefined],
+  ])('finds the points of %j between %s and %s', (names, from, to, points) => {
+    expect(stretchOf(names, { from, to })).toEqual(points)
+  })
+})
+
+describe('sizeOf', () => {
   it.each([
     ['unique_users', 7520, 5059, '7,520', '+49%'],
     ['avg_session_duration_sec', 287.4, 280.78, '4m 47s', '+2%'],
@@ -72,6 +98,7 @@ describe('curveOf', () => {
 
   const curve = (input: Partial<Parameters<typeof curveOf>[0]>) =>
     curveOf({
+      measure: measure('unique_users'),
       rows: [],
       before: null,
       unit: 'day',
@@ -130,6 +157,27 @@ describe('curveOf', () => {
     const today = new Date('2026-12-23T10:05')
     const days = { ...period('2026-12-20', '2026-12-23', 4), to: today, open: true }
     expect(curve({ period: days, today }).open).toEqual({ first: false, last: true, isNow: true })
+  })
+
+  it('only counts who left in weeks that are whole', () => {
+    // From Wednesday the 9th to Monday the 28th, at ten: two weeks are whole.
+    const today = new Date('2026-12-28T10:05')
+    const weeks = ['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']
+    const { names, now, before, ticks, open } = curve({
+      measure: measure('churned_users'),
+      rows: rows([weeks[0], 40], [weeks[1], 41], [weeks[2], 42], [weeks[3], 900]),
+      before: rows(['2026-11-23', 31], ['2026-11-30', 32]),
+      unit: 'week',
+      period: { ...period('2026-12-09', '2026-12-28', 20), to: today, open: true },
+      today,
+    })
+    expect([names, now, before, ticks, open]).toEqual([
+      weeks.slice(1, 3),
+      [41, 42],
+      [31, 32],
+      ['Dec 14', 'Dec 21'],
+      { first: false, last: false, isNow: false },
+    ])
   })
 
   it('goes from the first event to the last one over all time', () => {

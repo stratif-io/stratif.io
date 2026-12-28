@@ -17,6 +17,12 @@ const open = (tables: TableEntry[], answers?: Record<string, Answer>) =>
     '/api/connections/one/schema': { events_table: 'events', custom_properties: [] },
     '/api/connections/one/tables': { tables },
     '/api/connections/one/columns': (asked) => ({ columns: [`id of ${asked.get('table')}`] }),
+    '/api/query-studio/events': {
+      columns: [
+        { name: 'user_id', sql: 'user_id' },
+        { name: 'country', sql: "json_extract_string(properties, '$.country')" },
+      ],
+    },
     ...answers,
   })
 const button = (name: string | RegExp) => screen.findByRole('button', { name })
@@ -27,11 +33,31 @@ afterEach(() => {
 })
 
 describe('CatalogBrowser', () => {
-  it('shows the columns of the events at once, and the other tables', async () => {
-    open([table('orders'), table('events')])
-    expect(await button('id of main.events')).toBeVisible()
-    expect(await button('orders')).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'id of main.orders' })).not.toBeInTheDocument()
+  it('starts with the names that a query on the events knows, then has the tables', async () => {
+    open([table('orders'), table('raw_events')])
+    const names = async () =>
+      (await screen.findAllByRole('button', { name: /^[\w ]+$/ })).map((it) => it.textContent)
+    await button('country')
+    await button('orders')
+    expect((await names()).filter(Boolean)).toEqual([
+      'events',
+      'user_id',
+      'country',
+      'orders',
+      'raw_events',
+    ])
+    expect(screen.getByText('In the warehouse')).toBeVisible()
+  })
+
+  it('writes a property the way this warehouse reads it', async () => {
+    const { user } = open([table('raw_events')])
+    await user.click(await button('events'))
+    await user.click(await button('user_id'))
+    await user.click(await button('country'))
+    expect([onTable.mock.calls, onColumn.mock.calls]).toEqual([
+      [['events']],
+      [['user_id'], ["json_extract_string(properties, '$.country')"]],
+    ])
   })
 
   it('shows the tables of a connection that has no settings yet', async () => {
@@ -49,18 +75,27 @@ describe('CatalogBrowser', () => {
   })
 
   it('gives the full name of a table, and the name of a column', async () => {
-    const { user } = open([table('events')])
-    await user.click(await button('events'))
-    await user.click(await button('id of main.events'))
+    const { user } = open([table('orders')])
+    await user.click(await button('orders'))
+    await user.click(await button('Columns of orders'))
+    await user.click(await button('id of main.orders'))
     expect([onTable.mock.calls, onColumn.mock.calls]).toEqual([
-      [['main.events']],
-      [['id of main.events']],
+      [['main.orders']],
+      [['id of main.orders']],
     ])
   })
 
+  it('writes the name of daily tables as BigQuery wants it', async () => {
+    const { user } = open([table('events_*', 'analytics_42')])
+    await user.click(await button('events_*'))
+    expect(onTable).toHaveBeenCalledWith('`analytics_42.events_*`')
+  })
+
   it('has a level for the schemas when there are several, open on the events', async () => {
-    const { user } = open([table('events'), table('invoices', 'finance')])
-    expect(await button('events')).toBeVisible()
+    const { user } = open([table('raw_events'), table('invoices', 'finance')], {
+      '/api/connections/one/schema': { events_table: 'raw_events', custom_properties: [] },
+    })
+    expect(await button('raw_events')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'invoices' })).not.toBeInTheDocument()
     await user.click(await button('finance'))
     expect(await button('invoices')).toBeVisible()
@@ -92,10 +127,16 @@ describe('CatalogBrowser', () => {
   })
 
   it('says it when the columns cannot be listed', async () => {
-    openPage(<CatalogBrowser onTable={onTable} onColumn={onColumn} />, '/query-studio', {
-      '/api/connections/one/schema': { events_table: 'events', custom_properties: [] },
-      '/api/connections/one/tables': { tables: [table('events')] },
-    })
+    const { user } = openPage(
+      <CatalogBrowser onTable={onTable} onColumn={onColumn} />,
+      '/query-studio',
+      {
+        '/api/connections/one/schema': { events_table: 'events', custom_properties: [] },
+        '/api/connections/one/tables': { tables: [table('orders')] },
+      }
+    )
     expect(await screen.findByText('Its columns could not be listed.')).toBeVisible()
+    await user.click(await button('Columns of orders'))
+    expect(await screen.findAllByText('Its columns could not be listed.')).toHaveLength(2)
   })
 })

@@ -36,6 +36,27 @@ describe("YearStrip", () => {
     expect(onChange).toHaveBeenCalledWith(28, 55, true);
   });
 
+  it("can be pulled by each of its sides, however short it is", () => {
+    render(
+      <YearStrip
+        values={Array(52).fill(5)}
+        days={364}
+        from={350}
+        to={356}
+        marks={[]}
+        onChange={vi.fn()}
+      />,
+    );
+    const [start, end] = ["start", "end"].map((side) => {
+      const grip = document.querySelector(`[data-grip=${side}]`)!;
+      const [x, width] = ["x", "width"].map((name) =>
+        Number(grip.getAttribute(name)),
+      );
+      return { left: x, right: x + width };
+    });
+    expect(start.right).toBeLessThanOrEqual(end.left);
+  });
+
   it("stays inside what it shows", async () => {
     const onChange = strip(28, 55);
     await userEvent.keyboard("{ArrowRight}");

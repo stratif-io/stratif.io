@@ -1,5 +1,6 @@
 """The paths that people take: same steps, same times, same people on every engine."""
 
+import json
 from collections.abc import Iterator
 
 import pytest
@@ -116,3 +117,21 @@ def test_its_sql_gives_the_same_figures(ask, run):
     answer = ask("path-analysis", start_event="view", max_time_between_events=600)
     figures = [(path["path"], path["avg_time_to_complete"]) for path in answer["data"]]
     assert [(row[0], float(row[5])) for row in run(answer["sql"])] == figures
+
+
+@pytest.mark.parametrize(
+    ("events", "people"),
+    [
+        pytest.param(["view", "cart", "pay"], [2, 2, 2], id="one after the other"),
+        pytest.param(["view", "view"], [2, 1], id="once is not twice"),
+        # For dan, the cart and the payment are one moment: there is no second cart.
+        pytest.param(["cart", "pay", "cart"], [3, 3, 1], id="back to the first one"),
+    ],
+)
+def test_a_funnel_and_a_thread_count_the_same_people(ask, events, people):
+    steps = ask("path-funnel", events=",".join(events))["data"]
+    assert [step["users"] for step in steps] == people
+    thread = [{"did": event} for event in events]
+    lines = [thread[:number] for number in range(1, len(thread) + 1)]
+    pulled = [ask("thread", thread=json.dumps(line)) for line in lines]
+    assert [line["people"] for line in pulled] == people

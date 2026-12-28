@@ -1,13 +1,19 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useReading } from "../use-reading";
 
-function Figure({ count = 3, shown }: { count?: number; shown?: number }) {
-  const { read, keys } = useReading(count, shown);
-  return <output {...keys}>{`reads ${read}`}</output>;
+type Options = Parameters<typeof useReading>[1];
+function Figure({ count = 3, ...options }: { count?: number } & Options) {
+  const { read, keys } = useReading(count, options);
+  return (
+    <output {...keys}>
+      {`reads ${read}`}
+      <button>Inside</button>
+    </output>
+  );
 }
-const reads = () => screen.getByRole("status").textContent;
+const reads = () => screen.getByRole("status").firstChild!.textContent;
 const press = async (keys: string) => {
   await userEvent.tab();
   await userEvent.keyboard(keys);
@@ -35,6 +41,20 @@ describe("useReading", () => {
     render(<Figure shown={2} />);
     await press("{ArrowLeft}");
     expect(reads()).toBe("reads 1");
+  });
+
+  it("takes the period that is read with Enter, and nothing before", async () => {
+    const onTake = vi.fn();
+    render(<Figure onTake={onTake} />);
+    await press("{Enter}{ArrowRight}{ArrowRight}{Enter}");
+    expect(onTake.mock.calls).toEqual([[1]]);
+  });
+
+  it("leaves Enter to a button inside the figure", async () => {
+    const onTake = vi.fn();
+    render(<Figure onTake={onTake} />);
+    await press("{ArrowRight}{Tab}{Enter}");
+    expect(onTake).not.toHaveBeenCalled();
   });
 
   it("stops at the last period", async () => {

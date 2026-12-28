@@ -13,6 +13,7 @@ import { AnalysisSentence } from './components/AnalysisSentence'
 import { AnalysisTable } from './components/AnalysisTable'
 import { useAnalyses } from './hooks/useAnalyses'
 import { useAnalysis } from './hooks/useAnalysis'
+import { useDoors } from './hooks/useDoors'
 import { useWordsInAddress } from './hooks/useWords'
 
 /** Every standard analysis: the server gives its question, then its answer. */
@@ -31,6 +32,7 @@ function Question({ analysis }: { analysis: Analysis }) {
   const { query, shown, sql, isEmpty, ...question } = useAnalysis(analysis, address)
   const { words, unit } = question
   useWordsInAddress(words)
+  const doors = useDoors(analysis, shown)
   const longer = useLonger()
   const sqlWords = useSqlWords({
     Unit: [literal(unit)],
@@ -51,12 +53,12 @@ function Question({ analysis }: { analysis: Analysis }) {
       }
       isEmpty={isEmpty || events?.length === 0}
       views={['chart', 'table', 'sql']}
-      table={shown && <AnalysisTable shown={shown} />}
+      table={shown && <AnalysisTable shown={shown} doors={doors} />}
       sql={sql}
       words={sqlWords}
       sentence={<AnalysisSentence analysis={analysis} {...question} />}
     >
-      {shown && <AnalysisFigure analysis={analysis} shown={shown} />}
+      {shown && <AnalysisFigure {...{ analysis, words, shown, doors }} />}
     </QuestionPage>
   )
 }

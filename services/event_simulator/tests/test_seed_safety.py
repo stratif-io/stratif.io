@@ -11,11 +11,13 @@ import pytest
 
 from services.event_simulator.seeder_clickhouse import ClickHouseSeeder
 from services.event_simulator.seeder_databricks import DatabricksSeeder
+from services.event_simulator.seeder_mysql import MySQLSeeder
 from services.event_simulator.seeder_postgresql import PostgreSQLSeeder
 from services.event_simulator.seeder_snowflake import SnowflakeSeeder
 
 WAREHOUSE_SEEDERS = [
     PostgreSQLSeeder,
+    MySQLSeeder,
     ClickHouseSeeder,
     SnowflakeSeeder,
     DatabricksSeeder,

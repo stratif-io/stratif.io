@@ -2,7 +2,7 @@
 
 > **NEVER commit directly to `main`.** All changes go through a branch and a PR to `main`. No exceptions.
 
-stratif.io is a self-hosted product analytics dashboard that queries your data warehouse directly: DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks. React/TypeScript frontend, Python/FastAPI backend, one process in production.
+stratif.io is a self-hosted product analytics dashboard that queries your data warehouse directly: DuckDB, SQLite, PostgreSQL, MySQL, MariaDB, ClickHouse, Snowflake, BigQuery or Databricks. React/TypeScript frontend, Python/FastAPI backend, one process in production.
 
 ## Principles
 
@@ -49,6 +49,7 @@ services/analytics/         The API
   backends/<engine>/        Everything specific to a database engine
   discovery/                Finds the events of a database. `known/`: the tools we know
   analyses/standard/        One file per question: its words, its query, its answer
+  breaks/                   Finds what goes wrong, without a question. `search.py` first
   product_db/               Connections and settings, in SQLite or PostgreSQL
   tests/engines/            The same questions to every engine, see its README
 services/event_simulator/   Sample data and `uv run seed`
@@ -86,13 +87,18 @@ install.sh, Dockerfile, docker-compose.yml
 
 ## Adding an analysis
 
-One file in `services/analytics/analyses/standard/`, that ends with `ANALYSIS = Analysis(...)`: the section of the menu that has it, the question and its words, one query, the sentence that answers with its table, and the figure that draws it (`analysis.py` says what each one expects). Its page, its entry in the menu, its table and its SQL are made from it, and `test_every_analysis.py` compares its answer on every engine. `habits.py` is the shortest one to start from. Then say what it does in `apps/docs/src/content/docs/analytics/more-questions.md`.
+One file in `services/analytics/analyses/standard/`, that ends with `ANALYSIS = Analysis(...)`: the section of the menu that has it, the question and its words, the steps of its query and its last SELECT, the people behind each of its numbers, the sentence that answers with its table, and the figure that draws it (`analysis.py` says what each one expects). Its page, its entry in the menu, its table and its SQL are made from it, a click on a number opens the thread of its people, and `test_every_analysis.py` compares its answer on every engine. `habits.py` is the shortest one to start from. Then say what it does in `apps/docs/src/content/docs/analytics/more-questions.md`.
 
 A page of its own, as below, is for what a figure cannot draw.
 
 ## Adding a tool that we know
 
-One file in `services/analytics/discovery/known/`, that ends with `TOOL = Tool(...)`: the tables that prove that it is there, and the function that writes the query of its events. What it cannot know, it asks, always with a first answer. Its test creates the tables of the tool in `services/analytics/tests/engines/known/`.
+One file in `services/analytics/discovery/known/`, that ends with `TOOL = Tool(...)`: the tables that prove that it is there, and the function that writes the query of its events. Nothing else has to know that it exists.
+
+- A shop, a forum, a CRM: one line for each thing that people do, with its table, its person and its date. `discovery/acts.py` says how to write them, and does the rest. `discourse.py` is the shortest one to start from.
+- A tool that tracks pages has a query of its own, as `umami.py`. What it cannot know, it asks, always with a first answer.
+
+Its test in `services/analytics/tests/engines/known/` creates the tables as the code of the tool does, and says how many people did what. Then say what it finds in `apps/docs/src/content/docs/analytics/connecting-a-warehouse.md`.
 
 ## Adding a page
 

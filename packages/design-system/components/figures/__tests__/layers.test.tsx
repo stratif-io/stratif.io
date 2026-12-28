@@ -1,7 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
+import { hold } from "../../../test/hold";
 import { withMotion } from "../../../test/motion";
 import { Layers } from "../Layers";
 
@@ -54,6 +55,17 @@ describe("Layers", () => {
     expect(screen.getByText("not over yet")).toBeInTheDocument();
   });
 
+  it("names the last whole one, beside it", () => {
+    const months = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+    figure({
+      layers: [{ name: "New", values: Array(9).fill(100), fill: "teal" }],
+      labels: [...months, "Dec"],
+      ticks: [...months, "Dec"],
+      open: { first: false, last: true, isNow: true },
+    });
+    expect(screen.getByText("Nov")).toBeInTheDocument();
+  });
+
   it("fades it, but never everything", () => {
     const veils = (ticks: string[]) => {
       const { container, unmount } = figure({
@@ -70,6 +82,79 @@ describe("Layers", () => {
       veils(["Sep 14", "Sep 21", "Sep 28"]),
       veils(["Sep 21", "Sep 28"]),
     ]).toEqual([1, 0]);
+  });
+});
+
+describe("Layers with people behind", () => {
+  withBox(1000, 500);
+  const people = () => {
+    const take = vi.fn();
+    figure({
+      layers: [
+        { name: "New", values: [100, 0, 300], fill: "teal", onSelect: take },
+        { name: "Gone", values: [0, -20, null], fill: "red", onSelect: take },
+        { name: "All", values: [10, 20, 30], fill: "navy" },
+      ],
+    });
+    return take;
+  };
+  const [FIRST, SECOND] = [52, 417]; // pixels
+  const bands = () => document.querySelectorAll("path[style]");
+
+  it("takes those of a layer in the period under the pointer", () => {
+    const take = people();
+    fireEvent.click(bands()[0], { clientX: FIRST });
+    expect(take).toHaveBeenLastCalledWith(0);
+    fireEvent.click(bands()[1], { clientX: SECOND });
+    expect(take).toHaveBeenLastCalledWith(1);
+  });
+
+  it("takes nobody where there is nobody", () => {
+    const take = people();
+    fireEvent.click(bands()[0], { clientX: SECOND });
+    fireEvent.click(bands()[2], { clientX: FIRST });
+    expect(take).not.toHaveBeenCalled();
+  });
+
+  it("takes those of the last period from its number", async () => {
+    const take = people();
+    const doors = screen.getAllByRole("button");
+    expect(doors.map(({ textContent }) => textContent)).toEqual(["300"]);
+    await userEvent.click(doors[0]);
+    expect(take).toHaveBeenCalledWith(2);
+  });
+});
+
+describe("Layers to look at closer", () => {
+  withBox(1000, 500);
+  const [FIRST, SECOND] = [52, 417]; // pixels
+  const held = () => {
+    const takes = { onStretch: vi.fn(), onSelect: vi.fn() };
+    const { onSelect, onStretch } = takes;
+    figure({
+      layers: [{ name: "New", values: [10, 20, 30], fill: "teal", onSelect }],
+      onStretch,
+    });
+    return {
+      ...takes,
+      release: hold(document.querySelector("svg")!, FIRST, SECOND),
+    };
+  };
+
+  it("takes the periods that the pointer goes over", () => {
+    const { release, onStretch, onSelect } = held();
+    release();
+    expect(onStretch.mock.calls).toEqual([[0, 1]]);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("says which ones meanwhile, without a number of another one", () => {
+    held();
+    expect(screen.getByText(/^week of Sep 14 to/)).toHaveTextContent(
+      "week of Sep 14 to week of Sep 21release to zoom in",
+    );
+    expect(document.querySelector("[data-held]")).toBeInTheDocument();
+    expect(legend()).toEqual(["New"]);
   });
 });
 

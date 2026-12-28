@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { DateRange, Granularity } from '@/types'
-import { initSemaphore } from '@/lib/api/semaphore'
+import { initSemaphore, type TaskEnd } from '@/lib/api/semaphore'
 import type { Filters } from '@/lib/conditions'
 import { PRESETS, presetOf } from '@/lib/period'
+import type { Scope } from '@/lib/scope'
 
 export type QueryHistoryEntry = {
   id: string
@@ -13,7 +14,7 @@ export type QueryHistoryEntry = {
   sql?: string | string[]
   startedAt: number
   finishedAt?: number
-  status: 'running' | 'done' | 'failed'
+  status: 'running' | TaskEnd
   /** Lookup/dimension-value queries (filter dropdowns, distinct values). Hidden by default. */
   auxiliary?: boolean
 }
@@ -43,13 +44,11 @@ interface AppState {
   presetId: string | null
   granularity: Granularity
   activeFilters: Filters
+  /** Everybody, or the ones at the end of a thread. */
+  people: Scope['people']
   /** The rest of the address of each page, until the app is closed. */
   pageWords: Record<string, string>
-  remember: (
-    scope: { range: DateRange; unit: Granularity; filters: Filters },
-    path?: string,
-    words?: string
-  ) => void
+  remember: (scope: Omit<Scope, 'connection'>, path?: string, words?: string) => void
 
   runningQueries: number
   queuedQueries: number
@@ -62,7 +61,7 @@ interface AppState {
   /** Every query since the app was opened, the last one first. */
   queryLog: QueryHistoryEntry[]
   addQueryStart: (entry: Omit<QueryHistoryEntry, 'startedAt' | 'status'>) => void
-  markQueryFinish: (id: string, status: 'done' | 'failed') => void
+  markQueryFinish: (id: string, status: TaskEnd) => void
   setQuerySql: (id: string, sql: string | string[]) => void
   clearQueryLog: () => void
 }
@@ -78,22 +77,25 @@ export const useAppStore = create<AppState>()(
 
       activeConnectionId: null,
       setActiveConnectionId: (activeConnectionId) =>
-        set({ activeConnectionId, activeFilters: {}, pageWords: {} }),
+        set({ activeConnectionId, activeFilters: {}, people: null, pageWords: {} }),
 
       dateRange: daysOf(DEFAULT_PRESET)!,
       presetId: DEFAULT_PRESET,
       granularity: 'day',
       activeFilters: {},
+      people: null,
       pageWords: {},
-      remember: ({ range, unit, filters }, path, words = '') => {
-        const { dateRange, granularity, activeFilters, pageWords } = get()
+      remember: ({ range, unit, filters, people }, path, words = '') => {
+        const now = get()
         const next = {
           dateRange: range,
           granularity: unit,
           activeFilters: filters,
-          pageWords: path ? { ...pageWords, [path]: words } : pageWords,
+          people,
+          pageWords: path ? { ...now.pageWords, [path]: words } : now.pageWords,
         }
-        const same = JSON.stringify([dateRange, granularity, activeFilters, pageWords])
+        const { dateRange, granularity, activeFilters, pageWords } = now
+        const same = JSON.stringify([dateRange, granularity, activeFilters, now.people, pageWords])
         if (JSON.stringify(Object.values(next)) === same) return
         set({ ...next, presetId: presetOf(range, new Date())?.id ?? null })
       },
@@ -135,6 +137,7 @@ export const useAppStore = create<AppState>()(
         sidebarOpen: state.sidebarOpen,
         activeConnectionId: state.activeConnectionId,
         activeFilters: state.activeFilters,
+        people: state.people,
       }),
       // JSON has no dates. And "the last seven days" are not the ones of the last visit.
       merge: (kept, state) => {

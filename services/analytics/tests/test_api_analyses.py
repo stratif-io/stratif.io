@@ -2,6 +2,7 @@
 
 import re
 from datetime import date, timedelta
+from unittest.mock import patch
 
 import duckdb
 import pytest
@@ -16,6 +17,8 @@ from services.analytics.tests.api_over import api_over
 def test_every_word_of_a_question_is_described(id):
     in_braces = re.findall(r"{(\w+)}", ANALYSES[id].question)
     assert sorted(in_braces) == sorted(ANALYSES[id].words)
+    for people in ANALYSES[id].people.values():
+        assert {*re.findall(r"{(\w+)}", people.are)} <= {*ANALYSES[id].words, "row"}
 
 
 def test_the_list_says_what_can_be_asked(client):
@@ -32,6 +35,7 @@ def test_the_list_says_what_can_be_asked(client):
         "any": "anything",
         "step": "last",
     }
+    assert habits["people"] == {"People": "did {event} during {row} different {unit}s"}
 
 
 @pytest.mark.parametrize(
@@ -40,6 +44,7 @@ def test_the_list_says_what_can_be_asked(client):
         ("happiness", 404, "There is no analysis named 'happiness'"),
         ("habits?evnt=Home", 400, "This question has no word 'evnt'"),
         ("signals", 400, "This question needs its word 'event'"),
+        ("hours?day=Someday", 400, "The word 'day' cannot be 'Someday'"),
         ("habits?unit=hour", 400, "A unit is day, week, month, quarter or year"),
         ("habits?start_date=tomorrow", 400, None),
     ],
@@ -49,6 +54,20 @@ def test_a_question_that_makes_no_sense_gets_no_answer(client, asked, status, de
     response = client.get(f"/api/analyses/{asked}")
     assert response.status_code == status
     assert detail in (None, response.json()["detail"])
+
+
+def test_another_day_of_the_clock_does_not_ask_the_warehouse_again(client):
+    """It can take a minute, or send a bill."""
+    execute = AnalyticsDatabase.execute
+    with patch.object(AnalyticsDatabase, "execute", autospec=True) as asked:
+        asked.side_effect = execute
+        week, sunday = (
+            client.get(f"/api/analyses/hours{day}").json()
+            for day in ("", "?day=Sunday")
+        )
+    assert asked.call_count == 1
+    assert (sunday["rows"], sunday["sql"]) == (week["rows"], week["sql"])
+    assert sunday["title"] != week["title"]
 
 
 def _seen(days_ago: int) -> date:

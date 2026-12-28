@@ -70,7 +70,7 @@ it('says what each setting really does', async () => {
     .map((field) => document.getElementById(field.getAttribute('aria-describedby')!)?.textContent)
   expect(help).toEqual([
     'A visit ends when nothing happens for longer than this.',
-    'On the overview, “Back after a break” counts the people who did nothing in this many days before the period.',
+    'On the overview, “Back after a break” counts the people who did nothing in this many days before the period. In Loyalty, people are gone after them.',
     'On how many different days of the period people must come to be power users.',
     'How long the overview waits for an answer.',
     'How many queries one open tab sends to your warehouse at once.',

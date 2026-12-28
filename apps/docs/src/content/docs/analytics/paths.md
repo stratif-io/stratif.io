@@ -1,6 +1,6 @@
 ---
 title: Path analysis on your data warehouse
-description: See which ways people take through your product, after any event or before it. Path analysis computed on your DuckDB, Snowflake, ClickHouse, Databricks or PostgreSQL warehouse.
+description: See which ways people take through your product, after any event or before it. Path analysis computed on your DuckDB, Snowflake, BigQuery, ClickHouse, Databricks, PostgreSQL or MySQL warehouse.
 ---
 
 Paths shows what people do before and after an event, in the order they did it.

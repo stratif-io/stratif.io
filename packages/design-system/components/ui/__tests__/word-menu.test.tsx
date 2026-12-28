@@ -12,6 +12,11 @@ const LETTERS = [..."abcdefghijkl"].map((letter) => ({
   value: letter,
   label: `Letter ${letter}`,
 }));
+const named = (many: number) =>
+  Array.from({ length: many }, (_, i) => ({
+    value: `${i + 1}`,
+    label: `Company ${i + 1}`,
+  }));
 
 function menu(props: Partial<WordMenuProps> = {}) {
   const onChange = vi.fn();
@@ -41,6 +46,11 @@ describe("WordMenu", () => {
     menu({ end: "," });
     expect(word().parentElement).toHaveTextContent("all countries,");
     expect(word().parentElement).toHaveClass("whitespace-nowrap");
+  });
+
+  it("breaks a word that is longer than the line, not the page", () => {
+    menu({ word: "https://shop.example/a/very/long/address" });
+    expect(word()).toHaveClass("wrap-anywhere");
   });
 
   it("offers the other words, each with its number", async () => {
@@ -95,6 +105,30 @@ describe("WordMenu", () => {
     await user.click(word());
     await user.type(screen.getByRole("combobox"), "letter k");
     expect(options()).toEqual(["Letter k"]);
+  });
+
+  it("finds a name whatever its accents and its capitals", async () => {
+    const company = { value: "7", label: "Groupe Bâtisud" };
+    const { user } = menu({ options: [...LETTERS, company] });
+    await user.click(word());
+    await user.type(screen.getByRole("combobox"), "BATI");
+    expect(options()).toEqual(["Groupe Bâtisud"]);
+  });
+
+  it("says how many there are when it does not show them all", async () => {
+    const many = named(420);
+    const { user } = menu({ options: many });
+    await user.click(word());
+    expect(screen.getByText("The first 100 of 420")).toBeVisible();
+    await user.type(screen.getByRole("combobox"), "company 41");
+    expect(options()).toHaveLength(11);
+    expect(screen.queryByText(/^The first/)).not.toBeInTheDocument();
+  });
+
+  it("knows that there are more when the list was cut before", async () => {
+    const { user } = menu({ options: named(5000), open: true });
+    await user.click(word());
+    expect(screen.getByText("The first 100 of more than 5,000")).toBeVisible();
   });
 
   it("is ready to search as soon as the options are there", async () => {
@@ -167,11 +201,37 @@ describe("WordMenu", () => {
 
   it("can end with something else to do", async () => {
     const onSelect = vi.fn();
-    const { user } = menu({ last: { label: "Remove this step", onSelect } });
+    const { user } = menu({ last: [{ label: "Remove this step", onSelect }] });
     await user.click(word());
     await user.click(screen.getByRole("button", { name: "Remove this step" }));
     expect([onSelect.mock.calls.length, screen.queryByRole("listbox")]).toEqual(
       [1, null],
     );
+  });
+
+  it.each(["{Enter}", " "])(
+    "does it from the keyboard, and changes nothing else: %j",
+    async (key) => {
+      const onSelect = vi.fn();
+      const last = [{ label: "Remove this step", onSelect }];
+      const { user, onChange } = menu({ last, several: true, values: ["FR"] });
+      await user.click(word());
+      await user.tab();
+      expect(screen.getByRole("button", { name: last[0].label })).toHaveFocus();
+      await user.keyboard(key);
+      expect(onSelect).toHaveBeenCalledOnce();
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
+
+  it("and with what is true or not", async () => {
+    const onSelect = vi.fn();
+    const label = "People can skip it";
+    const { user } = menu({ last: [{ label, isOn: true, onSelect }] });
+    await user.click(word());
+    const button = screen.getByRole("button", { name: label });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await user.click(button);
+    expect(onSelect).toHaveBeenCalledOnce();
   });
 });

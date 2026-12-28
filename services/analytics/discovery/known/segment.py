@@ -80,7 +80,7 @@ def find(tables: Tables, ask: Ask) -> Found:
                     for column, prop in said.items()
                 },
             },
-            f"FROM {one.table}",
+            f"FROM {one.table.of_period}",
             one.where,
         )
         for one in rows

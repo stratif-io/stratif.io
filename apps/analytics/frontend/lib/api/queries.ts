@@ -19,11 +19,17 @@ import {
   FilterConfigBody,
   SchemaDetectResponse,
   Answers,
+  Found,
   Discovery,
   TablesResponse,
   MissionControlMetricResponse,
   MissionControlTrendResponse,
+  EventColumn,
   QueryStudioResponse,
+  Stitch,
+  Story,
+  Loyalty,
+  ThreadLine,
 } from '@/types'
 import { fetchWithSemaphore, type TaskOpts } from './semaphore'
 import { useAppStore } from '@/stores'
@@ -33,6 +39,9 @@ const API_URL = import.meta.env.VITE_API_URL || ''
 const headers: HeadersInit = {
   'Content-Type': 'application/json',
 }
+
+/** The warehouse is not there, and says why: no other question will have an answer. */
+export class NoWarehouse extends Error {}
 
 async function fetchApi<T>(
   endpoint: string,
@@ -63,8 +72,9 @@ async function fetchApi<T>(
   if (!response.ok) logFailure()
 
   if (response.status === 503) {
-    const body = await response.json().catch(() => ({}))
-    throw new Error(body.detail ?? 'Connection lost — please retry.')
+    const { detail } = await response.json().catch(() => ({}))
+    // Without its reason, it is what stands in front of our server that answers.
+    throw detail ? new NoWarehouse(detail) : new Error('stratif.io could not reach its server.')
   }
 
   if (!response.ok) {
@@ -97,105 +107,74 @@ function serializeFilters(filters?: Record<string, string | null>): string | und
   return Object.keys(active).length > 0 ? JSON.stringify(active) : undefined
 }
 
+/** Where, when, with which conditions and about whom: what every question has. */
+type Scoped = {
+  connection_id?: string
+  start_date?: string
+  end_date?: string
+  filters?: Record<string, string | null>
+  /** Only the people at the end of these threads, as JSON. */
+  people?: string
+}
+
+/** The address of a question. It does not say what is empty. */
+function addressOf(path: string, { filters, ...asked }: Scoped & { [word: string]: unknown }) {
+  const said = Object.entries({ ...asked, filters: serializeFilters(filters) })
+    .filter(([, value]) => value)
+    .map(([name, value]) => [name, String(value)])
+  return `${path}?${new URLSearchParams(said)}`
+}
+
 export const fetchRawEvents = (
-  params: {
+  params: Scoped & {
     limit?: number
     offset?: number
     event_name?: string
     user_id?: string
     sort_order?: 'asc' | 'desc'
     sort_field?: string
-    start_date?: string
-    end_date?: string
-    filters?: Record<string, string | null>
-    connection_id?: string
   },
   opts?: TaskOpts
-) => {
-  const searchParams = new URLSearchParams()
-  if (params.limit) searchParams.set('limit', String(params.limit))
-  if (params.offset) searchParams.set('offset', String(params.offset))
-  if (params.event_name) searchParams.set('event_name', params.event_name)
-  if (params.user_id) searchParams.set('user_id', params.user_id)
-  if (params.sort_order) searchParams.set('sort_order', params.sort_order)
-  if (params.sort_field) searchParams.set('sort_field', params.sort_field)
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  const f = serializeFilters(params.filters)
-  if (f) searchParams.set('filters', f)
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-
-  return fetchApi<RawEventsResponse>(`/api/raw/events?${searchParams}`, undefined, opts)
-}
+) => fetchApi<RawEventsResponse>(addressOf('/api/raw/events', params), undefined, opts)
 
 export const fetchUserEvents = (
-  params: {
+  {
+    user_id,
+    ...params
+  }: {
     user_id: string
     limit?: number
     offset?: number
     connection_id?: string
   },
   opts?: TaskOpts
-) => {
-  const searchParams = new URLSearchParams()
-  if (params.limit) searchParams.set('limit', String(params.limit))
-  if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-  return fetchApi<UserEventsResponse>(
-    `/api/users/${encodeURIComponent(params.user_id)}/events?${searchParams}`,
+) =>
+  fetchApi<UserEventsResponse>(
+    addressOf(`/api/users/${encodeURIComponent(user_id)}/events`, params),
     undefined,
     opts
   )
-}
 
 export const fetchUserList = (
-  params: {
-    start_date?: string
-    end_date?: string
+  params: Scoped & {
     limit?: number
     offset?: number
-    connection_id?: string
-    filters?: Record<string, string | null>
     /** A part of their name. */
     search?: string
   },
   opts?: TaskOpts
-) => {
-  const searchParams = new URLSearchParams()
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  if (params.limit !== undefined) searchParams.set('limit', String(params.limit))
-  if (params.offset !== undefined) searchParams.set('offset', String(params.offset))
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-  if (params.search) searchParams.set('search', params.search)
-  const f = serializeFilters(params.filters)
-  if (f) searchParams.set('filters', f)
-  return fetchApi<UserListResponse>(`/api/users?${searchParams}`, undefined, opts)
-}
+) => fetchApi<UserListResponse>(addressOf('/api/users', params), undefined, opts)
 
 export const fetchRetention = (
-  params: {
-    start_date?: string
-    end_date?: string
-    granularity?: 'day' | 'week' | 'month' | 'quarter' | 'year'
-    filters?: Record<string, string | null>
-    connection_id?: string
-  },
+  params: Scoped & { granularity?: 'day' | 'week' | 'month' | 'quarter' | 'year' },
   opts?: TaskOpts
-) => {
-  const searchParams = new URLSearchParams()
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  if (params.granularity) searchParams.set('granularity', params.granularity)
-  const f = serializeFilters(params.filters)
-  if (f) searchParams.set('filters', f)
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-
-  return fetchApi<RetentionResponse>(`/api/retention?${searchParams}`, undefined, opts)
-}
+) => fetchApi<RetentionResponse>(addressOf('/api/retention', params), undefined, opts)
 
 export const fetchPathAnalysis = (
-  params: {
+  {
+    event_filters,
+    ...params
+  }: Scoped & {
     start_event?: string
     end_event?: string
     min_path_length?: number
@@ -204,32 +183,13 @@ export const fetchPathAnalysis = (
     time_unit?: string
     top_n?: number
     group_by?: string
-    start_date?: string
-    end_date?: string
-    filters?: Record<string, string | null>
     event_filters?: Record<string, Record<string, unknown>>
-    connection_id?: string
   },
   opts?: TaskOpts
 ) => {
-  const searchParams = new URLSearchParams()
-  if (params.start_event) searchParams.set('start_event', params.start_event)
-  if (params.end_event) searchParams.set('end_event', params.end_event)
-  if (params.min_path_length) searchParams.set('min_path_length', String(params.min_path_length))
-  if (params.max_path_length) searchParams.set('max_path_length', String(params.max_path_length))
-  if (params.max_time_between_events)
-    searchParams.set('max_time_between_events', String(params.max_time_between_events))
-  if (params.time_unit) searchParams.set('time_unit', params.time_unit)
-  if (params.top_n) searchParams.set('top_n', String(params.top_n))
-  if (params.group_by) searchParams.set('group_by', params.group_by)
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  const f = serializeFilters(params.filters)
-  if (f) searchParams.set('filters', f)
-  if (params.event_filters) searchParams.set('event_filters', JSON.stringify(params.event_filters))
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-
-  return fetchApi<PathAnalysisResponse>(`/api/path-analysis?${searchParams}`, undefined, opts)
+  const each = event_filters && JSON.stringify(event_filters)
+  const address = addressOf('/api/path-analysis', { ...params, event_filters: each })
+  return fetchApi<PathAnalysisResponse>(address, undefined, opts)
 }
 
 /** The questions that the server has an answer for. */
@@ -239,29 +199,51 @@ export const fetchAnalysis = (
   id: string,
   {
     words,
-    filters,
-    ...about
-  }: {
+    ...scope
+  }: Scoped & {
     /** What each word of the question is. An empty one can be anything. */
     words: Record<string, string>
     unit?: string
-    start_date?: string
-    end_date?: string
-    filters?: Record<string, string | null>
-    connection_id?: string
+  },
+  opts?: TaskOpts
+) =>
+  fetchApi<AnalysisAnswer>(
+    addressOf(`/api/analyses/${id}`, { ...words, ...scope }),
+    undefined,
+    opts
+  )
+
+/** The people at the end of a thread, and what can be said of them. */
+export const fetchThread = (
+  {
+    thread,
+    ...scope
+  }: Scoped & {
+    thread: Stitch[]
+    /** A property, to look only at it. */
+    look?: string
   },
   opts?: TaskOpts
 ) => {
-  const asked = { ...words, ...about, filters: serializeFilters(filters) ?? '' }
-  const searchParams = new URLSearchParams(Object.entries(asked).filter(([, value]) => value))
-  return fetchApi<AnalysisAnswer>(`/api/analyses/${id}?${searchParams}`, undefined, opts)
+  const stitches = thread.length ? JSON.stringify(thread) : ''
+  const address = addressOf('/api/thread', { ...scope, thread: stitches })
+  return fetchApi<ThreadLine>(address, undefined, opts)
 }
+
+export const fetchStory = (scope: Scoped, opts?: TaskOpts) =>
+  fetchApi<Story>(addressOf('/api/story', scope), undefined, opts)
+
+/** What goes wrong, and what goes better. */
+export const fetchBreaks = (scope: Scoped, opts?: TaskOpts) =>
+  fetchApi<Found>(addressOf('/api/breaks', scope), undefined, opts)
+
+export const fetchLoyalty = (scope: Scoped, opts?: TaskOpts) =>
+  fetchApi<Loyalty>(addressOf('/api/loyalty', scope), undefined, opts)
 
 /** The steps of a funnel to start with. None when no event leads to another. */
 export const fetchFirstSteps = async (params: { connection_id?: string; start_date?: string }) => {
-  const asked = new URLSearchParams(Object.entries(params).filter(([, value]) => value))
   const { steps } = await fetchApi<{ steps: string[] }>(
-    `/api/path-funnel/first-steps?${asked}`,
+    addressOf('/api/path-funnel/first-steps', params),
     undefined,
     { meta: { cardName: 'Funnel', querySnippet: 'its first steps', auxiliary: true } }
   )
@@ -269,66 +251,38 @@ export const fetchFirstSteps = async (params: { connection_id?: string; start_da
 }
 
 export const fetchPathFunnel = (
-  params: {
-    events: string[]
-    start_date?: string
-    end_date?: string
-    device_type?: string
-    filters?: Record<string, string | null>
-    connection_id?: string
+  params: Scoped & {
+    /** The steps, "a,b,c". The comma of a name comes after a backslash. */
+    events: string
+    by?: string
+    /** The numbers of the steps that people can skip, "2,4". The first step is 1. */
+    optional?: string | null
   },
   opts?: TaskOpts
-) => {
-  const searchParams = new URLSearchParams()
-  searchParams.set('events', params.events.join(','))
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  if (params.device_type) searchParams.set('device_type', params.device_type)
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-  const f = serializeFilters(params.filters)
-  if (f) searchParams.set('filters', f)
+) => fetchApi<PathFunnelResponse>(addressOf('/api/path-funnel', params), undefined, opts)
 
-  return fetchApi<PathFunnelResponse>(`/api/path-funnel?${searchParams}`, undefined, opts)
-}
+export const fetchPivotOptions = (connection_id?: string, opts?: TaskOpts) =>
+  fetchApi<PivotOptionsResponse>(
+    addressOf('/api/pivot/options', { connection_id }),
+    undefined,
+    opts
+  )
 
-export const fetchPivotOptions = (connection_id?: string, opts?: TaskOpts) => {
-  const searchParams = new URLSearchParams()
-  if (connection_id) searchParams.set('connection_id', connection_id)
-  return fetchApi<PivotOptionsResponse>(`/api/pivot/options?${searchParams}`, undefined, opts)
-}
-
-export const fetchPivot = (
-  params: {
+export const fetchPivot = async (
+  params: Scoped & {
     row_dimensions: string[]
     column_dimensions?: string[]
     measures: string[]
-    start_date?: string
-    end_date?: string
     event_filter?: string
-    filters?: Record<string, string | null>
     /** Only the rows with the highest first measure. */
     limit?: number
-    connection_id?: string
   },
   opts?: TaskOpts
 ) => {
-  const searchParams = new URLSearchParams()
-  searchParams.set('row_dimensions', params.row_dimensions.join(','))
-  searchParams.set('column_dimensions', (params.column_dimensions || []).join(','))
-  searchParams.set('measures', params.measures.join(','))
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  if (params.event_filter) searchParams.set('event_filter', params.event_filter)
-  const f = serializeFilters(params.filters)
-  if (f) searchParams.set('filters', f)
-  if (params.limit) searchParams.set('limit', String(params.limit))
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-
+  const answer = await fetchApi<PivotResponse>(addressOf('/api/pivot', params), undefined, opts)
   // It answers 200 when the question is wrong: a property that is not there, for one.
-  return fetchApi<PivotResponse>(`/api/pivot?${searchParams}`, undefined, opts).then((answer) => {
-    if (answer.error) throw new Error(answer.error)
-    return answer
-  })
+  if (answer.error) throw new Error(answer.error)
+  return answer
 }
 
 // Connections
@@ -382,6 +336,10 @@ export const upsertFilterConfig = (connId: string, body: FilterConfigBody) =>
     body: JSON.stringify(body),
   })
 
+/** Every column of the events of a connection, with its own name. */
+export const fetchSetupColumns = (connId: string, opts?: TaskOpts) =>
+  fetchApi<{ columns: string[] }>(`/api/connections/${connId}/schema/columns`, undefined, opts)
+
 export const fetchSchemaDetect = (connId: string, eventsTable?: string) => {
   const qs = eventsTable ? `?events_table=${encodeURIComponent(eventsTable)}` : ''
   return fetchApi<SchemaDetectResponse>(`/api/connections/${connId}/schema/detect${qs}`)
@@ -429,70 +387,35 @@ export const fetchConnectionCredentials = (connId: string, opts?: TaskOpts) =>
   )
 
 export const fetchMissionControlTrend = (
-  params: {
-    metric: string
-    granularity?: string
-    start_date?: string
-    end_date?: string
-    filters?: Record<string, string | null>
-    connection_id?: string
-  },
+  params: Scoped & { metric: string; granularity?: string },
   opts?: TaskOpts
-) => {
-  const searchParams = new URLSearchParams()
-  searchParams.set('metric', params.metric)
-  if (params.granularity) searchParams.set('granularity', params.granularity)
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  const f = serializeFilters(params.filters)
-  if (f) searchParams.set('filters', f)
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-
-  return fetchApi<MissionControlTrendResponse>(
-    `/api/mission-control/trend?${searchParams}`,
+) =>
+  fetchApi<MissionControlTrendResponse>(
+    addressOf('/api/mission-control/trend', params),
     undefined,
     opts
   )
-}
 
-export const fetchMissionControlMetric = (
-  params: {
-    metric: string
-    start_date?: string
-    end_date?: string
-    filters?: Record<string, string | null>
-    connection_id?: string
-  },
-  opts?: TaskOpts
-) => {
-  const searchParams = new URLSearchParams()
-  searchParams.set('metric', params.metric)
-  if (params.start_date) searchParams.set('start_date', params.start_date)
-  if (params.end_date) searchParams.set('end_date', params.end_date)
-  const f = serializeFilters(params.filters)
-  if (f) searchParams.set('filters', f)
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-
-  return fetchApi<MissionControlMetricResponse>(
-    `/api/mission-control/metric?${searchParams}`,
+export const fetchMissionControlMetric = (params: Scoped & { metric: string }, opts?: TaskOpts) =>
+  fetchApi<MissionControlMetricResponse>(
+    addressOf('/api/mission-control/metric', params),
     undefined,
     opts
   )
-}
+
+export const fetchEventColumns = (connection_id: string, opts?: TaskOpts) =>
+  fetchApi<{ columns: EventColumn[] }>(
+    addressOf('/api/query-studio/events', { connection_id }),
+    undefined,
+    opts
+  )
 
 export const executeQueryStudio = (
-  params: { sql: string; connection_id?: string },
+  { sql, ...params }: { sql: string; connection_id?: string },
   opts?: TaskOpts
-) => {
-  const searchParams = new URLSearchParams()
-  if (params.connection_id) searchParams.set('connection_id', params.connection_id)
-  return fetchApi<QueryStudioResponse>(
-    `/api/query-studio/execute?${searchParams}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sql: params.sql }),
-    },
+) =>
+  fetchApi<QueryStudioResponse>(
+    addressOf('/api/query-studio/execute', params),
+    { method: 'POST', body: JSON.stringify({ sql }) },
     opts
   )
-}

@@ -9,7 +9,7 @@ Trends answers "Is this going up or down?".
 
 ![Trends: events per week, a curve for all of them, then a row of rings for each event](/screenshots/trends.webp)
 
-The answer says what comes first, then the total and how it changed since the period before. When something is unusual, it says that too, and the chart marks it in red: a value that goes far over its usual share for a while or, by week or longer, the biggest jump.
+The answer says what comes first, then the total and how it changed since the period before. When something is unusual, it says that too, and the chart marks it in red: a value that goes far over its usual share for a while or, by week or longer, a jump. A few events more, that chance can bring, are not news. Neither is a week that only comes back to what it was before a low one, nor a change that an average has all the time.
 
 ## What you can count
 
@@ -36,8 +36,16 @@ When rings would be too close to each other, as with the days of three months, e
 
 A person can use two devices in the same week. They are then in both rows, and only once in the curve. Such rows cannot be added up, so the rarest values are left out, and the chart says how many.
 
-An average has no size, and neither has a number under zero. stratif.io then draws a small chart for each value, with its own scale.
+An average has no size, and neither has a number under zero. stratif.io then draws a small chart for each value, with its own scale. A week with nothing to average has no number: it is not zero, and the line goes straight over it.
+
+## Look closer
+
+Drag across some weeks, on the curve or on the rings: they become the [period](/analytics/asking-a-question/#the-period) of the question, and you see them day by day.
+
+## Follow the people behind a number
+
+Click a ring to follow its people in a [thread](/analytics/thread/): "in France, the week of Nov 23". A click on the curve takes everybody of that week, and a click on the name of a value takes its people over the whole period. With the keyboard, Enter takes the week that you are reading.
 
 ## Take it further
 
-**Table** has every number of the chart, the latest first. From there, **Open as a pivot** asks the same question in a [pivot table](/analytics/pivot/), with as many rows, columns and measures as you want.
+**Table** has every number of the chart, the latest first, for the 20 biggest values. From there, **Open as a pivot** asks the same question in a [pivot table](/analytics/pivot/), with as many rows, columns and measures as you want.

@@ -54,7 +54,8 @@ def find(tables: Tables, ask: Ask) -> Found:
     if len(hosts) > 1:
         notes.append(
             f"The pages are on {_listed(hosts)}. "
-            "Add a filter on the hostname to see only one of them."
+            "Add a filter on the hostname to see only one of them. "
+            "Going from one to the other does not count as a referrer."
         )
     counted = _counted(tables, event, of_site, ask, notes)
     page = _name_of_a_page(tables, event, of_site, ask, hosts)
@@ -78,6 +79,8 @@ def find(tables: Tables, ask: Ask) -> Found:
         for name, column in COLUMNS.items()
         if column in event or column in visitor
     }
+    if "referrer" in values:
+        values["referrer"] = _from_elsewhere(tables, event, hosts)
     newest = f"ORDER BY {event['created_at']} DESC {RECENT}"
     said = tables.written(values, *joins, f"WHERE {of_site}", newest)
     properties = [Property(name, "string", name) for name in said]
@@ -139,11 +142,21 @@ def _hosts(tables: Tables, event: Table, of_site: str) -> dict[str, float]:
     rows = tables.rows(
         f"SELECT {host}, COUNT(*) FROM {event} WHERE {of_site} "
         f"AND {event['event_type']} = {PAGE_VIEW} AND NULLIF({host}, '') IS NOT NULL "
-        "GROUP BY 1 ORDER BY 2 DESC"
+        "GROUP BY 1 ORDER BY 2 DESC, 1"
     )
     pages = sum(count for _, count in rows)
     # A single visit from a copy of the site does not make another site.
     return {host: count / pages for host, count in rows if count * 100 >= pages}
+
+
+def _from_elsewhere(tables: Tables, event: Table, hosts: dict[str, float]) -> str:
+    """Where people come from. Umami also leaves out the site itself: they were there."""
+    referrer = event["referrer_domain"]
+    if not hosts:
+        return referrer
+    own = ", ".join(tables.backend.text(host) for host in hosts)
+    is_own = f"{referrer} = {event['hostname']} OR {referrer} IN ({own})"
+    return f"CASE WHEN {is_own} THEN '' ELSE {referrer} END"
 
 
 def _listed(hosts: dict[str, float]) -> str:
@@ -203,7 +216,7 @@ def _name_of_a_page(
     path = event["url_path"]
     page_views = f"FROM {event} WHERE {of_site} AND {event['event_type']} = {PAGE_VIEW}"
     pages = tables.rows(
-        f"SELECT {path}, COUNT(*) {page_views} GROUP BY 1 ORDER BY 2 DESC"
+        f"SELECT {path}, COUNT(*) {page_views} GROUP BY 1 ORDER BY 2 DESC, 1"
     )
     if not pages:
         return path

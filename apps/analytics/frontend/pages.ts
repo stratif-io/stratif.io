@@ -13,6 +13,7 @@ export const pages = [
   page('/dashboard', 'Overview', () =>
     import('@/features/overview/OverviewPage').then((m) => m.OverviewPage)
   ),
+  page('/thread', 'Thread', () => import('@/features/thread/ThreadPage').then((m) => m.ThreadPage)),
   page('/trends', 'Trends', () =>
     import('@/features/analytics/trends/TrendsPage').then((m) => m.TrendsPage)
   ),
@@ -21,6 +22,9 @@ export const pages = [
   ),
   page('/retention', 'Cohorts', () =>
     import('@/features/analytics/retention/RetentionPage').then((m) => m.RetentionPage)
+  ),
+  page('/loyalty', 'Loyalty', () =>
+    import('@/features/analytics/loyalty/LoyaltyPage').then((m) => m.LoyaltyPage)
   ),
   page('/paths', 'Paths', () =>
     import('@/features/analytics/paths/PathsPage').then((m) => m.PathsPage)

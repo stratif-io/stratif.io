@@ -50,8 +50,9 @@ app.state.limiter = Limiter(key_func=get_remote_address, enabled=False)
 @app.middleware("http")
 async def read_only(request: Request, call_next):
     """Say it clearly. What protects the sample: the server cannot write to it."""
-    changes = request.method not in ("GET", "HEAD", "OPTIONS")
-    if changes and request.url.path.startswith("/api/connections"):
+    path = request.url.path
+    asks = request.method in ("GET", "HEAD", "OPTIONS") or path.endswith("/test")
+    if path.startswith("/api/connections") and not asks:
         return JSONResponse({"detail": "The demo is read-only"}, status_code=403)
     return await call_next(request)
 

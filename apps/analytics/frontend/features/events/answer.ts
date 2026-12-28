@@ -1,5 +1,5 @@
 import { saidDay, saidMoment, saidSecond, timeOf } from '@/lib/moments'
-import { counted } from '@/lib/words'
+import { counted, didEvent } from '@/lib/words'
 import type { RawEventsResponse } from '@/types'
 
 /** "Dec 13, 23:55:51", with the year when it is not this one. */
@@ -18,6 +18,7 @@ export function answerOf(
     title: counted(total, 'event'),
     detail:
       last &&
-      `${which}: ${last.user_id ?? 'somebody'} did “${last.event_name}” on ${saidMoment(last.timestamp, now)}.`,
+      `${which}: ${last.user_id ?? 'somebody'} ${didEvent(last.event_name)} ` +
+        `on ${saidMoment(last.timestamp, now)}.`,
   }
 }

@@ -43,10 +43,10 @@ const baseHookReturn = {
   upsertFilter: { isPending: false, isSuccess: false, isError: false },
 }
 
-function renderStep(overrides = {}) {
+function renderStep(overrides = {}, columns?: string[]) {
   const onNext = vi.fn()
   const settings = { ...baseHookReturn, ...overrides } as unknown as SchemaForm
-  render(<FieldMapStep settings={settings} onNext={onNext} />)
+  render(<FieldMapStep settings={settings} columns={columns} onNext={onNext} />)
   return { onNext }
 }
 
@@ -559,6 +559,53 @@ describe('FieldMapStep', () => {
   ])('says why the columns could not be %s', (_, failure) => {
     renderStep(failure)
     expect(screen.getByRole('alert')).toHaveTextContent('No such table')
+  })
+
+  describe('when the columns of the events are known', () => {
+    const COLUMNS = ['USER_ID', 'event_name', 'created_at', 'traits', 'country']
+    const withProperty = (path: string) => ({
+      form: {
+        ...baseHookReturn.form,
+        customProps: [{ id: 'p1', name: 'plan', path, type: 'string', category: 'user' }],
+      },
+    })
+    const columnOf = (label: string) => screen.getByRole('button', { name: new RegExp(label) })
+
+    it('offers them, without looking for anything first', async () => {
+      renderStep({}, COLUMNS)
+      await userEvent.click(columnOf('^User ID:'))
+      expect(await screen.findByRole('option', { name: 'country' })).toBeInTheDocument()
+    })
+
+    it('says which one the events do not have, and shows where it is used', () => {
+      renderStep(withProperty('traits_plan'), COLUMNS)
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Your events have no column called “traits_plan”. Choose another one, or remove what uses it.'
+      )
+      expect(columnOf('^Column of plan:')).toHaveAccessibleDescription('not in your events')
+    })
+
+    it('says it of a required field', () => {
+      renderStep({}, ['event_name', 'created_at'])
+      expect(columnOf('^User ID:')).toHaveAccessibleDescription('not in your events')
+      expect(columnOf('^Event name:')).toHaveAccessibleDescription('mapped')
+    })
+
+    it('knows what is inside a column', () => {
+      renderStep(withProperty('traits.plan'), COLUMNS)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('takes no other name', async () => {
+      renderStep({}, COLUMNS)
+      await userEvent.click(columnOf('^User ID:'))
+      await userEvent.keyboard('zip_code')
+      expect(await screen.findByText('Your events have no column “zip_code”.')).toBeInTheDocument()
+      expect(screen.queryByRole('option')).not.toBeInTheDocument()
+      await userEvent.clear(screen.getByRole('combobox'))
+      await userEvent.keyboard('traits.id')
+      expect(await screen.findByRole('option')).toHaveTextContent('Use "traits.id"')
+    })
   })
 
   it('goes on to the next step', async () => {

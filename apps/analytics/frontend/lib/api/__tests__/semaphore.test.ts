@@ -215,6 +215,43 @@ describe('QuerySemaphore timeout', () => {
   })
 })
 
+describe('QuerySemaphore, when nobody waits any more', () => {
+  const meta = { cardName: 'X', querySnippet: 'Y' }
+  const setUp = () => {
+    const [onTaskStart, onTaskFinish] = [vi.fn(), vi.fn()]
+    const sem = new QuerySemaphore(1, () => {}, { onTaskStart, onTaskFinish })
+    const page = new AbortController()
+    return { sem, page, signal: page.signal, onTaskStart, onTaskFinish }
+  }
+  const untilStopped = (signal?: AbortSignal) =>
+    new Promise<never>((_, stop) =>
+      signal!.addEventListener('abort', () => stop(signal!.reason as Error))
+    )
+
+  it.each([{}, { timeoutMs: 60_000 }])('stops the task and gives its place: %o', async (opts) => {
+    const { sem, page, signal, onTaskFinish } = setUp()
+    const task = sem.run(untilStopped, { ...opts, signal, meta })
+    const next = sem.run(async () => 'next')
+    page.abort()
+    await expect(task).rejects.toThrow(/abort/i)
+    expect(onTaskFinish).toHaveBeenCalledWith(expect.any(String), 'stopped')
+    await expect(next).resolves.toBe('next')
+  })
+
+  it('never starts a task that was still in the queue', async () => {
+    const { sem, page, signal, onTaskStart } = setUp()
+    let end = () => {}
+    const first = sem.run(() => new Promise<void>((resolve) => (end = resolve)))
+    const task = vi.fn()
+    const waiting = expect(sem.run(task, { signal, meta })).rejects.toThrow(/abort/i)
+    page.abort()
+    end()
+    await Promise.all([first, waiting])
+    expect(task).not.toHaveBeenCalled()
+    expect(onTaskStart).not.toHaveBeenCalled()
+  })
+})
+
 describe('QuerySemaphore meta callbacks', () => {
   it('calls onTaskStart when meta is provided, with a new id', async () => {
     const onTaskStart = vi.fn()

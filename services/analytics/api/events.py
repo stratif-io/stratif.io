@@ -2,12 +2,11 @@
 
 import json
 from datetime import datetime
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import get_analytics_db
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.validators import interpolate_sql
 
@@ -27,14 +26,15 @@ def _properties(db: AnalyticsDatabase) -> dict[str, str]:
     """SQL of the properties of an event, by name.
 
     Those of the connection, and the fields that are only filters. The other filters
-    are already there: they have the id of a property instead of a name.
+    are already there: they have the id of a property instead of a name. Those that say
+    who people are, as ``$email_field``, are on no page.
     """
     exprs = db.get_custom_prop_exprs()
     selected = {*SORTS, *exprs.values()}
     only_filters = {
         field: expr
         for field, expr in db.get_filter_exprs().items()
-        if not {field, expr} & selected
+        if not field.startswith("$") and not {field, expr} & selected
     }
     return {**exprs, **only_filters}
 
@@ -54,9 +54,12 @@ def _page_of_events(
     it stopped.
     """
     raw = "properties" if db.has_column("properties") else "NULL"
-    # Some engines cannot select the same column twice.
+    # Some engines cannot select the same column twice, or two columns of one name.
     exprs = {name: expr for name, expr in _properties(db).items() if name != raw}
-    columns = ["user_id", "event_name", "timestamp", raw, *exprs.values()]
+    values = [
+        f"{expr} AS property_{number}" for number, expr in enumerate(exprs.values())
+    ]
+    columns = ["user_id", "event_name", "timestamp", raw, *values]
     then = [sql for field, sql in SORTS.items() if field != sort_field]
     query = f"""
         SELECT {", ".join(columns)}
@@ -90,7 +93,7 @@ def _page_of_events(
 
 @router.get("/events")
 def get_events(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
 ) -> dict:
     """Get distinct event names for filtering."""
     query = "SELECT DISTINCT event_name FROM events ORDER BY event_name"
@@ -100,7 +103,7 @@ def get_events(
 
 @router.get("/events/top")
 def get_top_events(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     limit: int = Query(5, description="Number of top events to return", ge=1, le=20),
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
@@ -135,7 +138,7 @@ def get_top_events(
 
 @router.get("/raw/events")
 def get_raw_events(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     limit: int = Query(100, description="Number of rows to return", ge=1, le=1000),
     offset: int = Query(0, description="Offset for pagination", ge=0),
     event_name: str | None = Query(None, description="Filter by event name"),
@@ -197,7 +200,7 @@ def get_raw_events(
 @router.get("/users/{user_id}/events")
 def get_user_events(
     user_id: str,
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     limit: int = Query(100, description="Max events to return", ge=1, le=500),
     offset: int = Query(0, description="Offset for pagination", ge=0),
 ) -> dict:

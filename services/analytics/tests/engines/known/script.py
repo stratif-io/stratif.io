@@ -7,4 +7,7 @@ def insert(table: str, **values: object) -> str:
 
 
 def _sql(value: object) -> str:
-    return "NULL" if value is None else f"'{value}'"
+    if value is None:
+        return "NULL"
+    # Not every warehouse reads a number in a text.
+    return str(value) if isinstance(value, int | float) else f"'{value}'"

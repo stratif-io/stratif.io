@@ -1,5 +1,6 @@
 import type { DimensionOption, FilterField } from '@/types'
 import { categoryOf } from './categories'
+import { inPlace } from './words'
 
 /** Something a question can be about: "in France", "on mobile", "with plan Team". */
 export interface Property {
@@ -115,10 +116,12 @@ const BROWSERS: Record<string, string> = {
 }
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
+/** The event says nothing of this property. */
+export const isMissing = (value: unknown) => value === null || value === undefined || value === ''
+
 /** A value as people read it. */
 export function valueName({ name, label }: Property, value: unknown): string {
-  if (value === null || value === undefined || value === '')
-    return /referr?(er|ing)/i.test(name) ? 'direct or unknown' : `no ${label}`
+  if (isMissing(value)) return /referr?(er|ing)/i.test(name) ? 'direct or unknown' : `no ${label}`
   const text = String(value)
   if (name === 'day_of_week') return DAYS[Number(value)] ?? text
   if (name === 'hour') return `${text}:00`
@@ -126,9 +129,11 @@ export function valueName({ name, label }: Property, value: unknown): string {
   return /country/i.test(name) && /^[A-Z]{2}$/.test(text) ? (COUNTRIES.of(text) ?? text) : text
 }
 
-/** "the United States", in a sentence. */
-export const withArticle = (place: string) =>
-  /^(United |Netherlands|Philippines)/.test(place) ? `the ${place}` : place
+/** "the United States", "a laptop": a value in a sentence. */
+export function withArticle(value: string): string {
+  if (/^(United |Netherlands|Philippines)/.test(value)) return `the ${value}`
+  return /^(laptop|tablet|phone|computer|tv|watch)$/i.test(value) ? `a ${value}` : value
+}
 
 /** The small word in front of a kind of property. */
 const BEFORE: Record<string, string> = { geography: 'in', device: 'on', marketing: 'from' }
@@ -139,7 +144,7 @@ export function saidValues(
   values: string[]
 ): { before: string; words: string } {
   const { name, label, category } = property
-  const names = values.map((value) => withArticle(valueName(property, value)))
+  const names = values.map((value) => inPlace(withArticle(valueName(property, value))))
   const some = values.length > 2 ? `${values.length} ${plural(label)}` : names.join(' or ')
   if (name === 'user_id') return { before: 'by', words: some || 'anybody' }
   if (name === 'event_name' && some) return { before: 'only', words: some }
@@ -150,6 +155,10 @@ export function saidValues(
   if (before || values.length > 2) return { before: before ?? 'with', words: some }
   return { before: `with ${label}`, words: some }
 }
+
+/** "plan Team", "“is member” true": the name of a yes or a no is a sentence of its own. */
+export const labelled = (property: Property, value: string) =>
+  `${/^(true|false)$/i.test(value) ? `“${property.label}”` : property.label} ${saidValues(property, [value]).words}`
 
 /** What the sentence says: the first filters of the connection, and all that has a value. */
 export function conditionsOf(properties: Property[], filters: Filters): Condition[] {

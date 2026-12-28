@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict
+
+# Where a property is: ``properties.plan``. It is written inside the SQL.
+PATH = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_.$\-']*$")
 
 
 class Credentials(BaseModel):
@@ -14,12 +18,18 @@ class Credentials(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
 
+class TooMuchToRead(Exception):
+    """A limit stopped a query before it cost anything. The message is for people."""
+
+
 @dataclass
 class ColumnInfo:
     """One column returned by detect_schema()."""
 
     name: str
     type: str  # raw SQL type string, e.g. "VARCHAR", "BIGINT"
+    # What the search writes to read it, where its name alone gives bytes: "HEX({})".
+    read_as: str = "{}"
 
 
 @dataclass
@@ -30,6 +40,9 @@ class TableInfo:
     columns: list[ColumnInfo] = field(default_factory=list)
     # {"customer_id": ("customers", "id")}, on the engines that keep them.
     links: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # For a log that nobody changes: how to read only what can be in the period, on the
+    # engines where the rest costs money.
+    of_period: str = ""
 
 
 @dataclass
@@ -41,6 +54,12 @@ class SchemaInfo:
     columns: list[ColumnInfo]
     suggestions: dict
     proposed_custom_properties: list[dict]
+
+    def __post_init__(self) -> None:
+        """Leaves out ``first name``: it cannot be saved, and would stop the others."""
+        self.proposed_custom_properties = [
+            prop for prop in self.proposed_custom_properties if PATH.match(prop["path"])
+        ]
 
 
 @runtime_checkable
@@ -96,9 +115,24 @@ class DatabaseBackend(Protocol):
         ...
 
     def prepend_events_cte(self, cte_body: str, query: str) -> str: ...
+    def step(self, name: str, sql: str) -> str:
+        """A step of a WITH in a long chain, where each one reads the one before."""
+        ...
+
     def date_trunc(self, unit: str, col: str) -> str: ...
     def add_days(self, day: str, days: str) -> str: ...
+    def window(self, name: str, definition: str) -> tuple[str, str]:
+        """A window for several functions: what ``lead`` takes, and a clause.
+
+        The clause comes after WHERE. It is empty where a window needs no name.
+        """
+        ...
+
     def lead(self, column: str, rows: int, window: str) -> str: ...
+    def highest_first(self, expr: str) -> str:
+        """What comes after ORDER BY. A row without a value is the last one."""
+        ...
+
     def date_diff_days(self, start: str, end: str) -> str: ...
     def epoch_diff_seconds(self, start: str, end: str) -> str: ...
     def interval_minutes_exceeded(
@@ -110,6 +144,13 @@ class DatabaseBackend(Protocol):
         ...
 
     def cast_to_text(self, expr: str) -> str: ...
+    def nested(self, expr: str | None) -> str:
+        """A JSON, a STRUCT or a MAP, in the one type that it has beside other tables.
+
+        ``json_extract_string`` reads it. ``None`` is for the rows that have nothing.
+        """
+        ...
+
     def as_timestamp(self, expr: str) -> str:
         """A day, or a text that has a date, as a moment."""
         ...

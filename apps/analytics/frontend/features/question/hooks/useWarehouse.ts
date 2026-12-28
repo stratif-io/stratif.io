@@ -28,8 +28,8 @@ export function usePivotOptions() {
   })
 }
 
-/** What a question can be about. */
-export function useProperties() {
+/** What a condition can be about. */
+export function useConditions() {
   const { connection } = useScope()
   const { data: options } = usePivotOptions()
   const { data: filters } = useFilterConfig(connection ?? '')
@@ -43,6 +43,12 @@ export function useProperties() {
       }),
     [options, filters, schema]
   )
+}
+
+/** What a question can be about: who people are is only good for a condition, no page shows it. */
+export function useProperties() {
+  const known = useConditions()
+  return useMemo(() => known.filter(({ name }) => !name.startsWith('$')), [known])
 }
 
 export const EVENT: Property = { name: 'event_name', label: 'event', category: 'event' }

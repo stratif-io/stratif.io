@@ -68,7 +68,7 @@ export function AppSidebar({
         key={section.label || i}
         role={section.label ? "group" : undefined}
         aria-label={section.label || undefined}
-        className="grid gap-0.5"
+        className="grid grid-cols-1 gap-0.5"
       >
         {section.icon ? (
           <Fold {...section} collapsed={collapsed} />
@@ -126,10 +126,10 @@ export function AppSidebar({
       </div>
 
       <TooltipProvider delayDuration={0}>
-        <nav className={cn("grid", folds ? "gap-1.5" : "gap-4")}>
+        <nav className={cn("grid grid-cols-1", folds ? "gap-1.5" : "gap-4")}>
           {list(sections)}
         </nav>
-        <div className="mt-auto grid gap-1 pt-6">
+        <div className="mt-auto grid grid-cols-1 gap-1 pt-6">
           {list(footerSections)}
           {footer}
         </div>
@@ -199,7 +199,11 @@ export const SidebarButton = forwardRef<HTMLButtonElement, SidebarButtonProps>(
       {!collapsed && (
         <span className="min-w-0 flex-1">
           <span className="block truncate">{label}</span>
-          {note && <Note>{note}</Note>}
+          {note && (
+            <span className="block truncate text-xs font-normal text-faint">
+              {note}
+            </span>
+          )}
         </span>
       )}
       {!collapsed && badge}
@@ -215,13 +219,6 @@ const QUIET =
 
 const Icon = ({ children }: { children: ReactNode }) => (
   <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">
-    {children}
-  </span>
-);
-
-/** The margin is for the ring of what has the focus in it, that would be cut. */
-const Note = ({ children }: { children: ReactNode }) => (
-  <span className="-m-1 block truncate p-1 text-xs font-normal text-faint">
     {children}
   </span>
 );
@@ -272,7 +269,7 @@ function Fold({
         >
           {label}
         </Way>
-        <Note>
+        <span className="block text-xs font-normal text-faint">
           {items.map(({ key, label, href, onClick }, i) => (
             <Fragment key={key}>
               {i > 0 && ", "}
@@ -285,7 +282,7 @@ function Fold({
               </Way>
             </Fragment>
           ))}
-        </Note>
+        </span>
       </span>
     </div>
   );

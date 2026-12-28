@@ -6,14 +6,16 @@ import { useAnalyses } from '@/features/analyses/hooks/useAnalyses'
 import { useAnalysis } from '@/features/analyses/hooks/useAnalysis'
 import { analysisPath } from '@/features/analyses/path'
 import { useFunnel } from '@/features/analytics/funnel/hooks/useFunnel'
-import { useSteps, WORD } from '@/features/analytics/funnel/hooks/useSteps'
+import { useSteps } from '@/features/analytics/funnel/hooks/useSteps'
+import { wordsOf } from '@/features/analytics/funnel/steps'
 import { useRetention } from '@/features/analytics/retention/hooks/useRetention'
-import { cohortUnit } from '@/features/analytics/retention/units'
+import { cohortUnit, cohortUnits, isLong } from '@/features/analytics/retention/units'
 import { PEOPLE } from '@/features/analytics/trends/measures'
 import { useAddressOf, type Question } from '@/features/question/hooks/useAsk'
+import { useFollow } from '@/features/question/hooks/useFollow'
 import { useScope } from '@/features/question/hooks/useScope'
 import { bestUnit } from '@/lib/period'
-import { people } from '@/lib/words'
+import { didEvent, people } from '@/lib/words'
 import { useAppStore } from '@/stores'
 import type { Analysis } from '@/types'
 import { useTopEvents } from '../hooks/useTopEvents'
@@ -40,9 +42,10 @@ function Audience() {
 function Sources({ analysis }: { analysis: Analysis }) {
   const last = useAppStore((state) => state.pageWords[SOURCES])
   const chosen = useMemo(() => new URLSearchParams(last), [last])
-  const { words, query, shown } = useAnalysis(analysis, chosen)
+  const { words, query, shown, isEmpty } = useAnalysis(analysis, chosen)
   const way = useWay({ path: SOURCES, words })
-  const answer = query.error ? MISSING : shown ? said(shown.title, shown) : null
+  const nobody = isEmpty ? 'Nobody new came' : null
+  const answer = query.error ? MISSING : shown ? said(shown.title, shown) : nobody
   const subjects = shown && subjectsOf(shown)
   return (
     <Door about="Audience" answer={answer} old={query.isPlaceholderData} {...way}>
@@ -59,22 +62,23 @@ function Sources({ analysis }: { analysis: Analysis }) {
 
 function Behavior() {
   const { data, error, isPlaceholderData } = useTopEvents()
+  const { sew } = useFollow()
   const way = useWay({ path: '/trends', words: { measure: PEOPLE.value } })
   const first = data?.[0]
   const answer = error
     ? MISSING
-    : data && (first ? `${people(first.value)} did “${first.name}”` : 'Nothing yet')
+    : data && (first ? `${people(first.value)} ${didEvent(first.name)}` : 'Nothing yet')
   return (
     <Door about="Behavior" answer={answer ?? null} old={isPlaceholderData} {...way}>
-      {first && <Ranks rows={data} />}
+      {first && <Ranks rows={data} onSelect={(did) => sew({ did })} />}
     </Door>
   )
 }
 
 function Conversion() {
-  const { steps, query: search } = useSteps()
+  const { all: steps, query: search } = useSteps()
   const { query, funnel } = useFunnel(steps, search)
-  const way = useWay({ path: '/funnel', words: steps?.length ? { [WORD]: steps.join() } : {} })
+  const way = useWay({ path: '/funnel', words: steps?.length ? wordsOf(steps) : {} })
   const answer = query.error
     ? MISSING
     : steps?.length === 0
@@ -90,7 +94,10 @@ function Conversion() {
 function Retention() {
   const { period } = useScope()
   const days = period?.days ?? null
-  const unit = cohortUnit(bestUnit(days), days)
+  const best = cohortUnit(bestUnit(days), days)
+  const isNobody = useRetention(best).retention?.isNobody
+  const canAskWeeks = isLong(best) && cohortUnits(days).includes('week')
+  const unit = isNobody && canAskWeeks ? 'week' : best
   const { query, shown, retention } = useRetention(unit)
   const way = useWay({ path: '/retention', unit })
   const answer = query.error ? MISSING : (retention?.title ?? null)

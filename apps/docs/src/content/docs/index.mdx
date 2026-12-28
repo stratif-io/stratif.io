@@ -1,6 +1,6 @@
 ---
 title: Warehouse-Native Product Analytics Docs
-description: Docs for stratif.io — the open-source, self-hosted product analytics layer that runs funnels, retention, and paths directly on your DuckDB, Snowflake, ClickHouse, Databricks, or Postgres warehouse.
+description: Docs for stratif.io — the open-source, self-hosted product analytics layer that runs funnels, retention, and paths directly on your DuckDB, Snowflake, BigQuery, ClickHouse, Databricks, Postgres, or MySQL warehouse.
 head:
   - tag: script
     attrs:
@@ -15,7 +15,7 @@ head:
             "name": "What is warehouse-native product analytics?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Warehouse-native product analytics is a category of tools that run funnel, retention, and path analysis directly on the events already in your data warehouse (DuckDB, Snowflake, ClickHouse, Databricks, Postgres) — with no event ingestion pipeline and no duplication of data into a third-party SaaS."
+              "text": "Warehouse-native product analytics is a category of tools that run funnel, retention, and path analysis directly on the events already in your data warehouse (DuckDB, Snowflake, BigQuery, ClickHouse, Databricks, Postgres, MySQL) — with no event ingestion pipeline and no duplication of data into a third-party SaaS."
             }
           },
           {
@@ -39,7 +39,7 @@ import { LinkCard, CardGrid } from "@astrojs/starlight/components";
 
 stratif.io is open-source product analytics that runs on your own data warehouse. Ask a question in plain words, such as how many people came, where they stop or whether they come back, and read the answer.
 
-![The overview: the answer in one sentence, five measures, and three more questions](/screenshots/overview.webp)
+![The overview: the answer in one sentence, five measures, and what happened in the period](/screenshots/overview.webp)
 
 ## How it works
 
@@ -49,7 +49,7 @@ Each answer comes with its **SQL**, to check how a number is made, or to change 
 
 ## Supported warehouses
 
-DuckDB · SQLite · PostgreSQL · ClickHouse · Snowflake · Databricks
+DuckDB · SQLite · PostgreSQL · MySQL · MariaDB · ClickHouse · Snowflake · BigQuery · Databricks
 
 ## Get started
 
@@ -105,6 +105,11 @@ DuckDB · SQLite · PostgreSQL · ClickHouse · Snowflake · Databricks
     description="Do people come back after they arrive?"
   />
   <LinkCard
+    title="Loyalty"
+    href="/analytics/loyalty/"
+    description="Who kept coming back, and who is gone?"
+  />
+  <LinkCard
     title="Paths"
     href="/analytics/paths/"
     description="Which ways do people take from one event to another?"
@@ -112,7 +117,7 @@ DuckDB · SQLite · PostgreSQL · ClickHouse · Snowflake · Databricks
   <LinkCard
     title="More questions"
     href="/analytics/more-questions/"
-    description="Where do people come from, how often do they come, and who leaves?"
+    description="Where do people come from, how much do they do, how often, and who leaves?"
   />
   <LinkCard
     title="People"

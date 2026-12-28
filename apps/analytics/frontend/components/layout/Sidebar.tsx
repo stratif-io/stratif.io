@@ -12,12 +12,14 @@ import {
   Table2,
   Terminal,
   TrendingUp,
+  UserCheck,
   Users,
   type LucideIcon,
 } from 'lucide-react'
 import { useAnalyses } from '@/features/analyses/hooks/useAnalyses'
 import { analysisPath } from '@/features/analyses/path'
 import { useScope } from '@/features/question/hooks/useScope'
+import { openThread } from '@/lib/people'
 import { writeScope } from '@/lib/scope'
 import { pageAt } from '@/pages'
 import { useAppStore } from '@/stores'
@@ -58,6 +60,9 @@ const Lines = ({ d }: { d: string }) => (
   </svg>
 )
 
+const NEEDLE =
+  'M3 21 14.2 9.8M14.2 9.8C13.4 7.6 14.6 5 16.6 3.8c1.6-1 3.4-.8 4 .4s-.2 3-1.6 4.2c-1.4 1.2-3.4 1.8-4.8 1.4ZM17.8 6.2C21.6 10 21 14 17.4 15.4S11 17 12.4 21'
+
 type Icon = LucideIcon | typeof Funnel
 /** The analyses that the server puts in this section. */
 const ANALYSES = 'analyses'
@@ -77,7 +82,11 @@ const SECTIONS: {
     pages: [['/trends', TrendingUp], ['/paths', Route], ANALYSES],
   },
   { name: 'Conversion', Icon: Funnel, pages: [['/funnel', Funnel], ANALYSES] },
-  { name: 'Retention', Icon: Repeat2, pages: [['/retention', Repeat2], ANALYSES] },
+  {
+    name: 'Retention',
+    Icon: Repeat2,
+    pages: [['/retention', Repeat2], ['/loyalty', UserCheck], ANALYSES],
+  },
   {
     name: 'Data',
     Icon: Table2,
@@ -127,8 +136,16 @@ export function Sidebar({ footerSections, hidden = [], onLeave }: Props) {
     },
   })
   /** A page that asks something: its address holds the whole question. */
-  const asking = (path: string, icon: ReactNode, name?: string) =>
-    item(path, icon, name, `${path}?${writeScope(new URLSearchParams(words[path]), scope)}`)
+  const asking = (path: string, icon: ReactNode, name?: string, left = words[path], who = scope) =>
+    item(path, icon, name, `${path}?${writeScope(new URLSearchParams(left), who)}`)
+  /** When the pages are about some people, their thread is the one to open. */
+  const threadItem = () => {
+    const icon = <Lines d={NEEDLE} />
+    const theirs = openThread(scope)
+    if (!theirs) return asking('/thread', icon)
+    const thread = new URLSearchParams({ thread: JSON.stringify(theirs.thread) })
+    return asking('/thread', icon, undefined, thread.toString(), { ...scope, ...theirs })
+  }
 
   const itemsOf = ({ name, pages }: (typeof SECTIONS)[number]): SidebarItem[] =>
     pages
@@ -146,7 +163,10 @@ export function Sidebar({ footerSections, hidden = [], onLeave }: Props) {
   return (
     <AppSidebar
       sections={[
-        { label: '', items: [asking('/dashboard', drawn(LayoutDashboard))] },
+        {
+          label: '',
+          items: [asking('/dashboard', drawn(LayoutDashboard)), threadItem()],
+        },
         ...SECTIONS.map((section) => ({
           label: section.name,
           // On a phone the menu has the whole screen: it shows every page.

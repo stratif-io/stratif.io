@@ -1,15 +1,19 @@
 import { Fragment } from "react";
+import type { LucideIcon } from "lucide-react";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "./tooltip";
+import { takeNext } from "../../lib/arrows";
 import { cn } from "../../lib/utils";
 
 export interface SegmentedOption {
   value: string;
   label: string;
+  /** In place of the label, which comes under the pointer. */
+  icon?: LucideIcon;
   tooltip?: string;
 }
 
@@ -36,6 +40,7 @@ export function Segmented({
       <div
         role="radiogroup"
         aria-label={label}
+        onKeyDown={takeNext}
         className={cn(
           "inline-flex items-center rounded-[9px] bg-muted p-[3px]",
           className,
@@ -45,11 +50,13 @@ export function Segmented({
           const active = opt.value === value;
           const isDefault =
             defaultValue !== undefined && opt.value === defaultValue && !active;
+          const { icon: Icon, tooltip = Icon && opt.label } = opt;
           const button = (
             <button
               type="button"
               role="radio"
               aria-checked={active}
+              aria-label={Icon && opt.label}
               data-active={active}
               onClick={() => onChange(opt.value)}
               className={cn(
@@ -60,13 +67,17 @@ export function Segmented({
                 isDefault && "ring-1 ring-muted-foreground/40",
               )}
             >
-              {opt.label}
+              {Icon ? (
+                <Icon aria-hidden="true" className="size-4" />
+              ) : (
+                opt.label
+              )}
             </button>
           );
-          return opt.tooltip ? (
+          return tooltip ? (
             <Tooltip key={opt.value}>
               <TooltipTrigger asChild>{button}</TooltipTrigger>
-              <TooltipContent side="bottom">{opt.tooltip}</TooltipContent>
+              <TooltipContent side="bottom">{tooltip}</TooltipContent>
             </Tooltip>
           ) : (
             <Fragment key={opt.value}>{button}</Fragment>

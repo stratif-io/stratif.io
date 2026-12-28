@@ -67,10 +67,23 @@ describe('QuestionPage', () => {
     let answer: object = { error: 'The table is gone', data: [] }
     const { user } = page(() => answer)
     expect(await screen.findByText('The table is gone')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Check the connection' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
     answer = total(12)
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: '12 events' })).toBeVisible()
+  })
+
+  it('leads to the settings of a warehouse that is not there', async () => {
+    const detail = 'password authentication failed for user "reader"'
+    const { user, path } = page(() => Response.json({ detail }, { status: 503 }))
+    expect(
+      await screen.findByRole('heading', { name: 'Your warehouse does not answer' })
+    ).toBeVisible()
+    expect(screen.getByText(detail)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Check the connection' }))
+    expect(path()).toBe('/connections/one')
   })
 
   it('shows the SQL behind the answer, and what the question put in it', async () => {
@@ -117,6 +130,16 @@ describe('QuestionPage', () => {
       expect(words()).toMatchObject({ from: '2026-11-02', to: '2026-12-01' })
     })
 
+    it('goes back to the first event when nothing happened for two years', async () => {
+      const { user, words } = openPage(<Counter />, '/trends?from=2026-12-20&to=2026-12-22', {
+        '/api/pivot?': total(0),
+        '/api/pivot?date': { data: [] },
+      })
+      const all = { name: /See everything since the first event/ }
+      await user.click(await screen.findByRole('button', all))
+      expect(words()).toMatchObject({ period: 'all' })
+    })
+
     it('looks at the conditions when the period has events', async () => {
       const { user, words } = openPage(
         <Counter />,
@@ -128,6 +151,19 @@ describe('QuestionPage', () => {
       )
       await user.click(await screen.findByRole('button', { name: /Take the conditions away/ }))
       expect(words().f_country).toBeUndefined()
+    })
+
+    it('goes back to everybody when it was only about some people', async () => {
+      const { user, words } = openPage(
+        <Counter />,
+        '/trends?from=2026-12-01&to=2026-12-22&who=[{"thread":[{"did":"a"}]}]',
+        {
+          '/api/pivot?': total(0),
+          '/api/pivot?date': { data: [{ date: '2026-12-20', count_events: 9 }] },
+        }
+      )
+      await user.click(await screen.findByRole('button', { name: /See everybody again/ }))
+      expect(words().who).toBeUndefined()
     })
   })
 

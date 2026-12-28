@@ -1,9 +1,9 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 import { openAt, type Answer } from '@/test/app'
 import { useAppStore } from '@/stores'
-import type { Discovery } from '@/types'
+import type { CustomProperty, Discovery, SchemaConfig } from '@/types'
 import { ConnectionDetailPage } from '../../../ConnectionDetailPage'
 
 vi.mock('react-router-dom', async (load) => ({
@@ -25,6 +25,13 @@ const SETTINGS = {
   ],
   session_timeout_minutes: 30,
 }
+const property = (id: string, name: string, path: string): CustomProperty => ({
+  id,
+  name,
+  path,
+  type: 'string',
+  category: 'event',
+})
 const UMAMI = {
   tool: 'Umami',
   questions: [
@@ -55,13 +62,13 @@ const UMAMI = {
   settings: SETTINGS,
   filters: [{ ref: 'p1', field: '', label: 'Page', icon: '' }],
   preview: {
-    events: 6724,
-    people: 923,
-    first: '2026-04-10T08:12:33',
+    events: 5200,
+    people: 840,
+    first: '2026-04-02T08:12:33',
     last: '2026-12-22T01:00:00',
     actions: [
-      { name: '/pricing', events: 1336, people: 262 },
-      { name: 'signed_up', events: 902, people: 161 },
+      { name: '/pricing', events: 1250, people: 240 },
+      { name: 'signed_up', events: 810, people: 150 },
     ],
     kinds: 77,
   },
@@ -104,7 +111,7 @@ it('looks for the events by itself', async () => {
   const { sent } = open()
   expect(await heading('This is Umami')).toBeInTheDocument()
   expect(
-    screen.getByText(/6,724 events by 923 people, between Apr 10 and Dec 22/)
+    screen.getByText(/5,200 events by 840 people, between Apr 2 and Dec 22/)
   ).toBeInTheDocument()
   expect(sent(DISCOVER)).toEqual([{ answers: {} }])
 })
@@ -113,8 +120,8 @@ it('shows what is most common, and how much more there is', async () => {
   open()
   const most = within(await screen.findByRole('region', { name: 'The most common events' }))
   expect(most.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-    '/pricing1,336',
-    'signed_up902',
+    '/pricing1,250',
+    'signed_up810',
   ])
   expect(most.getByText('and 75 more')).toBeInTheDocument()
 })
@@ -134,17 +141,9 @@ it('is ready to use', async () => {
   expect(sent('/api/connections/shop/filters')).toEqual([{ filter_fields: UMAMI.filters }])
 })
 
-it('opens the pages on the last month, whatever they showed before', async () => {
+it('opens the pages on the whole history, whatever they showed before', async () => {
   const { user, path, words } = open()
   useAppStore.setState({ dateRange: { from: new Date(2024, 3, 1), to: new Date(2024, 3, 30) } })
-  await user.click(await button('Use this setup'))
-  await waitFor(() => expect(path()).toBe('/dashboard'))
-  expect(words()).toEqual({ conn: 'shop', from: '2026-11-24', to: '2026-12-23', per: 'day' })
-})
-
-it('opens the pages on all the events when none is recent', async () => {
-  const preview = { ...UMAMI.preview, first: '2025-01-10T08:00:00', last: '2025-09-01T08:00:00' }
-  const { user, path, words } = open({ [DISCOVER]: { ...UMAMI, preview } })
   await user.click(await button('Use this setup'))
   await waitFor(() => expect(path()).toBe('/dashboard'))
   expect(words()).toEqual({ conn: 'shop', period: 'all', per: 'month' })
@@ -305,6 +304,58 @@ it('opens on the query when it was written by hand', async () => {
   expect(sent(DISCOVER)).toEqual([{ query: SETTINGS.events_query }])
 })
 
+describe('a query written by hand', () => {
+  const MINE = { ...SETTINGS, events_query: 'SELECT mine', answers: {} }
+  const question = () => screen.findByRole('dialog', { name: 'Replace your query?' })
+
+  it('is not replaced by what is found without a question', async () => {
+    const { user, path, sent } = open({}, MINE)
+    await user.click(await button('Search the whole database'))
+    await user.click(await button('Use this setup'))
+    await question()
+    await user.click(await button('Keep my query'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(sent(SCHEMA)).toEqual([])
+    await user.click(await button('Use this setup'))
+    await user.click(await button('Replace it'))
+    await waitFor(() => expect(path()).toBe('/dashboard'))
+    expect(sent(SCHEMA)).toEqual([expect.objectContaining(SETTINGS)])
+  })
+
+  it('is not replaced by a table without a question', async () => {
+    const { user, sent } = open({}, MINE)
+    await user.click(await button('Choose a table'))
+    await user.click(await button('orders'))
+    await user.click(await button('Confirm table'))
+    await question()
+    expect(sent(SCHEMA)).toEqual([])
+  })
+
+  it('can be copied before it is lost', async () => {
+    const { user } = open({}, MINE)
+    await user.click(await button('Search the whole database'))
+    await user.click(await button('Use this setup'))
+    await user.click(await button('Copy my query'))
+    expect(await button('Copied')).toBeVisible()
+    await user.click(await button('Keep my query'))
+    await user.click(await button('Edit the query'))
+    const query = screen.getByRole('textbox', { name: 'Query' })
+    await user.clear(query)
+    await user.paste()
+    expect(query).toHaveValue('SELECT mine')
+  })
+
+  it('is not said to be copied when the browser refuses', async () => {
+    const { user } = open({}, MINE)
+    // eslint-disable-next-line no-restricted-properties
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('Not allowed'))
+    await user.click(await button('Search the whole database'))
+    await user.click(await button('Use this setup'))
+    await user.click(await button('Copy my query'))
+    expect(await button('Your browser did not copy it')).toBeVisible()
+  })
+})
+
 it('reads the same query again after a failure', async () => {
   let isDown = true
   const { user } = open(
@@ -335,4 +386,44 @@ it('keeps the words of a property that is already known', async () => {
       expect.objectContaining({ custom_properties: [renamed, SETTINGS.custom_properties[1]] }),
     ])
   )
+})
+
+describe('a property that the search does not see', () => {
+  const plan = property('p1', 'plan', 'properties.plan')
+  const search = (found: CustomProperty[], mine: CustomProperty[]) =>
+    open(
+      { [DISCOVER]: { ...UMAMI, settings: { ...SETTINGS, custom_properties: found } } },
+      { ...SETTINGS, events_query: 'SELECT 2', custom_properties: mine }
+    )
+  const said = async () => screen.findByRole('region', { name: 'What each one says' })
+  const saved = async (sent: (address: string) => unknown[]) => {
+    await waitFor(() => expect(sent(SCHEMA)).toHaveLength(1))
+    return (sent(SCHEMA)[0] as SchemaConfig).custom_properties
+  }
+
+  it('stays when its column is still there: few events may have it', async () => {
+    const promo = property('mine', 'promo code', 'properties.promo_code')
+    const { user, sent } = search([plan], [promo])
+    expect(await said()).toHaveTextContent('plan and promo code')
+    await user.click(await button('Use this setup'))
+    expect(await saved(sent)).toEqual([plan, promo])
+  })
+
+  it('is said to go when no column has its name any more', async () => {
+    const city = property('mine', 'city', 'city')
+    const [country, moved] = [property('c1', 'country', 'geo'), property('c2', 'country', 'land')]
+    const { user, sent } = search([plan, moved], [plan, city, country])
+    expect(
+      await screen.findByText('You will lose city: this setup does not have it.')
+    ).toBeVisible()
+    await user.click(await button('Use this setup'))
+    expect(await saved(sent)).toEqual([plan, moved])
+  })
+
+  it('is not there twice when somebody had written it by hand', async () => {
+    const mine = property('mine', 'offer', 'properties.plan')
+    const { user, sent } = search([plan], [mine])
+    await user.click(await button('Use this setup'))
+    expect(await saved(sent)).toEqual([mine])
+  })
 })

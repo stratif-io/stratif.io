@@ -11,7 +11,7 @@ from decimal import Decimal
 from services.analytics.backends.base import DatabaseBackend
 from services.analytics.discovery.found import CORE, Found, Property, name_for
 
-SOME_ROWS = 200
+SOME_ROWS = 2000  # as many as a search reads: few events may have a key
 
 
 class WrongColumns(ValueError):

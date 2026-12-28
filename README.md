@@ -59,13 +59,13 @@ Each page is [a question in plain words](https://docs.stratif.io/analytics/askin
   <a href="https://docs.stratif.io/analytics/sql/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sql-dark.webp" /><img src="docs/sql-light.webp" alt="Can I trust this number? The query behind the chart, where each word of the question has its place." width="406" /></picture></a>
 </p>
 
-The guide has a page for each: [trends](https://docs.stratif.io/analytics/trends/), [funnels](https://docs.stratif.io/analytics/funnel/), [retention](https://docs.stratif.io/analytics/retention/), [paths](https://docs.stratif.io/analytics/paths/), [people](https://docs.stratif.io/analytics/people/) and [SQL](https://docs.stratif.io/analytics/sql/). [Five more](https://docs.stratif.io/analytics/more-questions/) say where people come from, how long they take, how often they come, who leaves, and what goes with a purchase. There is also an [overview](https://docs.stratif.io/analytics/overview/) of your main numbers, your [raw events](https://docs.stratif.io/analytics/events/), and [pivot tables](https://docs.stratif.io/analytics/pivot/).
+The guide has a page for each: [trends](https://docs.stratif.io/analytics/trends/), [funnels](https://docs.stratif.io/analytics/funnel/), [retention](https://docs.stratif.io/analytics/retention/), [paths](https://docs.stratif.io/analytics/paths/), [people](https://docs.stratif.io/analytics/people/) and [SQL](https://docs.stratif.io/analytics/sql/). [Seven more](https://docs.stratif.io/analytics/more-questions/) say where people come from, how much they do, at what time, how long they take, how often they come, who leaves, and what goes with a purchase. There is also an [overview](https://docs.stratif.io/analytics/overview/) of your main numbers, your [raw events](https://docs.stratif.io/analytics/events/), and [pivot tables](https://docs.stratif.io/analytics/pivot/).
 
 ## Connect your database
 
-**DuckDB, SQLite, PostgreSQL, ClickHouse, Snowflake or Databricks.** stratif.io looks for your events by itself, and shows what it found before it uses it.
+**DuckDB, SQLite, PostgreSQL, MySQL, MariaDB, ClickHouse, Snowflake, BigQuery or Databricks.** stratif.io looks for your events by itself, and shows what it found before it uses it.
 
-- **Umami, Segment or RudderStack**: it knows their tables, and the setup is ready
+- **Umami, Matomo, Google Analytics 4 in BigQuery, Odoo, WooCommerce, PrestaShop, Magento, Medusa, Discourse, Segment or RudderStack**: it knows their tables, and the setup is ready
 - **The database of your own product**: it finds who the people are, and each date that says what they did, such as `orders.paid_at`. You correct what is wrong
 - **One table of events, or a query of yours**: all it takes is who, what and when
 

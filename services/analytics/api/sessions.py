@@ -1,13 +1,11 @@
 """Sessions API endpoints."""
 
 import json
-from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
-from services.analytics.services import get_analytics_db
-from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.validators import interpolate_sql
 from services.analytics.services.views import session_ctes
 
@@ -18,7 +16,7 @@ router = APIRouter(
 
 @router.get("/raw/sessions")
 def get_raw_sessions(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     limit: int = Query(20, description="Number of rows to return", ge=1, le=200),
     offset: int = Query(0, description="Offset for pagination", ge=0),
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
@@ -26,11 +24,10 @@ def get_raw_sessions(
 ) -> dict:
     """Return paginated list of sessions with basic stats."""
     timeout = db.get_session_timeout_minutes()
-    dialect = db.get_dialect()
     where, params = db.between(start_date, end_date, "ds.start_time")
     where_sql = ("WHERE " + " AND ".join(where)) if where else ""
 
-    ctes = session_ctes(timeout, dialect)
+    ctes = session_ctes(timeout, db)
     count_query = f"WITH {ctes} SELECT COUNT(*) FROM derived_sessions ds {where_sql}"
     total_row = db.execute(count_query, params or None)
     total = total_row[0][0] if total_row else 0
@@ -76,7 +73,7 @@ def get_raw_sessions(
 
 @router.get("/sessions/summary")
 def get_sessions_summary(
-    db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
+    db: EventsDb,
     start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
     end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
     filters: str | None = Query(
@@ -104,10 +101,9 @@ def get_sessions_summary(
     all_params = session_params + (params if filters and filter_clauses else [])
 
     timeout = db.get_session_timeout_minutes()
-    dialect = db.get_dialect()
 
     summary_query = f"""
-        WITH {session_ctes(timeout, dialect)}
+        WITH {session_ctes(timeout, db)}
         SELECT
             COUNT(*) AS total_sessions,
             AVG(ds.duration_sec) AS avg_duration_sec,

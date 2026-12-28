@@ -6,6 +6,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  finder,
 } from '@stratif-io/design-system'
 import type { Columns } from '../hooks/useColumns'
 
@@ -14,9 +15,7 @@ const MANY = 12 // from here on, searching is faster than reading
 /** Which columns the table has. */
 export function ColumnsMenu({ choices, isShown, toggle }: Columns) {
   const [query, setQuery] = useState('')
-  const found = choices.filter((column) =>
-    column.toLowerCase().includes(query.trim().toLowerCase())
-  )
+  const found = choices.filter(finder(query))
   return (
     <Popover onOpenChange={() => setQuery('')}>
       <PopoverTrigger asChild>

@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { withBox } from "../../../test/box";
 import { Flow, MiniFlow } from "../Flow";
 
@@ -31,6 +32,50 @@ describe("Flow", () => {
       expect(container.querySelector("svg")).toHaveTextContent(
         /300stopped here.*500.*stopped here/,
       );
+    });
+  });
+
+  describe.each([
+    ["with room", 900],
+    ["on a phone", 360],
+  ])("whose people can be followed, %s", (_, width) => {
+    withBox(width, 500);
+    const take = async (name: string) => {
+      const onSelect = vi.fn();
+      render(<Flow steps={STEPS} worst={2} onSelect={onSelect} />);
+      await userEvent.click(screen.getByRole("button", { name }));
+      return onSelect.mock.calls;
+    };
+
+    it("takes those who got to a step", async () => {
+      const name = "Follow the 700 people of step 2, “Created project”";
+      expect(await take(name)).toEqual([[1, false]]);
+    });
+
+    it("takes those who stopped before it", async () => {
+      const name =
+        "Follow the 500 people who stopped before step 3, “Invited teammate”";
+      expect(await take(name)).toEqual([[2, true]]);
+    });
+
+    it("knows one person from several", () => {
+      const [first, second] = STEPS;
+      const steps = [
+        { ...first, users: 2 },
+        { ...second, users: 1, lost: 1 },
+      ];
+      render(<Flow steps={steps} worst={-1} onSelect={() => {}} />);
+      const named = (name: string) => screen.getByRole("button", { name });
+      const step = "step 2, “Created project”";
+      expect(named(`Follow the 1 person of ${step}`)).toBeVisible();
+      expect(
+        named(`Follow the 1 person who stopped before ${step}`),
+      ).toBeVisible();
+    });
+
+    it("breaks a name that is wider than its place", () => {
+      render(<Flow steps={STEPS} worst={2} />);
+      expect(screen.getByText("Signed up")).toHaveClass("wrap-anywhere");
     });
   });
 

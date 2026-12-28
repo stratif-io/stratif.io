@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bandPath,
+  bridged,
   dodge,
   flagOn,
   linePath,
@@ -185,5 +186,25 @@ describe("flagOn", () => {
       flip: false,
       y: 18,
     });
+  });
+});
+
+describe("bridged", () => {
+  it("goes straight over the places without a number", () => {
+    expect(bridged([10, null, null, 40, 20])).toEqual({
+      numbers: [10, 20, 30, 40, 20],
+      known: [0, 4],
+    });
+  });
+
+  it("knows where the numbers start and stop, and stays level around them", () => {
+    expect(bridged([null, 10, 20, null, null])).toEqual({
+      numbers: [10, 10, 20, 20, 20],
+      known: [1, 2],
+    });
+  });
+
+  it("can have none at all", () => {
+    expect(bridged([null, null])).toEqual({ numbers: [0, 0], known: null });
   });
 });

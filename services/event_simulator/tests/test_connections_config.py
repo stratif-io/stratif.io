@@ -6,6 +6,7 @@ from services.event_simulator.connections_config import (
     get_clickhouse_credentials,
     get_databricks_credentials,
     get_duckdb_credentials,
+    get_mysql_credentials,
     get_postgresql_credentials,
     get_sqlite_credentials,
     load_connections_yaml,
@@ -26,6 +27,14 @@ backends:
     credentials:
       host: pg.localhost
       port: 5432
+      database: testdb
+      user: admin
+      password: secret
+  mysql:
+    enabled: true
+    credentials:
+      host: mysql.localhost
+      port: 3306
       database: testdb
       user: admin
       password: secret
@@ -84,6 +93,14 @@ def test_get_postgresql_credentials(yaml_path):
     assert creds["database"] == "testdb"
     assert creds["user"] == "admin"
     assert creds["password"] == "secret"
+
+
+def test_get_mysql_credentials(yaml_path):
+    cfg = load_connections_yaml(yaml_path)
+    creds = get_mysql_credentials(cfg)
+    assert creds["host"] == "mysql.localhost"
+    assert creds["port"] == 3306
+    assert creds["table_name"] == "stratifio_events"
 
 
 def test_get_clickhouse_credentials(yaml_path):

@@ -1,5 +1,7 @@
 """A database that nobody described: the search reads its names, and checks its rows."""
 
+import re
+
 import pytest
 
 # No key is declared: ClickHouse has none, and many warehouses do not keep them.
@@ -76,6 +78,12 @@ def test_three_questions_are_enough(search):
     assert list(questions) == ["people", "actions", "left_out"]
     assert questions["people"]["answer"] == ["customers"]
     assert questions["left_out"]["answer"] == ["kind=staff"]
+
+
+def test_people_are_joined_by_their_key(search):
+    """As texts, some databases compare each of the actions with everybody."""
+    query = re.sub(r"[\"`]", "", search()["settings"]["events_query"]).lower()
+    assert re.findall(r"join \S+ as p on (.*)", query) == ["p.id = a.person"]
 
 
 def test_an_answer_changes_what_is_found(search):

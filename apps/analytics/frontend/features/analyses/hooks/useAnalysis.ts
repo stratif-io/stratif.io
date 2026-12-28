@@ -29,6 +29,7 @@ export function useAnalysis(analysis: Analysis, chosen: URLSearchParams) {
   // To keep a single event would empty a question that has its own.
   const hasEvent = has('event')
   const filters = hasEvent ? withCondition(asked.filters, EVENT, []) : asked.filters
+  const { event_name: only } = filters
 
   const query = useAnswer(
     analysis.id,
@@ -40,10 +41,22 @@ export function useAnalysis(analysis: Analysis, chosen: URLSearchParams) {
         { meta: { cardName: analysis.name, querySnippet: Object.values(words).join(', ') } }
       )
       // The question goes with its answer: the page may already be asking the next one.
-      return { ...answer, unit, by: by ? propertyNamed(words[by], properties) : undefined }
+      return {
+        ...answer,
+        unit,
+        by: by && words[by],
+        asked: {
+          ...(Object.keys(words).length && { words }),
+          ...(has('unit') && unit !== 'day' && { unit }),
+          ...(only && { filters: { event_name: only } }),
+        },
+      }
     },
     search ? null : { ...asked, filters }
   )
+  const { by: named, ...answer } = query.data ?? {}
+  // An address can name a property before we know what it is.
+  const property = named ? propertyNamed(named, properties) : undefined
   const isAnswer = query.data?.columns !== undefined
   return {
     words,
@@ -53,6 +66,6 @@ export function useAnalysis(analysis: Analysis, chosen: URLSearchParams) {
     query: search ?? query,
     sql: query.data?.sql,
     isEmpty: query.data !== undefined && !isAnswer,
-    shown: isAnswer ? (query.data as Shown) : undefined,
+    shown: isAnswer ? ({ ...answer, by: property } as Shown) : undefined,
   }
 }

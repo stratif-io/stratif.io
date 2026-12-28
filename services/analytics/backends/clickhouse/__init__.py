@@ -29,6 +29,9 @@ _DATE_TRUNC_MAP = {
     "year": "toStartOfYear",
 }
 
+# Events, to learn the names of the properties. ClickHouse gives any of them, not always the
+# same ones: with a few, a rare property was found one day and not the next.
+READ = 100_000
 
 # The table of the events, at the end of the step that reads it.
 _EVENTS_TABLE_RE = re.compile(r"(?<= FROM )(?:`[^`]+`\.?)+(?=\))")
@@ -123,10 +126,15 @@ class ClickHouseBackend:
         result = conn.query("SHOW TABLES")
         return [row[0] for row in result.result_rows]
 
+    def _described(self, conn: Any, table: str) -> list[tuple[str, str]]:
+        """The columns with their types, computed ones too: ``*`` leaves them out."""
+        described = conn.query(f"DESCRIBE TABLE {table}").result_rows
+        # An ephemeral one is only there to be written: no query can read it.
+        return [(name, typ) for name, typ, kind, *_ in described if kind != "EPHEMERAL"]
+
     def get_columns_for_browse(self, conn: Any, table: str) -> list[str]:
         try:
-            result = conn.query(f"SELECT * FROM {self.table_expr(table)} LIMIT 0")
-            return list(result.column_names) if result.column_names else []
+            return [name for name, _ in self._described(conn, self.table_expr(table))]
         except Exception:
             return []
 
@@ -148,7 +156,8 @@ class ClickHouseBackend:
         columns = conn.query(
             "SELECT database, table, name, type FROM system.columns WHERE database "
             "NOT IN ('system', 'INFORMATION_SCHEMA', 'information_schema') "
-            "AND NOT startsWith(table, '.inner') ORDER BY database, table, position"
+            "AND NOT startsWith(table, '.inner') AND default_kind <> 'EPHEMERAL' "
+            "ORDER BY database, table, position"
         ).result_rows
         here = conn.query("SELECT currentDatabase()").result_rows[0][0]
         return tables_of(columns, [], here)
@@ -165,8 +174,7 @@ class ClickHouseBackend:
                 proposed_custom_properties=[],
             )
 
-        result = conn.query(f"DESCRIBE TABLE `{events_table}`")
-        all_rows = [(r[0], r[1]) for r in result.result_rows]
+        all_rows = self._described(conn, f"`{events_table}`")
 
         # Only top-level columns (no dots) form the schema columns list.
         top_level = [(name, typ) for name, typ in all_rows if "." not in name]
@@ -182,7 +190,7 @@ class ClickHouseBackend:
                 r = conn.query(
                     f"SELECT DISTINCT arrayJoin(JSONExtractKeys(`{col_name}`)) AS k "
                     f"FROM (SELECT `{col_name}` FROM `{events_table}` "
-                    f"WHERE `{col_name}` != '' LIMIT 1000) "
+                    f"WHERE `{col_name}` != '' LIMIT {READ}) "
                     f"LIMIT 500"
                 )
                 return [row[0] for row in r.result_rows if row[0]]
@@ -231,7 +239,7 @@ class ClickHouseBackend:
                             r = conn.query(
                                 f"SELECT DISTINCT arrayJoin(JSONExtractKeys(`{col.name}`, '{k}')) AS sk "
                                 f"FROM (SELECT `{col.name}` FROM `{events_table}` "
-                                f"WHERE JSONType(`{col.name}`, '{k}') = 'Object' LIMIT 1000) "
+                                f"WHERE JSONType(`{col.name}`, '{k}') = 'Object' LIMIT {READ}) "
                                 f"LIMIT 500"
                             )
                             sub_keys = [row[0] for row in r.result_rows if row[0]]
@@ -321,6 +329,9 @@ class ClickHouseBackend:
             return q[: m.end()] + cte_def + ", " + q[m.end() :]
         return f"WITH {cte_def} {q}"
 
+    def step(self, name: str, sql: str) -> str:
+        return f"{name} AS ({sql})"
+
     def date_trunc(self, unit: str, col: str) -> str:
         fn = _DATE_TRUNC_MAP.get(unit)
         if fn is None:
@@ -334,9 +345,15 @@ class ClickHouseBackend:
     def add_days(self, day: str, days: str) -> str:
         return f"({day} + {days})"
 
+    def window(self, name: str, definition: str) -> tuple[str, str]:
+        return definition, ""
+
     def lead(self, column: str, rows: int, window: str) -> str:
         whole = "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING"
         return f"leadInFrame({column}, {rows}) OVER ({window} {whole})"
+
+    def highest_first(self, expr: str) -> str:
+        return f"{expr} DESC NULLS LAST"
 
     def date_diff_days(self, start: str, end: str) -> str:
         return f"dateDiff('day', {start}, {end})"
@@ -345,7 +362,8 @@ class ClickHouseBackend:
         return f"dateDiff('second', {start}, {end})"
 
     def interval_minutes_exceeded(self, earlier: str, later: str, minutes: int) -> str:
-        return f"dateDiff('minute', {earlier}, {later}) > {minutes}"
+        # In minutes, dateDiff counts those of the clock, and not those that went by.
+        return f"dateDiff('second', {earlier}, {later}) > {minutes * 60}"
 
     def string_concat(self, *parts: str) -> str:
         return f"concat({', '.join(parts)})"
@@ -355,6 +373,9 @@ class ClickHouseBackend:
 
     def cast_to_text(self, expr: str) -> str:
         return f"toString({expr})"
+
+    def nested(self, expr: str | None) -> str:
+        return f"toJSONString({expr})" if expr else "NULL"
 
     def as_timestamp(self, expr: str) -> str:
         # toDateTime reads neither the T nor the Z that many programs write in a date.

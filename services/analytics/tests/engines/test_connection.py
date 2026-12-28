@@ -7,7 +7,7 @@ from itertools import cycle
 
 import pytest
 
-from services.analytics.backends import get_backend
+from services.analytics.tests.engines.conftest import backend_of
 from services.analytics.tests.engines.dataset import EVENTS, TABLE_NAME
 
 PERIOD = {"start_date": "2023-01-01", "end_date": "2024-12-31"}
@@ -33,11 +33,19 @@ def test_is_connection_error_false_for_valueerror(backend_and_conn):
     assert backend.is_connection_error(ValueError("nope")) is False
 
 
+def test_a_query_that_is_refused_is_not_a_lost_connection(backend_and_conn):
+    """It would run a second time, and hide what the database says."""
+    backend, conn = backend_and_conn
+    with pytest.raises(Exception) as refused:
+        backend.execute(conn, "SELECT nothing FROM test_events", None)
+    assert backend.is_connection_error(refused.value) is False
+
+
 @pytest.mark.parametrize(
     "engine",
     [
         pytest.param(name, marks=pytest.mark.xdist_group(name))
-        for name in ("duckdb", "sqlite", "postgresql")
+        for name in ("duckdb", "sqlite", "postgresql", "mysql")
     ],
     indirect=True,
 )
@@ -48,13 +56,34 @@ def test_no_query_can_write(api, connection):
         params={"connection_id": connection},
         json={"sql": f"DELETE FROM {TABLE_NAME} WHERE 1 = 0"},
     ).json()
-    assert re.search("read-?only", answer["error"])
+    assert re.search("read[- ]?only", answer["error"], re.IGNORECASE)
 
 
 @pytest.fixture
-def one_for_all(monkeypatch):
-    """The pages of a PostgreSQL connection share four of them: here, a single one."""
-    monkeypatch.setattr(get_backend("postgresql"), "_turn", cycle([0]))
+def one_for_all(engine, monkeypatch):
+    """The pages of a connection share four of them: here, a single one."""
+    monkeypatch.setattr(backend_of(engine), "_turn", cycle([0]))
+
+
+where_connections_are_shared = pytest.mark.parametrize(
+    "engine",
+    [
+        pytest.param(name, marks=pytest.mark.xdist_group(name))
+        for name in ("postgresql", "mysql", "mariadb")
+    ],
+    indirect=True,
+)
+
+
+@where_connections_are_shared
+@pytest.mark.usefixtures("one_for_all")
+def test_the_pages_do_not_wait_for_what_somebody_writes(engine, run, ask):
+    sleep = "pg_sleep" if engine == "postgresql" else "SLEEP"
+    with ThreadPoolExecutor() as threads:
+        long = threads.submit(run, f"SELECT {sleep}(1)")
+        time.sleep(0.2)
+        assert ask("mission-control/metric", metric="total_events", **PERIOD)
+        assert not long.done()
 
 
 on_postgresql = pytest.mark.parametrize(
@@ -66,18 +95,14 @@ on_postgresql = pytest.mark.parametrize(
 
 @on_postgresql
 @pytest.mark.usefixtures("one_for_all")
-def test_the_pages_do_not_wait_for_what_somebody_writes(run, ask):
-    with ThreadPoolExecutor() as threads:
-        long = threads.submit(run, "SELECT pg_sleep(1)")
-        time.sleep(0.2)
-        assert ask("mission-control/metric", metric="total_events", **PERIOD)
-        assert not long.done()
-
-
-@on_postgresql
-@pytest.mark.usefixtures("one_for_all")
 def test_what_somebody_sets_does_not_last(run, ask):
     run("SELECT set_config('search_path', 'nowhere', false)")
     assert run(f"SELECT COUNT(*) FROM {TABLE_NAME}") == [[len(EVENTS)]]
     answer = ask("mission-control/metric", metric="total_events", **PERIOD)
     assert answer["current"] == len(EVENTS)
+
+
+@on_postgresql
+def test_postgresql_does_not_compile_a_query_before_it_runs_it(run):
+    """It took up to a second, and what it saves only shows on much longer queries."""
+    assert run("SELECT current_setting('jit')") == [["off"]]

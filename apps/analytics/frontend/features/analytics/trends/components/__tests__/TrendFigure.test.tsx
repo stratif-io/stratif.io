@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Property } from '@/lib/conditions'
+import type { Granularity } from '@/types'
 import { trendOf } from '../../answer'
 import { measuresOf } from '../../measures'
 import { TrendFigure } from '../TrendFigure'
@@ -13,25 +14,28 @@ interface Asked {
   measure?: typeof EVENTS
   split?: Property | null
   whole?: number
+  unit?: Granularity
 }
 
 /** The answer of one week, with a number for each plan. */
 const answer = (byPlan: Record<string, number>, asked: Asked = {}) => {
-  const { measure = EVENTS, split = PLAN, whole } = asked
+  const { measure = EVENTS, split = PLAN, whole, unit = 'week' } = asked
   const week = '2026-09-14'
   const rows = Object.entries(byPlan).map(([plan, n]) => ({ week, plan, [measure.column]: n }))
   const trend = trendOf({
     measure,
     split,
-    unit: 'week',
+    unit,
     period: null,
     now: new Date('2026-12-23T10:02'),
     parts: rows,
     whole: whole === undefined ? undefined : [{ week, [measure.column]: whole }],
   })
   const paint = (name: string) => (name === 'Team' ? 'gold' : 'gray')
-  return <TrendFigure shown={{ measure, split, unit: 'week' }} trend={trend} paint={paint} />
+  const shown = { measure, split, unit, period: null }
+  return <TrendFigure {...{ shown, trend, paint, sew }} zoom={() => vi.fn()} />
 }
+const sew = vi.fn()
 /** The colours of the lines, once it is drawn. */
 const figure = (measure: typeof EVENTS, byPlan: Record<string, number>, whole?: number) => {
   const { container } = render(answer(byPlan, { measure, whole }))

@@ -57,6 +57,8 @@
   --color-faint: hsl(var(--faint));
   --color-mark: hsl(var(--mark));
   --color-selected: hsl(var(--selected));
+  /* A piece that lies on the page */
+  --color-cloth: hsl(var(--cloth));
 
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
@@ -64,6 +66,15 @@
 
   --shadow-lift: var(--lift);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* A line of a thread is laid after the one above has folded */
+  --animate-sew: sew 500ms var(--ease-out) 200ms both;
+  @keyframes sew {
+    from {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+  }
 
   /* What the last answer had, and this one does not: lib/use-leaving.ts */
   --animate-leave: leave 160ms ease-out forwards;
@@ -123,6 +134,7 @@ body {
   --accent: 220 12% 95.1%;
   --accent-foreground: 220 13% 4.5%;
   --selected: 216 9.8% 90%;
+  --cloth: 220 16% 96.6%;
   --faint: 223.6 5% 43.3%;
   --mark: 218.2 8.5% 74.7%;
   --border: 216 10.2% 90.4%;
@@ -211,6 +223,7 @@ body {
   --accent: 216 8.2% 12%;
   --accent-foreground: 210 9.1% 95.7%;
   --selected: 222.9 7.5% 18.2%;
+  --cloth: 216 8% 10.4%;
   --faint: 222 5.1% 61.6%;
   --mark: 220 6.5% 36.5%;
   --border: 220 7.3% 16.1%;
@@ -329,6 +342,14 @@ html:not(.dark) {
   font-stretch: 88%;
   letter-spacing: -0.01em;
   line-height: 1.25;
+}
+
+/* What starts a thread: a needle, whose point is where a click goes. */
+@utility cursor-needle {
+  cursor:
+    url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M19 19c4-3.500 9-1.500 8.500 2.500S20 27 23 30' stroke='%2300857a' stroke-width='1.800'/><path d='M3 3l5 3.500 13.200 12.300c1.400 1.300 2.200 2.800 1.300 3.700s-2.400.1-3.700-1.300L6.500 8Z' fill='%230b0c0e' stroke='white' stroke-width='1.200'/><path d='M17 17l3.500 3.500' stroke='white' stroke-width='1.100'/></svg>")
+      3 3,
+    pointer;
 }
 
 /* Below 16px, iOS zooms in on a field that takes the focus. */

@@ -2,17 +2,20 @@ import type { DateRange, Granularity } from '@/types'
 import type { Filters } from './conditions'
 import { bestUnit, clock, fit, parsePeriod, periodOf, writePeriod } from './period'
 
-/** What every page asks about: where, when, and with which conditions. */
+/** What every page asks about: where, when, with which conditions, and about whom. */
 export interface Scope {
   connection: string | null
   range: DateRange
   unit: Granularity
   filters: Filters
+  /** Only the people at the end of these threads, as the server takes them (see `people.ts`). */
+  people: string | null
 }
 
 const FILTER = 'f_'
 const OF_FILTERS = /^(f|filter)_/ // older versions had the long one too
-const NAMES = ['conn', 'from', 'to', 'period', 'per']
+const PEOPLE = 'who'
+const NAMES = ['conn', 'from', 'to', 'period', 'per', PEOPLE]
 const isOurs = (name: string) => NAMES.includes(name) || OF_FILTERS.test(name)
 const UNITS: Granularity[] = ['hour', 'day', 'week', 'month', 'quarter', 'year']
 
@@ -26,11 +29,13 @@ export function readScope(address: URLSearchParams, last: Scope): Scope {
     .filter(([name, value]) => OF_FILTERS.test(name) && value)
     .map(([name, value]) => [name.replace(OF_FILTERS, ''), value])
   const per = address.get('per') as Granularity
+  const people = address.get(PEOPLE)
   return {
     connection: address.get('conn') ?? last.connection,
     range: range ?? last.range,
     unit: fit(UNITS.includes(per) ? per : last.unit, daysOf(range ?? last.range)),
     filters: range || filters.length ? Object.fromEntries(filters) : last.filters,
+    people: range ? people : (people ?? last.people),
   }
 }
 
@@ -41,6 +46,7 @@ export function writeScope(address: URLSearchParams, scope: Scope): URLSearchPar
   next.set('per', scope.unit)
   for (const [name, value] of Object.entries(scope.filters))
     if (value) next.set(FILTER + name, value)
+  if (scope.people) next.set(PEOPLE, scope.people)
   return next
 }
 

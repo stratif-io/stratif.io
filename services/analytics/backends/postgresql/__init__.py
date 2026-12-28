@@ -67,11 +67,17 @@ class PostgreSQLBackend:
             "user": creds.user,
             "password": creds.password,
             "connect_timeout": CONNECT_SECONDS,
+            # Whoever looks after the server sees who sends these queries.
+            "application_name": "stratif.io",
         }
         if creds.sslmode:
             kwargs["sslmode"] = creds.sslmode
         conn = psycopg2.connect(**kwargs)
         conn.set_session(readonly=read_only, autocommit=True)
+        # It compiles what looks heavy, and that lasts longer than most of our queries.
+        # What only looks like PostgreSQL may not know the word.
+        with contextlib.suppress(psycopg2.Error), conn.cursor() as cursor:
+            cursor.execute("SET jit = off")
         return conn
 
     def pool_key(self, connection_id: str, credentials: BaseModel) -> tuple:
@@ -79,11 +85,14 @@ class PostgreSQLBackend:
 
     def is_connection_error(self, exc: Exception) -> bool:
         try:
-            import psycopg2
-
-            return isinstance(exc, (psycopg2.OperationalError, psycopg2.InterfaceError))
+            from psycopg2 import InterfaceError, OperationalError
+            from psycopg2.extensions import QueryCanceledError
         except ImportError:
             return False
+        # That one is the time limit of the server: it still answers.
+        return isinstance(exc, (OperationalError, InterfaceError)) and not isinstance(
+            exc, QueryCanceledError
+        )
 
     def get_table_columns(self, conn: Any, table_expr: str) -> frozenset[str]:
         try:
@@ -390,14 +399,23 @@ class PostgreSQLBackend:
             return q[: m.end()] + cte_def + ", " + q[m.end() :]
         return f"WITH {cte_def} {q}"
 
+    def step(self, name: str, sql: str) -> str:
+        return f"{name} AS ({sql})"
+
     def date_trunc(self, unit: str, col: str) -> str:
         return f"DATE_TRUNC('{unit}', {col})"
 
     def add_days(self, day: str, days: str) -> str:
         return f"({day} + {days})"
 
+    def window(self, name: str, definition: str) -> tuple[str, str]:
+        return definition, ""
+
     def lead(self, column: str, rows: int, window: str) -> str:
         return f"LEAD({column}, {rows}) OVER ({window})"
+
+    def highest_first(self, expr: str) -> str:
+        return f"{expr} DESC NULLS LAST"
 
     def date_diff_days(self, start: str, end: str) -> str:
         return f"CAST(EXTRACT(DAY FROM ({end}::timestamp - {start}::timestamp)) AS INTEGER)"
@@ -416,6 +434,9 @@ class PostgreSQLBackend:
 
     def cast_to_text(self, expr: str) -> str:
         return f"CAST({expr} AS TEXT)"
+
+    def nested(self, expr: str | None) -> str:
+        return f"CAST({expr or 'NULL'} AS JSONB)"
 
     def as_timestamp(self, expr: str) -> str:
         return f"CAST({expr} AS TIMESTAMP)"

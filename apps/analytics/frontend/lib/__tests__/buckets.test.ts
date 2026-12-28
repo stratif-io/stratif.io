@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { bucketAfter, bucketNames, bucketOf, buckets, cutEnds, sameMoment } from '../buckets'
+import type { Granularity } from '@/types'
+import {
+  bucketAfter,
+  bucketNames,
+  bucketOf,
+  buckets,
+  cutEnds,
+  filled,
+  rangeBetween,
+  sameMoment,
+} from '../buckets'
+import { periodOf } from '../period'
 
 const at = (text: string) => new Date(text.includes('T') ? text : `${text}T00:00`)
 const period = (from: string, to: string) => ({
@@ -26,6 +37,22 @@ describe('buckets', () => {
   it('gives 24 hours to the day the clocks change', () => {
     const hours = buckets(period('2026-03-29', '2026-03-29'), 'hour')
     expect([hours.length, hours[2]]).toEqual([24, '2026-03-29T02'])
+  })
+})
+
+describe('filled', () => {
+  it('adds the days when nothing happened', () => {
+    expect(filled(['2026-12-21', '2026-12-23'], 'day')).toEqual([
+      '2026-12-21',
+      '2026-12-22',
+      '2026-12-23',
+    ])
+    expect(filled([], 'day')).toEqual([])
+  })
+
+  it('adds none when a date is wrong: there would be millions of them', () => {
+    const known = ['2026-12-21', '2026-12-23', '9999-12-31']
+    expect(filled(known, 'day')).toEqual(known)
   })
 })
 
@@ -74,6 +101,47 @@ describe('cutEnds', () => {
       first: false,
       last: true,
       isNow: true,
+    })
+  })
+})
+
+describe('rangeBetween', () => {
+  const NOW = at('2026-12-23T10:05')
+  const inPage = (first: string, last: string, unit: Granularity, from?: string, to?: string) => {
+    const page = { from: from ? at(from) : null, to: to ? at(to) : null }
+    return rangeBetween(first, last, unit, periodOf(page, NOW), NOW)
+  }
+  const AUTUMN = ['2026-09-16', '2026-12-23'] as const
+
+  it.each([
+    ['week', '2026-11-02', '2026-11-16', '2026-11-02', '2026-11-22'],
+    ['month', '2026-10-01', '2026-11-01', '2026-10-01', '2026-11-30'],
+    ['day', '2026-10-01', '2026-10-02', '2026-10-01', '2026-10-02'],
+  ] as const)('has whole days, by %s from %s to %s', (unit, first, last, from, to) => {
+    expect(inPage(first, last, unit, ...AUTUMN)).toEqual({ from: at(from), to: at(to) })
+  })
+
+  it('stays in the period of the page, which may cut its ends', () => {
+    expect(inPage('2026-09-14', '2026-12-21', 'week', ...AUTUMN)).toEqual({
+      from: at('2026-09-16'),
+      to: at('2026-12-23'),
+    })
+  })
+
+  it('stops today when the page has everything there is', () => {
+    expect(inPage('2026-04-01', '2026-12-01', 'month')).toEqual({
+      from: at('2026-04-01'),
+      to: at('2026-12-23'),
+    })
+  })
+
+  it.each([
+    ['2026-12-22T09', '2026-12-22T11', '2026-12-22T09:00', '2026-12-22T11:59:59'],
+    ['2026-12-22T22', '2026-12-23T10', '2026-12-22T22:00', '2026-12-23T10:05'],
+  ])('has whole hours by the hour, until now: %s to %s', (first, last, from, to) => {
+    expect(inPage(first, last, 'hour', '2026-12-22', '2026-12-23')).toEqual({
+      from: at(from),
+      to: at(to),
     })
   })
 })

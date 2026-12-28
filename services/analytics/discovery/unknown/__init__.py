@@ -50,12 +50,12 @@ def _crowd(tables: Tables, query: str) -> Crowd:
     return Crowd(int(actions), people, {who: count for who, count, *_ in rows})
 
 
-def _unread(tables: list[str]) -> Iterator[str]:
-    if len(tables) == 1:
-        yield f"{tables[0]} cannot be read, and is left out."
-    elif tables:
-        names = ", ".join(tables)
-        yield f"{len(tables)} tables cannot be read, and are left out: {names}."
+def _unread(names: list[str]) -> Iterator[str]:
+    """The tables, and the columns: ``products.shape``."""
+    if len(names) == 1:
+        yield f"{names[0]} cannot be read, and is left out."
+    elif names:
+        yield f"These cannot be read, and are left out: {', '.join(names)}."
 
 
 def _lost(rows: int) -> Iterator[str]:

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Check, ChevronRight, Database, Folder, Search, Table2, X } from 'lucide-react'
-import { Button, Input } from '@stratif-io/design-system'
+import { Button, Input, finder } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 import { useBrowse, useConnectionTables, type Place } from '../../hooks/useConnectionsData'
 import { Problem, Step, type Save } from '../Step'
@@ -25,12 +25,13 @@ export function TableStep({ connId, currentTable, save, onConfirm, others }: Tab
   const [path, setPath] = useState<(Place & { name: string })[]>([])
   const place: Place = path[path.length - 1] ?? {}
 
-  const words = search.trim().toLowerCase()
+  const words = search.trim()
   const everywhere = useConnectionTables(connId)
   const here = useBrowse(connId, place)
   const { isPending, error } = words ? everywhere : here
+  const isFound = finder(words)
   const found = everywhere.data?.tables
-    .filter(({ full_name }) => full_name.toLowerCase().includes(words))
+    .filter(({ full_name }) => isFound(full_name))
     .map(({ full_name }) => ({ kind: 'table', name: full_name, full_name }))
   const items = (words ? found : here.data?.items) ?? []
 

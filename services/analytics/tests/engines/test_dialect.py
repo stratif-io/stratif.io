@@ -23,11 +23,18 @@ def test_epoch_diff_seconds_returns_string(backend_and_conn):
     assert isinstance(result, str) and "a" in result and "b" in result
 
 
-def test_interval_minutes_exceeded_returns_string(backend_and_conn):
-    backend, _ = backend_and_conn
-    result = backend.interval_minutes_exceeded("a", "b", 30)
-    # Backends may represent the threshold in minutes (30) or seconds (1800)
-    assert isinstance(result, str) and ("30" in result or "1800" in result)
+@pytest.mark.parametrize(
+    ("end", "is_longer"),
+    [("10:30:00", 0), ("10:30:01", 1), ("10:30:59", 1), ("11:00:00", 1)],
+)
+def test_a_silence_is_longer_than_half_an_hour(backend_and_conn, end, is_longer):
+    backend, conn = backend_and_conn
+    earlier, later = (
+        backend.as_timestamp(f"'2024-01-01 {hour}'") for hour in ("10:00:00", end)
+    )
+    longer = backend.interval_minutes_exceeded(earlier, later, 30)
+    query = f"SELECT CASE WHEN {longer} THEN 1 ELSE 0 END"
+    assert backend.execute(conn, query, None)[0][0] == is_longer
 
 
 def test_string_concat_two_parts(backend_and_conn):
@@ -46,6 +53,28 @@ def test_cast_to_text_returns_string(backend_and_conn):
     backend, _ = backend_and_conn
     result = backend.cast_to_text("col")
     assert isinstance(result, str) and "col" in result
+
+
+NESTED = {
+    "postgresql": """CAST('{"device": "phone"}' AS JSONB)""",
+    "snowflake": """PARSE_JSON('{"device": "phone"}')""",
+    "clickhouse": "map('device', 'phone')",
+    "duckdb": "{'device': 'phone'}",
+    "databricks": "named_struct('device', 'phone')",
+}
+
+
+def test_a_key_is_read_beside_rows_that_have_nothing(backend_and_conn):
+    backend, conn = backend_and_conn
+    value = NESTED.get(backend.dialect_name, """'{"device": "phone"}'""")
+    nothing, some = backend.nested(None), backend.nested(value)
+    # Some engines take the type of the first two rows for all of them.
+    rows = " UNION ALL ".join(
+        f"SELECT {one} AS details" for one in (nothing, nothing, some)
+    )
+    key = backend.json_extract_string("details", "device")
+    found = backend.execute(conn, f"SELECT {key} FROM ({rows}) AS clicks", None)
+    assert sorted(str(value) for (value,) in found) == ["None", "None", "phone"]
 
 
 def test_json_extract_string_returns_string(backend_and_conn):
@@ -208,3 +237,19 @@ def test_lead_reads_the_rows_that_follow(backend_and_conn):
     query = f"SELECT {next_one}, {after_it} FROM test_events ORDER BY timestamp"
     first, second, _ = backend.execute(conn, query, None)
     assert (first[0], first[1], second[0]) == ("click", "page_view", "page_view")
+
+
+def test_several_functions_can_share_a_window(backend_and_conn):
+    backend, conn = backend_and_conn
+    in_order, clause = backend.window("in_order", "PARTITION BY who ORDER BY n")
+    leads = ", ".join(backend.lead("n", rows, in_order) for rows in (1, 2))
+    rows = " UNION ALL ".join(f"SELECT 'ann' AS who, {n} AS n" for n in (1, 2, 3))
+    query = f"SELECT n, {leads} FROM ({rows}) AS r WHERE n > 0 {clause} ORDER BY 1"
+    assert backend.execute(conn, query, None)[0] == (1, 2, 3)
+
+
+def test_what_has_no_value_comes_last(backend_and_conn):
+    backend, conn = backend_and_conn
+    rows = "SELECT 1 AS n UNION ALL SELECT NULL UNION ALL SELECT 2"
+    query = f"SELECT n FROM ({rows}) AS r ORDER BY {backend.highest_first('n')}"
+    assert [n for (n,) in backend.execute(conn, query, None)] == [2, 1, None]

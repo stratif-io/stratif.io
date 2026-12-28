@@ -149,6 +149,12 @@ export function dates(period: Period | null): { start_date?: string; end_date?: 
   }
 }
 
+/** " by Nov 30": the last day that counts, once it is over. Nobody looked further. */
+export function byEnd(last: Date, now: Date): string {
+  const day = startOfDay(last)
+  return day < startOfDay(now) ? ` by ${said({ from: day, to: day }, now).words}` : ''
+}
+
 /** The period in the sentence: a small word, then the ones that can change. */
 export function said({ from, to }: DateRange, now: Date): { before: string; words: string } {
   if (!from || !to) return { before: 'since', words: 'the first event' }
@@ -207,8 +213,24 @@ export function fit(unit: Granularity, days: number | null): Granularity {
   return unitsFor(days).includes(unit) ? unit : bestUnit(days)
 }
 
+/** The points that a curve can have before they are too close to one another. */
+const MOST_POINTS = 62
+const LASTS = { hour: 1 / 24, day: 1, week: 7, month: 30, quarter: 91, year: 365 }
+
+/**
+ * To look closer at some days: the shortest unit whose points can still be told apart, among those
+ * by which the number can be counted. Never a longer one than now.
+ */
+export function closer(unit: Granularity, days: number, never: Granularity[] = []): Granularity {
+  const units = UNITS.map(([one]) => one).filter((one) => !never.includes(one))
+  return units.find((one) => one === unit || days / LASTS[one] <= MOST_POINTS)!
+}
+
 const inAddress = (date: Date) =>
-  format(date, isMidnight(date) ? 'yyyy-MM-dd' : "yyyy-MM-dd'T'HH:mm")
+  format(date, isMidnight(date) ? 'yyyy-MM-dd' : "yyyy-MM-dd'T'HH:mm:ss").replace(
+    /(:\d\d):00$/,
+    '$1'
+  )
 
 export function writePeriod({ from, to }: DateRange): Record<string, string> {
   return from && to ? { from: inAddress(from), to: inAddress(to) } : { period: 'all' }

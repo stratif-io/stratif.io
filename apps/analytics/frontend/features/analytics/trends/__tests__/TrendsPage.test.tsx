@@ -1,5 +1,7 @@
 import { colourAt } from '@stratif-io/design-system'
-import { screen, within } from '@testing-library/react'
+import { hold } from '@stratif-io/design-system/test/hold'
+import { withBox } from '@stratif-io/design-system/test/box'
+import { act, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { iconsIn, openPage, type Answer } from '@/test/app'
 import { TrendsPage } from '../TrendsPage'
@@ -47,6 +49,24 @@ const figures = async () =>
   (await screen.findAllByRole('group', { name: /arrows read each period/ })).map(
     (figure) => figure.getAttribute('aria-label')!.split('. ')[0]
   )
+
+/** Thirty plans, each a little smaller than the one before. */
+const plans = Array.from({ length: 30 }, (_, i) => ({
+  plan: `Plan ${i}`,
+  count_events: 100 - i,
+  avg_price: 100 - i,
+}))
+const THIRTY = {
+  '/api/pivot?week,plan': {
+    data: WEEKS.flatMap((week) => plans.map((plan) => ({ week, ...plan }))),
+  },
+  '/api/pivot?plan': { data: plans },
+  '/api/pivot/options': {
+    dimensions: [{ value: 'plan', label: 'Plan' }],
+    measures: [],
+    numeric_dimensions: [{ value: 'price', label: 'Price' }],
+  },
+}
 
 afterEach(() => {
   vi.useRealTimers()
@@ -98,6 +118,82 @@ describe('Trends', () => {
       },
     })
     await title('Completed task comes first, done by 90% of the people')
+  })
+
+  describe('whose people can be followed', () => {
+    const sized = async (address: string, answers?: Record<string, Answer>) => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+      const opened = page(address, answers)
+      await title()
+      return { ...opened, thread: () => JSON.parse(opened.words().thread) }
+    }
+
+    it('takes the people of a value to their thread, with the scope of the page', async () => {
+      const { user, path, words, thread } = await sized(`${SEPTEMBER}&by=plan&f_country=FR`)
+      await user.click(await screen.findByRole('button', { name: 'Team' }))
+      expect([path(), thread()]).toEqual(['/thread', [{ is: 'plan', value: 'Team' }]])
+      expect(words()).toMatchObject({ from: '2026-09-14', to: '2026-10-11', f_country: 'FR' })
+    })
+
+    it('takes those who did an event', async () => {
+      const { user, thread } = await sized(SEPTEMBER)
+      await user.click(await screen.findByRole('button', { name: 'Completed task' }))
+      expect(thread()).toEqual([{ did: 'Completed task' }])
+    })
+
+    it('takes those of a week, with the arrows and Enter', async () => {
+      const { user, thread } = await sized(`${SEPTEMBER}&by=nothing`, {
+        '/api/pivot?week': { data: WEEKS.map((week) => ({ week, count_events: 250 })) },
+      })
+      const figure = await screen.findByRole('group', { name: /arrows read each period/ })
+      act(() => figure.focus())
+      await user.keyboard('{ArrowRight}{ArrowRight}{Enter}')
+      expect(thread()).toEqual([{ from: '2026-09-21', to: '2026-09-27' }])
+    })
+
+    it('has nobody to follow by the hour', async () => {
+      await sized('/trends?from=2026-09-14&to=2026-09-14&per=hour&by=plan', {
+        '/api/pivot?hour_bucket,plan': {
+          data: [{ hour_bucket: '2026-09-14T10', plan: 'Team', count_events: 12 }],
+        },
+      })
+      expect(await screen.findByTitle('Team')).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Team' })).not.toBeInTheDocument()
+    })
+
+    it('has nobody to follow when a value is not known', async () => {
+      const unknown = { data: [{ week: WEEKS[0], plan: null, count_events: 12 }] }
+      await sized(`${SEPTEMBER}&by=plan`, { '/api/pivot?week,plan': unknown })
+      expect(await screen.findByTitle('no plan')).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'no plan' })).not.toBeInTheDocument()
+    })
+  })
+
+  describe('that are held under the pointer', () => {
+    withBox(1000, 600)
+    const release = async (address: string, answers?: Record<string, Answer>) => {
+      const opened = page(address, answers)
+      const [figure] = await screen.findAllByRole('group', { name: /arrows read each period/ })
+      const right = 990
+      hold(figure.querySelector('svg')!, right, right / 2)()
+      return opened
+    }
+
+    it('are the new period, day by day, and the question stays', async () => {
+      const { words } = await release(`${SEPTEMBER}&by=plan&f_country=FR`)
+      expect(words()).toEqual({
+        ...{ conn: 'one', from: '2026-09-21', to: '2026-10-11', per: 'day' },
+        ...{ by: 'plan', f_country: 'FR' },
+      })
+    })
+
+    it('are taken from any of the small curves', async () => {
+      const { words } = await release(`${SEPTEMBER}&measure=avg:price`, {
+        '/api/pivot?event_name': EVENTS,
+      })
+      expect(words()).toMatchObject({ from: '2026-09-21', to: '2026-10-11', per: 'day' })
+    })
   })
 
   it('keeps the colours of an answer until the next one is there', async () => {
@@ -154,6 +250,45 @@ describe('Trends', () => {
       ['Week', 'All', 'Completed task', 'Opened project'],
       'Oct 5250150100',
     ])
+  })
+
+  it('has no number there for a week without anything to average', async () => {
+    const prices = [40, null, 42].map((avg_price, i) => ({ week: WEEKS[i], avg_price }))
+    page(`${SEPTEMBER}&measure=avg:price&by=nothing&view=table`, {
+      '/api/pivot?week': { data: prices },
+      '/api/pivot?': { data: [{ avg_price: 41 }] },
+    })
+    const [, ...rows] = await screen.findAllByRole('row')
+    expect(rows.map(({ textContent }) => textContent)).toEqual([
+      'Oct 5–',
+      'Sep 2842',
+      'Sep 21–',
+      'Sep 1440',
+    ])
+  })
+
+  it.each([
+    ['its table', '&view=table', 'Only the top 20 are here, out of 30.'],
+    ['its small curves', '&measure=avg:price', 'Only the top 12 are here, out of 30.'],
+  ])('says how many values have no place in %s', async (_, view, said) => {
+    page(`${SEPTEMBER}&by=plan${view}`, THIRTY)
+    expect(await screen.findByText(new RegExp(`${said}$`))).toBeVisible()
+  })
+
+  it('leaves nothing out of the rings, that put the others together', async () => {
+    page(`${SEPTEMBER}&by=plan`, THIRTY)
+    await title(/^Plan 0 and Plan 1 are neck and neck/)
+    expect(screen.queryByText(/Only the top/)).not.toBeInTheDocument()
+  })
+
+  it('says in the table that this week is not over', async () => {
+    page('/trends?from=2026-11-30&to=2026-12-23&per=week&view=table', {
+      '/api/pivot?week,event_name': {
+        data: [{ week: '2026-12-14', event_name: 'Opened', count_events: 9 }],
+      },
+    })
+    expect(await screen.findByRole('cell', { name: 'Dec 21 so far' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'Dec 14' })).toBeInTheDocument()
   })
 
   it.each([

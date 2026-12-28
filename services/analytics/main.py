@@ -12,6 +12,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from services.analytics.backends.base import TooMuchToRead
 from services.analytics.config import settings
 from services.analytics.core.frontend import serve_frontend
 from services.analytics.core.logging import setup_logging
@@ -37,9 +38,11 @@ class APITrailingSlashMiddleware(BaseHTTPMiddleware):
 
 from services.analytics.api import (  # noqa: E402
     analyses_router,
+    breaks_router,
     connections_router,
     conversion_router,
     events_router,
+    loyalty_router,
     mission_control_router,
     paths_router,
     people_router,
@@ -48,6 +51,8 @@ from services.analytics.api import (  # noqa: E402
     retention_router,
     sessions_router,
     simulator_router,
+    story_router,
+    thread_router,
 )
 from services.analytics.product_db import (  # noqa: E402
     close_product_db,
@@ -75,6 +80,11 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # ty: ignore[invalid-argument-type]
+
+
+@app.exception_handler(TooMuchToRead)
+async def too_much_to_read_handler(_: Request, stopped: TooMuchToRead) -> JSONResponse:
+    return JSONResponse(status_code=400, content={"detail": str(stopped)})
 
 
 @app.exception_handler(Exception)
@@ -107,6 +117,7 @@ app.add_middleware(
 )
 
 app.include_router(analyses_router)
+app.include_router(breaks_router)
 app.include_router(retention_router)
 app.include_router(events_router)
 app.include_router(paths_router)
@@ -118,6 +129,9 @@ app.include_router(mission_control_router)
 app.include_router(query_studio_router)
 app.include_router(people_router)
 app.include_router(simulator_router)
+app.include_router(thread_router)
+app.include_router(story_router)
+app.include_router(loyalty_router)
 
 
 @app.get("/api/reference", include_in_schema=False)

@@ -8,9 +8,11 @@ import { useAppStore } from '@/stores'
 /** The pages that ask something, with the analyses: all of it is in their address. */
 const QUESTIONS = [
   '/dashboard',
+  '/thread',
   '/trends',
   '/funnel',
   '/retention',
+  '/loyalty',
   '/paths',
   '/people',
   '/events',
@@ -36,6 +38,8 @@ export function useUrlSync(): boolean {
   const previous = useRef(active)
 
   useEffect(() => {
+    // The store has another one already: the next render is the one that counts.
+    if (active !== useAppStore.getState().activeConnectionId) return
     const isChosen = active !== previous.current
     const isLeft = isChosen && wanted !== null && wanted === previous.current
     previous.current = active
@@ -49,7 +53,7 @@ export function useUrlSync(): boolean {
     // The words were about the events of the other connection.
     const about = isLeft ? new URLSearchParams() : address
     const scope = { ...readScope(address, lastScope()), connection: active }
-    if (isLeft) scope.filters = {}
+    if (isLeft) Object.assign(scope, { filters: {}, people: null })
     remember(scope, pathname, pageWords(about))
     const full = writeScope(about, scope)
     if (full.toString() !== address.toString()) setAddress(full, { replace: !isLeft })

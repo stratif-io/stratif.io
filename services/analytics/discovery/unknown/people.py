@@ -11,8 +11,11 @@ from services.analytics.discovery.unknown.base import Base
 from services.analytics.discovery.unknown.links import Link
 
 MANY_ROLES = 8
-# Somebody who does more than this alone is a shared account, or a robot.
+# Somebody who does more than this alone is a shared account, a robot, or a big client.
 SHARE = 0.05
+# A group with more people than this, and than 5% of them, is never left out by itself:
+# in a tool for teams, the admins are those who pay.
+FEW = 5
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,7 @@ def ask_people(base: Base, ask: Ask) -> People | None:
     found = {people.table or people.column: people for people in _crowds(base)}
     if not found:
         return None
+    base.count_together((one.table, "") for one in found.values() if one.table)
     options = [
         Option(value=name, label=name, detail=_detail(base, people))
         for name, people in found.items()
@@ -50,19 +54,18 @@ def _crowds(base: Base) -> list[People]:
     """The tables that many others lead to, the likeliest first, then the columns."""
     dated = {name for name in base.tables if base.dates(name)}
     crowds = []
-    for name in base.tables:
-        if not (key := base.links.key(name)):
-            continue
-        said, paths = base.nouns[name], base.links.paths_to(name)
+    for name, paths in base.links.paths().items():
+        said, key = base.nouns[name], str(base.links.key(name))
         near = sum(table in dated and len(path) == 1 for table, path in paths.items())
         is_named = said in names.PEOPLE
         is_likely = near > 1 or (is_named and (near or name in dated))
-        # With two rows for one person, what they do would count twice.
-        if is_likely and base.tables.is_unique(name, key):
+        if is_likely:
             rank = names.PEOPLE.index(said) if is_named else 0
             crowds.append((not is_named, -near, rank, People(name, key, paths)))
     crowds.sort(key=lambda crowd: crowd[:3])
-    tables = [people for *_, people in crowds]
+    # With two rows for one person, what they do would count twice.
+    unique = base.tables.unique((one.table, one.column) for *_, one in crowds)
+    tables = [one for *_, one in crowds if (one.table, one.column) in unique]
     linked = {table for people in tables for table in people.paths}
     columns = Counter(
         column
@@ -82,8 +85,11 @@ def _detail(base: Base, people: People) -> str:
 
 
 def leave_out(base: Base, people: People, crowd: Crowd, ask: Ask) -> str:
-    """SQL condition: the staff, the tests and the shared accounts."""
-    groups = [*_groups(base, people), *_busiest(base, crowd)]
+    """SQL condition: the staff, the tests and the shared accounts.
+
+    We only answer for the few whose name says it. The others are proposed.
+    """
+    groups = [*_groups(base, people), *_busiest(base, people, crowd)]
     if not groups:
         return ""
     chosen = ask.several(
@@ -101,23 +107,26 @@ def _groups(base: Base, people: People) -> Iterator[tuple[Option, str, bool]]:
     if not people.table:
         return
     person, sample = base.table(people.table, "p"), base.tables.sample(people.table)
+    everybody = base.count(people.table)
+    few = max(FEW, SHARE * everybody)
     for column in person:
         name, kind = person.name_of(column), person.type_of(column)
         said = " ".join(names.words(name))
-        text = base.write.cast_to_text(person[column])
+        text = person.text(column)
         if names.is_not_counted(said) and _is_yes_or_no(kind, sample[column]):
             yes = person[column] if kind == "boolean" else f"{person[column]} = 1"
-            if count := base.count(people.table, yes, "p"):
-                yield Option(value=column, label=said, detail=_people(count)), yes, True
+            # A group that is everybody would leave nobody.
+            if 0 < (count := base.count(people.table, yes, "p")) < everybody:
+                option = Option(value=column, label=said, detail=_people(count))
+                yield option, yes, count <= few
         if kind == "string" and names.is_email(name):
             of_test = _says_test(text)
-            if count := base.count(people.table, of_test, "p"):
+            known = base.count(people.table, f"{person[column]} IS NOT NULL", "p")
+            # In a sample, everybody was invented: it would leave nobody.
+            if 0 < (count := base.count(people.table, of_test, "p")) < known:
                 label = f"{said} of a test"
-                yield (
-                    Option(value=column, label=label, detail=_people(count)),
-                    of_test,
-                    True,
-                )
+                option = Option(value=column, label=label, detail=_people(count))
+                yield option, of_test, count <= few
         is_list = 1 < sample[column].values <= MANY_ROLES
         if kind == "string" and names.is_role(name) and is_list:
             for value, count in base.values(people.table, column, MANY_ROLES):
@@ -127,7 +136,7 @@ def _groups(base: Base, people: People) -> Iterator[tuple[Option, str, bool]]:
                     detail=_people(count),
                 )
                 sql = f"{text} = {base.write.text(value)}"
-                yield option, sql, names.is_not_counted(value)
+                yield option, sql, names.is_not_counted(value) and count <= few
 
 
 def _is_yes_or_no(kind: str, seen: Sample) -> bool:
@@ -141,10 +150,15 @@ def _says_test(email: str) -> str:
     return " OR ".join(f"LOWER({email}) LIKE '{pattern}'" for pattern in patterns)
 
 
-def _busiest(base: Base, crowd: Crowd) -> Iterator[tuple[Option, str, bool]]:
+def _busiest(
+    base: Base, people: People, crowd: Crowd
+) -> Iterator[tuple[Option, str, bool]]:
     """Somebody who does a large part of everything, alone."""
     if crowd.people * SHARE < 2:
         return
+    who = f"a.{base.tables.quoted('person')}"
+    if people.table:
+        who = base.write.cast_to_text(base.table(people.table, "p")[people.column])
     for person, count in crowd.busiest.items():
         if count <= SHARE * crowd.actions:
             return
@@ -153,8 +167,7 @@ def _busiest(base: Base, crowd: Crowd) -> Iterator[tuple[Option, str, bool]]:
             label=f"The person {person}",
             detail=f"{count / crowd.actions:.0%} of all the actions",
         )
-        sql = f"a.{base.tables.quoted('person')} = {base.write.text(person)}"
-        yield option, sql, True
+        yield option, f"{who} = {base.write.text(person)}", False
 
 
 def _people(count: int) -> str:

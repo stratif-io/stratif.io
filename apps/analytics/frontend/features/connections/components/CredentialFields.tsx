@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
-import { Checkbox, Input, Label, cn } from '@stratif-io/design-system'
+import { Checkbox, Input, Label, Segmented, cn } from '@stratif-io/design-system'
 import type { DbType } from '@/types'
 import {
-  fieldsOf,
+  fieldsFor,
   isNeeded,
   shown,
+  wayOf,
+  waysOf,
   type CredentialField,
   type Saved,
   type Typed,
@@ -81,9 +83,13 @@ interface CredentialFieldsProps {
 
 /** What it takes to reach a database. */
 export function CredentialFields({ dbType, saved, typed, onType }: CredentialFieldsProps) {
+  const way = wayOf(dbType, typed, saved)
+  const fields = fieldsFor(dbType, way)
+  const firstOfWay = fields.find((field) => field.way)
+  const hasAccounts = fields.some(({ isSecret }) => isSecret)
   return (
     <div className="grid grid-cols-6 gap-x-3 gap-y-4">
-      {fieldsOf(dbType).map((field) => {
+      {fields.map((field) => {
         const { name, label, isTick, isSecret, columns = 6 } = field
         const value = shown(name, typed, saved)
         if (isTick)
@@ -98,20 +104,38 @@ export function CredentialFields({ dbType, saved, typed, onType }: CredentialFie
           )
         const Field = isSecret ? Secret : Text
         return (
-          <div key={name} className={cn('flex flex-col gap-2', WIDTHS[columns])}>
-            <Label htmlFor={name}>{label}</Label>
-            <Field
-              field={field}
-              value={value}
-              placeholder={
-                isSecret && saved && name in saved ? 'Leave blank to keep it' : field.placeholder
-              }
-              required={!saved && isNeeded(field)}
-              onChange={(text) => onType(name, text)}
-            />
-          </div>
+          <Fragment key={name}>
+            {field === firstOfWay && (
+              <div className="col-span-6 flex flex-col items-start gap-2">
+                <span className="text-sm font-medium leading-none">Sign in with</span>
+                <Segmented
+                  label="Sign in with"
+                  options={waysOf(dbType).map((value) => ({ value, label: value }))}
+                  value={way}
+                  onChange={(chosen) => onType('way', chosen)}
+                />
+              </div>
+            )}
+            <div className={cn('flex flex-col gap-2', WIDTHS[columns])}>
+              <Label htmlFor={name}>{label}</Label>
+              <Field
+                field={field}
+                value={value}
+                placeholder={
+                  isSecret && saved && name in saved ? 'Leave blank to keep it' : field.placeholder
+                }
+                required={!saved && isNeeded(field)}
+                onChange={(text) => onType(name, text)}
+              />
+            </div>
+          </Fragment>
         )
       })}
+      {hasAccounts && (
+        <p className="col-span-6 text-sm text-muted-foreground">
+          Give it an account that can only read: stratif.io never writes in your database.
+        </p>
+      )}
     </div>
   )
 }

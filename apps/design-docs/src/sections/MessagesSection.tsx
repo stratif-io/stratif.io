@@ -41,6 +41,24 @@ export function MessagesSection() {
         />
       </ComponentRow>
 
+      <ComponentRow label="QueryError, at the time limit of a warehouse that sleeps">
+        <QueryError
+          error={new DOMException("Query timeout", "TimeoutError")}
+          timeoutSeconds={10}
+          canBeAsleep
+          onRetry={() => {}}
+        />
+      </ComponentRow>
+
+      <ComponentRow label="QueryError, when there is something to repair">
+        <QueryError
+          title="Your warehouse does not answer"
+          error={new Error('password authentication failed for user "reader"')}
+          onRetry={() => {}}
+          next={{ label: "Check the connection", onSelect: () => {} }}
+        />
+      </ComponentRow>
+
       <ComponentRow label="SaveStatus">
         <SaveStatus status="saving" />
         <SaveStatus status="error" onRetry={() => {}} />

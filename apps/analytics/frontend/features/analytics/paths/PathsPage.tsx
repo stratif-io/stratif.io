@@ -1,13 +1,15 @@
 import { useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, WayTree, Ways, WordMenu, count } from '@stratif-io/design-system'
-import { WORD as STEPS, useSteps } from '@/features/analytics/funnel/hooks/useSteps'
+import { useSteps } from '@/features/analytics/funnel/hooks/useSteps'
+import { joined, WORD as STEPS } from '@/features/analytics/funnel/steps'
 import { Ending } from '@/features/question/components/Ending'
 import { EventWord } from '@/features/question/components/EventWord'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
 import { useAsk } from '@/features/question/hooks/useAsk'
 import { literal, useSqlWords } from '@/features/question/hooks/useSqlWords'
 import { EVENT, useEvents, usePaint } from '@/features/question/hooks/useWarehouse'
+import { eventName } from '@/lib/words'
 import { isCut, type Way } from './answer'
 import { Limits } from './components/Limits'
 import { WaysTable } from './components/WaysTable'
@@ -38,7 +40,7 @@ export function PathsPage() {
   const { query, sql, answer } = usePaths(question)
   const { ways = [], list, tree } = answer ?? {}
   const shown = count(ways.length)
-  const asFunnel = (way: Way) => ask({ path: '/funnel', words: { [STEPS]: way.steps.join() } })
+  const asFunnel = (way: Way) => ask({ path: '/funnel', words: { [STEPS]: joined(way.steps) } })
 
   const nextOf = () => {
     if (ways.length && list)
@@ -53,7 +55,7 @@ export function PathsPage() {
     const other = start ? steps?.[steps.length - 1] : first
     return other && other !== (start ?? end)
       ? {
-          label: `See the ways that ${start ? 'end' : 'start'} with “${other}”`,
+          label: `See the ways that ${start ? 'end' : 'start'} with ${eventName(other)}`,
           onSelect: () => ask({ words: { [start ? 'end' : 'start']: other } }),
         }
       : undefined

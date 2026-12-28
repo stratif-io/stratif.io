@@ -2,7 +2,7 @@ import { Check, X } from 'lucide-react'
 import { Button } from '@stratif-io/design-system'
 import { cn } from '@/lib/utils'
 import type { PendingDetection } from '../../../hooks/useSchemaForm'
-import { ColumnCombobox } from './ColumnCombobox'
+import { ColumnCombobox, NOT_THERE } from './ColumnCombobox'
 import { FilterSwitch } from './FilterSwitch'
 
 interface FieldRowProps {
@@ -13,6 +13,8 @@ interface FieldRowProps {
   /** The column that was found for it, until somebody says yes or no. */
   pending: PendingDetection | undefined
   colNames: string[]
+  /** Whether the events have a column of that name. */
+  isColumn?: (name: string) => boolean
   filterEnabled?: boolean
   /** Without it, there is no filter on this field. */
   onFilterToggle?: () => void
@@ -30,6 +32,7 @@ export function FieldRow({
   value,
   pending,
   colNames,
+  isColumn = () => true,
   filterEnabled = false,
   onFilterToggle,
   onAccept,
@@ -38,7 +41,7 @@ export function FieldRow({
   onClear,
 }: FieldRowProps) {
   const field = testId.replace(/^(field-row-|identity-row-)/, '')
-  const isMissing = required && !value
+  const isMissing = value ? !isColumn(value) : required
 
   return (
     <div
@@ -57,7 +60,9 @@ export function FieldRow({
           {pending
             ? 'suggestion pending'
             : value
-              ? 'mapped'
+              ? isMissing
+                ? NOT_THERE
+                : 'mapped'
               : required
                 ? 'required · missing'
                 : 'optional'}
@@ -68,6 +73,7 @@ export function FieldRow({
         aria-describedby={`${testId}-state`}
         value={pending?.proposedColumn ?? value}
         detectedColumns={colNames}
+        isColumn={isColumn}
         onChange={onChange}
         placeholder={required ? 'Select column…' : 'Not mapped'}
         className={cn(

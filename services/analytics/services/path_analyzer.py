@@ -39,15 +39,19 @@ def generate_path_analysis_query(
     where = "WHERE " + " AND ".join(conditions) if conditions else ""
     if group_by == "session_id":
         timeout = db.get_session_timeout_minutes()
-        sessions = session_events_ctes(timeout, dialect, where).strip() + ",\n"
+        sessions = session_events_ctes(timeout, db, where).strip() + ",\n"
         source, owner = "session_events", "user_id, session_number"
     else:
         sessions, source, owner = "", f"events {where}", "user_id"
-    window = f"PARTITION BY {owner} ORDER BY timestamp, event_name"
+    in_order, clause = db.window(
+        "in_order", f"PARTITION BY {owner} ORDER BY timestamp, event_name"
+    )
+    # Some engines give an empty name, and no NULL, to an event that does not exist.
     next_ones = "".join(
         f""",
-        {db.lead("event_name", n - 1, window)} AS event_{n},
-        {db.lead("timestamp", n - 1, window)} AS time_{n}"""
+        {db.lead("event_name", n - 1, in_order)} AS event_{n},
+        {db.lead("timestamp", n - 1, in_order)} AS time_{n},
+        {db.lead("1", n - 1, in_order)} AS exists_{n}"""
         for n in range(2, max_path_length + 1)
     )
 
@@ -69,7 +73,7 @@ def generate_path_analysis_query(
         )
         return f"CASE{''.join(cases)}\n        END"
 
-    kept = ["events_left >= path_length"]
+    kept = [f"{by_length(lambda n: f'exists_{n}')} = 1"]
     if max_time_between_events:
         longest = max_time_between_events * SECONDS[time_unit]
         kept += [
@@ -82,12 +86,9 @@ def generate_path_analysis_query(
 WITH {sessions}next_events AS (
     SELECT
         user_id,
-        COUNT(*) OVER (
-            {window} ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING
-        ) AS events_left,
         event_name AS event_1,
         timestamp AS time_1{next_ones}
-    FROM {source}
+    FROM {source} {clause}
 ),
 paths AS (
     SELECT

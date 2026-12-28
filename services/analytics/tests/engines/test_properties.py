@@ -48,14 +48,16 @@ def connection(connected) -> Iterator[str]:
 
 
 @pytest.fixture
-def declare(api: TestClient, connection: str) -> Iterator[Callable[[str, str], None]]:
+def declare(api: TestClient, connection: str) -> Iterator[Callable[..., None]]:
     """Says what a property is, as in the setup screen: a "number", or a "string"."""
     url = f"/api/connections/{connection}/schema"
     before = api.get(url).json()
+    # Snowflake keeps the name of the column in capitals.
+    column = before["custom_properties"][0]["path"].partition(".")[0]
 
-    def declare(name: str, kind: str) -> None:
+    def declare(name: str, kind: str, field: str = "") -> None:
         others = [p for p in before["custom_properties"] if p["name"] != name]
-        prop = {"name": name, "path": f"properties.{name}", "type": kind}
+        prop = {"name": name, "path": f"{column}.{field or name}", "type": kind}
         schema = {**before, "custom_properties": [*others, prop]}
         assert api.put(url, json=schema).status_code == 200
 
@@ -134,6 +136,21 @@ def test_a_property_has_any_name(ask, declare, name):
     assert answer["data"] == [
         {name: value, "count_events": 1, f"count_distinct_{name}": 1}
     ]
+
+
+def test_everything_that_a_query_can_read(ask, declare, run):
+    """The SQL page writes a name at each click: what it writes has to run."""
+    declare("page.url", "string")
+    written = {
+        it["name"].lower(): it["sql"] for it in ask("query-studio/events")["columns"]
+    }
+    assert {"user_id", "event_name", "timestamp", "country", "price"} <= set(written)
+    everything = ", ".join(written.values())
+    assert len(run(f"SELECT {everything} FROM events")) == len(EVENTS)
+    pages = (
+        f"SELECT {written['page.url']} AS page FROM events WHERE event_name = 'visit'"
+    )
+    assert sorted(run(pages), key=str) == [["/home"], [None]]
 
 
 @pytest.mark.parametrize(
@@ -215,11 +232,31 @@ def test_a_property_that_is_a_filter_is_there_once(
 
 
 @pytest.mark.parametrize("kind", ["number", "string"])
-def test_the_properties_that_are_numbers(ask, declare, kind):
-    """What is in the events counts as much as what was declared."""
+def test_the_properties_that_are_numbers(ask, declare, kind, engine):
+    """What is in the events counts as much as what was declared.
+
+    But not on BigQuery: such a look at the events is billed for all of them.
+    """
     declare("price", kind)
     numbers = ask("pivot/options")["numeric_dimensions"]
-    assert [number["value"] for number in numbers] == ["price"]
+    is_known = kind == "number" or engine != "bigquery"
+    assert [number["value"] for number in numbers] == ["price"] * is_known
+
+
+@pytest.mark.parametrize("name", ["app_version", "OS Version", "order_id", "orderId"])
+def test_what_nobody_adds_up_is_no_number(ask, declare, name):
+    """The average of the versions 5.1 and 5.2 says nothing."""
+    declare(name, "string", "price")
+    numbers = ask("pivot/options")["numeric_dimensions"]
+    assert name not in [number["value"] for number in numbers]
+
+
+def test_a_rate_of_conversion_is_a_number(ask, declare, engine):
+    """It has the word "version" in it. BigQuery only knows what was declared."""
+    declare("conversion_rate", "string", "price")
+    numbers = ask("pivot/options")["numeric_dimensions"]
+    is_found = "conversion_rate" in [number["value"] for number in numbers]
+    assert is_found == (engine != "bigquery")
 
 
 @pytest.mark.parametrize(
@@ -237,3 +274,25 @@ def test_a_path_through_the_orders_of_this_price(ask, price, orders):
     times = {path["path"]: path["occurrence_count"] for path in paths}
     assert times.pop("order -> visit") == 1
     assert sum(times.values()) == orders - 1
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [
+        # Reading a warehouse has a price: Snowflake and Databricks only read some events.
+        pytest.param(name, marks=pytest.mark.xdist_group(name))
+        for name in ("duckdb", "sqlite", "postgresql", "clickhouse")
+    ],
+    scope="session",
+)
+def test_a_property_that_a_single_event_has_is_found(engine, api, connected):
+    """The last one of thousands: nobody has to add it."""
+    events: list[EventRow] = [
+        {**EVENTS[0], "timestamp": f"2024-01-02 10:{at // 60:02}:{at % 60:02}"}
+        for at in range(3000)
+    ]
+    events[-1]["properties"] = '{"country": "FR", "gift": {"coupon": "SPRING"}}'
+    with connected("test_rare_property", events) as connection:
+        found = api.get(f"/api/connections/{connection}/schema").json()
+    names = {one["name"] for one in found["custom_properties"]}
+    assert names == {"country", "price", "gift.coupon"}
