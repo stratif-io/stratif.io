@@ -1,7 +1,7 @@
-import { max, min, parseISO, startOfDay } from 'date-fns'
+import { isEqual, max, min, parseISO, startOfDay } from 'date-fns'
 import type { DateRange, Granularity, Stitch } from '@/types'
 import { bucketAfter, bucketsBetween } from './buckets'
-import { parsePeriod, writePeriod } from './period'
+import { dates, earlier, parsePeriod, periodOf, writePeriod, type Period } from './period'
 import type { Scope } from './scope'
 import { daysOf, idOf, isLater, isPeriod, readList, saidWho, type About } from './thread'
 
@@ -36,6 +36,28 @@ export const peopleOf = (page: Page, thread: Stitch[]): Followed[] => [
 
 const rangeOf = ({ from = '', to = '' }: Followed): DateRange =>
   parsePeriod(new URLSearchParams({ from, to })) ?? { from: null, to: null }
+
+/** Some days are in this stitch, and it says nothing of the others. */
+const isDated = (stitch: Stitch) =>
+  'from' in stitch || ('analysis' in stitch && /^\d{4}-\d\d/.test(stitch.row ?? ''))
+
+/**
+ * The people to compare those of a page with, one period earlier. Those who were followed for what
+ * they did in the days of the page had not done it yet: the others are those who did it then. No
+ * comparison is fair when the days that chose them are in one of the two periods only.
+ */
+export function peopleBefore(people: Followed[], period: Period, now: Date): Followed[] | null {
+  const before = earlier(period)
+  const { start_date: from, end_date: to } = dates(before)
+  const all = people.map((one) => {
+    const chosen = periodOf(rangeOf(one), now)
+    if (!chosen || chosen.to < before.from || chosen.from > period.to) return one
+    if (chosen.from <= before.from && chosen.to >= period.to) return one
+    const isSame = isEqual(chosen.from, period.from) && isEqual(chosen.to, period.to)
+    return isSame && !one.thread?.some(isDated) ? { ...one, from, to } : null
+  })
+  return all.every((one) => one !== null) ? all : null
+}
 
 /** The last thread that gave the people of a page. Nothing when it is about everybody. */
 export function openThread({ people }: Page) {

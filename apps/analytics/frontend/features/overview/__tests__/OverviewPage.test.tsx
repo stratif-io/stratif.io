@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lastScope } from '@/features/question/hooks/useScope'
 import { useAppStore } from '@/stores'
 import { ANALYSES, iconsIn, openPage, type Answer } from '@/test/app'
-import type { Break, Story, StoryMoment } from '@/types'
+import type { Break, Stitch, Story, StoryMoment } from '@/types'
 import { OverviewPage } from '../OverviewPage'
 
 const AUTUMN = '/dashboard?from=2026-09-14&to=2026-12-13&per=week'
@@ -603,6 +603,42 @@ describe('Overview', () => {
     })
     expect(await screen.findByText(/There is no earlier period to compare with/)).toBeVisible()
     expect((await tabs())[0]).toBe('People7,520')
+  })
+
+  describe('about people who were followed for what they did in these days', () => {
+    const about = (...thread: Stitch[]) => {
+      const people = [{ from: '2026-09-14', to: '2026-12-13', thread }]
+      return `${AUTUMN}&who=${encodeURIComponent(JSON.stringify(people))}`
+    }
+    // 97 people paid, and 143 before them. Of the 97, only 32 were already there.
+    const PAID: Record<string, Answer> = {
+      '/api/mission-control/metric': (asked) =>
+        asked.get('start_date') === '2026-06-15'
+          ? { current: 143, previous: 90, sql: [] }
+          : { current: 97, previous: 32, sql: [] },
+    }
+
+    it('compares them with those who did the same before', async () => {
+      const { asked } = page(about({ did: 'Paid' }), PAID)
+      expect(
+        await screen.findByRole('heading', {
+          name: '97 people, 32% fewer than in the 13 weeks before',
+        })
+      ).toBeVisible()
+      const before = asked('/api/mission-control/metric').find(
+        ({ start_date }) => start_date === '2026-06-15'
+      )
+      expect(JSON.parse(before!.people)).toEqual([
+        { from: '2026-06-15', to: '2026-09-13', thread: [{ did: 'Paid' }] },
+      ])
+    })
+
+    it('compares them with nobody when only some of these days chose them', async () => {
+      page(about({ from: '2026-12-07', to: '2026-12-13' }), PAID)
+      expect(await screen.findByRole('heading', { name: '97 people' })).toBeVisible()
+      expect(screen.getByRole('tab', { name: /People/ })).toHaveTextContent('People97')
+      expect(screen.queryByText(/There is no earlier period/)).not.toBeInTheDocument()
+    })
   })
 
   it('shows the measures somebody picked, and remembers them', async () => {

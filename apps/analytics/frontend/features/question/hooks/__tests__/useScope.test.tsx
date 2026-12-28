@@ -7,6 +7,8 @@ import { useUrlSync } from '@/hooks/useUrlSync'
 import { pages } from '@/pages'
 import { useAsk } from '../useAsk'
 import { useScope } from '../useScope'
+import type { Followed } from '@/lib/people'
+import type { Stitch } from '@/types'
 
 const day = (text: string) => new Date(`2026-${text}T00:00`)
 const AUTUMN = 'from=2026-09-14&to=2026-12-13&per=week'
@@ -55,6 +57,41 @@ describe('useScope', () => {
 
   it('has nothing before the first event', () => {
     expect(open('/trends?conn=one&period=all').current.scope.askedBefore).toBeNull()
+  })
+
+  describe('about people who were followed', () => {
+    const thread: Stitch[] = [{ did: 'Paid' }]
+    const page = { from: '2026-09-14', to: '2026-12-13' }
+    const before = (...people: Followed[]) => {
+      const who = encodeURIComponent(JSON.stringify(people))
+      const { askedBefore } = open(`/trends?conn=one&${AUTUMN}&who=${who}`).current.scope
+      return askedBefore && JSON.parse(askedBefore.people!)
+    }
+
+    it('takes those who did the same one period earlier', () => {
+      expect(before({ ...page, thread })).toEqual([
+        { from: '2026-06-15', to: '2026-09-13', thread },
+      ])
+    })
+
+    it.each([
+      ['long before', { from: '2026-01-01', to: '2026-03-31' }],
+      ['at any time', {}],
+    ])('keeps the same people when they were followed %s', (_, days) => {
+      expect(before({ ...days, thread })).toEqual([{ ...days, thread }])
+    })
+
+    it.each<[string, Followed]>([
+      ['some of its days', { from: '2026-12-01', to: '2026-12-13', thread }],
+      ['the days before it', { from: '2026-06-15', to: '2026-09-13', thread }],
+      ['a week of it', { ...page, thread: [{ from: '2026-12-07', to: '2026-12-13' }] }],
+      [
+        'a row that is a day',
+        { ...page, thread: [{ analysis: 'lifecycle', count: 'New', row: '2026-12-07' }] },
+      ],
+    ])('compares with nothing when they were chosen for %s', (_, people) => {
+      expect(before(people)).toBeNull()
+    })
   })
 })
 

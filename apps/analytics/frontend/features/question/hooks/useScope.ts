@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useShallow } from 'zustand/react/shallow'
+import { peopleBefore, readPeople, writePeople } from '@/lib/people'
 import { clock, dates, earlier, periodOf, type Period } from '@/lib/period'
 import { readScope, type Scope } from '@/lib/scope'
 import { useAppStore } from '@/stores'
@@ -31,19 +32,24 @@ export function useScope() {
   const last = useAppStore(useShallow(lastScope))
   return useMemo(() => {
     const scope = readScope(address, last)
-    const period = periodOf(scope.range, clock())
-    const ask = (when: Period | null): Asked => ({
+    const now = clock()
+    const period = periodOf(scope.range, now)
+    const ask = (when: Period | null, people: string | null): Asked => ({
       connection_id: scope.connection ?? undefined,
       ...dates(when),
       filters: scope.filters,
-      people: scope.people ?? undefined,
+      people: people ?? undefined,
     })
+    const before = period && peopleBefore(readPeople(scope.people), period, now)
     return {
       ...scope,
       period,
-      asked: ask(period),
-      /** The same, one period earlier. Whether the warehouse goes that far is another matter. */
-      askedBefore: period && ask(earlier(period)),
+      asked: ask(period, scope.people),
+      /**
+       * The same, one period earlier. Whether the warehouse goes that far is another matter. There
+       * is none for people who can be compared with nobody.
+       */
+      askedBefore: before && ask(earlier(period), writePeople(before)),
     }
   }, [address, last])
 }

@@ -22,12 +22,13 @@ export interface Figures {
 }
 
 /**
- * What happened, in two sentences. `before` counts the people of the period before. Everything
- * there is has none: it says how long it is, once we know what days were `told`.
+ * What happened, in two sentences. `before` counts the people of the period before: `null` when the
+ * warehouse has none, and nothing when these people cannot be compared. Everything there is has
+ * none: it says how long it is, once we know what days were `told`.
  */
 export function overviewOf(
   now: Figures,
-  before: number | null,
+  before: number | null | undefined,
   days: number | null,
   told?: Days | null
 ) {
@@ -51,7 +52,7 @@ export function overviewOf(
 }
 
 /** A number as people read it, and how much it changed. */
-export function sizeOf({ format, isShare }: Measure, now: number, before: number | null) {
+export function sizeOf({ format, isShare }: Measure, now: number, before?: number | null) {
   const change = changeOf(now, before)
   return {
     value: format(now),
