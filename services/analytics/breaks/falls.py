@@ -1,6 +1,6 @@
 """Since when a number is lower than it was, and whether it can be chance."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from math import log, sqrt
@@ -19,6 +19,8 @@ LEAST_SPREAD = 0.25
 # Two shares, before a day and since, say the days much better than a single one. Each
 # day is tried: the best of a hundred always says them a little better.
 CLEAR = 8
+# A new version reaches everybody little by little, in about this many weeks.
+SPREADS = 2
 
 # How many times people started, and ended, each day.
 Days = Mapping[date, tuple[int, int]]
@@ -107,8 +109,37 @@ def day_of_fall(days: Days, *, less: float) -> date | None:
     """The day that separates best the days when people ended it from those since.
 
     There is none when they still end more than ``less`` of what they did, or when a
-    single share says it as well.
+    single share says it as well. What comes little by little starts before that day,
+    unless people ended it again in between.
     """
+    best = _best_cut(days, less)
+    if not best:
+        return None
+    earlier = {day: days[day] for day in days if day < best}
+    start = _best_cut(earlier, less)
+    if start and start >= best - SPREADS * WEEK:
+        best = best if is_over(earlier, start, less=less) else start
+    return _first_unusual(days, best, less)
+
+
+def _first_unusual(days: Days, since: date, less: float) -> date:
+    """The first day, from this one, that is not as low every week, as a Sunday can be."""
+    before = {day: counts for day, counts in days.items() if day < since}
+    broken = _share([counts for day, counts in days.items() if day >= since])
+    for day in sorted(day for day in days if day >= since):
+        same = [before[other] for other in before if other.weekday() == day.weekday()]
+        if not same or _share(same) > less * _share(before.values()):
+            return day
+        if _fits(*days[day], broken) > _fits(*days[day], _share(same)):
+            return day
+    return since
+
+
+def _share(counts: Collection[tuple[int, int]]) -> float:
+    return sum(done for _, done in counts) / sum(tries for tries, _ in counts)
+
+
+def _best_cut(days: Days, less: float) -> date | None:
     known = min(days) + BEFORE * WEEK
     cuts = [cut for cut in _cuts(days) if cut.day >= known]
     falls = [cut for cut in cuts if cut.since <= less * cut.before]
@@ -118,8 +149,7 @@ def day_of_fall(days: Days, *, less: float) -> date | None:
 
 def is_over(days: Days, since: date, *, less: float) -> bool:
     """Whether another day separates them later: people end it again since then."""
-    before = [counts for day, counts in days.items() if day < since]
-    usual = sum(done for _, done in before) / sum(tries for tries, _ in before)
+    usual = _share([counts for day, counts in days.items() if day < since])
     later = _cuts({day: counts for day, counts in days.items() if day >= since})
     return any(cut.since > less * usual and cut.gain >= CLEAR for cut in later)
 
@@ -138,19 +168,20 @@ class _Cut:
 def _cuts(days: Days) -> list[_Cut]:
     started = sum(tries for tries, _ in days.values())
     ended = sum(done for _, done in days.values())
-    alone = _fits(ended, started)
+    alone = _fits(started, ended)
     tries = done = 0
     cuts = []
     for day in sorted(days):
         if tries and tries < started:
             left, rest = started - tries, ended - done
-            gain = _fits(done, tries) + _fits(rest, left) - alone
+            gain = _fits(tries, done) + _fits(left, rest) - alone
             cuts.append(_Cut(day, done / tries, rest / left, gain))
         tries, done = tries + days[day][0], done + days[day][1]
     return cuts
 
 
-def _fits(done: int, tries: int) -> float:
-    """How well a single share explains these tries: the logarithm of their likelihood."""
-    share = min(max(done / tries, 1e-6), 1 - 1e-6)
+def _fits(tries: int, done: int, share: float | None = None) -> float:
+    """How well a share explains these tries, else their own: the logarithm of the
+    likelihood."""
+    share = min(max(done / tries if share is None else share, 1e-6), 1 - 1e-6)
     return done * log(share) + (tries - done) * log(1 - share)

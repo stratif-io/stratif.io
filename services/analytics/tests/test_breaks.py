@@ -174,6 +174,14 @@ def each_day(*ended: int) -> dict[date, tuple[int, int]]:
         pytest.param([9] * 40 + [8] * 5, None, id="nearly as many"),
         pytest.param([6, 7] * 20 + [4], None, id="a bad day"),
         pytest.param([9] * 10 + [3] * 5, None, id="nobody knows yet what is usual"),
+        pytest.param([9] * 40 + [6] * 4 + [1] * 30, 40, id="it comes little by little"),
+        pytest.param([9] * 43 + [6, 7] + [1] * 20, 45, id="two bad days before"),
+        pytest.param([9] * 30 + [6] * 20 + [1] * 20, 50, id="worse for weeks before"),
+        pytest.param(
+            [9] * 40 + [0] * 3 + [9] * 5 + [1] * 20, 48, id="solved, then again"
+        ),
+        pytest.param([*[9] * 5, 3, 3] * 6 + [0] * 20, 42, id="after a weekend, as low"),
+        pytest.param([*[9] * 5, 3, 3] * 5 + [9] * 5 + [0] * 20, 40, id="on a weekend"),
     ],
 )
 def test_the_day_of_a_break_is_the_one_that_separates_best(ended, day):
