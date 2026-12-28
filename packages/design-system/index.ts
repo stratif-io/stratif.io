@@ -4,6 +4,7 @@ export { cn } from "./lib/utils";
 export { deal } from "./lib/beads";
 export { copyText } from "./lib/copy-text";
 export { randomId } from "./lib/random-id";
+export { finder } from "./lib/search";
 
 export { Button, type ButtonProps } from "./components/ui/button";
 export { Card, CardContent } from "./components/ui/card";

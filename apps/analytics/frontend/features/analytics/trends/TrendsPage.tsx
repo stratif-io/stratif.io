@@ -16,7 +16,7 @@ import { bestUnit } from '@/lib/period'
 import { TrendFigure } from './components/TrendFigure'
 import { TrendTable } from './components/TrendTable'
 import { useTrend, useTrendWords, type Shown } from './hooks/useTrend'
-import type { Trend } from './answer'
+import { leftOut, type Trend } from './answer'
 import { EVENTS } from './measures'
 
 const QUARTER = 91
@@ -46,6 +46,7 @@ export function TrendsPage() {
   const ask = useAsk()
   const { sew } = useFollow()
   const zoom = useZoom()
+  const view = address.get('view')
   const next = shown && trend && nextOf(shown, trend)
   const words = useSqlWords({
     Measure: measure === EVENTS ? ['COUNT(*)'] : [measure.column, 'COUNT(DISTINCT user_id)'],
@@ -60,7 +61,7 @@ export function TrendsPage() {
       answer={
         trend && {
           title: trend.title,
-          detail: trend.detail,
+          detail: [trend.detail, leftOut(trend, view)].filter(Boolean).join(' '),
           next: next && { label: next[0], onSelect: () => ask(next[1]) },
         }
       }
@@ -72,7 +73,7 @@ export function TrendsPage() {
       sql={shown?.sql}
       words={words}
       actions={
-        address.get('view') === 'table' && (
+        view === 'table' && (
           <Button
             variant="ghost"
             onClick={() =>

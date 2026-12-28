@@ -50,6 +50,24 @@ const figures = async () =>
     (figure) => figure.getAttribute('aria-label')!.split('. ')[0]
   )
 
+/** Thirty plans, each a little smaller than the one before. */
+const plans = Array.from({ length: 30 }, (_, i) => ({
+  plan: `Plan ${i}`,
+  count_events: 100 - i,
+  avg_price: 100 - i,
+}))
+const THIRTY = {
+  '/api/pivot?week,plan': {
+    data: WEEKS.flatMap((week) => plans.map((plan) => ({ week, ...plan }))),
+  },
+  '/api/pivot?plan': { data: plans },
+  '/api/pivot/options': {
+    dimensions: [{ value: 'plan', label: 'Plan' }],
+    measures: [],
+    numeric_dimensions: [{ value: 'price', label: 'Price' }],
+  },
+}
+
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -247,6 +265,20 @@ describe('Trends', () => {
       'Sep 21–',
       'Sep 1440',
     ])
+  })
+
+  it.each([
+    ['its table', '&view=table', 'Only the top 20 are here, out of 30.'],
+    ['its small curves', '&measure=avg:price', 'Only the top 12 are here, out of 30.'],
+  ])('says how many values have no place in %s', async (_, view, said) => {
+    page(`${SEPTEMBER}&by=plan${view}`, THIRTY)
+    expect(await screen.findByText(new RegExp(`${said}$`))).toBeVisible()
+  })
+
+  it('leaves nothing out of the rings, that put the others together', async () => {
+    page(`${SEPTEMBER}&by=plan`, THIRTY)
+    await title(/^Plan 0 and Plan 1 are neck and neck/)
+    expect(screen.queryByText(/Only the top/)).not.toBeInTheDocument()
   })
 
   it('says in the table that this week is not over', async () => {

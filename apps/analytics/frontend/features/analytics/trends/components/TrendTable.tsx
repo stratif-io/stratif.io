@@ -10,10 +10,8 @@ import {
 } from '@stratif-io/design-system'
 import { capital } from '@/lib/words'
 import type { Granularity } from '@/types'
-import type { Trend } from '../answer'
+import { MOST, type Trend } from '../answer'
 import type { Measure } from '../measures'
-
-const MOST = 20 // columns. A pivot is better at more
 
 interface TrendTableProps {
   trend: Trend
@@ -23,7 +21,7 @@ interface TrendTableProps {
 
 /** The numbers of the figure, the latest first. */
 export function TrendTable({ trend, measure, unit }: TrendTableProps) {
-  const lines = trend.series[0]?.name ? trend.series.slice(0, MOST) : []
+  const lines = trend.series[0]?.name ? trend.series.slice(0, MOST.columns) : []
   const latestFirst = trend.names.map((name, i) => ({ name, i })).reverse()
   const said = (value: number | null) => (value === null ? '–' : measure.format(value))
   const head = 'sticky top-0 z-10 whitespace-nowrap bg-background text-right'

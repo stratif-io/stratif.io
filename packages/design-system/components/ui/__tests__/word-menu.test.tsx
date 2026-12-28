@@ -12,6 +12,11 @@ const LETTERS = [..."abcdefghijkl"].map((letter) => ({
   value: letter,
   label: `Letter ${letter}`,
 }));
+const named = (many: number) =>
+  Array.from({ length: many }, (_, i) => ({
+    value: `${i + 1}`,
+    label: `Company ${i + 1}`,
+  }));
 
 function menu(props: Partial<WordMenuProps> = {}) {
   const onChange = vi.fn();
@@ -100,6 +105,30 @@ describe("WordMenu", () => {
     await user.click(word());
     await user.type(screen.getByRole("combobox"), "letter k");
     expect(options()).toEqual(["Letter k"]);
+  });
+
+  it("finds a name whatever its accents and its capitals", async () => {
+    const company = { value: "7", label: "Groupe Bâtisud" };
+    const { user } = menu({ options: [...LETTERS, company] });
+    await user.click(word());
+    await user.type(screen.getByRole("combobox"), "BATI");
+    expect(options()).toEqual(["Groupe Bâtisud"]);
+  });
+
+  it("says how many there are when it does not show them all", async () => {
+    const many = named(420);
+    const { user } = menu({ options: many });
+    await user.click(word());
+    expect(screen.getByText("The first 100 of 420")).toBeVisible();
+    await user.type(screen.getByRole("combobox"), "company 41");
+    expect(options()).toHaveLength(11);
+    expect(screen.queryByText(/^The first/)).not.toBeInTheDocument();
+  });
+
+  it("knows that there are more when the list was cut before", async () => {
+    const { user } = menu({ options: named(5000), open: true });
+    await user.click(word());
+    expect(screen.getByText("The first 100 of more than 5,000")).toBeVisible();
   });
 
   it("is ready to search as soon as the options are there", async () => {

@@ -13,7 +13,7 @@ import { allOf, isMissing, valueName, withArticle, type Property } from '@/lib/c
 import { iconOf } from '@/lib/icons'
 import { sum } from '@/lib/numbers'
 import type { Period } from '@/lib/period'
-import { capital, changeOf, versus } from '@/lib/words'
+import { capital, changeOf, onlyTop, versus } from '@/lib/words'
 import type { Granularity } from '@/types'
 import { saidMeasure, type Measure } from './measures'
 import { jumpOf, movedOf, outlierOf } from './news'
@@ -166,6 +166,15 @@ export function trendOf(input: TrendInput) {
 }
 
 export type Trend = ReturnType<typeof trendOf>
+
+/** How many values have a place. A pivot is better at more, and rings put the others together. */
+export const MOST = { columns: 20, charts: 12 }
+
+/** What the page does not show of this trend, if anything. */
+export function leftOut({ series, hasSizes }: Trend, view: string | null) {
+  if (view === 'table') return onlyTop(MOST.columns, series.length)
+  return view !== 'sql' && !hasSizes && onlyTop(MOST.charts, series.length)
+}
 
 /** A value at the start of a sentence. The name of an event stays as it is. */
 function opening(split: Property | null, name: string) {

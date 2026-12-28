@@ -12,6 +12,11 @@ export const counted = (count: number, one: string, many = `${one}s`) =>
 /** "1 person", "2,521 people". */
 export const people = (count: number) => counted(count, 'person', 'people')
 
+/** What a list leaves out, if anything. */
+export const onlyTop = (here: number, all: number) =>
+  here < all &&
+  `Only the top ${here.toLocaleString('en-US')} are here, out of ${all.toLocaleString('en-US')}.`
+
 /** How many come on average: "41 people a day", "1 person every 4 Mondays". */
 export function often(number: number, day = 'day'): string {
   if (number === 0) return 'nobody'

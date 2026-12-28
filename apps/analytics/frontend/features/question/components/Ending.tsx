@@ -25,7 +25,7 @@ import { EVENT, useConditions } from '../hooks/useWarehouse'
 import { optionOf } from '../options'
 import { PeriodWord } from './PeriodWord'
 
-const MOST = 200 // values in a menu. The others can still be typed
+const MOST = 5000 // values in a menu. The others can still be typed
 const MANY = 8 // properties, before they need headings
 
 /**
@@ -176,7 +176,8 @@ function Values({ property, values, close, last }: ValuesProps) {
       }),
     staleTime: QUERY_STALE_TIME.default,
   })
-  const rows = (data?.data ?? []).filter((row) => row[property.name] !== null)
+  const all = data?.data ?? []
+  const rows = all.filter((row) => row[property.name] !== null) // no condition says "no value"
   const option = (value: unknown) => ({
     value: String(value),
     label: valueName(property, value),
@@ -202,7 +203,7 @@ function Values({ property, values, close, last }: ValuesProps) {
         ask({ filters: withCondition(filters, property, next) })
       }}
       several
-      open={rows.length >= MOST}
+      open={all.length >= MOST}
       loading={isLoading}
       last={last}
       close={close}

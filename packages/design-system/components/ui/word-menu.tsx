@@ -6,6 +6,8 @@ import {
   type ReactNode,
 } from "react";
 import { Check, X } from "lucide-react";
+import { count } from "../../lib/format";
+import { finder } from "../../lib/search";
 import { cn } from "../../lib/utils";
 import {
   Command,
@@ -154,10 +156,11 @@ export function WordOptions({
     [searchable], // the field comes with the options
   );
   const written = query.trim();
-  const wanted = onSearch ? "" : written.toLowerCase();
-  const found = options
-    .filter((option) => option.label.toLowerCase().includes(wanted))
-    .slice(0, SHOWN);
+  const isWanted = finder(onSearch ? "" : written);
+  const wanted = options.filter(({ label }) => isWanted(label));
+  const all = wanted.filter(({ value }) => !value).length; // "all countries" is not one of them
+  const found = wanted.slice(0, all + SHOWN);
+  const many = wanted.length - all;
   if (open && written && !options.some((option) => option.value === written))
     found.push({ value: written, label: written, note: "as written" });
   const groups = [...new Set(found.map((option) => option.group ?? ""))];
@@ -249,6 +252,11 @@ export function WordOptions({
           </CommandGroup>
         ))}
       </CommandList>
+      {many > SHOWN && (
+        <p className="px-4 pb-2.5 pt-1.5 text-[12.5px] text-faint">
+          {`The first ${SHOWN} of ${open ? "more than " : ""}${count(many)}`}
+        </p>
+      )}
       {last.length > 0 && (
         <div className="mx-1.5 mb-1.5 grid" onKeyDown={keepPress}>
           {last.map(({ label, isOn, onSelect }) => (

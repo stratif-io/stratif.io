@@ -35,7 +35,7 @@ The last unit is often not over: today, this week. The figure then says so, so t
 
 A sentence ends with the first two filters of the connection: here, the country and the device. You choose them when you [connect a warehouse](/analytics/connecting-a-warehouse/#event-properties).
 
-Click **all countries** to keep only some of them. The menu starts with the most common values of the period, and says how many people have each one.
+Click **all countries** to keep only some of them. The menu starts with the most common values of the period, and says how many people have each one. Type a part of a name to find the others: accents and capitals do not matter.
 
 The **+** at the end of the sentence adds a condition on any other property of your events, or on the event itself. Several values of one property mean "one of these". Several conditions mean "all of these at once".
 

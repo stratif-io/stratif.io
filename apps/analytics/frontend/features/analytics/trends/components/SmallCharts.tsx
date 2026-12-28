@@ -1,8 +1,6 @@
 import { Compare, Value } from '@stratif-io/design-system'
-import type { Trend } from '../answer'
+import { MOST, type Trend } from '../answer'
 import type { Measure } from '../measures'
-
-const MOST = 12
 
 interface SmallChartsProps {
   trend: Trend
@@ -16,7 +14,7 @@ export function SmallCharts({ trend, measure, paint, onStretch }: SmallChartsPro
   const { series, labels, ticks, open } = trend
   return (
     <div className="grid auto-rows-fr grid-cols-4 gap-x-9 gap-y-7 max-[1180px]:grid-cols-2 max-desk:grid-cols-1">
-      {series.slice(0, MOST).map(({ name, icon, values, total }) => (
+      {series.slice(0, MOST.charts).map(({ name, icon, values, total }) => (
         <section key={name} className="flex min-w-0 flex-col">
           <h2 className="mb-1.5 flex justify-between gap-3 font-semibold">
             <span className="truncate">

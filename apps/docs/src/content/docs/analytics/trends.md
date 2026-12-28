@@ -48,4 +48,4 @@ Click a ring to follow its people in a [thread](/analytics/thread/): "in France,
 
 ## Take it further
 
-**Table** has every number of the chart, the latest first. From there, **Open as a pivot** asks the same question in a [pivot table](/analytics/pivot/), with as many rows, columns and measures as you want.
+**Table** has every number of the chart, the latest first, for the 20 biggest values. From there, **Open as a pivot** asks the same question in a [pivot table](/analytics/pivot/), with as many rows, columns and measures as you want.

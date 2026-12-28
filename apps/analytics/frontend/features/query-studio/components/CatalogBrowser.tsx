@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
-import { Input, Skeleton, cn } from '@stratif-io/design-system'
+import { Input, Skeleton, cn, finder } from '@stratif-io/design-system'
 import { useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
 import { useScope } from '@/features/question/hooks/useScope'
 import { fetchConnectionColumns, fetchConnectionTables, fetchEventColumns } from '@/lib/api'
@@ -34,8 +34,9 @@ export function CatalogBrowser({ onTable, onColumn }: CatalogBrowserProps) {
   })
 
   const all = data?.tables ?? []
-  const wanted = search.trim().toLowerCase()
-  const found = all.filter(({ name }) => name.toLowerCase().includes(wanted))
+  const wanted = search.trim()
+  const isFound = finder(wanted)
+  const found = all.filter(({ name }) => isFound(name))
   const events = schema?.events_table
   const isEvents = ({ name, full_name }: TableEntry) => events === full_name || events === name
   const isOpen = (tables: TableEntry[]) => Boolean(wanted) || tables.some(isEvents)

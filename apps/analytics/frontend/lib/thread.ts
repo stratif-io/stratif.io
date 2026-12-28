@@ -20,7 +20,7 @@ import {
   type Property,
 } from './conditions'
 import { said } from './period'
-import { capital, didEvent, doEvent, eventName, listed, people } from './words'
+import { capital, didEvent, doEvent, eventName, listed, onlyTop, people } from './words'
 
 /**
  * The words of a thread. Under each number, a whole sentence that only says what is new:
@@ -344,7 +344,7 @@ function placed(property: Property, value: string | null): string {
 export function noteOf({ kind, rows, values }: ThreadLook, people: number): string | undefined {
   const all = rows.reduce((sum, row) => sum + row.people, 0)
   const said = [
-    values > rows.length && `Only the top ${rows.length} are here, out of ${count(values)}.`,
+    onlyTop(rows.length, values),
     kind === 'property' && all > people && 'Some of them are in several rows.',
   ]
   return said.filter(Boolean).join(' ') || undefined

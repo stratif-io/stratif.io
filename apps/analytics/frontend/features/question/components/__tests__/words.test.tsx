@@ -84,7 +84,7 @@ describe('EventWord', () => {
 })
 
 describe('Ending', () => {
-  const people = (property: string, rows: [string, number][]) => ({
+  const people = (property: string, rows: [string | null, number][]) => ({
     [`/api/pivot?${property}`]: {
       data: rows.map(([value, unique_users]) => ({ [property]: value, unique_users })),
     },
@@ -122,10 +122,32 @@ describe('Ending', () => {
       row_dimensions: 'country',
       start_date: '2026-09-14',
       filters: '{"plan":"Team"}',
-      limit: '200',
+      limit: '5000',
     })
     await user.click(screen.getByRole('option', { name: /France/ }))
     expect(words().f_country).toBe('France')
+  })
+
+  it('finds a value that few people have, and says how many there are', async () => {
+    const companies = Array.from({ length: 440 }, (_, i): [string, number] => [`Company ${i}`, 440])
+    const { user } = page(AUTUMN, people('country', [...companies, ['Électricité Moreau', 1]]))
+    await user.click(await screen.findByRole('button', { name: /^Country/ }))
+    expect(await screen.findByText('The first 100 of 441')).toBeVisible()
+    await user.type(screen.getByRole('combobox'), 'electricite')
+    expect(options()).toEqual(['Électricité Moreau1 person'])
+  })
+
+  it('takes any value when the list is cut, for those who have none too', async () => {
+    const answer = Array.from({ length: 5000 }, (_, i): [string | null, number] => [
+      i ? `Company ${i}` : null,
+      9,
+    ])
+    const { user, words } = page(AUTUMN, people('country', answer))
+    await user.click(await screen.findByRole('button', { name: /^Country/ }))
+    expect(await screen.findByText('The first 100 of more than 4,999')).toBeVisible()
+    await user.type(screen.getByRole('combobox'), 'Company 7421')
+    await user.click(screen.getByRole('option', { name: /^Company 7421/ }))
+    expect(words().f_country).toBe('Company 7421')
   })
 
   it('shows what each value looks like', async () => {
