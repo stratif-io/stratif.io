@@ -1,29 +1,17 @@
-import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
 import { Answer, Sentence } from '@stratif-io/design-system'
 import { Ending } from '@/features/question/components/Ending'
-import { useAsk } from '@/features/question/hooks/useAsk'
 import { useNothing } from '@/features/question/hooks/useNothing'
 import { PeopleList } from './components/PeopleList'
 import { Person } from './components/Person'
 import { usePeople } from './hooks/usePeople'
-
-const WORD = 'person'
+import { usePerson } from './hooks/usePerson'
 
 export function PeoplePage() {
-  const [address] = useSearchParams()
-  const ask = useAsk()
   const nothing = useNothing()
   const [typed, setTyped] = useState('')
   const list = usePeople(typed)
-
-  // Without a name we show the last one who was here. It goes to the address too.
-  const asked = address.get(WORD)
-  const last = list.people?.[0]?.user_id
-  useEffect(() => {
-    if (!asked && last) ask({ words: { [WORD]: last }, replace: true })
-  }, [ask, asked, last])
-  const person = asked ?? last
+  const { person, choose } = usePerson(list)
 
   return (
     <div className="flex flex-col desk:h-full">
@@ -39,7 +27,7 @@ export function PeoplePage() {
             typed={typed}
             onType={setTyped}
             person={person}
-            onChoose={(person) => ask({ words: { [WORD]: person } })}
+            onChoose={choose}
           />
           <div className="min-h-0 min-w-0 wrap-anywhere desk:-mx-2 desk:overflow-y-auto desk:px-2">
             {person && <Person key={person} name={person} />}

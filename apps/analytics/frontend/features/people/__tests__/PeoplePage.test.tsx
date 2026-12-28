@@ -91,6 +91,54 @@ describe('People', () => {
     expect(await screen.findByText('3 events in 2 visits, from Nov 26 to Dec 3.')).toBeVisible()
   })
 
+  describe('when a condition is added', () => {
+    /** Only these people are in France. The list starts with the first ones. */
+    const inFrance = async (names: string[], further: string[] = []) => {
+      const opened = page('&person=miles_ellison', {
+        [LIST]: (asked) => {
+          const { country, user_id } = JSON.parse(asked.get('filters') ?? '{}')
+          if (country !== 'FR') return { total: 3, data: known }
+          const all = [...names, ...further].filter((name) => !user_id || name === user_id)
+          const data = (user_id ? all : names).map((name) => somebody(name))
+          return { total: all.length, data }
+        },
+        '/api/pivot?country': { data: [{ country: 'FR', unique_users: 12 }] },
+        '/api/users/naoki_okada/events': { data: LIFE.slice(3) },
+      })
+      await title('miles_ellison')
+      await opened.user.click(await button('Country: all countries'))
+      await opened.user.click(await screen.findByRole('option', { name: /France/ }))
+      await waitFor(() => expect(list().queryAllByRole('listitem')).toHaveLength(names.length))
+      return opened
+    }
+
+    it('shows somebody that it finds, never the one that it leaves out', async () => {
+      const { words, back } = await inFrance(['naoki_okada'])
+      expect(await title('naoki_okada')).toBeVisible()
+      expect(words()).toMatchObject({ person: 'naoki_okada', f_country: 'FR' })
+      back()
+      expect(await title('miles_ellison')).toBeVisible()
+    })
+
+    it('keeps the same person when it finds them', async () => {
+      const { words } = await inFrance(['naoki_okada', 'miles_ellison'])
+      expect(await title('miles_ellison')).toBeVisible()
+      expect(words().person).toBe('miles_ellison')
+    })
+
+    it.each([
+      ['finds them further than the list goes', ['miles_ellison'], 'miles_ellison'],
+      ['has a long list, without them', [], 'naoki_okada'],
+    ])('looks for them when it %s', async (_, there, shown) => {
+      const others = Array.from({ length: 60 }, (_, i) => `person ${i}`)
+      const { words, asked } = await inFrance(['naoki_okada'], [...others, ...there])
+      await waitFor(() => expect(asked(LIST)[0].filters).toContain('user_id'))
+      expect(await title(shown)).toBeVisible()
+      await waitFor(() => expect(words().person).toBe(shown))
+      expect(asked(LIST)).toHaveLength(3)
+    })
+  })
+
   it('says when the warehouse does not know them', async () => {
     page('&person=nobody', { '/api/users/nobody/events': { data: [] } })
     expect(await screen.findByText('Your warehouse has no event of theirs.')).toBeVisible()

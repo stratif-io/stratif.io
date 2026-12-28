@@ -13,7 +13,7 @@ It helps when a number is hard to explain: look at what a few of these people di
 
 ## Find somebody
 
-The list has everybody who matches the question, the last ones first, with how many events each of them did in the period. The names are the user IDs of your table.
+The list has everybody who matches the question, the last ones first, with how many events each of them did in the period. The names are the user IDs of your table. When you change the question and it leaves out the person you were reading, the first one of the new list takes their place.
 
 Type a part of an ID to search. An e-mail or a name is found only when it is the ID. In [Events](/analytics/events/), a click on a user ID opens the same page.
 
