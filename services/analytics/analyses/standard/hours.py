@@ -1,12 +1,12 @@
 """At what time people do something: all week long, and on each day of it."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import Asked
 from services.analytics.analyses.units import day_of
-from services.analytics.analyses.week import Hour, Week
-from services.analytics.analyses.words import Event, did, named, percent, verb
+from services.analytics.analyses.week import WEEKS, Hour, Week
+from services.analytics.analyses.words import Choice, Event, did, named, percent, verb
 
 HOURS = [f"{hour:02}:00" for hour in range(24)]
 ALL_WEEK, WEEKEND = "All week", [5, 6]
@@ -79,12 +79,13 @@ def who_came(day: int | None = None) -> Callable[[Asked, str | None], str]:
     return sql
 
 
-def often(average: float) -> str:
-    """``41 people a day``, ``1 person every 4 days``."""
+def often(average: float, day: str | None) -> str:
+    """``41 people a day``, ``41 people on a Sunday``, ``1 person every 4 days``."""
     if average < 1 and (days := round(1 / average)) > 1:
-        return f"1 person every {days} days"
+        return f"1 person every {days} {day or 'day'}s"
     number = f"{average:,.{0 if average >= 10 else 1}f}".removesuffix(".0")
-    return f"{number} {'person' if number == '1' else 'people'} a day"
+    who = f"{number} {'person' if number == '1' else 'people'}"
+    return f"{who} on a {day}" if day else f"{who} a day"
 
 
 def named_days(days: Sequence[int]) -> tuple[str, str]:
@@ -95,29 +96,53 @@ def named_days(days: Sequence[int]) -> tuple[str, str]:
     return f"{', '.join(names)} and {last}" if names else last, "are"
 
 
-def title_of(week: Week, busiest: int, quietest: int, event: str | None) -> str:
-    """What stands out: the busiest hour, then a quiet day or the quietest hour."""
+def when(week: Week, day: int) -> str:
+    """``on Sundays``. A few of them do not say what all the others are like."""
+    known = max(week.known[day])
+    if known >= WEEKS:
+        return f"on {DAYS[day]}s"
+    return f"on these {known} {DAYS[day]}s" if known > 1 else f"on this {DAYS[day]}"
+
+
+def what_stands_out(
+    week: Week, days: Sequence[int], averages: Mapping[int, float], event: str | None
+) -> str:
+    """The busiest hour, then a quiet day or the quietest hour."""
     nobody = f"nobody {verb(event, 'does')} {named(event)}" if event else "nobody comes"
-    said = [f"{HOURS[busiest]} is the busiest hour"] if week.is_unusual(busiest) else []
-    if quiet := week.quiet_days():
+    if week.level(days) == 0:
+        return nobody
+    busiest, quietest = extremes(averages)
+    is_busy, is_quiet = (week.is_unusual(hour, days) for hour in (busiest, quietest))
+    said = [f"{HOURS[busiest]} is the busiest hour"] if is_busy else []
+    if quiet := week.quiet_days() if len(days) > 1 else []:
         name, verb_of = named_days(quiet)
         is_empty = week.level(quiet) == 0
         said.append(f"{nobody} on {name}" if is_empty else f"{name} {verb_of} quiet")
-    elif week.is_unusual(quietest) and week.average(quietest):
+    elif is_quiet and averages[quietest]:
         if said:
             return f"{said[0]}, {HOURS[quietest]} the quietest"
         said.append(f"{HOURS[quietest]} is the quietest hour")
-    elif week.is_unusual(quietest):
-        start, length = week.empty_hours()
+    elif is_quiet:
+        start, length = week.empty_hours(days)
         if length <= CLOSED:
             until = HOURS[(start + length) % 24]
             said.append(f"{nobody} from {HOURS[start]} to {until}")
-    title = ", and ".join(said) or "no hour stands out"
-    return title[0].upper() + title[1:]
+    return ", and ".join(said) or "no hour stands out"
+
+
+def extremes(averages: Mapping[int, float]) -> tuple[int, int]:
+    """The hour that has the most people, and the one that has the fewest."""
+    people = averages.__getitem__
+    return max(averages, key=people), min(averages, key=people)
+
+
+def capital(text: str) -> str:
+    return text[0].upper() + text[1:]
 
 
 def answer(asked: Asked, rows: list[tuple]) -> Answer:
-    event = asked.words["event"]
+    """What stands out all week long, or on the day that is looked at."""
+    event, day = asked.words["event"], asked.words["day"]
     columns = [Column("Hour", "text")]
     columns += [Column(name, "average") for name in (ALL_WEEK, *DAYS)]
     found = [
@@ -133,40 +158,49 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
         return Answer(title, "", columns, rows=[])
 
     week = Week.of(hours)
-    averages = [week.average(hour) for hour in range(24)]
-    known = {hour: people for hour, people in enumerate(averages) if people is not None}
-    busiest, quietest = (
-        max(known, key=known.__getitem__),
-        min(known, key=known.__getitem__),
-    )
-    detail = [f"On average, {often(known[busiest])} at {HOURS[busiest]}"]
+    table = [
+        [name, week.average(hour), *(week.average(hour, [one]) for one in range(7))]
+        for hour, name in enumerate(HOURS)
+    ]
+    days = [DAYS.index(day)] if day else range(7)
+    known = {
+        hour: people
+        for hour in range(24)
+        if (people := week.average(hour, days)) is not None
+    }
+    if not known:
+        # The period can have some: what comes after the last event is not known.
+        title = f"There is no event on a {day} in this period"
+        return Answer(title, "", columns, table)
+    busiest, quietest = extremes(known)
+    detail = []
+    if known[busiest]:
+        detail.append(f"On average, {often(known[busiest], day)} at {HOURS[busiest]}")
     if known[quietest]:
-        detail[0] += f" and {often(known[quietest])} at {HOURS[quietest]}"
-    quiet = week.quiet_days()
+        detail[0] += f" and {often(known[quietest], day)} at {HOURS[quietest]}"
+    quiet = [one for one in week.quiet_days() if one in days]
     if level := week.level(quiet):
-        others = week.level([day for day in range(7) if day not in quiet])
+        others = week.level([one for one in range(7) if one not in quiet])
         name, verb_of = named_days(quiet)
         fewer = f"{percent(others - level, others)} quieter than the other days"
-        detail.append(f"{name[0].upper()}{name[1:]} {verb_of} {fewer}")
+        detail.append(f"{capital(name)} {verb_of} {fewer}")
     if only_days >= (done + only_days) / 100:
         share = percent(only_days, done + only_days)
         detail.append(f"{share} of the dates have no time: they do not count")
+    title = what_stands_out(week, days, known, event)
     return Answer(
-        title=title_of(week, busiest, quietest, event),
+        title=capital(f"{when(week, days[0])}, {title}" if day else title),
         detail=". ".join([*detail, f"{UTC}."]),
         columns=columns,
-        rows=[
-            [name, averages[hour], *(week.average(hour, [day]) for day in range(7))]
-            for hour, name in enumerate(HOURS)
-        ],
+        rows=table,
     )
 
 
 ANALYSIS = Analysis(
     section="Behavior",
     name="Hours",
-    question="At what time do people do {event}",
-    words={"event": Event(any="anything")},
+    question="At what time do people do {event} on {day}s,",
+    words={"event": Event(any="anything"), "day": Choice(DAYS, any="any day")},
     steps=steps,
     sql=sql,
     answer=answer,

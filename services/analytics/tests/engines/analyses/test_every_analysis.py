@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from services.analytics.analyses import ANALYSES
-from services.analytics.analyses.words import Event, Property, Word
+from services.analytics.analyses.words import Choice, Event, Property, Word
 from services.analytics.tests.engines.analyses.conftest import EVENTS, PERIOD, event
 
 
@@ -47,6 +47,8 @@ def value_of(word: Word) -> str:
             return "demo" if step == "first" else "sign up"
         case Property():
             return "utm_source"
+        case Choice(options=(first, *_)):
+            return first
     return "week"
 
 

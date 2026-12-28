@@ -181,6 +181,21 @@ function RingFlowDemo() {
   );
 }
 
+function ClockDemo() {
+  const [day, setDay] = useState(0);
+  return (
+    <div className="h-[460px] w-full max-w-5xl max-desk:h-auto">
+      <Clock
+        days={HOURS}
+        day={day}
+        onDay={setDay}
+        says={(value) => `${count(value)} people`}
+        onSelect={() => {}}
+      />
+    </div>
+  );
+}
+
 function BeadsDemo() {
   const [by, setBy] = useState("Everybody");
   return (
@@ -366,13 +381,7 @@ export function FiguresSection() {
       </ComponentRow>
 
       <ComponentRow label="Clock, for the hours of a day, all week long or on one of its days. A click takes the people of an hour">
-        <div className="h-[460px] w-full max-w-5xl max-desk:h-auto">
-          <Clock
-            days={HOURS}
-            says={(value) => `${count(value)} people`}
-            onSelect={() => {}}
-          />
-        </div>
+        <ClockDemo />
       </ComponentRow>
 
       <ComponentRow label="Beads, for everybody as if they were a hundred. When the split changes, the same people go from a pack to another">

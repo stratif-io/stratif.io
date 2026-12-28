@@ -46,13 +46,12 @@ class Week:
         """The same, for all the hours together."""
         return sum(self.average(hour, days) or 0 for hour in range(24))
 
-    def is_unusual(self, hour: int) -> bool:
-        """Whether it has far more people than the others, or far fewer."""
-        times, known = (
-            sum(day[hour] for day in table) for table in (self.times, self.known)
-        )
-        an_hour = sum(map(sum, self.times)) / sum(map(sum, self.known))
-        return stands_out(times, an_hour * known)
+    def is_unusual(self, hour: int, days: Sequence[int] = range(7)) -> bool:
+        """Whether it has far more people than the others of these days, or far fewer."""
+        tables = [[table[day] for day in days] for table in (self.times, self.known)]
+        times, known = (sum(day[hour] for day in table) for table in tables)
+        all_times, all_known = (sum(map(sum, table)) for table in tables)
+        return stands_out(times, all_times / all_known * known)
 
     def quiet_days(self) -> list[int]:
         """Those that have far fewer people than a usual one."""
@@ -66,13 +65,18 @@ class Week:
             and stands_out(sum(self.times[day]), usual * max(self.known[day]))
         ]
 
-    def empty_hours(self) -> tuple[int, int]:
-        """The longest time when nobody comes: the hour when it starts, and its length."""
+    def empty_hours(self, days: Sequence[int] = range(7)) -> tuple[int, int]:
+        """The longest time when nobody comes: the hour when it starts, and its length.
+
+        The night of a single day ends at midnight: another day comes after it.
+        """
+        last = 24 if len(days) == 1 else 48
 
         def length(start: int) -> int:
-            after = ((start + n) % 24 for n in range(24))
+            after = range(start, min(last, start + 24))
             return next(
-                (n for n, hour in enumerate(after) if self.average(hour) != 0), 24
+                (hour - start for hour in after if self.average(hour % 24, days) != 0),
+                len(after),
             )
 
         longest = max(range(24), key=length)
@@ -98,4 +102,8 @@ def days_known(hours: Sequence[Hour]) -> list[list[int]]:
 
 def stands_out(number: float, usual: float) -> bool:
     more, less = max(number, usual), min(number, usual)
-    return more >= APART * less and more - less >= CERTAIN * sqrt(usual)
+    # Two counts of the standard deviations, and both have to say it. With few people, the
+    # first one takes a single visit for a busy hour, the second one a short pause for a
+    # quiet hour.
+    far = more - less >= CERTAIN * sqrt(usual)
+    return more >= APART * less and far and 2 * (sqrt(more) - sqrt(less)) >= CERTAIN

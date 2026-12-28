@@ -391,10 +391,12 @@ def test_the_small_groups_are_counted_together(answer):
 
 @pytest.fixture
 def hours(answer):
-    return lambda rows, event=None: answer("hours", rows, event=event)
+    return lambda rows, event=None, day=None: answer(
+        "hours", rows, event=event, day=day
+    )
 
 
-def weeks(people: Callable[[int, int], int], count: int = 4) -> list[tuple]:
+def weeks(people: Callable[[int, int], float], count: int = 4) -> list[tuple]:
     """Whole weeks: this many people each day of the week, 0 is Sunday, at each hour."""
     monday, later = date(2026, 1, 5), timedelta(weeks=count - 1)
     first = [monday + timedelta((day - 1) % 7) for day in range(7)]
@@ -491,6 +493,80 @@ def test_a_busy_hour_and_a_quiet_day(hours):
 def test_two_sundays_are_too_few_to_say_what_a_sunday_is_like(hours):
     empty_sundays = weeks(lambda day, _: 0 if day == 0 else 10, count=2)
     assert hours(empty_sundays).title == "No hour stands out"
+
+
+@pytest.mark.parametrize(
+    ("people", "said"),
+    [
+        ({10: 30, 3: 2}, "10:00 is the busiest hour, 03:00 the quietest"),
+        (
+            {10: 30, 3: 0},
+            "10:00 is the busiest hour, and nobody comes from 03:00 to 04:00",
+        ),
+        ({}, "no hour stands out"),
+    ],
+)
+def test_the_answer_is_about_the_day_that_is_looked_at(hours, people, said):
+    """At any other hour of a Sunday, 10 people come. On the other days, 18:00 is busy."""
+    week = weeks(lambda day, hour: (people if day == 0 else {18: 90}).get(hour, 10))
+    assert hours(week, day="Sunday").title == f"On Sundays, {said}"
+    assert hours(week, day="Monday").title == "On Mondays, 18:00 is the busiest hour"
+    assert hours(week, day="Sunday").rows == hours(week).rows
+
+
+def test_the_people_of_a_sunday(hours):
+    week = weeks(lambda day, hour: {(0, 9): 6, (0, 10): 2}.get((day, hour), 0.25))
+    assert hours(week, day="Sunday").detail == (
+        "On average, 6 people on a Sunday at 09:00 and 1 person every 4 Sundays at "
+        f"00:00. {UTC}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("event", "nobody"), [(None, "nobody comes"), ("buy", "nobody does “buy”")]
+)
+def test_a_day_without_anybody(hours, event, nobody):
+    week = weeks(lambda day, _: 0 if day == 0 else 10)
+    assert hours(week, event, day="Sunday").title == f"On Sundays, {nobody}"
+
+
+def test_a_quiet_day_is_next_to_the_other_ones(hours):
+    week = weeks(lambda day, _: 2 if day == 0 else 10)
+    said = hours(week, day="Sunday")
+    assert said.title == "On Sundays, no hour stands out"
+    assert "Sundays are 80% quieter than the other days" in said.detail
+    assert "quieter" not in hours(week, day="Monday").detail
+
+
+@pytest.mark.parametrize(
+    ("count", "when"), [(1, "On this Sunday"), (2, "On these 2 Sundays")]
+)
+def test_a_few_sundays_are_not_all_of_them(hours, count, when):
+    week = weeks(lambda _, hour: 30 if hour == 18 else 10, count)
+    assert hours(week, day="Sunday").title == f"{when}, 18:00 is the busiest hour"
+
+
+def test_a_sunday_ends_at_midnight(hours):
+    """Nobody comes at 23:00 on Sundays, but many people do on Mondays at 00:00."""
+    week = weeks(lambda day, hour: 0 if day == 0 and not 6 <= hour < 23 else 20)
+    title = "On Sundays, nobody comes from 00:00 to 06:00"
+    assert hours(week, day="Sunday").title == title
+
+
+def test_one_visit_says_nothing_of_the_sundays(hours):
+    office = weeks(lambda day, hour: 12 if day in range(1, 6) and 8 < hour < 18 else 0)
+    visit = [(0, 11, 1, date(2026, 1, 11), date(2026, 2, 1))]
+    said = hours([one for one in office if one[:2] != (0, 11)] + visit, day="Sunday")
+    assert said.title == "On Sundays, no hour stands out"
+    assert said.detail.startswith("On average, 1 person every 4 Sundays at 11:00. ")
+
+
+def test_nothing_happened_on_a_sunday(hours):
+    """The period can have some: the last event of all is on the Friday before."""
+    monday = [one for one in weeks(lambda *_: 10, count=1) if one[0] == 1]
+    said = hours(monday, day="Sunday")
+    title = "There is no event on a Sunday in this period"
+    assert (said.title, len(said.rows)) == (title, 24)
 
 
 def test_the_dates_that_have_no_time(hours):

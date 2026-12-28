@@ -9,6 +9,7 @@ from services.analytics.analyses import ANALYSES
 from services.analytics.analyses.asked import Asked
 from services.analytics.api.events_db import EventsDb
 from services.analytics.core.auth import get_current_user
+from services.analytics.services import query_cache
 from services.analytics.services.validators import interpolate_sql
 
 router = APIRouter(
@@ -71,7 +72,12 @@ def get_analysis(
     )
     asked = Asked(db, words, start_date, end_date, json.loads(filters or "{}"), unit)
     query, values = asked.query(analysis.query(asked))
-    rows = db.execute(query, values)
+    # A word can change what is said of the same rows, as the day of a clock does.
+    asked_for = db.people, query, values
+    rows = query_cache.get(db.connection_id, *asked_for)
+    if rows is None:
+        rows = db.execute(query, values)
+        query_cache.set(db.connection_id, rows, *asked_for)
     # Without a row, nothing happened: there is nothing to say about it.
     answer = asdict(analysis.answer(asked, rows)) if rows else {"rows": []}
     return {**answer, "sql": interpolate_sql(query, values)}

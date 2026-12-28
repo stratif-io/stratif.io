@@ -266,9 +266,38 @@ describe('the clock of an analysis', () => {
     expect(read()).toBe('09:001 person every 3 days')
   })
 
-  it('opens the people of an hour, on the day that is looked at', async () => {
-    const { user, path, words } = page('hours')
+  const ON_MONDAYS = {
+    '/api/analyses/hours': (asked: URLSearchParams) =>
+      asked.get('day') === 'Monday' ? { ...HOURS, title: 'On Mondays, nobody sleeps' } : HOURS,
+  }
+
+  it('is about the day that is looked at, as its answer and its address', async () => {
+    const { user, words, asked } = page('hours', ON_MONDAYS)
+    await title(HOURS.title)
+    expect(sentence()).toMatch(/^At what time do people do anything on any day, between Sep 14/)
+    expect(asked('/api/analyses/hours')[0].day).toBeUndefined()
     await user.click(await word('Monday'))
+    expect(await title('On Mondays, nobody sleeps')).toBeVisible()
+    expect(sentence()).toMatch(/^At what time do people do anything on Mondays, between Sep 14/)
+    expect(words().day).toBe('Monday')
+    await user.click(await word('All week'))
+    expect(await title(HOURS.title)).toBeVisible()
+    expect(words().day).toBeUndefined()
+  })
+
+  it('takes this day from the question too', async () => {
+    const { user } = page('hours', ON_MONDAYS)
+    await user.click(await word('Day: any day'))
+    const options = screen.getAllByRole('option')
+    expect(options.map(({ textContent }) => textContent)).toEqual(['any day', 'Mondays'])
+    await user.click(options[1])
+    expect(await title('On Mondays, nobody sleeps')).toBeVisible()
+    expect(await word('Monday')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('opens the people of an hour, on this day', async () => {
+    const { user, path, words } = page('hours?day=Monday', ON_MONDAYS)
+    await title('On Mondays, nobody sleeps')
     expect(read()).toBe('10:0041 people on a Monday')
     screen.getByRole('group', { name: /hour by hour/ }).focus()
     await user.keyboard('{ArrowRight}{ArrowLeft}{Enter}')

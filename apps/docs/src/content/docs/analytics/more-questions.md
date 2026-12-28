@@ -32,13 +32,13 @@ Every number opens the [thread](/analytics/thread/) of its people: those who cam
 
 ## Hours
 
-> At what time do people do **anything** between **Sep 28 and Dec 27**, in **Germany**, on **all devices**?
+> At what time do people do **anything** on **any day**, between **Sep 28 and Dec 27**, in **Germany**, on **all devices**?
 
 ![Hours: a clock of 24 hours, with a petal for each one, and a small clock for each day of the week](/screenshots/hours.webp)
 
 - It is a clock of 24 hours: noon is at the top, midnight at the bottom, and the night is grey. The bigger the petal, the more people come at this hour, on an average day.
 - Somebody counts once for an hour, on each day that they come.
-- The small clocks are the days of the week, all on the same scale. Click one to look closer: the line on its petals is an average day of the week.
+- The small clocks are the days of the week, all on the same scale. Click one to look closer: the answer is then about this day, and so is the address of the page. The line on its petals is an average day of the week.
 - The answer names what stands out, when chance cannot explain it: the busiest hour, the hours when nobody comes, a quiet weekend.
 - The hours are those of the dates in your warehouse, most often in UTC. They are not the hours of each person: in UTC, eight in the evening in New York is one in the morning.
 - A date that says midnight, to the second, is a day without a time. It does not count, and the line under the answer says how many there are.

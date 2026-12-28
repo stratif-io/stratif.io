@@ -324,11 +324,13 @@ export type AnalysisWord =
   | { kind: 'event'; any: string | null; step: 'first' | 'last' }
   | { kind: 'property'; categories: string[] }
   | { kind: 'unit' }
+  /** One of a few that are always the same. `any` is what the question says without one. */
+  | { kind: 'choice'; options: string[]; any: string }
 
-/** A question that the server has an answer for. */
 /** What a page is about: a part of the menu, and of the Overview. */
 export type Section = 'Audience' | 'Behavior' | 'Conversion' | 'Retention'
 
+/** A question that the server has an answer for. */
 export interface Analysis {
   id: string
   section: Section

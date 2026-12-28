@@ -65,11 +65,17 @@ describe("Clock", () => {
     expect(take).toHaveBeenCalledWith({ day: 0, hour: 19 });
   });
 
-  it("shows another day, with its own busiest hour", async () => {
+  it("asks for another day", async () => {
+    const ask = vi.fn();
+    render(<Clock days={DAYS} says={says} onDay={ask} />);
+    await userEvent.click(screen.getByRole("button", { name: "Monday" }));
+    expect(ask.mock.calls).toEqual([[1]]);
+  });
+
+  it("shows the day that is looked at, with its own busiest hour", () => {
     const take = vi.fn();
-    render(<Clock days={DAYS} says={says} onSelect={take} />);
+    render(<Clock days={DAYS} day={1} says={says} onSelect={take} />);
     const monday = screen.getByRole("button", { name: "Monday" });
-    await userEvent.click(monday);
     expect(monday).toHaveAttribute("aria-pressed", "true");
     expect(read()).toBe("09:0030 people, Monday");
     expect(screen.getByText(/The line is an average day/)).toBeVisible();

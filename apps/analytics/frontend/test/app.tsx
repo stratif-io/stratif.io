@@ -88,8 +88,11 @@ export const ANALYSES: Analysis[] = [
     section: 'Behavior',
     name: 'Hours',
     icon: 'M3 3h18',
-    question: 'At what time do people do {event}',
-    words: { event: { kind: 'event', any: 'anything', step: 'last' } },
+    question: 'At what time do people do {event} on {day}s,',
+    words: {
+      event: { kind: 'event', any: 'anything', step: 'last' },
+      day: { kind: 'choice', options: ['Monday'], any: 'any day' },
+    },
     figure: 'clock',
     counts: 'people',
     people: { 'All week': 'did {event} at {row}', Monday: 'did {event} on a Monday at {row}' },

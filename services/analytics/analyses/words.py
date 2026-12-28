@@ -33,7 +33,17 @@ class Unit:
     kind: Literal["unit"] = "unit"
 
 
-Word = Event | Property | Unit
+@dataclass(frozen=True)
+class Choice:
+    """One of a few that are always the same, as the days of the week."""
+
+    options: tuple[str, ...]
+    # What the question says when it is none of them: "any day".
+    any: str
+    kind: Literal["choice"] = "choice"
+
+
+Word = Event | Property | Unit | Choice
 
 
 LONGEST = 80  # characters of an address in a sentence

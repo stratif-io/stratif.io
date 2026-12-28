@@ -43,6 +43,23 @@ export function AnalysisSentence({ analysis, words, unit, units, hasEvent }: Pro
               onChange={change}
             />
           )
+        if (word.kind === 'choice') {
+          const said = (option: string) => (piece.many ? `${option}s` : option)
+          return (
+            <WordMenu
+              key={i}
+              name={name}
+              word={value ? said(value) : word.any}
+              end={piece.end}
+              options={[
+                { value: '', label: word.any },
+                ...word.options.map((option) => ({ value: option, label: said(option) })),
+              ]}
+              values={[value]}
+              onChange={([next]) => change(next || null)}
+            />
+          )
+        }
         return (
           <WordMenu
             key={i}

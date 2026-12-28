@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import HTTPException
 
 from services.analytics.analyses.asked import Asked
-from services.analytics.analyses.words import Word
+from services.analytics.analyses.words import Choice, Unit, Word
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,8 @@ class Analysis:
     #   layers:  a layer for each count, over time. A negative one is under the ground
     #   ranks:   a line for each row, with a bar for its first count. When the second one
     #            is of the same kind, the first is what to compare it with
-    #   clock:   a row for each hour of the day, and a clock for each count
+    #   clock:   a row for each hour of the day, and a clock for each count: all week
+    #            long, then on each option of a word named ``day``
     #   beads:   a pack of people for each row, as if everybody was a hundred. The next
     #            counts are the parts of the first one: each of them has its colour
     figure: Literal["columns", "layers", "ranks", "clock", "beads"]
@@ -82,7 +83,12 @@ class Analysis:
             if name not in self.words:
                 raise HTTPException(400, f"This question has no word {name!r}")
         for name, word in self.words.items():
-            can_be_anything = word.kind == "unit" or (word.kind == "event" and word.any)
+            can_be_anything = isinstance(word, Unit) or getattr(word, "any", None)
             if not words.get(name) and not can_be_anything:
                 raise HTTPException(400, f"This question needs its word {name!r}")
+            is_unknown = (
+                isinstance(word, Choice) and words.get(name) not in word.options
+            )
+            if words.get(name) and is_unknown:
+                raise HTTPException(400, f"The word {name!r} cannot be {words[name]!r}")
         return {name: words.get(name) or None for name in self.words}

@@ -58,7 +58,7 @@ function Question({ analysis }: { analysis: Analysis }) {
       words={sqlWords}
       sentence={<AnalysisSentence analysis={analysis} {...question} />}
     >
-      {shown && <AnalysisFigure analysis={analysis} shown={shown} doors={doors} />}
+      {shown && <AnalysisFigure {...{ analysis, words, shown, doors }} />}
     </QuestionPage>
   )
 }

@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from "react";
+import type { MouseEvent } from "react";
 import { arcPath, hourAt, petalPath, pointOf, reachOf } from "../../lib/clock";
 import { FOLLOW, FOLLOW_KEY } from "../../lib/sew";
 import { useBox } from "../../lib/use-box";
@@ -15,6 +15,10 @@ export interface ClockDay {
 export interface ClockProps {
   /** The whole week first: it stays behind the day that is looked at. */
   days: ClockDay[];
+  /** Which one is looked at. */
+  day?: number;
+  /** Looks at another one. */
+  onDay?: (day: number) => void;
   /** A number in words: "41 people". */
   says: (value: number, day: ClockDay) => string;
   /** Takes the people of an hour, on a day of the list. */
@@ -34,10 +38,15 @@ const within = (value: number, low: number, high: number) =>
 const timeOf = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 
 /** When people come: a petal for each hour, on the whole week or on one of its days. */
-export function Clock({ days, says, onSelect, className }: ClockProps) {
+export function Clock({
+  days,
+  day: at = 0,
+  onDay,
+  says,
+  onSelect,
+  className,
+}: ClockProps) {
   const { ref, width, height } = useBox<HTMLDivElement>();
-  const [chosen, setChosen] = useState(0);
-  const at = chosen < days.length ? chosen : 0;
   const { name, values } = days[at];
   const numbers = values.map(Number);
   const busiest = numbers.indexOf(Math.max(...numbers));
@@ -167,7 +176,7 @@ export function Clock({ days, says, onSelect, className }: ClockProps) {
                 <button
                   type="button"
                   aria-pressed={i === at}
-                  onClick={() => setChosen(i)}
+                  onClick={() => onDay?.(i)}
                   className="grid min-w-0 justify-items-center gap-2 rounded-xl px-1 pb-2.5 pt-3 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-cloth aria-pressed:text-foreground"
                 >
                   <MiniClock shares={sharesOf(day)} />

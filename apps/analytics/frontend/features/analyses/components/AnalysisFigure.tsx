@@ -1,4 +1,5 @@
 import { Bars, Beads, Clock, Columns, Layers, tone, toneAt } from '@stratif-io/design-system'
+import { useAsk } from '@/features/question/hooks/useAsk'
 import { useScope } from '@/features/question/hooks/useScope'
 import { useZoom } from '@/features/question/hooks/useZoom'
 import { bucketNames, openEnds } from '@/lib/buckets'
@@ -11,21 +12,23 @@ import type { Doors } from '../hooks/useDoors'
 
 interface Props {
   analysis: Pick<Analysis, 'figure' | 'counts' | 'people'>
+  /** What the page asks: its answer may still be on its way. */
+  words: Record<string, string>
   shown: Shown
   doors: Doors
 }
 
 /** The rows of an answer, drawn the way its analysis asks for. */
-export function AnalysisFigure({ analysis, shown, doors }: Props) {
-  if (!shown.rows.length) return null
+export function AnalysisFigure(props: Props) {
+  if (!props.shown.rows.length) return null
   const Figure = {
     columns: AsColumns,
     layers: AsLayers,
     ranks: AsRanks,
     clock: AsClock,
     beads: AsBeads,
-  }[analysis.figure]
-  return <Figure analysis={analysis} shown={shown} doors={doors} />
+  }[props.analysis.figure]
+  return <Figure {...props} />
 }
 
 const HEIGHT = 'max-desk:h-[420px]' // on a small screen, the page leaves it to the figure
@@ -96,15 +99,18 @@ function AsRanks({ shown, doors }: Props) {
   )
 }
 
-function AsClock({ shown, doors }: Props) {
-  const [, week, ...days] = shown.columns
+function AsClock({ words, shown, doors }: Props) {
+  const ask = useAsk()
+  const [week, ...days] = shown.columns.slice(1).map(({ name }) => name)
   return (
     <Clock
-      days={[week, ...days].map(({ name }, i) => ({
+      days={[week, ...days].map((name, i) => ({
         name,
         values: shown.rows.map((row) => row[i + 1] as number | null),
       }))}
-      says={(value, { name }) => often(value, name === week.name ? 'day' : name)}
+      day={days.indexOf(words.day) + 1}
+      onDay={(day) => ask({ words: { day: day ? days[day - 1] : null } })}
+      says={(value, { name }) => often(value, name === week ? 'day' : name)}
       onSelect={({ day, hour }) => doors(hour, day + 1)?.()}
     />
   )
