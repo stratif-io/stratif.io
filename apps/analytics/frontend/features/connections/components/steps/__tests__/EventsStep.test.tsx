@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 import { openAt, type Answer } from '@/test/app'
 import { useAppStore } from '@/stores'
-import type { Discovery } from '@/types'
+import type { CustomProperty, Discovery, SchemaConfig } from '@/types'
 import { ConnectionDetailPage } from '../../../ConnectionDetailPage'
 
 vi.mock('react-router-dom', async (load) => ({
@@ -25,6 +25,13 @@ const SETTINGS = {
   ],
   session_timeout_minutes: 30,
 }
+const property = (id: string, name: string, path: string): CustomProperty => ({
+  id,
+  name,
+  path,
+  type: 'string',
+  category: 'event',
+})
 const UMAMI = {
   tool: 'Umami',
   questions: [
@@ -379,4 +386,44 @@ it('keeps the words of a property that is already known', async () => {
       expect.objectContaining({ custom_properties: [renamed, SETTINGS.custom_properties[1]] }),
     ])
   )
+})
+
+describe('a property that the search does not see', () => {
+  const plan = property('p1', 'plan', 'properties.plan')
+  const search = (found: CustomProperty[], mine: CustomProperty[]) =>
+    open(
+      { [DISCOVER]: { ...UMAMI, settings: { ...SETTINGS, custom_properties: found } } },
+      { ...SETTINGS, events_query: 'SELECT 2', custom_properties: mine }
+    )
+  const said = async () => screen.findByRole('region', { name: 'What each one says' })
+  const saved = async (sent: (address: string) => unknown[]) => {
+    await waitFor(() => expect(sent(SCHEMA)).toHaveLength(1))
+    return (sent(SCHEMA)[0] as SchemaConfig).custom_properties
+  }
+
+  it('stays when its column is still there: few events may have it', async () => {
+    const promo = property('mine', 'promo code', 'properties.promo_code')
+    const { user, sent } = search([plan], [promo])
+    expect(await said()).toHaveTextContent('plan and promo code')
+    await user.click(await button('Use this setup'))
+    expect(await saved(sent)).toEqual([plan, promo])
+  })
+
+  it('is said to go when no column has its name any more', async () => {
+    const city = property('mine', 'city', 'city')
+    const [country, moved] = [property('c1', 'country', 'geo'), property('c2', 'country', 'land')]
+    const { user, sent } = search([plan, moved], [plan, city, country])
+    expect(
+      await screen.findByText('You will lose city: this setup does not have it.')
+    ).toBeVisible()
+    await user.click(await button('Use this setup'))
+    expect(await saved(sent)).toEqual([plan, moved])
+  })
+
+  it('is not there twice when somebody had written it by hand', async () => {
+    const mine = property('mine', 'offer', 'properties.plan')
+    const { user, sent } = search([plan], [mine])
+    await user.click(await button('Use this setup'))
+    expect(await saved(sent)).toEqual([mine])
+  })
 })

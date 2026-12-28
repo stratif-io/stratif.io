@@ -94,15 +94,35 @@ export function withColumns(
   }
 }
 
-/** The form with the setup that was found. A property that we know keeps its name. */
+/** Where a property is. A warehouse may write its columns in capitals, but not their keys. */
+const placeOf = ({ path }: CustomProperty) => path.replace(/^[^.]+/, (name) => name.toLowerCase())
+const isKey = ({ path }: CustomProperty) => path.includes('.')
+const holderOf = (property: CustomProperty) => placeOf(property).split('.')[0]
+
+/**
+ * The properties that were found, with the names that we gave them. The search only reads some
+ * events: a property that it did not see stays, as long as the column that holds it is there.
+ */
+function withOurs(ours: CustomProperty[], found: CustomProperty[]) {
+  const known = found.map(
+    (one) => ours.find((mine) => mine.id === one.id || placeOf(mine) === placeOf(one)) ?? one
+  )
+  const names = new Set(known.map(({ name }) => name))
+  const holders = new Set(found.filter(isKey).map(holderOf))
+  const unseen = ours.filter(
+    (one) => isKey(one) && holders.has(holderOf(one)) && !names.has(one.name)
+  )
+  return [...new Set([...known, ...unseen])]
+}
+
+/** The form with the setup that was found. */
 export function withFound(form: SchemaFormState, found: SchemaConfigBody): SchemaFormState {
-  const known = new Map(form.customProps.map((property) => [property.id, property]))
   const { sessionTimeoutMinutes, resurrectionWindowDays, powerUserThresholdDays } = form
   const { queryTimeoutSeconds, maxConcurrentQueries } = form
   const next = formFrom(found)
   return {
     ...next,
-    customProps: next.customProps.map((property) => known.get(property.id) ?? property),
+    customProps: withOurs(form.customProps, next.customProps),
     sessionTimeoutMinutes,
     resurrectionWindowDays,
     powerUserThresholdDays,

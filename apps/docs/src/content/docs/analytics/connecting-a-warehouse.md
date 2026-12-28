@@ -142,7 +142,7 @@ FROM orders
 WHERE paid_at IS NOT NULL
 ```
 
-Every page then asks its question to this query, as if it were a table.
+Every page then asks its question to this query, as if it were a table. When you change it later, your properties stay as long as the query still gives them, and the page says which ones you would lose.
 
 ## Field map
 

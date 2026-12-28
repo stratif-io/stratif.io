@@ -142,7 +142,7 @@ function Searched({ connId, settings, replacing, onEdit, others, ...then }: Sear
             given={isOld ? given : {}}
             onAnswer={(id, answer) => setGiven((others) => ({ ...others, [id]: answer }))}
           />
-          <Found found={found} isOld={isOld} />
+          <Found form={settings.form} found={found} isOld={isOld} />
         </>
       )}
       {search.isPending && (
@@ -218,7 +218,7 @@ function Written({ connId, settings, query, others, ...then }: WrittenProps) {
       {found && (
         <>
           <p className="mt-7">{summaryOf(found)}</p>
-          <Found found={found} isOld={isFetching} />
+          <Found form={settings.form} found={found} isOld={isFetching} />
         </>
       )}
     </Step>

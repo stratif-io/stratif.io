@@ -112,6 +112,17 @@ def test_the_columns_of_a_query_are_read(read, stored_name):
     assert found["preview"]["events"] == len(EVENTS)
 
 
+def test_what_only_later_events_say_is_read_too(read):
+    """A promo code came after a year: the first events know nothing of it."""
+    later = "timestamp >= '2024-01-01' THEN '{\"promo\": \"LEA10\"}'"
+    answer = read(
+        f"SELECT user_id, timestamp, event_name, CASE WHEN {later} ELSE '{{}}' END "
+        "AS extras FROM test_queried ORDER BY timestamp"
+    )
+    properties = answer.json()["settings"]["custom_properties"]
+    assert [prop["path"].lower() for prop in properties] == ["extras.promo"]
+
+
 def test_two_properties_never_have_the_same_name(read):
     answer = read(
         "SELECT user_id, timestamp, event_name, 'Lyon' AS city, properties "
