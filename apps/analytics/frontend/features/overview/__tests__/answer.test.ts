@@ -11,6 +11,8 @@ const period = (from: string, to: string, days: number, open = false) => ({
 })
 const NOW = { people: 7520, events: 308_677, visits: 56_817, seconds: 287.4 }
 
+const measure = (key: string) => MEASURES.find((one) => one.key === key)!
+
 describe('overviewOf', () => {
   it('says how many people came, and what they did', () => {
     expect(overviewOf(NOW, 5059, 91)).toEqual({
@@ -75,8 +77,6 @@ describe('stretchOf', () => {
 })
 
 describe('sizeOf', () => {
-  const measure = (key: string) => MEASURES.find((one) => one.key === key)!
-
   it.each([
     ['unique_users', 7520, 5059, '7,520', '+49%'],
     ['avg_session_duration_sec', 287.4, 280.78, '4m 47s', '+2%'],
@@ -98,6 +98,7 @@ describe('curveOf', () => {
 
   const curve = (input: Partial<Parameters<typeof curveOf>[0]>) =>
     curveOf({
+      measure: measure('unique_users'),
       rows: [],
       before: null,
       unit: 'day',
@@ -156,6 +157,27 @@ describe('curveOf', () => {
     const today = new Date('2026-12-23T10:05')
     const days = { ...period('2026-12-20', '2026-12-23', 4), to: today, open: true }
     expect(curve({ period: days, today }).open).toEqual({ first: false, last: true, isNow: true })
+  })
+
+  it('only counts who left in weeks that are whole', () => {
+    // From Wednesday the 9th to Monday the 28th, at ten: two weeks are whole.
+    const today = new Date('2026-12-28T10:05')
+    const weeks = ['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']
+    const { names, now, before, ticks, open } = curve({
+      measure: measure('churned_users'),
+      rows: rows([weeks[0], 40], [weeks[1], 41], [weeks[2], 42], [weeks[3], 900]),
+      before: rows(['2026-11-23', 31], ['2026-11-30', 32]),
+      unit: 'week',
+      period: { ...period('2026-12-09', '2026-12-28', 20), to: today, open: true },
+      today,
+    })
+    expect([names, now, before, ticks, open]).toEqual([
+      weeks.slice(1, 3),
+      [41, 42],
+      [31, 32],
+      ['Dec 14', 'Dec 21'],
+      { first: false, last: false, isNow: false },
+    ])
   })
 
   it('goes from the first event to the last one over all time', () => {

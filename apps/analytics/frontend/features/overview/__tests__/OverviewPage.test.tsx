@@ -195,6 +195,11 @@ describe('Overview', () => {
       'Choose a longer period',
     ],
     ['from=2026-09-14&to=2026-12-13&per=day&measure=power_users', 'weeks', 'Ask for each week'],
+    [
+      'from=2026-07-03&to=2026-08-30&per=month&measure=churned_users',
+      'months',
+      'Ask for each week',
+    ],
   ])('says what a number needs to move: %s', async (address, units, advice) => {
     page(`/dashboard?${address}`)
     const text = `This number is counted over whole ${units}. ${advice} to see it move.`

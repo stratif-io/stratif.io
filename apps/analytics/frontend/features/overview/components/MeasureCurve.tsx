@@ -39,15 +39,20 @@ export function MeasureCurve<Moment extends Days>({
 
   const { measure, unit, period } = shown
   const { shortest } = measure
-  if (shortest && SHORTER[shortest].includes(unit))
+  const isShort = shortest && SHORTER[shortest].includes(unit)
+  // From Jul 3 to Aug 30, no month is whole.
+  if (isShort || !curve.names.length) {
+    const units = unitsFor(period?.days ?? null)
+    const [whole, at] = isShort
+      ? [shortest, units.indexOf(shortest)]
+      : [unit, units.indexOf(unit) - 1]
     return (
       <p className="grid flex-1 place-items-center rounded-xl bg-muted p-6 text-center text-muted-foreground">
-        {`This number is counted over whole ${shortest}s. `}
-        {unitsFor(period?.days ?? null).includes(shortest)
-          ? `Ask for each ${shortest} to see it move.`
-          : 'Choose a longer period to see it move.'}
+        {`This number is counted over whole ${whole}s. `}
+        {at < 0 ? 'Choose a longer period' : `Ask for each ${units[at]}`} to see it move.
       </p>
     )
+  }
 
   // A point is not about the period, as the tab is, but about its own unit.
   const each = measure.says(settings, unit)

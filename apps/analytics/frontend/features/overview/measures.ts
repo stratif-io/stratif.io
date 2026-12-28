@@ -23,6 +23,8 @@ export interface Measure {
   shortest?: 'day' | 'week'
   /** It looks at the days before the period: it means nothing without a start. */
   needsStart?: boolean
+  /** It waits for those of the unit before: until this one is over, they all seem gone. */
+  needsWhole?: boolean
   /** It is about everybody who came: they are the people behind a point of its curve. */
   isOfAll?: boolean
 }
@@ -121,6 +123,7 @@ export const MEASURES: Measure[] = [
     format: count,
     shortest: 'day',
     needsStart: true,
+    needsWhole: true,
   },
   {
     key: 'avg_active_days',
@@ -148,6 +151,7 @@ export const MEASURES: Measure[] = [
     isShare: true,
     shortest: 'day',
     needsStart: true,
+    needsWhole: true,
   },
   {
     key: 'dau_mau_ratio',

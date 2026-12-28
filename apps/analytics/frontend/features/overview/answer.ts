@@ -65,6 +65,7 @@ function inPoints(points: number): string {
 }
 
 interface CurveInput {
+  measure: Measure
   rows: MissionControlTrendPoint[]
   /** The same, one period earlier. */
   before: MissionControlTrendPoint[] | null
@@ -74,9 +75,12 @@ interface CurveInput {
 }
 
 /** One number per unit, and the same moments of the period before. */
-export function curveOf({ rows, before, unit, period, today }: CurveInput) {
+export function curveOf({ measure, rows, before, unit, period, today }: CurveInput) {
   const known = rows.map(({ date }) => bucketOf(date, unit)).sort()
-  const names = period ? buckets(period, unit) : filled(known, unit)
+  const every = period ? buckets(period, unit) : filled(known, unit)
+  const cut = period ? cutEnds(period, unit, today) : openEnds(every, unit, today)
+  const { needsWhole } = measure
+  const names = needsWhole ? every.slice(Number(cut.first), cut.last ? -1 : undefined) : every
   const values = byUnit(rows, unit)
   return {
     /** The first day of each one. */
@@ -84,7 +88,7 @@ export function curveOf({ rows, before, unit, period, today }: CurveInput) {
     now: names.map((name) => values.get(name) ?? 0),
     before: before && period ? earlierOf(names, before, unit, period) : undefined,
     ...bucketNames(names, unit),
-    open: period ? cutEnds(period, unit, today) : openEnds(names, unit, today),
+    open: needsWhole ? { first: false, last: false, isNow: false } : cut,
   }
 }
 
