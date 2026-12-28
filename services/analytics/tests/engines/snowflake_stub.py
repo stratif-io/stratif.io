@@ -171,6 +171,8 @@ def _refuse_as_snowflake(patched: pytest.MonkeyPatch) -> None:
     run = FakeSnowflakeCursor.execute
 
     def execute(self, command, params=None, **kwargs):
+        if not hasattr(self._conn, "settings"):  # Nobody signed in to the account.
+            return run(self, command, params, **kwargs)
         refusals = refused(command)
         if paths := paths_in_columns(command):
             texts = _run(self._duck_conn, TEXTS)

@@ -51,9 +51,19 @@ ENGINES = [
 ]
 # Two products for one type of connection: they do not read the same SQL.
 DB_TYPES = {"mariadb": "mysql"}
+# They live in the process of the tests, and are slow.
+IMITATIONS = {"snowflake", "databricks"}
 
 # Where the socket is inside the Docker VM, for the container that cleans up.
 os.environ.setdefault("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """One xdist worker per file for an imitation: each worker can have its own."""
+    for item in items:
+        for group in list(item.iter_markers("xdist_group")):
+            if group.args[0] in IMITATIONS:
+                item.add_marker(pytest.mark.xdist_group(item.path.stem))
 
 
 @pytest.fixture(scope="session", params=ENGINES)

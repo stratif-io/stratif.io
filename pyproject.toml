@@ -57,7 +57,7 @@ exclude-newer = "3 days"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["services", "apps/demo/test_server.py"]
-# With -n, keep the tests of one database engine on one worker.
+# With -n, a database that has to start is on one worker (tests/engines/conftest.py).
 addopts = "--dist loadgroup"
 
 [dependency-groups]

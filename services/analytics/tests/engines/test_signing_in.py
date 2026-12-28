@@ -8,7 +8,9 @@ import logging
 import threading
 import time
 
+import fakesnow
 import pytest
+import snowflake.connector
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import (
     BestAvailableEncryption,
@@ -66,6 +68,16 @@ def nobody(snowflake_account) -> dict:
     """The credentials of Snowflake, without a way to sign in."""
     known = snowflake_account.credentials
     return {name: known[name] for name in known if name != "password"}
+
+
+@on_snowflake
+@pytest.mark.usefixtures("snowflake_account")
+def test_the_imitation_of_the_seeder_keeps_its_own_rules():
+    """Its test can run in the same process, after ours."""
+    with fakesnow.patch(), snowflake.connector.connect(database="DB") as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT 1")
+        assert cursor.fetchall() == [(1,)]
 
 
 @on_snowflake
