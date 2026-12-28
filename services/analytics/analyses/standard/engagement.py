@@ -5,7 +5,7 @@ from typing import Literal, NamedTuple
 
 from services.analytics.analyses.analysis import Analysis, Answer, Column, People
 from services.analytics.analyses.asked import EVENT_NAME, Asked
-from services.analytics.analyses.chance import Compared, differences
+from services.analytics.analyses.chance import Compared, differences, is_enough
 from services.analytics.analyses.words import (
     Property,
     counted,
@@ -132,12 +132,8 @@ def answer(asked: Asked, rows: list[tuple]) -> Answer:
         share, usual = percent(apart.share, 1), percent(apart.usual, 1)
         who = _said(apart.group.value, by, label)
         title = f"{share} of people {who} {apart.did}, against {usual} of the others"
-    elif number > 1:
-        title = f"People do about as much whatever their {label}"
-    elif groups[0].value:
-        title = f"Everybody has the same {label}: {groups[0].value}"
     else:
-        title = f"The first event of people has no {label}"
+        title = _alike(groups, everybody.people, label)
 
     # In people: a share is rounded alone, and the hundred beads are rounded together.
     once, back = (f"{n:,}" if n else "none" for n in (everybody.once, everybody.back))
@@ -176,12 +172,35 @@ def _said(value: str | None, by: str, label: str) -> str:
     )
 
 
+def _alike(groups: Sequence[Group], everybody: int, label: str) -> str:
+    """No group is far from the others, when some could be compared."""
+    if any(
+        _is_seen(one, everybody) and is_enough(one.people, everybody) for one in groups
+    ):
+        return f"People do about as much whatever their {label}"
+    value, people, *_ = groups[0]
+    if people / everybody < SEEN and is_enough(people, everybody):
+        return f"Every {label} has less than {percent(SEEN, 1)} of the people"
+    if people / everybody <= 1 - SEEN:
+        return f"Too few people to compare by {label}"
+    is_all = people == everybody
+    if not value:
+        return f"The first event of {'people' if is_all else 'almost everybody'} has no {label}"
+    return (
+        f"{'Everybody' if is_all else 'Almost everybody'} has the same {label}: {value}"
+    )
+
+
+def _is_seen(group: Group, everybody: int) -> bool:
+    return SEEN <= group.people / everybody <= 1 - SEEN
+
+
 def _all_apart(groups: Sequence[Group], everybody: Group) -> Iterator[Apart]:
     """What cannot be chance, and is worth telling."""
     looks = [
         (did, group, Compared(group.people, here, everybody.people, all))
         for group in groups
-        if SEEN <= group.people / everybody.people <= 1 - SEEN
+        if _is_seen(group, everybody.people)
         for did, here, all in (
             (MORE, group.more, everybody.more),
             (BACK, group.back, everybody.back),

@@ -50,18 +50,19 @@ def differences(compared: Sequence[Compared]) -> list[float]:
     Nothing when it is not worth telling, nor when chance can do it: the more groups there
     are, the further chance goes.
     """
-    looks = sum(map(_is_enough, compared)) or 1
+    looks = sum(is_enough(one.people, one.everybody) for one in compared) or 1
     certain = NormalDist().inv_cdf(1 - RISK / 2 / looks)
     far = [_far(one) if _is_much(one) else 0 for one in compared]
     return [one if one >= certain else 0 for one in far]
 
 
-def _is_enough(one: Compared) -> bool:
-    return min(one.people, one.everybody - one.people) >= LEAST
+def is_enough(people: int, everybody: int) -> bool:
+    """Whether there are enough people in a group, and out of it, to compare them."""
+    return min(people, everybody - people) >= LEAST
 
 
 def _is_much(one: Compared) -> bool:
-    if not _is_enough(one):
+    if not is_enough(one.people, one.everybody):
         return False
     low, high = sorted((one.share, one.share_of_others))
     # 25% is five points more than 20%, whatever the last digit of a float says.

@@ -35,8 +35,8 @@ export function useGroups(shown: Shown) {
   const looked = address.get(GROUP)
   const groups = useMemo(() => {
     if (!by || !shown?.groups?.length) return undefined
-    const { data, groups, others = null, apart = [] } = shown
-    return groupsOf({ by, data, groups, others, apart }, looked)
+    const { data, groups, others = null, compared = 0, apart = [] } = shown
+    return groupsOf({ by, data, groups, others, compared, apart }, looked)
   }, [by, shown, looked])
   return { groups, paint }
 }

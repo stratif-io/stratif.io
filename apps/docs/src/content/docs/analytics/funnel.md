@@ -23,7 +23,7 @@ Change **all together** into **by country**, **by OS** or any other property. Th
 
 ![A funnel by OS in rings: iOS is 29% of the carts, 24% of the checkouts, and 13% of the orders](/screenshots/funnel-groups.webp)
 
-The answer compares each group with all the others, at each step and all the way, and names the one whose difference is the surest. The group needs at least 10 people, and a gap that chance makes less than once in a hundred, however many groups there are. 2% against 4% is worth telling, 52% against 54% is not. When no group is different enough, the answer is that the property makes no clear difference.
+The answer compares each group with all the others, at each step and all the way, and names the one whose difference is the surest. The group needs at least 10 people, and a gap that chance makes less than once in a hundred, however many groups there are. 2% against 4% is worth telling, 52% against 54% is not. When no group is different enough, the answer is that the property makes no clear difference. When no group has these 10 people, as with an amount that is never twice the same, it says so and compares nothing. A group that you pick yourself keeps its numbers, and the answer tells you when the difference is not clear.
 
 Click a group, in a ring or above them, and the numbers are its own. Under each share, **vs 91%** is the share of all the others. Click a number to open the [thread](/analytics/thread/) of these people.
 

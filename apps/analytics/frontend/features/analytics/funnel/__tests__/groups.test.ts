@@ -14,7 +14,7 @@ const answer = ({ groups = [SPAIN, FRANCE], others = null, ...more }: Partial<As
   const all = [...groups, ...(others ? [others] : [])]
   const did = (i: number) => all.reduce((sum, { users }) => sum + users[i], 0)
   const data = STEPS.map((event, i) => ({ event, users: did(i) }))
-  return { by: country, data, groups, others, apart: [], ...more }
+  return { by: country, data, groups, others, compared: groups.length, apart: [], ...more }
 }
 const apart = (group: string | null, from_step: number, to_step: number) => ({
   apart: [{ group, from_step, to_step }],
@@ -67,6 +67,29 @@ describe('groupsOf', () => {
     ])
   })
 
+  it('says that it compares nothing when each one has its own value', () => {
+    const cart: Property = { name: 'cart_value', label: 'cart value', category: 'other' }
+    const groups = ['15.38', '19.99', '25.32'].map((value) => ({ value, users: [2, 1, 1] }))
+    const others = { groups: 380, users: [469, 300, 265] }
+    expect(says(answer({ by: cart, groups, others, compared: 0 }))).toEqual([
+      'Too few people to compare by cart value',
+      'The most common one has 2 of 475 people. 268 of 475 go all the way, 56%.',
+    ])
+  })
+
+  it('does not call the people who have none the most common value', () => {
+    const groups = [
+      { value: null, users: [300, 200, 100] },
+      { value: 'FR', users: [4, 2, 1] },
+    ]
+    const others = { groups: 90, users: [96, 60, 19] }
+    const most = (asked: Partial<Asked>) => says(answer({ ...asked, others, compared: 0 }))[1]
+    expect(most({ groups })).toBe(
+      'The most common one has 4 of 400 people. 120 of 400 go all the way, 30%.'
+    )
+    expect(most({ groups: groups.slice(0, 1) })).toBe('119 of 396 go all the way, 30%.')
+  })
+
   it('says when they do the same thing again', () => {
     const again = (event: string) => {
       const events = [event, event, 'Paid']
@@ -117,6 +140,23 @@ describe('groupsOf', () => {
     const { apart: found } = answer(apart('FR', 2, 3))
     const both = { apart: [...found, { group: 'ES', from_step: 1, to_step: 2 }] }
     expect(says(answer(both), 'ES')[0]).toMatch(/^In Spain, 80% go from “Signed up”/)
+  })
+
+  it('says that a group is not far from the others', () => {
+    expect(says(answer(), 'ES')).toEqual([
+      'In Spain, 40% go all the way, against 10% of the others',
+      'That is 240 of 600 people. It is not a clear difference.',
+    ])
+    const { apart: found } = answer(apart('FR', 2, 3))
+    expect(says(answer({ apart: found }), 'FR')[1]).not.toMatch(/clear difference/)
+  })
+
+  it('has nothing to add when they go as far', () => {
+    const groups = [SPAIN, { value: 'FR', users: [400, 200, 160] }]
+    expect(says(answer({ groups }), 'FR')).toEqual([
+      'In France, 40% go all the way, like the others',
+      'That is 160 of 400 people.',
+    ])
   })
 
   it('is about everybody when this group is not there', () => {

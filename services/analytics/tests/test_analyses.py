@@ -328,8 +328,6 @@ def test_of_two_groups_the_one_that_does_more_is_told(engagement):
 @pytest.mark.parametrize(
     ("google", "newsletter"),
     [
-        pytest.param((51, 46, 2), (9, 0, 9), id="too few people"),
-        pytest.param((1_000, 570, 50), (40, 0, 40), id="too few of the people"),
         pytest.param(
             (100_000, 53_000, 5_000), (100_000, 50_000, 5_000), id="only a bit more"
         ),
@@ -342,6 +340,36 @@ def test_of_two_groups_the_one_that_does_more_is_told(engagement):
 def test_groups_that_do_about_as_much(engagement, google, newsletter):
     said = engagement([("google", *google), ("newsletter", *newsletter)])
     assert said.title == "People do about as much whatever their utm source"
+
+
+@pytest.mark.parametrize(
+    ("groups", "title"),
+    [
+        (
+            [("google", 51, 46, 2), ("bing", 9, 0, 9)],
+            "Too few people to compare by plan",
+        ),
+        # An amount: each one has its own.
+        (
+            [(f"{n}.99", 2, 1, 1) for n in range(40)],
+            "Too few people to compare by plan",
+        ),
+        (
+            [(f"plan {n}", 4_000, 2_000, 1_000) for n in range(25)],
+            "Every plan has less than 5% of the people",
+        ),
+        (
+            [("Free", 1_000, 570, 50), ("Pro", 40, 0, 40)],
+            "Almost everybody has the same plan: Free",
+        ),
+        (
+            [(None, 1_000, 570, 50), ("Pro", 40, 0, 40)],
+            "The first event of almost everybody has no plan",
+        ),
+    ],
+)
+def test_nothing_is_said_of_groups_that_were_not_compared(engagement, groups, title):
+    assert engagement(groups, by="plan").title == title
 
 
 @pytest.mark.parametrize(

@@ -5,7 +5,7 @@ from itertools import batched, pairwise
 from typing import Any, NamedTuple
 
 from services.analytics.analyses.asked import Asked
-from services.analytics.analyses.chance import Compared, differences
+from services.analytics.analyses.chance import Compared, differences, is_enough
 from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.services.validators import interpolate_sql
 
@@ -74,6 +74,9 @@ def funnel(
         split = {
             "groups": [{"value": value, **one.said()} for value, one in groups],
             "others": others and {"groups": others[0], **going(others[1]).said()},
+            "compared": sum(
+                is_enough(one.users[0], everybody.users[0]) for _, one in groups
+            ),
             "apart": apart(groups, everybody),
         }
     else:

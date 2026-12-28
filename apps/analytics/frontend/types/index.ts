@@ -117,6 +117,8 @@ export interface PathFunnelResponse {
   /** By a property: the biggest groups first, then how far the people of the others go. */
   groups?: FunnelGroup[]
   others?: ({ groups: number } & FunnelGoing) | null
+  /** How many groups have enough people to compare them with the others. */
+  compared?: number
   /** What sets a group apart, the most certain first: from a step to another. The first is 1. */
   apart?: { group: string | null; from_step: number; to_step: number }[]
 }

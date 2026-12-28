@@ -103,6 +103,8 @@ def test_the_groups_that_have_no_row_are_counted_together(ask, monkeypatch):
     answer = ask("path-funnel", events=",".join(STEPS), by="device")
     assert [one["value"] for one in answer["groups"]] == ["phone"]
     assert answer["others"] == {"groups": 3, "users": [4, 2, 1]}
+    # Four people on a phone, and four who are not: too few to say anything of them.
+    assert answer["compared"] == 0
 
 
 def test_the_group_that_stops_where_the_others_go_on(ask, connected):
@@ -122,6 +124,7 @@ def test_the_group_that_stops_where_the_others_go_on(ask, connected):
         asked = {"events": ",".join(STEPS), "by": "device"}
         answer = ask("path-funnel", connection_id=connection, **asked)
     assert [one["users"] for one in answer["groups"]] == [[30, 30, 25], [30, 30, 5]]
+    assert answer["compared"] == 2
     assert answer["apart"] == [
         {"group": "phone", "from_step": 2, "to_step": 3},
         {"group": "laptop", "from_step": 2, "to_step": 3},
@@ -148,7 +151,8 @@ def test_groups_of_the_same_size_have_the_same_order_everywhere(ask, connected):
 def test_nobody_did_the_first_step(ask):
     answer = ask("path-funnel", events="refund,cart", by="device")
     assert [step["users"] for step in answer["data"]] == [0, 0]
-    assert [answer[key] for key in ("groups", "others", "apart")] == [[], None, []]
+    keys = ("groups", "others", "compared", "apart")
+    assert [answer[key] for key in keys] == [[], None, 0, []]
 
 
 def test_a_property_that_nobody_knows_is_refused(api, connection):
