@@ -36,10 +36,19 @@ jobs:
       - run: bun run test
       - run: bun run build:all
 
+  # Every test is in one half or in the other.
   api:
-    name: API, on every database engine
+    name: API, on ${{ matrix.engines }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engines: MySQL, MariaDB and BigQuery
+            tests: mysql or mariadb or bigquery
+          - engines: the other engines
+            tests: not (mysql or mariadb or bigquery)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -47,7 +56,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run ty check .
-      - run: uv run pytest -q -n auto
+      - run: uv run pytest -q -n auto -k '${{ matrix.tests }}'
 
   image:
     name: Docker images
