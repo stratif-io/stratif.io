@@ -12,6 +12,8 @@ import { HALO, type Open } from "./Axes";
 
 interface CurveProps {
   points: Point[];
+  /** The points from the first number to the last one: most often, all of them. */
+  known?: Stretch;
   /** Where zero is. */
   base: number;
   open?: Open;
@@ -35,15 +37,21 @@ const under = (part: Point[], base: number) =>
  */
 export function Curve({
   points,
+  known: [first, last] = [0, points.length - 1],
   base,
-  open = WHOLE,
+  open: ends = WHOLE,
   colour = "hsl(var(--data))",
   lit = null,
 }: CurveProps) {
-  const whole = points.slice(open.first ? 1 : 0, open.last ? -1 : undefined);
+  const open = {
+    first: ends.first && first === 0,
+    last: ends.last && last === points.length - 1,
+  };
+  const line = points.slice(first, last + 1);
+  const whole = line.slice(open.first ? 1 : 0, open.last ? -1 : undefined);
   const cut = [
-    ...(open.first ? [points.slice(0, 2)] : []),
-    ...(open.last ? [points.slice(-2).reverse()] : []),
+    ...(open.first ? [line.slice(0, 2)] : []),
+    ...(open.last ? [line.slice(-2).reverse()] : []),
   ];
   return (
     <g style={{ stroke: colour }} className="fill-none">
@@ -75,7 +83,7 @@ function Light({
   open,
   colour,
   lit,
-}: Required<CurveProps> & { whole: Point[] }) {
+}: Required<Omit<CurveProps, "known">> & { whole: Point[] }) {
   const id = useId();
   // It goes away from where it was, if the curve still goes that far.
   const [kept, setKept] = useState(lit);

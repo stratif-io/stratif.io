@@ -273,6 +273,49 @@ describe("Compare", () => {
     expect(written().slice(-2)).toEqual(["Dec 22", "Dec 23"]);
   });
 
+  describe("where a period has no number", () => {
+    const lines = () =>
+      [...document.querySelectorAll("path[stroke-width='2.25']")].map((path) =>
+        path.getAttribute("d")!,
+      );
+    const dashes = () => document.querySelectorAll("[stroke-dasharray]").length;
+
+    it("goes straight over it, and never down to zero", () => {
+      figure({ ...THREE_DAYS, now: [1500, null, 1500] });
+      const heights = lines()[0]
+        .match(/[\d.]+/g)!
+        .filter((_, i) => i % 2);
+      expect(new Set(heights).size).toBe(1);
+    });
+
+    it("says that there is none, and has nobody to follow", async () => {
+      const onSelect = vi.fn();
+      figure({ ...THREE_DAYS, now: [1200, null, 1500], onSelect });
+      await userEvent.tab();
+      await userEvent.keyboard("{ArrowRight}{ArrowRight}{Enter}");
+      expect(screen.getByRole("status")).toHaveTextContent(
+        /^no number Dec 22$/,
+      );
+      expect(document.querySelector("circle")).toBeNull();
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("starts with the first number, and stops with the last one", () => {
+      const open = { first: true, last: true, isNow: true };
+      const now = [null, 1200, 1500, null];
+      const days = ["Dec 20", ...THREE_DAYS.ticks];
+      figure({ before: undefined, now, labels: days, ticks: days, open });
+      const across = lines()[0]
+        .match(/[\d.]+/g)!
+        .filter((_, i) => i % 2 === 0);
+      expect([across[0], across[across.length - 1]].map(Number)).toEqual([
+        331.3, 610.7,
+      ]);
+      // Nothing goes to a day that has no number, not even in dashes.
+      expect(dashes()).toBe(0);
+    });
+  });
+
   it("points at the one thing to look at, until people read a period", async () => {
     figure({ mark: { at: 1, text: "+25% in one week" } });
     expect(screen.getByText("+25% in one week")).toBeInTheDocument();

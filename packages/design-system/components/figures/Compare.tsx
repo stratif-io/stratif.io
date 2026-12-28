@@ -1,7 +1,9 @@
 import { useEffect, useRef, type MouseEvent } from "react";
+import { NO_NUMBER } from "../../lib/format";
 import {
   bandOf,
   baseOf,
+  bridged,
   dodge,
   flagOf,
   indexAt,
@@ -25,7 +27,8 @@ import { Curve, Flag } from "./Curve";
 export interface CompareProps {
   /** What the line counts, for people who cannot see it: "People per week". */
   name: string;
-  now: number[];
+  /** `null` for a period that has no number, as the average of nothing. */
+  now: (number | null)[];
   /** The same moments, one period earlier. `null` where that period is shorter. */
   before?: (number | null)[];
   labels: string[];
@@ -57,17 +60,18 @@ const numbersOf = (values: (number | null)[]) =>
   values.map((value) => value ?? 0);
 
 function Lines({
-  now,
+  line: { numbers, known },
   before,
   frame,
   open,
   colour,
   lit,
-}: Pick<CompareProps, "now" | "before" | "open" | "colour" | "lit"> & {
+}: Pick<CompareProps, "before" | "open" | "colour" | "lit"> & {
+  line: ReturnType<typeof bridged>;
   frame: Frame;
 }) {
   const [current, earlier] = useTween(
-    [now, ...(before ? [numbersOf(before)] : [])].map((values) =>
+    [numbers, ...(before ? [numbersOf(before)] : [])].map((values) =>
       sharesOf(values, frame),
     ),
   ).map((shares) => pointsOf(shares, frame));
@@ -81,13 +85,13 @@ function Lines({
           strokeDasharray="4 4"
         />
       )}
-      <Curve
-        points={current}
-        base={baseOf(frame)}
-        open={open}
-        colour={colour}
-        lit={lit}
-      />
+      {known && (
+        <Curve
+          points={current}
+          base={baseOf(frame)}
+          {...{ known, open, colour, lit }}
+        />
+      )}
     </>
   );
 }
@@ -130,7 +134,8 @@ export function Compare({
   }, [read, onRead]);
 
   const small = width < 600;
-  const numbers = [0, ...now, ...numbersOf(before ?? [])];
+  const line = bridged(now);
+  const numbers = [0, ...line.numbers, ...numbersOf(before ?? [])];
   const lowest = Math.min(...numbers);
   const scale = scaleFor(Math.max(...numbers), 3, bare || small, lowest);
   const left = small ? 0 : 52;
@@ -146,8 +151,9 @@ export function Compare({
   // What is under zero is on the same scale as the rest.
   const share = scale.top / (scale.top - lowest);
   const frame = { ...whole, height: whole.height * share };
-  const points = pointsOf(sharesOf(now, frame), frame);
+  const points = pointsOf(sharesOf(line.numbers, frame), frame);
   const flag = mark && points[mark.at] && flagOf(points, mark, frame);
+  const current = read === null ? null : now[read];
   const then = read === null ? null : (before?.[read] ?? null);
   /** Where the words are: beside the line, or in the band. */
   const noteAt = () => {
@@ -190,7 +196,7 @@ export function Compare({
         >
           {stretch && <Band isHeld frame={whole} stretch={stretch} />}
           <Levels frame={frame} scale={scale} />
-          <Lines {...{ now, before, frame, open, colour, lit }} />
+          <Lines {...{ line, before, frame, open, colour, lit }} />
           <Numbers
             frame={frame}
             scale={scale}
@@ -205,7 +211,7 @@ export function Compare({
             open={open}
           />
           {names && !small && (
-            <Ends names={names} now={now} before={before} frame={frame} />
+            <Ends {...{ names, before, frame }} now={line.numbers} />
           )}
           {flag && !stretch && read === null && <Flag {...flag} />}
           {read !== null && (
@@ -215,14 +221,16 @@ export function Compare({
                 className="stroke-foreground"
                 strokeWidth={1.5}
               />
-              <circle
-                cx={xOf(frame, read)}
-                cy={yOf(frame, now[read])}
-                r={4.5}
-                className="fill-data stroke-background"
-                style={{ fill: colour }}
-                strokeWidth={2}
-              />
+              {current !== null && (
+                <circle
+                  cx={xOf(frame, read)}
+                  cy={yOf(frame, current)}
+                  r={4.5}
+                  className="fill-data stroke-background"
+                  style={{ fill: colour }}
+                  strokeWidth={2}
+                />
+              )}
             </g>
           )}
         </svg>
@@ -260,7 +268,10 @@ export function Compare({
         )}
         {read !== null && (
           <>
-            <b className="font-[640]">{format(now[read])}</b> {labels[read]}
+            <b className="font-[640]">
+              {current === null ? NO_NUMBER : format(current)}
+            </b>{" "}
+            {labels[read]}
             {then !== null && (
               <span className="block text-faint">
                 {format(then)} the period before

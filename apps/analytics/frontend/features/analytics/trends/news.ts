@@ -26,15 +26,24 @@ const doubt = (values: number[]) =>
 const SEEN = 7 // values that have a place of their own on a large screen
 
 const BIG = 0.08 // smaller jumps happen every week
+const USUAL = 5 // times what a number that is no count gains or loses all the time
+const HOLE = 4 // units: what comes back after more than that is news
 
-/** The unit that gained the most on the one before. */
+/** The unit that gained the most on the one before, without what only comes back. */
 export function jumpOf({ all, whole, isCount }: Omit<Numbers, 'series'>) {
-  const isLuck = (now: number, before: number) =>
-    isCount && farther(now, before) < SURE * Math.SQRT2 // both can be wrong
-  const [best] = whole
-    .slice(1)
+  const gain = (at: number) => all[at] - all[at - 1]
+  const next = whole.filter((at, k) => at - 1 === whole[k - 1])
+  const usual = median(next.map((at) => Math.abs(gain(at))))
+  const isLuck = (at: number) =>
+    isCount
+      ? farther(all[at], all[at - 1]) < SURE * Math.SQRT2 // both can be wrong
+      : gain(at) < USUAL * usual
+  /** Most of what it gains was already there, before a hole. */
+  const isBack = (at: number) =>
+    all[at] - Math.max(...all.slice(Math.max(0, at - HOLE), at)) < gain(at) / 2
+  const [best] = next
     .map((at) => ({ at, size: changeOf(all[at], all[at - 1]) ?? 0 }))
-    .filter(({ at, size }) => size > BIG && !isLuck(all[at], all[at - 1]))
+    .filter(({ at, size }) => size > BIG && !isLuck(at) && !isBack(at))
     .sort((a, b) => b.size - a.size)
   return best as { at: number; size: number } | undefined
 }
@@ -73,7 +82,10 @@ export function outlierOf({ series, all, whole, isCount }: Numbers) {
 const SIDE = 3 // units at each end, to know how much they differ from one another
 const MOVED = 8 // points
 
-/** The value whose share has moved the most, when the units of each end agree on it. */
+/**
+ * The value whose share has moved the most, when the units of each end agree on it: `units` of
+ * them at each end.
+ */
 export function movedOf({ series, all, whole, isCount }: Numbers) {
   const known = whole.filter((i) => all[i])
   const third = Math.floor(known.length / 3)
@@ -91,7 +103,8 @@ export function movedOf({ series, all, whole, isCount }: Numbers) {
       const luck = isCount ? both * (1 - both) * (1 / things[0] + 1 / things[1]) : 0
       const error = Math.sqrt(Math.max(luck, doubt(first) + doubt(last)))
       const isSure = Math.abs(to - from) > SURE * error
-      return { name, from, to, points: Math.round(100 * Math.abs(to - from)), isSure }
+      const points = Math.round(100 * Math.abs(to - from))
+      return { name, from, to, units: third, points, isSure }
     })
     .filter(({ isSure, points }) => isSure && points >= MOVED)
     .sort((a, b) => b.points - a.points)

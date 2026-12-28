@@ -34,8 +34,20 @@ describe('jumpOf', () => {
     expect(jumpOf(numbers({ All: [10, 30, 20, 40, 20] }))?.at).toBe(1)
   })
 
+  it('is not a return to what it was before', () => {
+    expect(jumpOf(numbers({ All: [100, 100, 80, 101, 100] }))).toBeUndefined()
+    expect(jumpOf(numbers({ All: [100, 100, 60, 55, 115, 100] }))).toBeUndefined()
+    // Here, most of it is new.
+    expect(jumpOf(numbers({ All: [100, 100, 95, 180, 180] }))?.at).toBe(3)
+  })
+
   it('can be small when it is not a number of things', () => {
-    expect(jumpOf({ ...numbers({ All: [1, 1, 3, 3] }), isCount: false })?.at).toBe(2)
+    const level = (all: number[]) => jumpOf({ ...numbers({ All: all }), isCount: false })
+    expect(level([1, 1, 3, 3])?.at).toBe(2)
+    // But it is not one of the changes that such a number has all the time.
+    expect(level([30, 33, 29, 31, 36, 32, 35, 30])).toBeUndefined()
+    expect(level([30, 33, 29, 31, 48, 49, 46, 50])?.at).toBe(4)
+    expect(level([40, 44])).toBeUndefined()
   })
 })
 
@@ -86,6 +98,7 @@ describe('movedOf', () => {
       '0.10',
       '0.50',
     ])
+    expect(news?.units).toBe(3)
   })
 
   it('names the bigger of two that trade places by as much', () => {

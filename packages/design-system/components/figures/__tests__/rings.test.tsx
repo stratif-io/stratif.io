@@ -364,6 +364,27 @@ describe("Rings, when nothing separates them", () => {
     );
   });
 
+  it("say that a period has no number, and are not at zero there", async () => {
+    const values = [40, 40, null, 40];
+    figure({ rows: [], whole: { name: "Average price", values, total: 40 } });
+    expect(new Set(curve().filter((_, i) => i % 2)).size).toBe(1);
+    await press("{ArrowRight}{ArrowRight}{ArrowRight}");
+    expect(screen.getByText("week of Sep 28")).toHaveTextContent(
+      "week of Sep 28: no number",
+    );
+    expect(document.querySelector("circle.fill-data")).toBeNull();
+  });
+
+  it("stop with the last number, when there is none so far", () => {
+    figure({
+      rows: [],
+      whole: { name: "Average price", values: [40, 60, 50, null], total: 50 },
+      open: { first: false, last: true, isNow: true },
+    });
+    expect(curve().slice(-2)[0]).toBeLessThan(800);
+    expect(document.querySelector("[stroke-dasharray]")).toBeNull();
+  });
+
   it("keep what is under zero above the dates", () => {
     const values = [100, -100, 100, 100];
     figure({ rows: [], whole: { name: "Margin", values, total: 200 } });

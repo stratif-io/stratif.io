@@ -165,6 +165,29 @@ export const baseOf = (frame: Frame) => frame.top + frame.height;
 export const sharesOf = (values: number[], { max }: Frame) =>
   values.map((value) => value / max);
 
+/**
+ * What a line is drawn with, when some places have no number: it goes straight
+ * over them, and stays level around those that are `known`.
+ */
+export function bridged(values: (number | null)[]): {
+  numbers: number[];
+  /** From the first number to the last one, when there is any. */
+  known: [first: number, last: number] | null;
+} {
+  const numbers = values.map(() => 0);
+  let known: [number, number] | null = null;
+  values.forEach((value, i) => {
+    if (value === null) return;
+    const [first, last] = known ?? [i, -1];
+    const from = known ? numbers[last] : value;
+    for (let k = last + 1; k <= i; k++)
+      numbers[k] = from + ((value - from) * (k - last)) / (i - last);
+    known = [first, i];
+  });
+  if (known) numbers.fill(numbers[known[1]], known[1]);
+  return { numbers, known };
+}
+
 /** Where shares are. */
 export const pointsOf = (shares: number[], frame: Frame) =>
   shares.map((share, i): Point => [

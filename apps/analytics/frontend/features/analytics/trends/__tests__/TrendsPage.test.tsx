@@ -234,6 +234,21 @@ describe('Trends', () => {
     ])
   })
 
+  it('has no number there for a week without anything to average', async () => {
+    const prices = [40, null, 42].map((avg_price, i) => ({ week: WEEKS[i], avg_price }))
+    page(`${SEPTEMBER}&measure=avg:price&by=nothing&view=table`, {
+      '/api/pivot?week': { data: prices },
+      '/api/pivot?': { data: [{ avg_price: 41 }] },
+    })
+    const [, ...rows] = await screen.findAllByRole('row')
+    expect(rows.map(({ textContent }) => textContent)).toEqual([
+      'Oct 5–',
+      'Sep 2842',
+      'Sep 21–',
+      'Sep 1440',
+    ])
+  })
+
   it('says in the table that this week is not over', async () => {
     page('/trends?from=2026-11-30&to=2026-12-23&per=week&view=table', {
       '/api/pivot?week,event_name': {

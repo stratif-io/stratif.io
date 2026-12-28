@@ -43,9 +43,13 @@ export interface Line {
   /** What the warehouse calls it. Nothing when it says nothing, or when it has several words. */
   value?: string
   icon?: IconName
-  values: number[]
+  /** `null` where there was nothing to average. */
+  values: (number | null)[]
   total: number
 }
+
+/** The same, for what only counts sizes. */
+export const numbersIn = (values: (number | null)[]) => values.map((value) => value ?? 0)
 
 const CLOSE = 0.01
 const LEVEL = { up: 'higher', down: 'lower', same: 'the same' }
@@ -53,6 +57,7 @@ const LEVEL = { up: 'higher', down: 'lower', same: 'the same' }
 /** What the server says about a measure over time, ready to be drawn and to be said. */
 export function trendOf(input: TrendInput) {
   const { measure, split, unit, period, now, parts } = input
+  const isAverage = measure.adds === 'never' && measure.isLevel
   const number = (row: Row) => Number(row[measure.column] ?? 0)
   const nameOf = (row: Row) => (split ? valueName(split, row[split.name]) : '')
 
@@ -65,9 +70,14 @@ export function trendOf(input: TrendInput) {
   const open = period ? cutEnds(period, unit, now) : openEnds(names, unit, now)
 
   const at = new Map(names.map((name, i) => [name, i]))
+  // Nothing makes a count of zero, and no average.
+  const nothing = isAverage ? null : 0
   const fill = (rows: Row[]) => {
-    const values = names.map(() => 0)
-    for (const row of rows) values[at.get(bucketOf(row[COLUMN[unit]], unit))!] += number(row)
+    const values = names.map((): number | null => nothing)
+    for (const row of rows) {
+      const i = at.get(bucketOf(row[COLUMN[unit]], unit))!
+      if ((row[measure.column] ?? nothing) !== null) values[i] = (values[i] ?? 0) + number(row)
+    }
     return values
   }
   const byName = new Map<string, Row[]>()
@@ -86,26 +96,33 @@ export function trendOf(input: TrendInput) {
         value: others.length || isMissing(said) ? undefined : String(said),
         icon: split ? iconOf(split, said) : undefined,
         values,
-        total: totalOf.get(name) ?? sum(values),
+        total: totalOf.get(name) ?? sum(numbersIn(values)),
       }
     })
     .filter((line) => line.total)
     .sort((a, b) => b.total - a.total)
 
-  const added = names.map((_, i) => sum(series.map(({ values }) => values[i])))
-  const all = input.whole ? fill(input.whole) : added
-  const total = input.total ?? sum(all)
-  const addsUp = all.every((value, i) => Math.abs(added[i] - value) <= CLOSE * value)
+  const added = names.map((_, i) => sum(series.map(({ values }) => values[i] ?? 0)))
+  const all = split && !input.whole ? added : fill(input.whole ?? parts)
+  const sizes = numbersIn(all)
+  const total = input.total ?? sum(sizes)
+  const addsUp = sizes.every((value, i) => Math.abs(added[i] - value) <= CLOSE * value)
   const apart = !(measure.adds === 'always' || (measure.adds === 'maybe' && addsUp))
   // An average has no size, and neither has a number under zero.
   const hasSizes =
-    !(measure.adds === 'never' && measure.isLevel) &&
-    series.every(({ values }) => values.every((value) => value >= 0))
+    !isAverage && series.every(({ values }) => numbersIn(values).every((value) => value >= 0))
 
-  const whole = [...names.keys()].slice(open.first ? 1 : 0, open.last ? -1 : undefined)
+  const whole = [...names.keys()]
+    .slice(open.first ? 1 : 0, open.last ? -1 : undefined)
+    .filter((i) => all[i] !== null)
   const isRough = unit === 'hour' || unit === 'day' // the night, the weekend
   const isSplit = Boolean(split) && hasSizes && series.length > 0
-  const numbers = { series, all, whole, isCount: !measure.isLevel }
+  const numbers = {
+    series: series.map(({ name, values }) => ({ name, values: numbersIn(values) })),
+    all: sizes,
+    whole,
+    isCount: !measure.isLevel,
+  }
   const outlier = isSplit ? outlierOf(numbers) : undefined
   const jump = outlier || isRough ? undefined : jumpOf(numbers)
   const moved = isSplit ? movedOf(numbers) : undefined
@@ -139,10 +156,9 @@ export function trendOf(input: TrendInput) {
           `${opening(split, first.name)} is the highest, with ${measure.format(first.total)}.`,
       outlier &&
         `${opening(split, outlier.name)} stands out ${when(labels[outlier.at], unit)}: ${saidMeasure(measure, outlier.value)}, against ${measure.format(outlier.usual)} ${unit === 'day' ? 'on' : 'in'} a usual ${unit}.`,
-      jump &&
-        `The biggest jump is ${unit === 'week' ? 'the' : 'in'} ${labels[jump.at]}: +${percent(jump.size)}.`,
+      jump && `There is a jump ${when(labels[jump.at], unit)}: +${percent(jump.size)}.`,
       moved &&
-        `${opening(split, moved.name)} went from ${percent(moved.from)} ${things} in the first ${unit}s to ${percent(moved.to)} in the last ones.`,
+        `${opening(split, moved.name)} went from ${percent(moved.from)} ${things} in the first ${moved.units} ${unit}s to ${percent(moved.to)} in the last ${moved.units}.`,
     ]
       .filter(Boolean)
       .join(' '),

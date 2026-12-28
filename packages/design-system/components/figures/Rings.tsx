@@ -1,8 +1,9 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
-import { count, percent } from "../../lib/format";
+import { NO_NUMBER, count, percent } from "../../lib/format";
 import {
   bandPath,
   baseOf,
+  bridged,
   flagOf,
   indexAt,
   pointsOf,
@@ -41,7 +42,10 @@ export interface RingRow {
 
 export interface RingsProps {
   /** Everything together: the curve, above the rings. */
-  whole: Omit<RingRow, "fill" | "id">;
+  whole: Omit<RingRow, "values" | "fill" | "id"> & {
+    /** `null` for a period that has no number, as the average of nothing. */
+    values: (number | null)[];
+  };
   /**
    * The biggest first. Those that have no place are drawn together. Without
    * any, the curve has all the room.
@@ -136,6 +140,7 @@ export function Rings({
   const noted = stretch ? stretch[0] : read; // where the words are
   const [aimed, setAimed] = useState(-1); // the row under the pointer, or the curve
   const last = labels.length - 1;
+  const { numbers, known } = bridged(whole.values);
   const small = width < NARROW;
   const isAlone = !rows.length;
 
@@ -196,13 +201,8 @@ export function Rings({
       ),
     );
   // What is under zero is on the same scale as the rest.
-  const under = Math.min(0, ...whole.values);
-  const levels = scaleFor(
-    Math.max(0, ...whole.values),
-    small ? 2 : 3,
-    false,
-    under,
-  );
+  const under = Math.min(0, ...numbers);
+  const levels = scaleFor(Math.max(0, ...numbers), small ? 2 : 3, false, under);
   const place: Frame = {
     left: left + reach(0),
     top,
@@ -223,7 +223,7 @@ export function Rings({
         ...[place.left, place.top, place.width, place.height],
         ...[left, right, floor, isAlone ? 0 : 1],
       ],
-      sharesOf(whole.values, place),
+      sharesOf(numbers, place),
     ],
     { of },
   );
@@ -281,8 +281,10 @@ export function Rings({
     ];
   };
 
-  const numberOf = ({ values, total }: Pick<RingRow, "values" | "total">) =>
-    read === null ? total : values[read];
+  const numberOf = ({ values, total }: Omit<RingsProps["whole"], "name">) =>
+    read === null ? total : (values[read] ?? 0);
+  const readOf = (value: number | null) =>
+    value === null ? NO_NUMBER : says(value);
   const share = (row: RingRow) =>
     `${percent(numberOf(row) / (numberOf(whole) || 1))} of the ${unit}`;
   const one = roundUnder((KEY / scale) ** power);
@@ -385,7 +387,13 @@ export function Rings({
                 />
               )}
               <Levels frame={wide} scale={levels} />
-              <Curve points={points} base={baseOf(frame)} open={open} />
+              {known && (
+                <Curve
+                  points={points}
+                  base={baseOf(frame)}
+                  {...{ known, open }}
+                />
+              )}
               <Numbers
                 frame={wide}
                 scale={levels}
@@ -394,7 +402,7 @@ export function Rings({
                 covered={small ? flag?.covered : undefined}
               />
               {flag && !stretch && read === null && <Flag {...flag} />}
-              {read !== null && (
+              {read !== null && whole.values[read] !== null && (
                 <circle
                   cx={points[read][0]}
                   cy={points[read][1]}
@@ -443,7 +451,7 @@ export function Rings({
                     className={
                       isAlone ? "font-semibold text-foreground" : "sr-only"
                     }
-                  >{`: ${says(whole.values[read])}`}</span>
+                  >{`: ${readOf(whole.values[read])}`}</span>
                 )}
                 {hintsOf().map((hint) => (
                   <span

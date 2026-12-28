@@ -5,7 +5,7 @@ import type { Property } from '@/lib/conditions'
 import { daysIn } from '@/lib/people'
 import { capital } from '@/lib/words'
 import type { Stitch } from '@/types'
-import type { Trend } from '../answer'
+import { numbersIn, type Trend } from '../answer'
 import type { Shown } from '../hooks/useTrend'
 import { saidMeasure } from '../measures'
 import { SmallCharts } from './SmallCharts'
@@ -39,8 +39,9 @@ export function TrendFigure({ shown, trend, paint, sew, zoom }: Props) {
       whole={{ name: isLevel ? capital(word) : `All ${word}`, values: all, total }}
       rows={
         split
-          ? series.map(({ value, ...line }) => ({
+          ? series.map(({ value, values, ...line }) => ({
               ...line,
+              values: numbersIn(values),
               fill: paint(line.name),
               id: canKeep(split) ? value : undefined,
             }))

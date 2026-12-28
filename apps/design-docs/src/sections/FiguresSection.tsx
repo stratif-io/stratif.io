@@ -421,12 +421,12 @@ export function FiguresSection() {
         </div>
       </ComponentRow>
 
-      <ComponentRow label="Compare, bare, for a value among others that has no size: an average">
+      <ComponentRow label="Compare, bare, for a value among others that has no size: an average. Nobody bought in a week: it has no number, and the line goes over it">
         <div className="h-[150px] w-full max-w-xs">
           <Compare
             bare
             name="Team: average price"
-            now={[41, 44, 43, 48, 52, 51]}
+            now={[41, 44, 43, null, 52, 51]}
             labels={WEEKS_IN_FULL}
             ticks={WEEKS}
             format={count}

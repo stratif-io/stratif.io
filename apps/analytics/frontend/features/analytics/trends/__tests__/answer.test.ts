@@ -53,9 +53,15 @@ describe('all together', () => {
   it('can jump from one week to the next', () => {
     const { detail, mark } = trend({ parts: weeks('', [100, 100, 150, 140]) })
     expect([detail, mark]).toEqual([
-      'The biggest jump is the week of Sep 28: +50%.',
+      'There is a jump in the week of Sep 28: +50%.',
       { at: 2, text: '+50% in one week' },
     ])
+  })
+
+  it('do not say that a jump is the biggest: they climb more when they are back', () => {
+    const parts = weeks('', [1000, 1000, 200, ...Array(2).fill(1000), ...Array(7).fill(1300)])
+    const { detail } = trend({ period: periodOf(autumn, NOW), parts })
+    expect(detail).toBe('There is a jump in the week of Oct 19: +30%.')
   })
 
   it('do not jump in a week that is not whole', () => {
@@ -259,7 +265,7 @@ describe('what has moved', () => {
 
   it('is the value whose share changed the most between the first weeks and the last ones', () => {
     expect(long([60, 61, 62, 61, 65, 66, 67, 70, 80, 81, 80, 79])).toBe(
-      '1,200 events. Team went from 61% of the events in the first weeks to 80% in the last ones.'
+      '1,200 events. Team went from 61% of the events in the first 4 weeks to 80% in the last 4.'
     )
   })
 
@@ -345,9 +351,21 @@ describe('a number', () => {
     })
     expect([title, detail, hasSizes]).toEqual([
       'Average price: 42.1, 5% higher than in the 4 weeks before',
-      'Paid is the highest, with 42.1. The biggest jump is the week of Sep 21: +11%.',
+      'Paid is the highest, with 42.1.',
       false,
     ])
+  })
+
+  it('is not zero where there is nothing to average', () => {
+    // A row without a price, and a week without a row.
+    const paid = [40, null, 42].map((avg_price, i) => ({ week: WEEKS[i], avg_price }))
+    const { all, series } = trend({ measure: AVERAGE, parts: paid, total: 41 })
+    expect([all, series[0].values]).toEqual([
+      [40, null, 42, null],
+      [40, null, 42, null],
+    ])
+    const spent = trend({ measure: TOTAL, parts: weeks('', [300, 200], 'nothing', 'sum_price') })
+    expect(spent.all).toEqual([300, 200, 0, 0])
   })
 
   it('has a size when it is a sum', () => {
