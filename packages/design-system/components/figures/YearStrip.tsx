@@ -20,6 +20,7 @@ export interface YearStripProps {
 
 const WEEK = 7;
 const FOOT = 20;
+const GRAB = 14; // pixels on each side of a handle
 const wholeWeeks = (days: number) => Math.round(days / WEEK) * WEEK;
 const within = (value: number, low: number, high: number) =>
   Math.max(low, Math.min(high, value));
@@ -59,6 +60,7 @@ export function YearStrip({
   );
   const left = x(from);
   const right = x(to + 1);
+  const middle = (left + right) / 2; // no further, or a handle would cover the other one
 
   const dayAt = (event: PointerEvent) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -166,10 +168,10 @@ export function YearStrip({
             ))}
           {(
             [
-              ["start", left],
-              ["end", right],
+              ["start", left, left - GRAB, Math.min(left + GRAB, middle)],
+              ["end", right, Math.max(right - GRAB, middle), right + GRAB],
             ] as const
-          ).map(([grip, at]) => (
+          ).map(([grip, at, low, high]) => (
             <g key={grip} className="cursor-ew-resize">
               <rect
                 x={at - 5}
@@ -182,8 +184,8 @@ export function YearStrip({
               />
               <rect
                 data-grip={grip}
-                x={at - 14}
-                width={28}
+                x={low}
+                width={high - low}
                 height={base}
                 className="fill-transparent"
               />

@@ -163,7 +163,8 @@ export function Rings({
 
   // From top to bottom: the curve, a row for each value, the dates.
   const label = small && !isAlone ? 22 : 0; // on a phone, a name is above its rings
-  const top = small ? HEAD + label + 16 : HEAD;
+  const said = label && mark && !mark.name ? 10 : 0; // the words of the flag, under the total
+  const top = small ? HEAD + label + said + 16 : HEAD;
   const curve = small ? (isAlone ? 320 : 104) : within(0.27 * height, LOW, 210);
   const gap = isAlone ? 0 : GAP;
   const free = height - HEAD - curve - gap - FOOT;

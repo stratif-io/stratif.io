@@ -611,6 +611,17 @@ describe("Rings on a phone", () => {
     expect(top("Mac")).toBeLessThan(middle - 40);
   });
 
+  it("keep the words of a flag clear of the total, that is above them", () => {
+    figure({
+      whole: { name: "All events", values: [40, 60, 60, 60], total: 220 },
+      mark: { at: 1, text: "+50% in one week" },
+    });
+    const total = screen.getByTitle("All events").closest("li")!.style.top;
+    const words = numberIn(screen.getByText("+50% in one week"), "y");
+    // Its letters are 10 pixels high, and a line of text is 22.
+    expect(words - 10).toBeGreaterThanOrEqual(parseInt(total) + 22 + 4);
+  });
+
   it("leave out the numbers of the curve that a flag would cross", () => {
     figure({
       whole: { name: "All events", values: [10, 60, 50, 50], total: 170 },
