@@ -268,3 +268,25 @@ def test_a_path_through_the_orders_of_this_price(ask, price, orders):
     times = {path["path"]: path["occurrence_count"] for path in paths}
     assert times.pop("order -> visit") == 1
     assert sum(times.values()) == orders - 1
+
+
+@pytest.mark.parametrize(
+    "engine",
+    [
+        # Reading a warehouse has a price: Snowflake and Databricks only read some events.
+        pytest.param(name, marks=pytest.mark.xdist_group(name))
+        for name in ("duckdb", "sqlite", "postgresql", "clickhouse")
+    ],
+    scope="session",
+)
+def test_a_property_that_a_single_event_has_is_found(engine, api, connected):
+    """The last one of thousands: nobody has to add it."""
+    events: list[EventRow] = [
+        {**EVENTS[0], "timestamp": f"2024-01-02 10:{at // 60:02}:{at % 60:02}"}
+        for at in range(3000)
+    ]
+    events[-1]["properties"] = '{"country": "FR", "gift": {"coupon": "SPRING"}}'
+    with connected("test_rare_property", events) as connection:
+        found = api.get(f"/api/connections/{connection}/schema").json()
+    names = {one["name"] for one in found["custom_properties"]}
+    assert names == {"country", "price", "gift.coupon"}

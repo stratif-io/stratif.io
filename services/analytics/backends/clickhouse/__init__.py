@@ -29,6 +29,9 @@ _DATE_TRUNC_MAP = {
     "year": "toStartOfYear",
 }
 
+# Events, to learn the names of the properties. ClickHouse gives any of them, not always the
+# same ones: with a few, a rare property was found one day and not the next.
+READ = 100_000
 
 # The table of the events, at the end of the step that reads it.
 _EVENTS_TABLE_RE = re.compile(r"(?<= FROM )(?:`[^`]+`\.?)+(?=\))")
@@ -187,7 +190,7 @@ class ClickHouseBackend:
                 r = conn.query(
                     f"SELECT DISTINCT arrayJoin(JSONExtractKeys(`{col_name}`)) AS k "
                     f"FROM (SELECT `{col_name}` FROM `{events_table}` "
-                    f"WHERE `{col_name}` != '' LIMIT 1000) "
+                    f"WHERE `{col_name}` != '' LIMIT {READ}) "
                     f"LIMIT 500"
                 )
                 return [row[0] for row in r.result_rows if row[0]]
@@ -236,7 +239,7 @@ class ClickHouseBackend:
                             r = conn.query(
                                 f"SELECT DISTINCT arrayJoin(JSONExtractKeys(`{col.name}`, '{k}')) AS sk "
                                 f"FROM (SELECT `{col.name}` FROM `{events_table}` "
-                                f"WHERE JSONType(`{col.name}`, '{k}') = 'Object' LIMIT 1000) "
+                                f"WHERE JSONType(`{col.name}`, '{k}') = 'Object' LIMIT {READ}) "
                                 f"LIMIT 500"
                             )
                             sub_keys = [row[0] for row in r.result_rows if row[0]]
