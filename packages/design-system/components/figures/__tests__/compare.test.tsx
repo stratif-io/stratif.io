@@ -147,6 +147,14 @@ describe("Compare", () => {
       expect(surfaces()).toHaveLength(2);
     });
 
+    it("goes out when the period that it was on is no longer there", () => {
+      const { rerender } = figure({
+        ...{ now: [5, 9, 7], before: undefined, lit: [2, 2] },
+      });
+      rerender(drawn({ now: [5], before: undefined, lit: null }));
+      expect(document.querySelector("[data-lit], clipPath")).toBeNull();
+    });
+
     it("says which period is read", async () => {
       const onRead = vi.fn();
       figure({ onRead });

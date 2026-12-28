@@ -77,16 +77,17 @@ function Light({
   lit,
 }: Required<CurveProps> & { whole: Point[] }) {
   const id = useId();
-  // It goes away from where it was.
-  const [shown, setShown] = useState(lit);
-  if (lit && String(lit) !== String(shown)) setShown(lit);
+  // It goes away from where it was, if the curve still goes that far.
+  const [kept, setKept] = useState(lit);
+  if (lit && String(lit) !== String(kept)) setKept(lit);
+  const shown = kept && kept[1] < points.length ? kept : null;
   const [first, last] = shown ?? [0, 0];
   const middle = (i: number, j: number) =>
     ((points[i] ?? points[j])[0] + (points[j] ?? points[i])[0]) / 2;
   const [[left, right]] = useTween([
     points.length ? [middle(first - 1, first), middle(last, last + 1)] : [0, 0],
   ]);
-  if (!shown || !points.length) return null;
+  if (!shown) return null;
   const parts = [
     whole,
     // The dashes have no surface, unless they are what we look at.
