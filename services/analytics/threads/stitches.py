@@ -47,7 +47,10 @@ class Is(Stitch):
 
 
 class Came(Stitch):
-    """They came in these days, both included. From there, only these days count."""
+    """They came in these days, both included. From there, only these days count.
+
+    With ``not``, they did not come in these days, wherever they are in the page.
+    """
 
     start: str = Field(alias="from")
     end: str = Field(alias="to")

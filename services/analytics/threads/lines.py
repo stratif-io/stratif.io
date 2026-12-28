@@ -35,7 +35,9 @@ from services.analytics.threads.stitches import (
 @dataclass(frozen=True)
 class Line:
     db: AnalyticsDatabase
-    # SQL condition: this event counts.
+    # SQL condition: this event is on the page.
+    page: str
+    # The same, once the thread has chosen some days: this event counts.
     within: str
     # What is written after FROM, and the first word of the name of each step.
     events: str = "events"
@@ -86,7 +88,7 @@ def lines(
 ) -> Line:
     """The last line of a thread."""
     within = f"{asked.in_period} AND {asked.fits}"
-    line = Line(asked.db, within, events, word)
+    line = Line(asked.db, within, within, events, word)
     line = line.then(f"""
             SELECT
                 user_id AS line_person,
@@ -124,6 +126,11 @@ def _sew(asked: Asked, above: Line, stitch: Stitch, *, split: bool) -> Line:
     if isinstance(stitch, Behind):
         return _of_an_analysis(asked, above, line, stitch, split=split)
     since, condition = above.since, _keeps(asked, above, stitch)
+    within, returned = above.within, _returned()
+    if isinstance(stitch, Came) and above.within != above.page:
+        # Not in some days: they are most often other days than those that count.
+        within = above.page
+        returned = _returned(f"CASE WHEN {above.within} THEN timestamp END")
     if isinstance(stitch, Did) and not stitch.no:
         line = replace(line, path=(*above.path, stitch.did))
         hit = _next(asked, above, stitch.did)
@@ -139,9 +146,9 @@ def _sew(asked: Asked, above: Line, stitch: Stitch, *, split: bool) -> Line:
             SELECT
                 line_person,
                 {since} AS {line.since},
-                {_yes_or_no(_returned())} AS {line.returned}{kept}
+                {_yes_or_no(returned)} AS {line.returned}{kept}
             FROM {above.with_events}
-            WHERE {above.within}
+            WHERE {within}
             GROUP BY line_person, {above.since}{", line_kept" if above.split else ""}
             {having}
         """)

@@ -34,6 +34,7 @@ EVENTS = [
     )
     for who, when, what, country in STORY
 ]
+OCTOBER = {"from": "2026-10-01", "to": "2026-10-31"}
 NOVEMBER = {"from": "2026-11-01", "to": "2026-11-30"}
 NOT_ICELAND = {"is": "country", "value": IS, "not": True}
 NOT_TRENDS = {"did": "trends", "not": True}
@@ -154,8 +155,7 @@ def test_a_share_that_grows_because_some_people_left_is_not_compared(pull):
     line = pull(NOVEMBER, NOT_ICELAND)
     assert look(line, "property", "country") == [(is_(US), 2, None), (is_(FR), 1, None)]
     line = pull(is_(FR), {**NOVEMBER, "not": True})
-    october = {"from": "2026-10-01", "to": "2026-10-31"}
-    assert look(line, "time") == [(october, 1, None)]
+    assert look(line, "time") == [(OCTOBER, 1, None)]
 
 
 def test_a_month_has_other_days_and_less_of_them_than_the_rest_of_the_time(pull):
@@ -184,6 +184,27 @@ def test_from_a_month_on_only_this_month_counts(pull):
     # In November, Bob never saw the home page. Before November, he did.
     assert pull(NOVEMBER, {"did": "home"})["people"] == 14
     assert pull({"did": "home"}, NOVEMBER)["people"] == 15
+
+
+def test_after_a_month_not_in_another_one_looks_at_this_other_one(pull):
+    # Of the four people of October, Bob came again in November, and did two things.
+    not_in_november = {**NOVEMBER, "not": True}
+    assert pull(OCTOBER, not_in_november)["people"] == 3
+    assert pull(OCTOBER, is_(FR), not_in_november)["people"] == 1
+    assert pull(OCTOBER, {**not_in_november, "event": "trends"})["people"] == 3
+    assert pull(OCTOBER, {**not_in_november, "event": "home"})["people"] == 4
+
+
+def test_after_not_in_another_month_the_first_one_still_counts_alone(pull):
+    line = pull(OCTOBER, {**NOVEMBER, "not": True, "event": "home"})
+    # Bob saw the demo in November, on a day when he came back.
+    assert look(line, "events") == [
+        ({"did": "home"}, 4, 14),
+        ({"did": "demo"}, 2, 2),
+        ({"did": "trends"}, 1, 1),
+    ]
+    not_returned = {"returned": True, "not": True}
+    assert look(line, "returned") == [(not_returned, 4, None)]
 
 
 def test_a_value_that_no_event_has_is_unknown(pull):
@@ -408,18 +429,16 @@ def test_these_people_are_those_of_the_days_and_the_conditions_of_the_thread(ask
         page = ask("users", people=json.dumps(people), **asked)
         return sorted(row["user_id"] for row in page["data"])
 
-    october = {"from": "2026-10-01", "to": "2026-10-31"}
-    assert names({**october, "thread": [{"did": "demo"}]}) == ["ann", "cat"]
-    assert names({**october, "filters": {"country": "US"}}) == ["cat"]
+    assert names({**OCTOBER, "thread": [{"did": "demo"}]}) == ["ann", "cat"]
+    assert names({**OCTOBER, "filters": {"country": "US"}}) == ["cat"]
     # The page has its own days: Bob came in October, and again in November.
     november = {"start_date": "2026-11-01", "end_date": "2026-11-30"}
-    assert names(october, **november) == ["bob"]
+    assert names(OCTOBER, **november) == ["bob"]
 
 
 def test_these_people_can_be_at_the_end_of_two_threads(ask):
-    october = {"from": "2026-10-01", "to": "2026-10-31"}
     demo = {"thread": [{"did": "demo"}]}
-    page = ask("users", people=json.dumps([october, demo]))
+    page = ask("users", people=json.dumps([OCTOBER, demo]))
     # Each one has its own days: Bob came in October, and only saw the demo later.
     assert sorted(row["user_id"] for row in page["data"]) == ["ann", "bob", "cat"]
 
