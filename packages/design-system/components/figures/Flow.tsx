@@ -1,9 +1,10 @@
-import { count, percent } from "../../lib/format";
+import { count, inPeople, percent } from "../../lib/format";
 import { FOLLOW } from "../../lib/sew";
 import { useBox } from "../../lib/use-box";
 import { useTween } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
 import { Follow } from "../ui/follow";
+import { Name } from "./Name";
 
 export interface FlowStep {
   name: string;
@@ -31,27 +32,29 @@ const kept = (steps: FlowStep[], k: number) =>
 const ofTheStepBefore = (steps: FlowStep[], k: number) =>
   k ? `${percent(kept(steps, k))} of the step before` : "people start here";
 
+const stepName = (steps: FlowStep[], k: number) =>
+  `step ${k + 1}, “${steps[k].name}”`;
+
 /** How many people did a step. */
 function Reached({
   steps,
   k,
   onSelect,
 }: Pick<FlowProps, "steps" | "onSelect"> & { k: number }) {
-  const number = count(steps[k].users);
-  const canTake = onSelect && steps[k].users > 0;
+  const { users } = steps[k];
   return (
     <Follow
-      label={`Follow the ${number} people of this step`}
-      onSelect={canTake ? () => onSelect(k, false) : undefined}
+      label={`Follow the ${inPeople(users)} of ${stepName(steps, k)}`}
+      onSelect={onSelect && users > 0 ? () => onSelect(k, false) : undefined}
       className="decoration-2"
     >
-      {number}
+      {count(users)}
     </Follow>
   );
 }
 
-const lostName = (lost: number) =>
-  `Follow the ${count(lost)} people who stopped here`;
+const lostName = (steps: FlowStep[], k: number) =>
+  `Follow the ${inPeople(steps[k].lost)} who stopped before ${stepName(steps, k)}`;
 
 /** A layer of people that gets thinner at each step. */
 export function Flow({ steps, worst, onSelect, className }: FlowProps) {
@@ -68,9 +71,13 @@ export function Flow({ steps, worst, onSelect, className }: FlowProps) {
               style={{ gridTemplateColumns: `repeat(${steps.length}, 1fr)` }}
             >
               {steps.map((step, k) => (
-                <li key={k} className="min-w-0 pr-[18px]">
-                  <span className="block text-[15px] font-semibold">
-                    {step.name}
+                // The numbers are on one line, however long the names are.
+                <li
+                  key={k}
+                  className="row-span-3 grid min-w-0 grid-rows-subgrid pr-[18px]"
+                >
+                  <span className="self-end text-[15px]/5 font-semibold wrap-anywhere">
+                    <Name of={step.name} />
                   </span>
                   <b className="type-number block">
                     <Reached {...{ steps, k, onSelect }} />
@@ -126,7 +133,9 @@ function StepList({ steps, worst, onSelect }: Drawn) {
       {steps.map((step, k) => (
         <li key={k}>
           <p className="flex items-baseline justify-between gap-4 text-base font-semibold">
-            <span className="min-w-0 wrap-anywhere">{step.name}</span>
+            <span className="min-w-0 wrap-anywhere">
+              <Name of={step.name} />
+            </span>
             <b className="type-number !text-2xl">
               <Reached {...{ steps, k, onSelect }} />
             </b>
@@ -138,6 +147,7 @@ function StepList({ steps, worst, onSelect }: Drawn) {
             />
             {k > 0 && step.lost > 0 && (
               <Stopped
+                name={lostName(steps, k)}
                 lost={step.lost}
                 share={step.lost / most}
                 worst={k === worst}
@@ -165,11 +175,13 @@ function StepList({ steps, worst, onSelect }: Drawn) {
 
 /** How many people stopped before a step, in a list. */
 function Stopped({
+  name,
   lost,
   share,
   worst,
   onSelect,
 }: {
+  name: string;
   lost: number;
   share: number;
   worst: boolean;
@@ -185,12 +197,7 @@ function Stopped({
   };
   if (!onSelect) return <em {...look}>{words}</em>;
   return (
-    <button
-      type="button"
-      aria-label={lostName(lost)}
-      onClick={onSelect}
-      {...look}
-    >
+    <button type="button" aria-label={name} onClick={onSelect} {...look}>
       {words}
     </button>
   );
@@ -278,7 +285,7 @@ function FlowShape({
               key={k}
               type="button"
               title={FOLLOW}
-              aria-label={lostName(step.lost)}
+              aria-label={lostName(steps, k)}
               onClick={() => onSelect(k, true)}
               style={{
                 ...sidesOf(k),

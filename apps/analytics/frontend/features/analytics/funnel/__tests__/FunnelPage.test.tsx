@@ -99,11 +99,9 @@ describe('Funnel', () => {
       return taken
     }
     const [signed, opened] = [{ did: 'Signed up' }, { did: 'Opened project' }]
-    expect(await follow('Follow the 600 people of this step')).toEqual([
-      '/thread',
-      [signed, opened],
-    ])
-    expect(await follow('Follow the 400 people who stopped here')).toEqual([
+    const step = 'step 2, “Opened project”'
+    expect(await follow(`Follow the 600 people of ${step}`)).toEqual(['/thread', [signed, opened]])
+    expect(await follow(`Follow the 400 people who stopped before ${step}`)).toEqual([
       '/thread',
       [signed, { ...opened, not: true }],
     ])

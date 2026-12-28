@@ -48,15 +48,34 @@ describe("Flow", () => {
     };
 
     it("takes those who got to a step", async () => {
-      expect(await take("Follow the 700 people of this step")).toEqual([
-        [1, false],
-      ]);
+      const name = "Follow the 700 people of step 2, “Created project”";
+      expect(await take(name)).toEqual([[1, false]]);
     });
 
     it("takes those who stopped before it", async () => {
-      expect(await take("Follow the 500 people who stopped here")).toEqual([
-        [2, true],
-      ]);
+      const name =
+        "Follow the 500 people who stopped before step 3, “Invited teammate”";
+      expect(await take(name)).toEqual([[2, true]]);
+    });
+
+    it("knows one person from several", () => {
+      const [first, second] = STEPS;
+      const steps = [
+        { ...first, users: 2 },
+        { ...second, users: 1, lost: 1 },
+      ];
+      render(<Flow steps={steps} worst={-1} onSelect={() => {}} />);
+      const named = (name: string) => screen.getByRole("button", { name });
+      const step = "step 2, “Created project”";
+      expect(named(`Follow the 1 person of ${step}`)).toBeVisible();
+      expect(
+        named(`Follow the 1 person who stopped before ${step}`),
+      ).toBeVisible();
+    });
+
+    it("breaks a name that is wider than its place", () => {
+      render(<Flow steps={STEPS} worst={2} />);
+      expect(screen.getByText("Signed up")).toHaveClass("wrap-anywhere");
     });
   });
 
@@ -88,11 +107,6 @@ describe("Flow", () => {
         null,
         "Invited teammate200500 stopped29% of the step before",
       ]);
-    });
-
-    it("breaks a name that is longer than the page", () => {
-      render(<Flow steps={STEPS} worst={2} />);
-      expect(screen.getByText("Signed up")).toHaveClass("wrap-anywhere");
     });
   });
 });
