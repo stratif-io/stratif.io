@@ -505,15 +505,15 @@ export type StoryMoment = Days &
         day?: BusyDay
       }
     /** `each` week or month, on average. `people` counts once those who came in several. */
-    | { kind: 'quiet' | 'steady'; each: number; people: number; day?: FarDay }
+    | { kind: 'quiet' | 'steady'; each: number; people: number; day?: FarDay; empty_day?: FarDay }
     | { kind: 'climb' | 'slide'; first: CountedDays; last: CountedDays }
   )
 
 /** The day that made most of a week or of a month. */
 type BusyDay = CountedDays & { is_record: boolean }
 
-/** A day with far more people than the same day of the other weeks, which has `usual` of them. */
-type FarDay = CountedDays & { usual: number }
+/** A day with far more people than the same day of the other weeks, or far fewer than `usual`. */
+export type FarDay = CountedDays & { usual: number }
 
 /** What happened in a period, and what people do more or less than before. */
 export interface Story {

@@ -12,6 +12,10 @@ MONTHS, NEW = range(1, 9), 20  # people arrive each month, and all of them stay
 FIRST, LAST = date(2019, 3, 4), date(2019, 4, 14)
 RUSH, USUAL, MANY = date(2019, 3, 11), 12, 30
 LAUNCH = FIRST - timedelta(1)  # a Sunday: the first week only has this day
+# Later, as many people each day. On a Tuesday almost nothing was recorded, and nothing at
+# all on a Friday of the next month. The last day is not over.
+CROWD, FEW = 24, 5
+HOLE, EMPTY, NEWEST = date(2026, 3, 17), date(2026, 4, 17), date(2026, 5, 17)
 
 
 def visits() -> Iterator[EventRow]:
@@ -41,13 +45,21 @@ def calm() -> Iterator[EventRow]:
             yield row(f"guest{number:02}{one:02}", f"{day} 09:00:00", "home")
 
 
+def holes() -> Iterator[EventRow]:
+    first, few = date(2026, 3, 2), {HOLE: FEW, EMPTY: 0, NEWEST: FEW}
+    for number in range((NEWEST - first).days + 1):
+        day = first + timedelta(number)
+        for one in range(few.get(day, CROWD)):
+            yield row(f"reader{number:02}{one:02}", f"{day} 09:00:00", "home")
+
+
 def row(person: str, moment: str, event: str) -> EventRow:
     return EventRow(user_id=person, timestamp=moment, event_name=event, properties="{}")
 
 
 @pytest.fixture(scope="module")
 def connection(connected) -> Iterator[str]:
-    events = [*imports(), *calm(), *visits()]
+    events = [*imports(), *calm(), *visits(), *holes()]
     with connected("test_story_is_fair", events) as connection:
         yield connection
 
@@ -86,3 +98,24 @@ def test_a_calm_time_has_no_busy_day(ask):
     after = str(RUSH + timedelta(1))
     [steady] = ask("story", start_date=after, end_date=str(LAST))["moments"]
     assert steady["kind"] == "steady" and "day" not in steady
+
+
+@pytest.mark.parametrize(
+    ("first", "last", "day", "people"),
+    [("2026-03-02", "2026-04-05", HOLE, FEW), ("2026-04-06", "2026-05-03", EMPTY, 0)],
+    ids=["a few people", "nobody"],
+)
+def test_what_is_steady_does_not_hide_an_empty_day(ask, first, last, day, people):
+    [steady] = ask("story", start_date=first, end_date=last)["moments"]
+    assert (steady["kind"], "day" in steady) == ("steady", False)
+    assert steady["empty_day"] == {
+        "from": str(day),
+        "to": str(day),
+        "people": people,
+        "usual": CROWD,
+    }
+
+
+def test_the_last_day_is_not_empty_it_is_not_over(ask):
+    [steady] = ask("story", start_date="2026-04-20", end_date=str(NEWEST))["moments"]
+    assert (steady["kind"], "empty_day" in steady) == ("steady", False)

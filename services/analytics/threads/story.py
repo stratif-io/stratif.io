@@ -5,7 +5,7 @@ The number of a moment is the one of a thread, where the next click goes on.
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from statistics import fmean, median
 
 from services.analytics.analyses.asked import Asked
@@ -25,6 +25,9 @@ MOST = 50  # events, the most common first
 # A day is worth telling with this many people, this share of those of its week or month,
 # and this many times more than any other day of it. Or than the same day of other weeks.
 ENOUGH, SHARE, TIMES = 10, 0.25, 2
+# Where this many people usually come, this many times fewer is no quiet day: the place was
+# closed, or nothing was recorded.
+MANY, FEWER = 20, 3
 # Changes of habit to look at, the largest first. Those who arrive, or the others, make at
 # least this share of one: it is not only that more people arrive, or fewer.
 TRIED, MADE = 3, 0.5
@@ -44,8 +47,12 @@ class Counts:
 class Story:
     """A period, cut in days, weeks or months."""
 
-    def __init__(self, period: Period, first: date, last: date):
+    def __init__(
+        self, period: Period, first: date, last: date, known: tuple[date, date]
+    ):
         self.period = period
+        # The days of the first event and of the last one, in the period or not.
+        self.oldest, self.newest = known
         # The first event when there is none before, and the last day that is known.
         self.first, self.last = first, last
         days = (last - first).days + 1
@@ -100,7 +107,7 @@ def tell(
     if first > last:
         return _nothing()
 
-    story = Story(period, first, last)
+    story = Story(period, first, last, known)
     asked.unit = story.unit
     query, values = asked.query(_sql(asked))
     counts = _read(db.execute(query, values))
@@ -317,8 +324,15 @@ def _told(
         case "quiet" | "steady":
             people = [part.people for part in parts[one.first : one.last + 1]]
             told["each"] = round(fmean(people))
-            day = _far_day(_within(told, days))
-            return {**told, "day": day} if day else told
+            each_day = _each_day(told, days)
+            # Nobody knows how these two started, or how they end.
+            whole = {
+                day: people
+                for day, people in each_day.items()
+                if story.oldest < day < story.newest
+            }
+            far = {"day": _busy_day(each_day), "empty_day": _empty_day(whole)}
+            return told | {name: day for name, day in far.items() if day}
         case "climb" | "slide":
             return {**told, "first": part(one.first), "last": part(one.last)}
         case "start":
@@ -345,20 +359,40 @@ def _within(told: dict, days: Mapping[date, int]) -> dict[date, int]:
     }
 
 
-def _far_day(days: Mapping[date, int]) -> dict | None:
+def _each_day(told: dict, days: Mapping[date, int]) -> dict[date, int]:
+    """The same, with those when nobody came."""
+    first, last = day_of(told["from"]), day_of(told["to"])
+    every = (first + timedelta(number) for number in range((last - first).days + 1))
+    return {day: days.get(day, 0) for day in every}
+
+
+def _busy_day(days: Mapping[date, int]) -> dict | None:
     """The busiest day of a steady time, when it is far above the same day of other weeks."""
-    best = max(days, key=days.__getitem__, default=None)
-    if best is None:
-        return None
-    others = [
-        people
-        for day, people in days.items()
-        if day != best and day.weekday() == best.weekday()
-    ]
-    usual = round(median(others or [0]))
+    best = max(days, key=days.__getitem__)
+    usual = _usual(best, days)
     if not usual or days[best] < max(ENOUGH, TIMES * usual):
         return None
     return {"from": str(best), "to": str(best), "people": days[best], "usual": usual}
+
+
+def _empty_day(days: Mapping[date, int]) -> dict | None:
+    """The day of a steady time that is the furthest below the same day of other weeks."""
+    usual = {day: _usual(day, days) for day in days}
+    empty = [day for day in days if usual[day] >= max(MANY, FEWER * days[day])]
+    if not empty:
+        return None
+    day = min(empty, key=lambda one: days[one] / usual[one])
+    return {"from": str(day), "to": str(day), "people": days[day], "usual": usual[day]}
+
+
+def _usual(one: date, days: Mapping[date, int]) -> int:
+    """How many people come on the same day of the other weeks."""
+    others = [
+        people
+        for day, people in days.items()
+        if day != one and day.weekday() == one.weekday()
+    ]
+    return round(median(others or [0]))
 
 
 def _day(told: dict, days: Mapping[date, int]) -> dict | None:

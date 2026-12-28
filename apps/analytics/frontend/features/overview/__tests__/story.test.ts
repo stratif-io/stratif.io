@@ -222,6 +222,25 @@ describe('a chapter of the story', () => {
     expect(told({ ...steady, day: undefined }, 'week')[2]).toBe('')
   })
 
+  it.each([
+    [190, 'Only [190 of them] came on Dec 8, against 1,200 on a usual Tuesday.'],
+    [0, 'Nobody came on Dec 8, against 1,200 on a usual Tuesday.'],
+  ])('does not call a time steady without its empty day: %d people', (people, sentence) => {
+    const day = { from: '2026-12-08', to: '2026-12-08' }
+    const steady: StoryMoment = {
+      kind: 'steady',
+      ...{ from: '2026-12-07', to: '2026-12-20' },
+      each: 2900,
+      people: 5000,
+      empty_day: { ...day, people, usual: 1200 },
+    }
+    expect(told(steady, 'week')[2]).toBe(sentence)
+    const busy = { from: '2026-12-13', to: '2026-12-13', people: 3000, usual: 1500 }
+    expect(told({ ...steady, day: busy }, 'week')[2]).toBe(
+      `[3,000 of them] came on Dec 13, twice a usual Sunday. ${sentence}`
+    )
+  })
+
   it('names the weeks, the days and the other years', () => {
     const steady: StoryMoment = {
       kind: 'steady',

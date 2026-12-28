@@ -12,6 +12,7 @@ import { people, size } from '@/lib/words'
 import type {
   CountedDays,
   Days,
+  FarDay,
   HabitChange,
   Stitch,
   Story,
@@ -187,10 +188,12 @@ export const lastDayOf = ({ kind, to }: StoryMoment) => (kind === 'start' ? unde
 function addTo(moment: StoryMoment, about: About, line?: ThreadLine): Piece[] {
   if ('first' in moment) return []
   if ('each' in moment) {
-    const { day } = moment
-    if (!day) return []
-    const usual = `a usual ${format(parseISO(day.from), 'EEEE')}`
-    return cameOn(day, `, ${times(day.people / day.usual)} ${usual}`, about)
+    const { day, empty_day: empty } = moment
+    return [
+      ...(day ? cameOn(day, `, ${times(day.people / day.usual)} ${usual(day)}`, about) : []),
+      ...(day && empty ? [' '] : []),
+      ...(empty ? fewCameOn(empty, about) : []),
+    ]
   }
   const { day } = moment
   if (day) return cameOn(day, day.is_record ? ', still the busiest day' : '', about)
@@ -212,6 +215,14 @@ function cameOn(day: CountedDays, more: string, { now }: About): Piece[] {
   const { before, words } = daysOf(day, now)
   return [ofThem(day.people, [only(day)]), ` came ${before}${before && ' '}${words}${more}.`]
 }
+
+/** "Only 90 of them came on Dec 8, against 1,200 on a usual Tuesday." */
+function fewCameOn(day: FarDay, about: About): Piece[] {
+  const [who, when] = cameOn(day, `, against ${count(day.usual)} on ${usual(day)}`, about)
+  return day.people ? ['Only ', who, when] : ['Nobody', when]
+}
+
+const usual = ({ from }: Days) => `a usual ${format(parseISO(from), 'EEEE')}`
 
 /** "Since March, 60% of the people saw /pricing, against 20% before: 900 people." */
 export function changeOfHabit(change: HabitChange, unit: Unit, about: About): Piece[] {

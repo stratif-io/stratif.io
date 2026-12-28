@@ -80,7 +80,7 @@ These are months over more than 200 days, weeks from four weeks on, and days for
 
 > **August, the record.** 540 people, 35% more than in July. 80 of them were in Iceland: 15%, against 2% in the other months.
 
-The last sentence is there when the people of a month are not like those of the others, or when a single day made that month.
+The last sentence is there when the people of a month are not like those of the others, or when a single day made that month. In a calm or a steady time, it names the day when almost nobody came: "Only 90 of them came on Dec 8, against 1,200 on a usual Tuesday". This is often a day when the events were not sent.
 
 Below, a habit is told when there is something to say: what people do more than before, or less. When a share only falls because many more people came, the sentence says that instead.
 
