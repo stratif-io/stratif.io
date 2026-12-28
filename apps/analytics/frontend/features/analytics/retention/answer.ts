@@ -130,6 +130,20 @@ function gapOf(some: Arrival[], others: Arrival[]) {
  * rows since one, or on both sides of a few of them when those who arrived next are like before.
  */
 function oddOf(rows: Arrival[]): Odd | undefined {
+  const cut = bestCut(rows)
+  if (!cut) return undefined
+  // What changes little by little differs most in its middle: it starts with the first of the rows
+  // just before that already differ, each one alone, from all those that came earlier.
+  let { from } = cut
+  while (from > SIDE) {
+    const { gain, errors } = gapOf(rows.slice(from - 1, from), rows.slice(0, from - 1))
+    if (gain * cut.gain < 0 || Math.abs(gain) <= BIG || errors ** 2 <= CUT) break
+    from--
+  }
+  return { ...cut, from }
+}
+
+function bestCut(rows: Arrival[]): Odd | undefined {
   const all = rows.length
   const since = rows
     .map((_, from) => ({ from, to: all }))

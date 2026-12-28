@@ -161,6 +161,27 @@ describe('retentionOf', () => {
     ])
   })
 
+  it('starts with the first of them when they come back less and less', () => {
+    const arrived: [number, number[]][] = [
+      ...Array.from({ length: 6 }, (): [number, number[]] => [600, [36, 28, 25, 24]]),
+      [900, [28, 21, 19, 18]],
+      [1000, [26, 20, 17]],
+      // This is where the two halves differ most.
+      [1500, [23, 18]],
+      [1600, [23]],
+      [1700, []],
+    ]
+    const rows = arrived.map(([size, back], k) =>
+      cohort(format(new Date(2026, k, 1), 'yyyy-MM-dd'), size, back)
+    )
+    const { title, since, turn } = retentionOf(rows.reverse(), 'month')
+    expect([title, since, turn]).toEqual([
+      'People who arrived since July come back less',
+      '2026-07-01',
+      6,
+    ])
+  })
+
   it('writes a month in short on the curve', () => {
     const shares = [60, 58, 61, 59, 20, 21, 19, 20]
     const rows = shares.map((share, k) =>
