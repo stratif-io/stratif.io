@@ -64,18 +64,37 @@ describe('Retention', () => {
     expect(asked('/api/retention')[0].granularity).toBe('month')
   })
 
-  it('leads to what else changed at that time', async () => {
+  it('leads to what else is new since then: who came, next to the rest of the time', async () => {
     const { user, path, words } = page()
     await user.click(await word('See what else changed then'))
     expect([path(), words()]).toEqual([
-      '/trends',
-      expect.objectContaining({
-        measure: 'unique_users',
-        from: '2026-10-05',
-        to: '2026-11-29',
-        per: 'week',
-      }),
+      '/thread',
+      {
+        ...{ conn: 'one', from: '2026-09-14', to: '2026-12-13', per: 'week' },
+        thread: '[{"from":"2026-11-02","to":"2026-12-13"}]',
+      },
     ])
+  })
+
+  it('until today, when the page says until when for nobody', async () => {
+    const { user, words } = page('/retention?period=all&per=week')
+    await user.click(await word('See what else changed then'))
+    expect(JSON.parse(words().thread)).toEqual([{ from: '2026-11-02', to: '2026-12-23' }])
+  })
+
+  it('and only in the weeks that were not like the others, once they are over', async () => {
+    const data = COHORTS.data.map((row, k) => ({
+      ...row,
+      people_series: [100, ...Array(2).fill([60, 60, 20, 20, 60, 60][k])],
+    }))
+    const { user, words } = page(AUTUMN, { '/api/retention': { ...COHORTS, data } })
+    expect(
+      await screen.findByRole('heading', {
+        name: 'People who arrived between the weeks of Oct 26 and Nov 2 came back less',
+      })
+    ).toBeVisible()
+    await user.click(await word('See what else changed then'))
+    expect(JSON.parse(words().thread)).toEqual([{ from: '2026-10-26', to: '2026-11-08' }])
   })
 
   it('leads to who they are, when a single week is not like the others', async () => {

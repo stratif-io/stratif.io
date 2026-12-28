@@ -26,7 +26,7 @@ People arrive with their first event of all time, even when the period starts la
 
 stratif.io looks for a date after which people come back more, or less, than those who arrived before. When there is one, the answer says so, the table marks its row, and the chart next to it draws both groups: **before**, and **since**.
 
-**See what else changed then** opens the [trends](/analytics/trends/) around that date. It is a good time to remember what you shipped.
+**See what else changed then** opens a [thread](/analytics/thread/) on everybody who came from that date on. It starts with what sets them apart from the rest of the time: a new source, a country, something that they do. It is also a good time to remember what you shipped.
 
 Sometimes only a few weeks are apart, and those who arrived next are like before: a campaign brought many people who did not stay. The answer then names these weeks, and the chart draws them next to **the others**. When there is a single one, **See who they are** opens the [thread](/analytics/thread/) of its people.
 

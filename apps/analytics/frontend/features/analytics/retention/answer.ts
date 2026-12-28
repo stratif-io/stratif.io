@@ -31,6 +31,8 @@ interface Said {
   sets: CurvesProps['sets']
   /** The first day from which it is not like before. */
   since?: string
+  /** The first day of the last row like this, when it is over. */
+  last?: string
   /** The first day of the only row that is not like the others. */
   alone?: string
 }
@@ -72,6 +74,7 @@ export function retentionOf(cohorts: RetentionCohort[], unit: Unit) {
     example: exampleOf(arrivals, names, unit),
     isNobody: isNobody(arrivals),
     since: undefined,
+    last: undefined,
     alone: undefined,
     ...said,
   }
@@ -238,7 +241,7 @@ function sayOdd(rows: Arrival[], { from, to, gain }: Odd, names: Names, unit: Un
     detail: `${later(last, unit)}, ${here} of them were here again, against ${against} of the others.`,
     heading: 'These people, and the others',
     sets: sets('the others', isAlone ? ticks[from] : `${ticks[from]} to ${ticks[end]}`),
-    ...(isAlone ? { alone: start } : { since: start }),
+    ...(isAlone ? { alone: start } : { since: start, last: rows[end].start }),
   }
 }
 
