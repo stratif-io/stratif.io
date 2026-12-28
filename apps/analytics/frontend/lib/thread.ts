@@ -415,7 +415,7 @@ export function lookOf(stitch: Stitch): string | null {
 
 export function lookName({ kind, property }: ThreadLook, { properties }: About): string {
   if (property) return capital(propertyNamed(property, properties).label)
-  return { next: 'Next step', events: 'Events', time: 'Time', returned: 'Return' }[kind as 'next']
+  return { next: 'Afterwards', events: 'Events', time: 'Time', returned: 'Return' }[kind as 'next']
 }
 
 /** How many people a stitch keeps, when the rows of its line already say it. */

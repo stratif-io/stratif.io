@@ -92,6 +92,14 @@ describe('Thread', () => {
     expect(await screen.findByText(/^20% did “demo”/)).toBeVisible()
   })
 
+  it('looks, after an event, at all that they did afterwards', async () => {
+    page([DEMO])
+    expect(await screen.findByRole('tab', { name: 'Afterwards' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+  })
+
   it('goes on without them, and comes back to them', async () => {
     const { user, words } = page()
     await user.click(await button('without Iceland'))

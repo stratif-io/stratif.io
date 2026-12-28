@@ -15,7 +15,7 @@ Here, 8,273 people added something to their cart, and 2,139 of them did not buy 
 
 Each line is some people. On its right are the ways to look at them:
 
-- **Events**: what they did. After an event, it becomes **Next step**: what they did from there, or that they stopped
+- **Events**: what they did. After an event, it becomes **Afterwards**: all that they did from there, or that they stopped
 - **Country**, **Device** and the other properties of your events. **+** has the ones that are not shown
 - **Time**: when they came
 - **Return**: whether they came back on another day
