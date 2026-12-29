@@ -15,6 +15,7 @@ from services.analytics.backends.base import DatabaseBackend, TooMuchToRead
 from services.analytics.config import settings
 from services.analytics.services import query_cache
 from services.analytics.services.categories import infer_category
+from services.analytics.services.credentials import read_credentials
 from services.analytics.services.pool import _pool_evict, _pool_get
 from services.analytics.services.validators import parse_date, to_sql_datetime
 
@@ -65,10 +66,12 @@ class AnalyticsDatabase:
         power_user_threshold_days: int = 4,
         available_columns: frozenset[str] | None = None,
         connection_id: str = "",
+        is_set_up: bool = True,
     ):
         self._conn = conn
         self._backend = backend
         self.connection_id: str = connection_id
+        self._is_set_up: bool = is_set_up
         self._filter_fields: list[dict] = filter_fields or []
         self._filter_exprs: dict[str, str] = filter_exprs or {}
         self._custom_props: list[dict] = custom_props or []
@@ -165,7 +168,20 @@ class AnalyticsDatabase:
         if self._is_lost(error):
             return not_there(error)
         log.error("query_refused", error=str(error))
-        return refused(error)
+        return refused(error) if self._is_set_up else self._without_setup(error)
+
+    def _without_setup(self, error: Exception) -> HTTPException:
+        """Only a table with the names that we expect is read without one.
+
+        The interface leads to the setup when it reads a 409.
+        """
+        url = f"/api/connections/{self.connection_id}"
+        return HTTPException(
+            409,
+            "This connection does not know where its events are. Open its setup, or "
+            f"send what POST {url}/discover finds to PUT {url}/schema. "
+            f"The warehouse said: {_words_of(error)}",
+        )
 
     def columns(self) -> list[str]:
         """The names that a query on ``events`` can read."""
@@ -174,7 +190,7 @@ class AnalyticsDatabase:
         except TooMuchToRead:
             raise
         except Exception as exc:
-            raise refused(exc) from exc
+            raise self._why(exc) from exc
 
     def execute_with_columns(
         self, query: str, params: list | None = None
@@ -484,7 +500,7 @@ async def open_analytics_db(
     backend = registry[db_type]
 
     creds = decrypt_credentials(conn_obj.credentials_encrypted)
-    credentials = backend.parse_credentials(creds)
+    credentials = read_credentials(backend, creds)
 
     schema_config = conn_obj.schema_config
     uid_f = schema_config.user_id_field if schema_config else "user_id"
@@ -661,6 +677,7 @@ async def open_analytics_db(
             resurrection_window_days=resurrection_window_days,
             power_user_threshold_days=power_user_threshold_days,
             connection_id=connection_id,
+            is_set_up=schema_config is not None,
         )
         db._pooled = backend.use_pool
         db._pool_key = pool_key

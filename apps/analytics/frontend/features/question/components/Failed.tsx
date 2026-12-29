@@ -7,7 +7,7 @@ import {
   useConnectionTest,
   useSchemaConfig,
 } from '@/features/connections/hooks/useConnectionsData'
-import { NoWarehouse } from '@/lib/api'
+import { NoSetup, NoWarehouse } from '@/lib/api'
 import { isTimeoutError } from '@/lib/api/semaphore'
 import { useScope } from '../hooks/useScope'
 
@@ -30,13 +30,17 @@ export function Failed({ query: { error, refetch }, title, className }: FailedPr
   const isLate = isTimeoutError(error) && Boolean(engine) && !isAsleep
   const { status, reason } = useConnectionTest(connection, isLate)
   const why = isLate && status === 'failed' ? new NoWarehouse(reason) : error
-  const isGone = why instanceof NoWarehouse
-  const repair = () => navigate(`/connections/${connection}`)
+  const onSelect = () => navigate(`/connections/${connection}`)
+  let repair
+  if (why instanceof NoWarehouse)
+    repair = { title: 'Your warehouse does not answer', label: 'Check the connection' }
+  if (why instanceof NoSetup)
+    repair = { title: 'This connection is not set up yet', label: 'Open its setup' }
   return (
     <QueryError
       error={why}
-      title={isGone ? 'Your warehouse does not answer' : title}
-      next={isGone ? { label: 'Check the connection', onSelect: repair } : undefined}
+      title={repair?.title ?? title}
+      next={repair && { label: repair.label, onSelect }}
       timeoutSeconds={settings?.query_timeout_seconds}
       canBeAsleep={isAsleep}
       onRetry={() => void refetch()}

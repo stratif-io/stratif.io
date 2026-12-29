@@ -11,6 +11,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
+from services.analytics.backends import get_backend
 from services.analytics.backends.deps import BackendRegistryDep
 from services.analytics.core.rate_limit import limiter
 from services.analytics.product_db.deps import DBSession
@@ -26,6 +27,7 @@ from services.analytics.services.analytics_db import (
     AnalyticsDatabase,
     open_analytics_db,
 )
+from services.analytics.services.credentials import read_credentials
 from services.analytics.services.crypto import decrypt_credentials, encrypt_credentials
 from services.analytics.services.pool import _pool_forget
 
@@ -49,9 +51,6 @@ ASLEEP = {
     "databricks": ". A warehouse that was asleep may still be starting: "
     "test it again in a few minutes."
 }
-
-# A credential with one of these words in its name never goes back to the browser.
-SECRETS = ("password", "token", "secret", "key")
 
 # A credential with one of these words in its name never goes back to the browser.
 SECRETS = ("password", "token", "secret", "key")
@@ -98,6 +97,7 @@ async def list_connections(session: DBSession):
     "/", response_model=ConnectionResponse, status_code=status.HTTP_201_CREATED
 )
 async def create_connection(body: ConnectionCreate, session: DBSession):
+    read_credentials(get_backend(body.db_type), body.credentials)
     now = _now()
     encrypted = encrypt_credentials(body.credentials)
     conn = Connection(
@@ -411,15 +411,13 @@ def get_field_options(db: _AnalyticsDB, field: str):
 
 @router.get("/{conn_id}/string")
 async def get_connection_string(conn_id: str, session: DBSession):
-    from services.analytics.backends import get_backend
-
     conn = await _get_connection_or_404(conn_id, session)
     try:
         creds = decrypt_credentials(conn.credentials_encrypted)
     except ValueError:
         raise HTTPException(500, "Failed to decrypt credentials") from None
     backend = get_backend(conn.db_type)
-    credentials = backend.parse_credentials(creds)
+    credentials = read_credentials(backend, creds)
     return {"connection_string": backend.connection_string(credentials)}
 
 

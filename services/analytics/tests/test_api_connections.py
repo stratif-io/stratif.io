@@ -138,11 +138,37 @@ def test_no_secret_goes_back_to_the_browser(schema_client):
     secrets = dict.fromkeys(
         ("password", "token", "client_secret", "service_account_key"), "hunter2"
     )
-    credentials = {"dataset": "sales", **secrets}
+    credentials = {"project": "shop", "dataset": "sales", **secrets}
     body = {"name": "Sales", "db_type": "bigquery", "credentials": credentials}
     created = schema_client.post("/api/connections/", json=body).json()
     saved = schema_client.get(f"/api/connections/{created['id']}/credentials").json()
     assert saved["fields"] == credentials | dict.fromkeys(secrets)
+
+
+def test_a_connection_that_could_never_open_is_not_made(schema_client):
+    body = {"name": "Shop", "db_type": "postgresql", "credentials": {"host": "h"}}
+    answer = schema_client.post("/api/connections/", json=body)
+    said = "The credentials are incomplete: database, user, password"
+    assert (answer.status_code, answer.json()) == (400, {"detail": said})
+    assert len(schema_client.get("/api/connections/").json()) == 1
+
+
+@pytest.mark.parametrize(
+    "path", ["events/top?connection_id={}", "connections/{}/string"]
+)
+def test_one_that_lost_a_credential_says_which(schema_client, path):
+    """The settings are saved while somebody types: one can be missing for a while."""
+    login = {"database": "d", "user": "u", "password": "p"}
+    body = {"name": "Shop", "db_type": "postgresql"}
+    credentials = {"credentials": {"host": "h", **login}}
+    made = schema_client.post("/api/connections/", json={**body, **credentials}).json()
+    without = {"credentials": {"user": None}}
+    assert schema_client.patch(
+        f"/api/connections/{made['id']}", json=without
+    ).is_success
+    answer = schema_client.get("/api/" + path.format(made["id"]))
+    said = "The credentials are incomplete: user"
+    assert (answer.status_code, answer.json()) == (400, {"detail": said})
 
 
 class TestEventsQuery:

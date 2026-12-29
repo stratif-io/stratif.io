@@ -18,23 +18,30 @@ from services.analytics.services.analytics_db import (  # noqa: F401 (AnalyticsD
 async def get_analytics_db(
     session: DBSession,
     registry: BackendRegistryDep,
-    connection_id: str | None = Query(None, description="Active connection ID"),
+    connection_id: str | None = Query(
+        None,
+        description="The connection that answers, by its id in /api/connections. "
+        "Only needed when there are several",
+    ),
 ):
     """FastAPI dependency: yields the analytics DB for the active connection."""
-    resolved_id = connection_id
-    if not resolved_id:
-        result = await session.execute(
-            select(Connection).order_by(Connection.created_at.asc()).limit(1)
-        )
-        conn = result.scalar_one_or_none()
-        if conn:
-            resolved_id = conn.id
-    if not resolved_id:
-        raise HTTPException(
-            status_code=503, detail="No analytics connection configured."
-        )
-    db = await open_analytics_db(resolved_id, session, registry)
+    connection_id = connection_id or await _the_only_one(session)
+    db = await open_analytics_db(connection_id, session, registry)
     try:
         yield db
     finally:
         db.close()
+
+
+async def _the_only_one(session: DBSession) -> str:
+    """The connection that is meant when nobody says which one."""
+    found = await session.execute(
+        select(Connection.id, Connection.name).order_by(Connection.name)
+    )
+    connections = found.all()
+    if not connections:
+        raise HTTPException(503, "No analytics connection configured.")
+    if len(connections) > 1:
+        ids = ", ".join(f"{id} ({name})" for id, name in connections)
+        raise HTTPException(400, f"Say which connection_id answers: {ids}")
+    return connections[0].id

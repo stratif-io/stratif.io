@@ -100,6 +100,18 @@ describe('QuestionPage', () => {
     expect(path()).toBe('/connections/one')
   })
 
+  it('leads to the setup of a connection that has none', async () => {
+    const detail = 'This connection does not know where its events are. Open its setup, or send…'
+    const { user, path } = page(() => Response.json({ detail }, { status: 409 }))
+    expect(
+      await screen.findByRole('heading', { name: 'This connection is not set up yet' })
+    ).toBeVisible()
+    expect(screen.getByText(/^stratif.io has to know where its events are/)).toBeVisible()
+    expect(screen.queryByText(detail)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Open its setup' }))
+    expect(path()).toBe('/connections/one')
+  })
+
   it('shows the SQL behind the answer, and what the question put in it', async () => {
     const { user, words } = page()
     await user.click(await screen.findByRole('radio', { name: 'SQL' }))

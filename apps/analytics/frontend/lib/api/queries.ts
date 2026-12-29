@@ -43,6 +43,9 @@ const headers: HeadersInit = {
 /** The warehouse is not there, and says why: no other question will have an answer. */
 export class NoWarehouse extends Error {}
 
+/** Nobody said where the events of this connection are. */
+export class NoSetup extends Error {}
+
 async function fetchApi<T>(
   endpoint: string,
   options?: RequestInit,
@@ -79,6 +82,9 @@ async function fetchApi<T>(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ detail: 'An error occurred' }))
+    // Its words are for a program, which has to send the setup itself.
+    if (response.status === 409)
+      throw new NoSetup('stratif.io has to know where its events are, who did them, and when.')
     throw new Error(error.detail || `HTTP ${response.status}`)
   }
 
