@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from services.analytics.api.pivot import AVAILABLE_DIMENSIONS
 from services.analytics.tests.engines.dataset import EventRow
 
 # The last year of ClickHouse comes sooner.
@@ -44,11 +45,15 @@ def connection(connected, engine) -> Iterator[str]:
         ("retention", {"granularity": "{unit}"}),
         ("mission-control/trend", {"metric": "unique_users", "granularity": "{unit}"}),
         ("mission-control/trend", {"metric": "new_users", "granularity": "{unit}"}),
-        ("pivot", {"row_dimensions": "{unit}", "measures": "unique_users"}),
     ],
 )
 def test_a_page_has_an_answer_in_every_unit(ask, path, params, unit):
     ask(path, **{name: value.format(unit=unit) for name, value in params.items()})
+
+
+@pytest.mark.parametrize("dimension", AVAILABLE_DIMENSIONS)
+def test_a_pivot_has_an_answer_by_every_dimension(ask, dimension):
+    ask("pivot", row_dimensions=dimension, measures="unique_users")
 
 
 @pytest.mark.parametrize("path", ["thread", "story", "loyalty", "raw/events"])

@@ -167,6 +167,13 @@ def test_a_column_for_each_value(ask, column, counts):
     ]
 
 
+def test_the_events_of_each_hour(ask):
+    rows = ask("pivot", row_dimensions="hour_bucket", measures="count_events")["data"]
+    assert {
+        row["hour_bucket"].replace("T", " ")[:19]: row["count_events"] for row in rows
+    } == {"2024-01-01 00:00:00": 1, "2024-01-01 10:00:00": 13, "2024-01-01 11:00:00": 1}
+
+
 def test_the_numbers_in_columns(ask):
     """Nothing counts for zero, but nothing has no price."""
     answer = ask(

@@ -265,6 +265,8 @@ class BigQueryBackend:
         return f"{name} AS ({sql})"
 
     def date_trunc(self, unit: str, col: str) -> str:
+        if unit == "hour":
+            return f"TIMESTAMP_TRUNC({col}, HOUR)"
         part = "WEEK(MONDAY)" if unit == "week" else unit.upper()
         return f"DATE_TRUNC({col}, {part})"
 
