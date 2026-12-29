@@ -109,3 +109,14 @@ def test_the_visits_of_nobody_count_with_a_filter_too(ask, days):
     assert ask("mission-control/metric", **question)["current"] == 4
     line = ask("mission-control/trend", **question)
     assert sum(point["value"] for point in line["data"]) == 4
+
+
+def test_a_visit_with_many_events_in_a_second_keeps_its_length(connected, api):
+    """An engine that only knows whole seconds does not forget one between two events."""
+    event = EventRow(user_id="ann", timestamp="", event_name="view", properties="{}")
+    moments = [f"2024-01-01 10:00:0{tenths / 10}00000" for tenths in range(0, 60, 6)]
+    events = [{**event, "timestamp": moment} for moment in moments]
+    with connected("test_close_moments", events) as connection:
+        question = {"metric": "avg_session_duration_sec", "connection_id": connection}
+        answer = api.get("/api/mission-control/metric", params=question)
+    assert answer.json()["current"] == pytest.approx(5.4, abs=0.5)

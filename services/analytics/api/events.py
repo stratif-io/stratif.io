@@ -87,7 +87,7 @@ def _page_of_events(
             else str(row[2]),
             "properties": properties_of(row),
         }
-        for row in db.execute(query, params)
+        for row in db.execute_now(query, params)
     ]
 
 
@@ -184,7 +184,7 @@ def get_raw_events(
     direction = "ASC" if sort_order.lower() == "asc" else "DESC"
 
     count_query = f"SELECT COUNT(*) FROM events {where_clause}"
-    total = db.execute(count_query, params)[0][0]
+    total = db.execute_now(count_query, params)[0][0]
     query, events = _page_of_events(
         db, where_clause, params, limit, offset, sort_field, direction
     )

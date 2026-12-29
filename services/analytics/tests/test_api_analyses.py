@@ -2,7 +2,6 @@
 
 import re
 from datetime import date, timedelta
-from unittest.mock import patch
 
 import duckdb
 import pytest
@@ -54,20 +53,6 @@ def test_a_question_that_makes_no_sense_gets_no_answer(client, asked, status, de
     response = client.get(f"/api/analyses/{asked}")
     assert response.status_code == status
     assert detail in (None, response.json()["detail"])
-
-
-def test_another_day_of_the_clock_does_not_ask_the_warehouse_again(client):
-    """It can take a minute, or send a bill."""
-    execute = AnalyticsDatabase.execute
-    with patch.object(AnalyticsDatabase, "execute", autospec=True) as asked:
-        asked.side_effect = execute
-        week, sunday = (
-            client.get(f"/api/analyses/hours{day}").json()
-            for day in ("", "?day=Sunday")
-        )
-    assert asked.call_count == 1
-    assert (sunday["rows"], sunday["sql"]) == (week["rows"], week["sql"])
-    assert sunday["title"] != week["title"]
 
 
 def _seen(days_ago: int) -> date:

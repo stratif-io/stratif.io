@@ -284,7 +284,7 @@ class BigQueryBackend:
         return f"DATE_DIFF({_day(end)}, {_day(start)}, DAY)"
 
     def epoch_diff_seconds(self, start: str, end: str) -> str:
-        return f"TIMESTAMP_DIFF({end}, {start}, SECOND)"
+        return f"(TIMESTAMP_DIFF({end}, {start}, MICROSECOND) / 1e6)"
 
     def interval_minutes_exceeded(self, earlier: str, later: str, minutes: int) -> str:
         micros = minutes * 60 * 1_000_000

@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from services.analytics.backends.base import DatabaseBackend, TooMuchToRead
 from services.analytics.config import settings
+from services.analytics.services import query_cache
 from services.analytics.services.categories import infer_category
 from services.analytics.services.pool import _pool_evict, _pool_get
 from services.analytics.services.validators import parse_date, to_sql_datetime
@@ -110,7 +111,23 @@ class AnalyticsDatabase:
         return f"WITH {joined}", [*values, *(params or [])]
 
     def execute(self, query: str, params: list | None = None) -> list[tuple]:
+        """The rows of a query, or those that it gave a few minutes ago.
+
+        The pages of everybody ask the same things, often at the same time.
+        """
         query, params = self._on_events(query, params)
+        if not self.connection_id:
+            return self._ask(query, params)
+        rows = query_cache.once(
+            self.connection_id, lambda: self._ask(query, params), query, params
+        )
+        return [*rows]
+
+    def execute_now(self, query: str, params: list | None = None) -> list[tuple]:
+        """The rows as they are now, for who looks at the last events."""
+        return self._ask(*self._on_events(query, params))
+
+    def _ask(self, query: str, params: list | None) -> list[tuple]:
         if settings.log_sql:
             log.debug(
                 "sql_query",
