@@ -653,3 +653,53 @@ export interface ThreadLine {
   looks: ThreadLook[]
   sql: string
 }
+
+/** What the server says of a value, in the words of OpenAPI. */
+export interface Schema {
+  type?: string
+  /** What a text is the name of: an event, a property. */
+  format?: string
+  description?: string
+  enum?: string[]
+  minimum?: number
+  maximum?: number
+  default?: unknown
+  examples?: unknown[]
+  $ref?: string
+  anyOf?: Schema[]
+  items?: Schema
+  properties?: Record<string, Schema>
+  additionalProperties?: boolean | Schema
+}
+
+export interface ApiParameter {
+  name: string
+  in: 'query' | 'path'
+  required?: boolean
+  description?: string
+  schema: Schema
+}
+
+interface ApiContent {
+  content?: { 'application/json': { schema: Schema } }
+}
+
+/** One address of the server. */
+export interface ApiRoute {
+  tags: string[]
+  summary: string
+  description: string
+  parameters?: ApiParameter[]
+  requestBody?: ApiContent
+  responses: Record<string, ApiContent>
+  /** It wants a key. */
+  security?: object[]
+}
+
+/** What the server says of itself, at /openapi.json. */
+export interface Reference {
+  info: { description: string }
+  tags: { name: string; description: string }[]
+  paths: Record<string, Record<string, ApiRoute>>
+  components: { schemas: Record<string, Schema> }
+}

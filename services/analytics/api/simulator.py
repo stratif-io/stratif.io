@@ -16,7 +16,8 @@ from services.event_simulator.simulator.preset import (
 
 log: BoundLogger = structlog.get_logger(__name__)
 
-router = APIRouter(prefix="/api/simulator", tags=["simulator"])
+# For the editor of presets, not for the programs of the others.
+router = APIRouter(prefix="/api/simulator", include_in_schema=False)
 
 
 @router.get("/presets")

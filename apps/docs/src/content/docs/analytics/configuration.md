@@ -42,4 +42,4 @@ If you change the encryption key, stratif.io cannot read the credentials it has 
 
 The API key is for programs that call the API. It is not a login: the interface does not send it, so it stops showing data, and some routes do not ask for it. To protect stratif.io, put it [behind a proxy that authenticates](/analytics/installation/#open-it-to-others).
 
-The reference of the API is at `/api/reference` on your own server.
+[API](/analytics/api/) says how a program asks a question.

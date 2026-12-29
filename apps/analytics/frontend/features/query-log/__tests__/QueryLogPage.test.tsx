@@ -104,6 +104,27 @@ describe('one query', () => {
     ])
   })
 
+  it('goes to its own question from a program, not to another one with the same SQL', async () => {
+    const [visits, length] = ['total_sessions', 'avg_session_duration_sec'].map((metric) =>
+      query(metric, { sql: 'SELECT 1', address: `/api/mission-control/metric?metric=${metric}` })
+    )
+    const { user, path, words } = open([visits, length])
+    await user.click(screen.getByRole('button', { name: /about avg_session/ }))
+    await user.click(screen.getByRole('button', { name: 'From a program' }))
+    expect(path()).toBe('/reference/api/mission-control/metric')
+    expect(words().metric).toBe('avg_session_duration_sec')
+  })
+
+  it('says when some people were picked: its SQL does not', async () => {
+    const people = JSON.stringify([[{ did: 'Signed up' }]])
+    const address = `/api/pivot?${new URLSearchParams({ people })}`
+    const { user } = open([query('a', { address }), query('b', { address: '/api/pivot' })])
+    await user.click(screen.getByRole('button', { name: /about b/ }))
+    expect(screen.queryByText(/people that you picked/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /about a/ }))
+    expect(screen.getByText(/people that you picked/)).toBeVisible()
+  })
+
   it('has nothing to show when its SQL is not known', () => {
     open([query('a', { sql: undefined })])
     expect(within(screen.getByRole('listitem')).queryByRole('button')).not.toBeInTheDocument()

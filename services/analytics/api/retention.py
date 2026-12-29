@@ -2,10 +2,12 @@
 
 import json
 from datetime import date, timedelta
+from typing import TypedDict
 
 from fastapi import APIRouter, Depends, Query
 
-from services.analytics.api.events_db import EventsDb
+from services.analytics.api.described import Sql, described
+from services.analytics.api.events_db import EndDate, EventsDb, Filters, StartDate
 from services.analytics.core.auth import get_current_user
 from services.analytics.services.sql_builder import (
     date_diff_days,
@@ -15,7 +17,7 @@ from services.analytics.services.sql_builder import (
 from services.analytics.services.validators import interpolate_sql, parse_date
 
 router = APIRouter(
-    prefix="/api", tags=["retention"], dependencies=[Depends(get_current_user)]
+    prefix="/api", tags=["Retention"], dependencies=[Depends(get_current_user)]
 )
 
 # How many units a cohort is followed, after the one it arrived in.
@@ -38,27 +40,46 @@ def _start_of_unit(cohort: date, unit: int, granularity: str) -> date:
     return date(cohort.year + months // 12, months % 12 + 1, 1)
 
 
-@router.get("/retention")
+@described
+class Cohort(TypedDict):
+    cohort_date: str
+    """The first day of the unit when these people arrived."""
+    cohort_size: int
+    """How many they are."""
+    people_series: list[int | None]
+    """How many of them came in each unit. The first one is the unit of their arrival."""
+    retention_series: list[float | None]
+    """The same, as a share of the cohort, from 0 to 100."""
+
+
+@described
+class Cohorts(TypedDict):
+    sql: Sql
+    granularity: str
+    """The unit."""
+    total_available_cohorts: int
+    """How many cohorts there are."""
+    data: list[Cohort]
+    """The newest cohort first."""
+
+
+@router.get("/retention", summary="Cohorts")
 def get_retention(
     db: EventsDb,
-    start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
+    start_date: StartDate = None,
+    end_date: EndDate = None,
     granularity: str | None = Query(
-        "day", description="Cohort granularity: day | week | month | quarter | year"
+        "day",
+        description="The unit. A cohort is the people who arrived in the same one",
+        json_schema_extra={"enum": [*MAX_UNITS]},
     ),
-    filters: str | None = Query(
-        None, description="JSON dict of active dimension filters"
-    ),
-) -> dict:
+    filters: Filters = None,
+) -> Cohorts:
     """How many people come back in each unit after the one they arrived in.
 
     A cohort is the people whose first event is in the same day, week… The period
     keeps the cohorts that start in it. A time also cuts them by the moment people
-    arrived.
-
-    ``people_series`` and ``retention_series`` have one number and one percentage per
-    unit, 0 being the unit of arrival, and ``null`` for a unit that is not over: today,
-    or where the data stops.
+    arrived. A unit that is not over has `null`: today, or where the data stops.
     """
     start_date = parse_date(start_date)
     end_date = parse_date(end_date)
@@ -161,7 +182,7 @@ def get_retention(
         _, came_back = cohorts.setdefault(_as_date(first_day), (int(size), {}))
         came_back[int(unit)] = int(people)
 
-    data = []
+    data: list[Cohort] = []
     for cohort, (size, came_back) in cohorts.items():
         series = [
             came_back.get(unit, 0)

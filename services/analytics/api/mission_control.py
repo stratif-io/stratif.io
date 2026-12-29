@@ -6,12 +6,13 @@ from collections.abc import Callable, Iterator
 from datetime import date, datetime, time, timedelta
 from inspect import cleandoc
 from statistics import mean
-from typing import NamedTuple
+from typing import Annotated, NamedTuple, NotRequired, TypedDict
 
 from fastapi import APIRouter, HTTPException, Query
 
 from services.analytics.analyses.units import LATEST
-from services.analytics.api.events_db import EventsDb
+from services.analytics.api.described import Sql, described
+from services.analytics.api.events_db import EndDate, EventsDb, Filters, StartDate
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import date_diff_days, date_trunc
 from services.analytics.services.validators import (
@@ -22,7 +23,7 @@ from services.analytics.services.validators import (
 from services.analytics.services.views import session_ctes
 from services.analytics.services.visits import Visits, count_visits
 
-router = APIRouter(prefix="/api", tags=["mission-control"])
+router = APIRouter(prefix="/api", tags=["Overview"])
 
 # The same query answers the three of them.
 ABOUT_VISITS: dict[str, Callable[[Visits], float]] = {
@@ -411,16 +412,81 @@ BY_HOUR = {
 # From the first day of a unit, this many days later is always in the next one.
 A_UNIT_LATER = {"day": 1, "week": 7, "month": 31, "quarter": 92, "year": 366}
 
+Metric = Annotated[
+    str,
+    Query(
+        description="Which number",
+        examples=["unique_users"],
+        json_schema_extra={"enum": sorted(SUPPORTED_METRICS)},
+    ),
+]
 
-@router.get("/mission-control/metric")
+
+@described
+class Retained(TypedDict):
+    retained_count: int
+    """How many of the people of the period before came again."""
+    prev_unique_users: int
+    """How many people came in the period before."""
+
+
+@described
+class Number(TypedDict):
+    metric: str
+    """Which number it is."""
+    current: float
+    """The number, in this period."""
+    previous: float | None
+    """The same, in the period before, as long. `null` without a period."""
+    sql: str | list[str]
+    """The queries behind it, with their values."""
+    breakdown: NotRequired[Retained]
+    """With `retention_rate`: the two numbers of this share."""
+
+
+@described
+class Point(TypedDict):
+    date: str
+    """The first day of the unit, or its hour."""
+    value: float
+    """The number, in this unit alone."""
+
+
+@described
+class Curve(TypedDict):
+    sql: Sql
+    metric: str
+    """Which number it is."""
+    data: list[Point]
+    """The number of each unit, the oldest first."""
+
+
+@router.get("/mission-control/metric", summary="A number")
 def get_mission_control_metric(
     db: EventsDb,
-    metric: str = Query(..., description="Metric name"),
-    start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
-    filters: str | None = Query(None, description="JSON dict of dimension filters"),
-) -> dict:
-    """Return current and previous period scalar for a single metric."""
+    metric: Metric,
+    start_date: StartDate = None,
+    end_date: EndDate = None,
+    filters: Filters = None,
+) -> Number:
+    """One of the numbers of the Overview, and the same in the period before.
+
+    - `unique_users`: people. `total_events`: what they did.
+    - `new_users`: those who came for the first time. `returning_users`: those who had
+      come in the 30 days before. `resurrected_users`: those who come back after a longer
+      break.
+    - `churned_users`: those who came in the period before, and not in this one.
+      `retention_rate`: the share of the people of the period before who came again, from 0
+      to 1.
+    - `power_users`: those who came on 4 days or more. `avg_active_days`: on how many days
+      somebody came.
+    - `wau`: the people of its last 7 days. `dau_mau_ratio`: of the people of 30 days, the
+      share who came on a day, from 0 to 1.
+    - `total_sessions`: visits. `avg_session_duration_sec`: the seconds of a visit.
+      `avg_events_per_session`: what is done in a visit.
+
+    The setup of the connection can change the 30 days of a break, and the 4 days.
+    """
     if metric not in SUPPORTED_METRICS:
         raise HTTPException(
             status_code=400,
@@ -788,18 +854,23 @@ def _trend_query(
     return query, [since, end, *filter_params, str(first_day)]
 
 
-@router.get("/mission-control/trend")
+@router.get("/mission-control/trend", summary="A number over time")
 def get_mission_control_trend(
     db: EventsDb,
-    metric: str = Query(..., description="Metric name"),
-    granularity: str = Query("day", description="Aggregation granularity"),
-    start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
-    filters: str | None = Query(None, description="JSON dict of dimension filters"),
-) -> dict:
-    """Return one figure per unit of time: the ``/metric`` of this unit alone.
+    metric: Metric,
+    granularity: str = Query(
+        "day",
+        description="The unit",
+        json_schema_extra={"enum": [*SUPPORTED_GRANULARITIES]},
+    ),
+    start_date: StartDate = None,
+    end_date: EndDate = None,
+    filters: Filters = None,
+) -> Curve:
+    """One of the numbers of the Overview, for each day, week or month alone.
 
-    ``dau_mau_ratio`` is the average of its days.
+    `/api/mission-control/metric` says what each number is. `dau_mau_ratio` is the average
+    of its days.
     """
     if metric not in SUPPORTED_METRICS:
         raise HTTPException(

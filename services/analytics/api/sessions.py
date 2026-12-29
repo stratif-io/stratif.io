@@ -1,28 +1,74 @@
 """Sessions API endpoints."""
 
 import json
+from typing import TypedDict
 
 from fastapi import APIRouter, Depends, Query
 
-from services.analytics.api.events_db import EventsDb
+from services.analytics.api.described import Queries, Sql, described
+from services.analytics.api.events_db import EndDate, EventsDb, Filters, StartDate
 from services.analytics.core.auth import get_current_user
 from services.analytics.services.validators import interpolate_sql
 from services.analytics.services.views import session_ctes
 
-router = APIRouter(
-    prefix="/api", tags=["sessions"], dependencies=[Depends(get_current_user)]
-)
+router = APIRouter(prefix="/api", dependencies=[Depends(get_current_user)])
 
 
-@router.get("/raw/sessions")
+@described
+class Visit(TypedDict):
+    session_id: str
+    """The id of the visit."""
+    user_id: str | None
+    """Who came."""
+    start_time: str
+    """When it started."""
+    duration_sec: float
+    """The seconds between its first event and its last one."""
+    event_count: int
+    """How many things were done."""
+
+
+@described
+class PageOfVisits(TypedDict):
+    sql: Queries
+    total: int
+    """How many visits there are in all, on every page."""
+    limit: int
+    """How many this page can have."""
+    offset: int
+    """How many come before this page."""
+    data: list[Visit]
+    """The visits of this page, the newest first."""
+
+
+@described
+class VisitsInShort(TypedDict):
+    total_sessions: int
+    """How many visits."""
+    avg_duration_sec: float
+    """The seconds of a visit, on average."""
+    avg_events_per_session: float
+    """What is done in a visit, on average."""
+
+
+@described
+class Visits(TypedDict):
+    sql: Sql
+    data: list[VisitsInShort]
+    """A single row, with the numbers."""
+
+
+@router.get("/raw/sessions", tags=["Data"], summary="The visits, one by one")
 def get_raw_sessions(
     db: EventsDb,
-    limit: int = Query(20, description="Number of rows to return", ge=1, le=200),
-    offset: int = Query(0, description="Offset for pagination", ge=0),
-    start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
-) -> dict:
-    """Return paginated list of sessions with basic stats."""
+    limit: int = Query(20, description="How many visits in a page", ge=1, le=200),
+    offset: int = Query(0, description="How many visits to skip", ge=0),
+    start_date: StartDate = None,
+    end_date: EndDate = None,
+) -> PageOfVisits:
+    """A visit ends when nothing is done for some time: 30 minutes, unless the setup of the
+    connection says something else.
+    """
     timeout = db.get_session_timeout_minutes()
     where, params = db.between(start_date, end_date, "ds.start_time")
     where_sql = ("WHERE " + " AND ".join(where)) if where else ""
@@ -64,23 +110,20 @@ def get_raw_sessions(
                 else str(row[2]),
                 "duration_sec": round(row[3] or 0, 2),
                 "event_count": row[4] or 0,
-                "device_type": None,
             }
             for row in rows
         ],
     }
 
 
-@router.get("/sessions/summary")
+@router.get("/sessions/summary", tags=["Overview"], summary="The visits")
 def get_sessions_summary(
     db: EventsDb,
-    start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
-    filters: str | None = Query(
-        None, description="JSON dict of active dimension filters"
-    ),
-) -> dict:
-    """Return session summary stats for the given date range, respecting dimension filters."""
+    start_date: StartDate = None,
+    end_date: EndDate = None,
+    filters: Filters = None,
+) -> Visits:
+    """How many visits, how long they last, and what is done in one."""
     event_where, params = db.between(start_date, end_date)
     filter_clauses: list[str] = []
     if filters:

@@ -18,7 +18,11 @@ function Counter({ views = ['chart', 'sql'] }: { views?: View[] }) {
   const ask = useAsk()
   const query = useQuery({
     queryKey: ['counter', asked],
-    queryFn: () => fetchPivot({ row_dimensions: [], measures: ['count_events'], ...asked }),
+    queryFn: () =>
+      fetchPivot(
+        { row_dimensions: [], measures: ['count_events'], ...asked },
+        { meta: { cardName: 'Counter', querySnippet: 'events' } }
+      ),
     placeholderData: keepPreviousData,
   })
   const events = query.data?.data[0]?.count_events
@@ -142,6 +146,13 @@ describe('QuestionPage', () => {
     const { user, path } = page(total(12), `${ADDRESS}&view=sql`)
     await user.click(await screen.findByRole('button', { name: 'Open in SQL' }))
     expect([path(), useAppStore.getState().pendingQueryStudioSql]).toEqual(['/query-studio', SQL])
+  })
+
+  it('goes to the same question from a program', async () => {
+    const { user, path, words } = page(total(12), `${ADDRESS}&view=sql`)
+    await user.click(await screen.findByRole('button', { name: 'From a program' }))
+    expect(path()).toBe('/reference/api/pivot')
+    expect(words()).toMatchObject({ measures: 'count_events', f_country: 'France' })
   })
 
   describe('when nothing matches', () => {

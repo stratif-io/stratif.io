@@ -1,12 +1,12 @@
 import traceback
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal, TypedDict
 
 import structlog
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from scalar_fastapi import get_scalar_api_reference
+from fastapi.responses import JSONResponse, RedirectResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -14,10 +14,12 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from services.analytics.backends.base import TooMuchToRead
 from services.analytics.config import settings
+from services.analytics.core.auth import KEY_WHEN_ASKED
 from services.analytics.core.frontend import serve_frontend
 from services.analytics.core.logging import setup_logging
 from services.analytics.core.middleware import AccessLogMiddleware, RequestIdMiddleware
 from services.analytics.core.rate_limit import limiter
+from services.analytics.core.reference import ABOUT, SECTIONS
 
 # Configure logging immediately so every logger created during import respects the level.
 setup_logging(settings.log_level, settings.log_format)
@@ -54,6 +56,7 @@ from services.analytics.api import (  # noqa: E402
     story_router,
     thread_router,
 )
+from services.analytics.api.described import described  # noqa: E402
 from services.analytics.product_db import (  # noqa: E402
     close_product_db,
     init_product_db,
@@ -70,10 +73,14 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="stratif.io Analytics",
+    title="stratif.io",
+    version=settings.version,
+    description=ABOUT,
+    openapi_tags=SECTIONS,
     docs_url="/docs" if settings.debug else None,
     redoc_url="/redoc" if settings.debug else None,
-    openapi_url="/openapi.json",  # always available — OSS product, spec is public
+    openapi_url="/openapi.json",  # the page /reference is made from it
+    dependencies=KEY_WHEN_ASKED,
     lifespan=lifespan,
 )
 
@@ -116,34 +123,41 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(analyses_router)
+# The reference lists them in this order.
+app.include_router(mission_control_router)
+app.include_router(story_router)
 app.include_router(breaks_router)
-app.include_router(retention_router)
+app.include_router(people_router)
+app.include_router(thread_router)
 app.include_router(events_router)
-app.include_router(paths_router)
+app.include_router(analyses_router)
+app.include_router(retention_router)
+app.include_router(loyalty_router)
 app.include_router(conversion_router)
+app.include_router(paths_router)
 app.include_router(pivot_router)
 app.include_router(sessions_router)
-app.include_router(connections_router)
-app.include_router(mission_control_router)
 app.include_router(query_studio_router)
-app.include_router(people_router)
+app.include_router(connections_router)
 app.include_router(simulator_router)
-app.include_router(thread_router)
-app.include_router(story_router)
-app.include_router(loyalty_router)
 
 
 @app.get("/api/reference", include_in_schema=False)
-async def scalar_html():
-    return get_scalar_api_reference(
-        openapi_url="/openapi.json",
-        title="stratif.io API Reference",
-    )
+async def former_reference() -> RedirectResponse:
+    return RedirectResponse("/reference")
 
 
-@app.get("/api/health")
-async def health():
+@described
+class Health(TypedDict):
+    status: Literal["ok"]
+    """The server is there. It says nothing of the databases."""
+    version: str
+    """The version of stratif.io."""
+
+
+@app.get("/api/health", tags=["Setup"], summary="The version of the server")
+async def health() -> Health:
+    """Whether the server answers, and which version it is."""
     return {"status": "ok", "version": settings.version}
 
 

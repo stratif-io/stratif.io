@@ -3,14 +3,16 @@
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any, Literal, TypedDict
 
 import anyio.to_thread
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
+from services.analytics.api.described import described
+from services.analytics.api.events_db import PROPERTY
 from services.analytics.backends import get_backend
 from services.analytics.backends.deps import BackendRegistryDep
 from services.analytics.core.rate_limit import limiter
@@ -40,7 +42,7 @@ from .models import (
     SchemaConfigBody,
     SchemaConfigResponse,
 )
-from .warehouse import WarehouseDep
+from .warehouse import ConnectionId, WarehouseDep
 
 router = APIRouter()
 
@@ -64,7 +66,7 @@ def _fmt(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-async def _get_connection_or_404(conn_id: str, session) -> Connection:
+async def _get_connection_or_404(conn_id: ConnectionId, session) -> Connection:
     conn = await session.get(Connection, conn_id)
     if not conn:
         raise HTTPException(status_code=404, detail="Connection not found")
@@ -76,8 +78,9 @@ async def _get_connection_or_404(conn_id: str, session) -> Connection:
 # ---------------------------------------------------------------------------
 
 
-@router.get("/", response_model=list[ConnectionResponse])
+@router.get("/", response_model=list[ConnectionResponse], summary="The connections")
 async def list_connections(session: DBSession):
+    """The databases that it can ask, the newest first. Their `id` is in every question."""
     result = await session.execute(
         select(Connection).order_by(Connection.created_at.desc())
     )
@@ -94,9 +97,28 @@ async def list_connections(session: DBSession):
 
 
 @router.post(
-    "/", response_model=ConnectionResponse, status_code=status.HTTP_201_CREATED
+    "/",
+    response_model=ConnectionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a connection",
 )
 async def create_connection(body: ConnectionCreate, session: DBSession):
+    """A database to ask. Its credentials are encrypted, and no answer has its password.
+
+    Then `/discover` finds its events, and `/schema` saves where they are. In
+    `credentials`, each `db_type` needs:
+
+    - `duckdb`: a `file_path`, or an `s3_path`.
+    - `sqlite`: a `file_path`.
+    - `postgresql`, `mysql` or `clickhouse`: a `host`, a `database`, a `user` and a
+      `password`, with a `port` when it is not the usual one.
+    - `snowflake`: an `account`, a `warehouse`, a `database`, a `schema`, a `user`, and a
+      `password` or a `private_key`.
+    - `databricks`: a `host`, an `http_path`, and a `token`, or a `client_id` with its
+      `client_secret`.
+    - `bigquery`: a `project`, a `dataset`, and the `service_account_key`, which is a JSON
+      in a text.
+    """
     read_credentials(get_backend(body.db_type), body.credentials)
     now = _now()
     encrypted = encrypt_credentials(body.credentials)
@@ -119,8 +141,9 @@ async def create_connection(body: ConnectionCreate, session: DBSession):
     }
 
 
-@router.get("/{conn_id}", response_model=ConnectionResponse)
-async def get_connection(conn_id: str, session: DBSession):
+@router.get("/{conn_id}", response_model=ConnectionResponse, summary="A connection")
+async def get_connection(conn_id: ConnectionId, session: DBSession):
+    """Its name and its database."""
     conn = await _get_connection_or_404(conn_id, session)
     return {
         "id": conn.id,
@@ -131,8 +154,13 @@ async def get_connection(conn_id: str, session: DBSession):
     }
 
 
-@router.patch("/{conn_id}", response_model=ConnectionResponse)
-async def update_connection(conn_id: str, body: ConnectionUpdate, session: DBSession):
+@router.patch(
+    "/{conn_id}", response_model=ConnectionResponse, summary="Change a connection"
+)
+async def update_connection(
+    conn_id: ConnectionId, body: ConnectionUpdate, session: DBSession
+):
+    """Its name, or what opens it."""
     conn = await _get_connection_or_404(conn_id, session)
     if body.name is not None:
         conn.name = body.name
@@ -160,19 +188,33 @@ def _forget(conn_id: str) -> None:
     query_cache.invalidate(conn_id)
 
 
-@router.delete("/{conn_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_connection(conn_id: str, session: DBSession):
+@router.delete(
+    "/{conn_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Remove a connection",
+)
+async def delete_connection(conn_id: ConnectionId, session: DBSession):
+    """With its setup. Nothing changes in its database."""
     conn = await _get_connection_or_404(conn_id, session)
     await session.delete(conn)
     await session.commit()
     await run_in_threadpool(_forget, conn_id)
 
 
-@router.post("/{conn_id}/test")
+@described
+class Tested(TypedDict):
+    ok: Literal[True]
+    """The database answers. When it does not, the answer is an error that says why."""
+    db_type: str
+    """The database."""
+
+
+@router.post("/{conn_id}/test", summary="Test a connection")
 @limiter.limit("10/minute")
 async def test_connection(
     request: Request, response: Response, warehouse: WarehouseDep
-):
+) -> Tested:
+    """Whether its database answers. Ten times a minute at most."""
     seconds = TEST_SECONDS.get(warehouse.db_type, 10)
     # Where every query is paid for, an engine has another way to know.
     hello = getattr(warehouse.backend, "say_hello", None)
@@ -205,8 +247,13 @@ async def test_connection(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{conn_id}/schema", response_model=SchemaConfigResponse | None)
-async def get_schema_config(conn_id: str, session: DBSession):
+@router.get(
+    "/{conn_id}/schema",
+    response_model=SchemaConfigResponse | None,
+    summary="The setup of a connection",
+)
+async def get_schema_config(conn_id: ConnectionId, session: DBSession):
+    """Where its events are, and what is known of them. `null` when nobody said it yet."""
     await _get_connection_or_404(conn_id, session)
     result = await session.execute(
         select(ConnectionSchemaConfig)
@@ -219,10 +266,13 @@ async def get_schema_config(conn_id: str, session: DBSession):
     return _schema_config_response(config)
 
 
-@router.put("/{conn_id}/schema", response_model=SchemaConfigResponse)
+@router.put(
+    "/{conn_id}/schema", response_model=SchemaConfigResponse, summary="Save the setup"
+)
 async def upsert_schema_config(
-    conn_id: str, body: SchemaConfigBody, session: DBSession
+    conn_id: ConnectionId, body: SchemaConfigBody, session: DBSession
 ):
+    """The `settings` that `/discover` gives, as they are or changed."""
     await _get_connection_or_404(conn_id, session)
 
     result = await session.execute(
@@ -304,8 +354,13 @@ async def upsert_schema_config(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{conn_id}/filters", response_model=FilterConfigResponse | None)
-async def get_filter_config(conn_id: str, session: DBSession):
+@router.get(
+    "/{conn_id}/filters",
+    response_model=FilterConfigResponse | None,
+    summary="The filters",
+)
+async def get_filter_config(conn_id: ConnectionId, session: DBSession):
+    """The properties that every question of the interface offers."""
     await _get_connection_or_404(conn_id, session)
     result = await session.execute(
         select(ConnectionFilterConfig)
@@ -326,10 +381,15 @@ async def get_filter_config(conn_id: str, session: DBSession):
     }
 
 
-@router.put("/{conn_id}/filters", response_model=FilterConfigResponse)
+@router.put(
+    "/{conn_id}/filters",
+    response_model=FilterConfigResponse,
+    summary="Save the filters",
+)
 async def upsert_filter_config(
-    conn_id: str, body: FilterConfigBody, session: DBSession
+    conn_id: ConnectionId, body: FilterConfigBody, session: DBSession
 ):
+    """The `filters` that `/discover` gives, as they are or changed."""
     await _get_connection_or_404(conn_id, session)
 
     result = await session.execute(
@@ -382,7 +442,7 @@ async def upsert_filter_config(
 
 
 async def _analytics_db(
-    conn_id: str, session: DBSession, registry: BackendRegistryDep
+    conn_id: ConnectionId, session: DBSession, registry: BackendRegistryDep
 ) -> AsyncIterator[AnalyticsDatabase]:
     db = await open_analytics_db(conn_id, session, registry)
     try:
@@ -394,13 +454,32 @@ async def _analytics_db(
 _AnalyticsDB = Annotated[AnalyticsDatabase, Depends(_analytics_db)]
 
 
-@router.get("/{conn_id}/filter-options")
-def get_filter_options(db: _AnalyticsDB):
+@router.get("/{conn_id}/filter-options", summary="The values of the filters")
+def get_filter_options(db: _AnalyticsDB) -> dict[str, list[str]]:
+    """The values of each filter, by its `ref`. The most common first."""
     return db.get_filter_options()
 
 
-@router.get("/{conn_id}/field-options")
-def get_field_options(db: _AnalyticsDB, field: str):
+@described
+class FieldOptions(TypedDict):
+    field: str
+    """The property."""
+    values: list[str]
+    """Its values."""
+
+
+@router.get("/{conn_id}/field-options", summary="The values of a property")
+def get_field_options(
+    db: _AnalyticsDB,
+    field: Annotated[
+        str,
+        Query(
+            description="A property, by its name in `/api/pivot/options`",
+            json_schema_extra=PROPERTY,
+        ),
+    ],
+) -> FieldOptions:
+    """What `filters` can keep of a property."""
     return {"field": field, "values": db.get_field_options(field)}
 
 
@@ -409,8 +488,17 @@ def get_field_options(db: _AnalyticsDB, field: str):
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{conn_id}/string")
-async def get_connection_string(conn_id: str, session: DBSession):
+@described
+class ConnectionString(TypedDict):
+    connection_string: str | None
+    """The address of the database, without the password."""
+
+
+@router.get("/{conn_id}/string", summary="The address of the database")
+async def get_connection_string(
+    conn_id: ConnectionId, session: DBSession
+) -> ConnectionString:
+    """Where the database is, in one line."""
     conn = await _get_connection_or_404(conn_id, session)
     try:
         creds = decrypt_credentials(conn.credentials_encrypted)
@@ -426,8 +514,17 @@ async def get_connection_string(conn_id: str, session: DBSession):
 # ---------------------------------------------------------------------------
 
 
-@router.get("/{conn_id}/credentials")
-async def get_connection_credentials(conn_id: str, session: DBSession):
+@described
+class SavedCredentials(TypedDict):
+    fields: dict[str, Any]
+    """What opens the database. A password, a token or a key is `null`."""
+
+
+@router.get("/{conn_id}/credentials", summary="The credentials")
+async def get_connection_credentials(
+    conn_id: ConnectionId, session: DBSession
+) -> SavedCredentials:
+    """What was saved, without the secrets."""
     conn = await _get_connection_or_404(conn_id, session)
     try:
         creds = decrypt_credentials(conn.credentials_encrypted)

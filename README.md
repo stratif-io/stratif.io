@@ -61,6 +61,8 @@ Each page is [a question in plain words](https://docs.stratif.io/analytics/askin
 
 The guide has a page for each: [trends](https://docs.stratif.io/analytics/trends/), [funnels](https://docs.stratif.io/analytics/funnel/), [retention](https://docs.stratif.io/analytics/retention/), [paths](https://docs.stratif.io/analytics/paths/), [people](https://docs.stratif.io/analytics/people/) and [SQL](https://docs.stratif.io/analytics/sql/). [Seven more](https://docs.stratif.io/analytics/more-questions/) say where people come from, how much they do, at what time, how long they take, how often they come, who leaves, and what goes with a purchase. There is also an [overview](https://docs.stratif.io/analytics/overview/) of your main numbers, your [raw events](https://docs.stratif.io/analytics/events/), and [pivot tables](https://docs.stratif.io/analytics/pivot/).
 
+A program can ask too. [The API](https://docs.stratif.io/analytics/api/) gives the same numbers in JSON, and any chart can write its own question in curl, Python or JavaScript.
+
 ## Connect your database
 
 **DuckDB, SQLite, PostgreSQL, MySQL, MariaDB, ClickHouse, Snowflake, BigQuery or Databricks.** stratif.io looks for your events by itself, and shows what it found before it uses it.

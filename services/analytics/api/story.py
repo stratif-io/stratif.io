@@ -1,30 +1,111 @@
 """The story of a period: what happened, and when."""
 
 import json
+from typing import Literal, NotRequired, TypedDict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 
-from services.analytics.api.events_db import EventsDb
+from services.analytics.api.described import Days, Queries, described
+from services.analytics.api.events_db import EndDate, EventsDb, Filters, StartDate
 from services.analytics.core.auth import get_current_user
 from services.analytics.threads import tell
 
 router = APIRouter(
-    prefix="/api", tags=["story"], dependencies=[Depends(get_current_user)]
+    prefix="/api", tags=["Overview"], dependencies=[Depends(get_current_user)]
 )
 
 
-@router.get("/story")
+@described
+class CountedDays(Days):
+    people: int
+    """How many came in these days."""
+
+
+@described
+class ToldDay(CountedDays):
+    is_record: NotRequired[bool]
+    """No other day had as many people."""
+    usual: NotRequired[int]
+    """How many come on the same day of the other weeks."""
+
+
+@described
+class Moment(Days):
+    kind: Literal[
+        "start", "rise", "fall", "record", "now", "quiet", "steady", "climb", "slide"
+    ]
+    """`start`, `rise`, `fall`, `record` and `now` are one unit. The others last."""
+    people: NotRequired[int]
+    """How many came, each of them once."""
+    each: NotRequired[int]
+    """How many came in each unit of a `quiet` or `steady` time, on average."""
+    first: NotRequired[CountedDays]
+    """The first unit of a `climb` or a `slide`."""
+    last: NotRequired[CountedDays]
+    """Its last unit."""
+    before: NotRequired[CountedDays]
+    """The unit to compare it with."""
+    until: NotRequired[Days | None]
+    """The last unit before it goes back. `null` when it never did."""
+    first_day: NotRequired[str]
+    """The day of the first event."""
+    is_record: NotRequired[bool]
+    """No other unit had as many people."""
+    day: NotRequired[ToldDay]
+    """The day that made most of it, or that is far above the others."""
+    empty_day: NotRequired[ToldDay]
+    """A day that is far below the others."""
+
+
+@described
+class Done(TypedDict):
+    people: int
+    """How many did it."""
+    of: int
+    """How many came."""
+
+
+@described
+class Habit(Days):
+    event: str
+    """What people do more, or less."""
+    is_new: bool
+    """Nobody did it before."""
+    by_others: bool
+    """More people came, or fewer, and about as many did it."""
+    people: int
+    """How many did it in these days."""
+    of: int
+    """How many came in these days."""
+    before: Done
+    """The same numbers, before these days."""
+
+
+@described
+class Story(TypedDict):
+    unit: Literal["day", "week", "month"]
+    """The parts that the period is cut in."""
+    days: Days | None
+    """From the first event of the period to its last one."""
+    people: int
+    """How many came, each of them once."""
+    moments: list[Moment]
+    """What happened, the oldest first."""
+    change: Habit | None
+    """What people do more, or less, since some days."""
+    sql: NotRequired[Queries]
+
+
+@router.get("/story", summary="The story of a period", response_model=Story)
 def get_story(
     db: EventsDb,
-    start_date: str | None = Query(None, description="First day (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="Last day (YYYY-MM-DD)"),
-    filters: str | None = Query(None, description="JSON dict of conditions"),
+    start_date: StartDate = None,
+    end_date: EndDate = None,
+    filters: Filters = None,
 ) -> dict:
-    """The start, a rise that lasts, the record…, and what people do more or less.
+    """The start, a rise that lasts, the record, and what people do more or less.
 
-    Each moment has the days of its people: give them to `/api/thread`, as
-    `[{"from": …, "to": …}]`, to know what sets these people apart. `until` is the last
-    week or month before a rise, or a fall, goes back; `null` when it never did. `change`
-    is what more people do since these days, or fewer: `people` of the `of` who came.
+    Give the days of a moment to `/api/thread`, as `[{"from": …, "to": …}]`, to know what
+    sets its people apart.
     """
     return tell(db, start_date, end_date, json.loads(filters or "{}"))

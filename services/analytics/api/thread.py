@@ -1,40 +1,101 @@
 """Threads: from some people to a part of them, one click after the other."""
 
 import json
+from typing import Any, Literal, NotRequired, TypedDict
 
 from fastapi import APIRouter, Depends, Query
 
-from services.analytics.api.events_db import EventsDb
+from services.analytics.api.described import Sql, described
+from services.analytics.api.events_db import (
+    PROPERTY,
+    EndDate,
+    EventsDb,
+    Filters,
+    StartDate,
+)
 from services.analytics.core.auth import get_current_user
 from services.analytics.threads import follow, read_stitches
 
 router = APIRouter(
-    prefix="/api", tags=["thread"], dependencies=[Depends(get_current_user)]
+    prefix="/api", tags=["People"], dependencies=[Depends(get_current_user)]
 )
 
 
-@router.get("/thread")
+@described
+class Row(TypedDict):
+    stitch: dict[str, Any]
+    """Add it to the thread to go on with the people of this row."""
+    people: int
+    """How many they are."""
+    others: int | None
+    """How many of the people to compare with. `null` when they cannot be compared."""
+    stands_out: bool
+    """It is much more often true of these people than of the others."""
+
+
+@described
+class Look(TypedDict):
+    kind: Literal["events", "next", "property", "time", "returned"]
+    """What it looks at: what people did, or did next, a property, when they came."""
+    property: NotRequired[str]
+    """The name of the property."""
+    values: int
+    """How many rows there are. The most common ones are here."""
+    rows: list[Row]
+    """The parts of these people."""
+    first: bool
+    """It answers the question that the last stitch asks."""
+    lead: float
+    """How far apart the row that stands out sets these people. 0 without one."""
+
+
+@described
+class Line(TypedDict):
+    people: int
+    """How many are at the end of the thread."""
+    others: int
+    """How many they are compared with."""
+    split: dict[str, Any] | None
+    """The stitch that separates them from the others."""
+    looks: list[Look]
+    """What can be said of them, one way after the other."""
+    sql: Sql
+
+
+@router.get(
+    "/thread", summary="Some people, and what sets them apart", response_model=Line
+)
 def get_thread(
     db: EventsDb,
     thread: str | None = Query(
         None,
-        description="JSON list of stitches, each one keeps a part of the people: "
-        '{"did": "signup"}, {"is": "country", "value": "FR"}, '
-        '{"from": "2026-11-01", "to": "2026-11-30"}, {"stopped": true}, '
-        '{"returned": true}, {"days": 7}, {"once": true}, or the people behind a '
-        'number of an analysis: {"analysis": "lifecycle", "count": "New", '
-        '"row": "2026-11-02", "unit": "week"}. With "not": true, it keeps the others',
+        description="A JSON list of stitches. Each one keeps a part of the people",
+        examples=['[{"did": "signup"}]'],
     ),
-    start_date: str | None = Query(None, description="First day (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="Last day (YYYY-MM-DD)"),
-    filters: str | None = Query(None, description="JSON dict of conditions"),
+    start_date: StartDate = None,
+    end_date: EndDate = None,
+    filters: Filters = None,
     look: str | None = Query(
-        None, description="A property, to look only at it: `country`"
+        None,
+        description="A property, to look only at this one",
+        json_schema_extra=PROPERTY,
     ),
 ) -> dict:
-    """The people at the end of a thread, and what sets them apart.
+    """How many people are at the end of a thread, and what sets them apart.
 
-    Each row has the stitch to add to the thread to go on with its people.
+    A thread starts with everybody, and each of its stitches keeps a part of the people:
+
+    - `{"did": "signup"}`: they did it, after what the thread already has.
+    - `{"is": "country", "value": "FR"}`: one of their events says so.
+    - `{"from": "2026-11-01", "to": "2026-11-30"}`: they came in these days.
+    - `{"stopped": true}`: they did nothing else.
+    - `{"returned": true}`: they came on another day. `{"days": 7}`: on seven days or more.
+    - `{"once": true}`: they did a single thing.
+    - `{"analysis": "lifecycle", "count": "New", "row": "2026-11-02", "unit": "week"}`:
+      they are behind this number of an analysis.
+
+    With `"not": true`, a stitch keeps the others. Each row of the answer has the stitch
+    that goes on with its people.
     """
     stitches = read_stitches(thread)
     conditions = json.loads(filters or "{}")

@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from services.analytics.backends.base import TooMuchToRead
 from services.analytics.services.analytics_db import AnalyticsDatabase
@@ -14,21 +14,33 @@ A_MONTH = timedelta(days=30)
 
 
 class Action(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     name: str
+    """What people do."""
     events: int
+    """How many times."""
     people: int
+    """How many people."""
 
 
 class Preview(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     events: int
+    """How many events there are."""
     people: int
+    """How many people did them."""
     first: str | None
+    """When the first one was done."""
     last: str | None
-    # The first day that was read, when it is not the whole history.
+    """When the last one was done."""
     since: str | None
-    # The most common ones, and how many there are.
+    """The first day that was read, when it is not the whole history."""
     actions: list[Action]
+    """The most common ones."""
     kinds: int
+    """How many there are in all."""
 
 
 def preview(db: AnalyticsDatabase, since: datetime | None = None) -> Preview:

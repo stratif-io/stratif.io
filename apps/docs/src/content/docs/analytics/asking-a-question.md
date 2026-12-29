@@ -65,7 +65,7 @@ Next to the answer, choose how to read it:
 - **Table**, all its numbers
 - **SQL**, the query that ran on your warehouse
 
-In the SQL, point at a word of the question: the part of the query that it wrote lights up. **Open in SQL** takes the query to the [SQL page](/analytics/sql/), where you can change it and run it again.
+In the SQL, point at a word of the question: the part of the query that it wrote lights up. **Open in SQL** takes the query to the [SQL page](/analytics/sql/), where you can change it and run it again. **From a program** writes the same question in curl, Python or JavaScript, for the [API](/analytics/api/).
 
 ![The query behind an answer](/screenshots/sql-view.webp)
 

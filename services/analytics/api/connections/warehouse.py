@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Path
 from pydantic import BaseModel
 
 from services.analytics.backends import get_backend
@@ -54,7 +54,12 @@ def explained(what: str) -> Generator[None]:
         raise HTTPException(400, f"{what} failed: {error}") from error
 
 
-async def get_warehouse(conn_id: str, session: DBSession) -> Warehouse:
+ConnectionId = Annotated[
+    str, Path(description="The connection, by its id in `/api/connections`")
+]
+
+
+async def get_warehouse(conn_id: ConnectionId, session: DBSession) -> Warehouse:
     connection = await session.get(Connection, conn_id)
     if not connection:
         raise HTTPException(404, "Connection not found")

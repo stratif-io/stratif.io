@@ -1,9 +1,13 @@
 """Shared fixtures for API integration tests."""
 
+import json
+from collections.abc import Iterator
+from typing import Any
 from unittest.mock import patch
 
 import duckdb
 import pytest
+from fastapi import routing
 
 from services.analytics.backends.duckdb import DuckDBBackend
 from services.analytics.services.connection_executor import (
@@ -17,6 +21,30 @@ def _patch_lifespan():
     """Prevent lifespan from touching the real product DB during tests."""
     with patch("services.analytics.main.init_product_db"):
         yield
+
+
+@pytest.fixture(autouse=True)
+def _nothing_is_left_out(monkeypatch):
+    """A route only sends the fields that its type names: one could be forgotten there."""
+    serialize = routing.serialize_response
+
+    async def checked(*, response_content: Any, **how) -> Any:
+        sent = await serialize(response_content=response_content, **how)
+        received = json.loads(sent) if isinstance(sent, bytes) else sent
+        assert [*_left_out(response_content, received)] == []
+        return sent
+
+    monkeypatch.setattr(routing, "serialize_response", checked)
+
+
+def _left_out(said: Any, received: Any, where: str = "") -> Iterator[str]:
+    if isinstance(said, dict) and isinstance(received, dict):
+        yield from (f"{where}.{name}" for name in said if str(name) not in received)
+        for name in said.keys() & received.keys():
+            yield from _left_out(said[name], received[name], f"{where}.{name}")
+    elif isinstance(said, list | tuple) and isinstance(received, list):
+        for one, its in zip(said, received, strict=True):
+            yield from _left_out(one, its, f"{where}[]")
 
 
 def _make_test_db() -> AnalyticsDatabase:

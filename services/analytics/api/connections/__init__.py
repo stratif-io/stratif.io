@@ -24,7 +24,7 @@ from .schema_detect import detect_schema
 from .schema_detect import router as _detect_router
 
 # Single assembled router — same interface as before
-connections_router = APIRouter(prefix="/api/connections", tags=["connections"])
+connections_router = APIRouter(prefix="/api/connections", tags=["Setup"])
 # Alias so `from services.analytics.api.connections import router` continues to work
 router = connections_router
 connections_router.include_router(_crud_router)

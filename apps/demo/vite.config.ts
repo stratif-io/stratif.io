@@ -13,7 +13,9 @@ export default defineConfig({
   publicDir: at("../analytics/public"),
   server: {
     port: 5175,
-    proxy: { "/api": "http://127.0.0.1:8020" },
+    proxy: Object.fromEntries(
+      ["/api", "/openapi.json"].map((path) => [path, "http://127.0.0.1:8020"]),
+    ),
     fs: { allow: [at("../..")] },
   },
   test: {

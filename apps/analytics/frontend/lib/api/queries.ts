@@ -29,6 +29,7 @@ import {
   Stitch,
   Story,
   Loyalty,
+  Reference,
   ThreadLine,
 } from '@/types'
 import { fetchWithSemaphore, type TaskOpts } from './semaphore'
@@ -46,6 +47,12 @@ export class NoWarehouse extends Error {}
 /** Nobody said where the events of this connection are. */
 export class NoSetup extends Error {}
 
+const NOT_THERE = 'stratif.io could not reach its server.'
+/** Each browser has its own words for a server that is not there. */
+const notThere = (error: unknown) => {
+  throw error instanceof TypeError ? new Error(NOT_THERE) : error
+}
+
 async function fetchApi<T>(
   endpoint: string,
   options?: RequestInit,
@@ -53,8 +60,9 @@ async function fetchApi<T>(
 ): Promise<T> {
   // Pre-generate a stable task ID so we can attach the API-returned SQL to the history entry.
   const taskId = taskOpts?.meta ? randomId() : undefined
+  const address = options?.method ? undefined : endpoint
   const opts: TaskOpts | undefined = taskId
-    ? { ...taskOpts, meta: { ...taskOpts!.meta!, id: taskId } }
+    ? { ...taskOpts, meta: { ...taskOpts!.meta!, id: taskId, address } }
     : taskOpts
 
   const response = await fetchWithSemaphore(
@@ -65,10 +73,7 @@ async function fetchApi<T>(
       headers: { ...headers, ...options?.headers },
     },
     opts
-  ).catch((error: unknown) => {
-    // Each browser has its own words for a server that is not there.
-    throw error instanceof TypeError ? new Error('stratif.io could not reach its server.') : error
-  })
+  ).catch(notThere)
 
   // The request came back, but the query did not work: the log says so.
   const logFailure = () => taskId && useAppStore.getState().markQueryFinish(taskId, 'failed')
@@ -77,7 +82,7 @@ async function fetchApi<T>(
   if (response.status === 503) {
     const { detail } = await response.json().catch(() => ({}))
     // Without its reason, it is what stands in front of our server that answers.
-    throw detail ? new NoWarehouse(detail) : new Error('stratif.io could not reach its server.')
+    throw detail ? new NoWarehouse(detail) : new Error(NOT_THERE)
   }
 
   if (!response.ok) {
@@ -104,6 +109,26 @@ async function fetchApi<T>(
   }
 
   return data
+}
+
+/** Where a program finds the server. */
+export const serverUrl = () => API_URL || window.location.origin
+
+/** What the server says of its own addresses. */
+export const fetchReference = () => fetchApi<Reference>('/openapi.json')
+
+/** What a program receives from an address, as it is: an error is an answer too. */
+export async function fetchAsProgram(address: string, opts?: TaskOpts) {
+  const options: RequestInit = { credentials: 'include' }
+  const response = await fetchWithSemaphore(`${API_URL}${address}`, options, opts).catch(notThere)
+  const text = await response.text()
+  let body: unknown = text
+  try {
+    body = JSON.parse(text)
+  } catch {
+    // What stands in front of our server answers with a page.
+  }
+  return { status: response.status, body }
 }
 
 /** Serialize active filters (Record<string, string|null>) to a JSON query param, omitting nulls. */

@@ -40,6 +40,9 @@ export const pages = [
   page('/pivot', 'Pivot', () =>
     import('@/features/analytics/pivot/PivotPage').then((m) => m.PivotPage)
   ),
+  page('/reference/*', 'API', () =>
+    import('@/features/reference/ReferencePage').then((m) => m.ReferencePage)
+  ),
   page('/connections', 'Connections', () =>
     import('@/features/connections/ConnectionsPage').then((m) => m.ConnectionsPage)
   ),

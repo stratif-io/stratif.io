@@ -17,6 +17,8 @@ export type QueryHistoryEntry = {
   status: 'running' | TaskEnd
   /** Lookup/dimension-value queries (filter dropdowns, distinct values). Hidden by default. */
   auxiliary?: boolean
+  /** What the server was asked, for a program that asks the same. */
+  address?: string
 }
 
 const QUERY_LOG_CAP = 200

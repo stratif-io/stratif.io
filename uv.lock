@@ -1795,20 +1795,6 @@ wheels = [
 ]
 
 [[package]]
-name = "scalar-fastapi"
-version = "1.15.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "fastapi" },
-    { name = "pydantic" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/86/22/077cfff247886b7887421f1d8fd414d01b0022309483fa43fc16cdac8189/scalar_fastapi-1.15.0.tar.gz", hash = "sha256:64ccc8ab14e235d9c7a67c10090498f1e485501a42cc44d02571a62d375505aa", size = 13876, upload-time = "2026-12-18T13:03:38.783Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/11/93/3114b822ae57e33332f0cea08ce3189b6ef411572de4612c6ed9e3932235/scalar_fastapi-1.15.0-py3-none-any.whl", hash = "sha256:01493081d3ad8668d6b7aafb16d78d987d5104b97a901f7c48905a5c22cb6a05", size = 10062, upload-time = "2026-12-18T13:03:37.601Z" },
-]
-
-[[package]]
 name = "six"
 version = "1.17.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1987,7 +1973,6 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "pymysql" },
     { name = "pyyaml" },
-    { name = "scalar-fastapi" },
     { name = "slowapi" },
     { name = "snowflake-connector-python" },
     { name = "sqlalchemy", extra = ["asyncio"] },
@@ -2029,7 +2014,6 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.0.0" },
     { name = "pymysql", specifier = ">=1.2.4" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "scalar-fastapi", specifier = ">=1.8.1" },
     { name = "slowapi", specifier = ">=0.1.9" },
     { name = "snowflake-connector-python", specifier = ">=4,<5" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.0" },

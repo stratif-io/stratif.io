@@ -16,13 +16,15 @@ from slowapi.util import get_remote_address
 from services.analytics.backends import _register
 from services.analytics.backends.duckdb import DuckDBBackend
 from services.analytics.config import settings
-from services.analytics.main import app
-from services.event_simulator.sample_db import ensure_sample
 
-# Its own data, open to everybody, whatever the environment says.
+# Its own data, open to everybody, whatever the environment says. Said before the app is
+# made: it says in its reference whether a program needs a key.
 settings.encryption_key = ""
 settings.product_db_url = f"sqlite+aiosqlite:///{settings.data_dir}/connections.db"
 settings.auth_enabled = False
+
+from services.analytics.main import app  # noqa: E402
+from services.event_simulator.sample_db import ensure_sample  # noqa: E402
 
 
 class SealedDuckDB(DuckDBBackend):

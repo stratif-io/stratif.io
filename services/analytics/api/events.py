@@ -2,17 +2,84 @@
 
 import json
 from datetime import datetime
+from typing import Any, TypedDict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 
-from services.analytics.api.events_db import EventsDb
+from services.analytics.api.described import Queries, Sql, described
+from services.analytics.api.events_db import (
+    EVENT,
+    EndDate,
+    EventsDb,
+    Filters,
+    StartDate,
+)
 from services.analytics.core.auth import get_current_user
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.validators import interpolate_sql
 
-router = APIRouter(
-    prefix="/api", tags=["events"], dependencies=[Depends(get_current_user)]
-)
+router = APIRouter(prefix="/api", dependencies=[Depends(get_current_user)])
+
+
+@described
+class Event(TypedDict):
+    user_id: str | None
+    """Who did it."""
+    event_name: str | None
+    """What they did."""
+    timestamp: str
+    """When, with the clock of the database."""
+    properties: dict[str, Any]
+    """What else is known of it: a country, a price…"""
+
+
+@described
+class EventNames(TypedDict):
+    sql: Sql
+    events: list[str | None]
+    """Every name, in alphabetical order."""
+
+
+@described
+class CountedEvent(TypedDict):
+    name: str | None
+    """Its name."""
+    count: int
+    """How many times people did it."""
+
+
+@described
+class TopEvents(TypedDict):
+    sql: Sql
+    data: list[CountedEvent]
+    """The most common one first."""
+
+
+@described
+class PageOfEvents(TypedDict):
+    sql: Queries
+    total: int
+    """How many events there are in all, on every page."""
+    limit: int
+    """How many this page can have."""
+    offset: int
+    """How many come before this page."""
+    data: list[Event]
+    """The events of this page."""
+
+
+@described
+class EventsOfSomebody(TypedDict):
+    sql: Sql
+    user_id: str
+    """Whose events they are."""
+    limit: int
+    """How many this page can have."""
+    offset: int
+    """How many come before this page."""
+    data: list[Event]
+    """Their events, the newest first."""
+
 
 # The fields that sort events, and how each one decides between equal events.
 SORTS = {
@@ -47,7 +114,7 @@ def _page_of_events(
     offset: int,
     sort_field: str = "timestamp",
     direction: str = "DESC",
-) -> tuple[str, list[dict]]:
+) -> tuple[str, list[Event]]:
     """SQL of a page of events, and these events with their properties.
 
     Equal events always come in the same order: a page goes on where the one before
@@ -91,27 +158,23 @@ def _page_of_events(
     ]
 
 
-@router.get("/events")
-def get_events(
-    db: EventsDb,
-) -> dict:
-    """Get distinct event names for filtering."""
+@router.get("/events", tags=["Data"], summary="The names of the events")
+def get_events(db: EventsDb) -> EventNames:
+    """Every thing that people can do, by its name."""
     query = "SELECT DISTINCT event_name FROM events ORDER BY event_name"
     result = db.execute(query)
     return {"sql": query.strip(), "events": [row[0] for row in result]}
 
 
-@router.get("/events/top")
+@router.get("/events/top", tags=["Behavior"], summary="The most common events")
 def get_top_events(
     db: EventsDb,
-    limit: int = Query(5, description="Number of top events to return", ge=1, le=20),
-    start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
-    filters: str | None = Query(
-        None, description="JSON dict of active dimension filters"
-    ),
-) -> dict:
-    """Get top events by occurrence count within date range."""
+    limit: int = Query(5, description="How many events", ge=1, le=20),
+    start_date: StartDate = None,
+    end_date: EndDate = None,
+    filters: Filters = None,
+) -> TopEvents:
+    """What people do the most, and how many times."""
     where_clauses, params = db.between(start_date, end_date)
     if filters:
         filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
@@ -136,24 +199,33 @@ def get_top_events(
     }
 
 
-@router.get("/raw/events")
+@router.get("/raw/events", tags=["Data"], summary="The events, one by one")
 def get_raw_events(
     db: EventsDb,
-    limit: int = Query(100, description="Number of rows to return", ge=1, le=1000),
-    offset: int = Query(0, description="Offset for pagination", ge=0),
-    event_name: str | None = Query(None, description="Filter by event name"),
-    user_id: str | None = Query(None, description="Filter by user ID"),
-    sort_order: str = Query("desc", description="Sort order: asc or desc"),
+    limit: int = Query(100, description="How many events in a page", ge=1, le=1000),
+    offset: int = Query(0, description="How many events to skip", ge=0),
+    event_name: str | None = Query(
+        None,
+        description="Only this event. Several ones: `signup|purchase`",
+        json_schema_extra=EVENT,
+    ),
+    user_id: str | None = Query(
+        None,
+        description="Only the people whose id has this text. Several ids: `ann|bob`",
+    ),
+    sort_order: str = Query(
+        "desc", description="Which way", json_schema_extra={"enum": ["asc", "desc"]}
+    ),
     sort_field: str = Query(
-        "timestamp", description="Field to sort by: timestamp, user_id, or event_name"
+        "timestamp",
+        description="What puts them in order",
+        json_schema_extra={"enum": [*SORTS]},
     ),
-    start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
-    filters: str | None = Query(
-        None, description="JSON dict of active dimension filters"
-    ),
-) -> dict:
-    """Get raw events data with optional filtering."""
+    start_date: StartDate = None,
+    end_date: EndDate = None,
+    filters: Filters = None,
+) -> PageOfEvents:
+    """What is in the database, a page after the other, as a table that you export."""
     where_clauses, params = db.between(start_date, end_date)
     if event_name:
         event_names = [v for v in event_name.split("|") if v]
@@ -197,14 +269,14 @@ def get_raw_events(
     }
 
 
-@router.get("/users/{user_id}/events")
+@router.get("/users/{user_id}/events", tags=["People"], summary="What somebody did")
 def get_user_events(
-    user_id: str,
     db: EventsDb,
-    limit: int = Query(100, description="Max events to return", ge=1, le=500),
-    offset: int = Query(0, description="Offset for pagination", ge=0),
-) -> dict:
-    """Get the events of a user, the newest first."""
+    user_id: str = Path(description="Their id, as in `/api/users`"),
+    limit: int = Query(100, description="How many events in a page", ge=1, le=500),
+    offset: int = Query(0, description="How many events to skip", ge=0),
+) -> EventsOfSomebody:
+    """All that one person did, the newest first."""
     query, events = _page_of_events(db, "WHERE user_id = ?", [user_id], limit, offset)
     return {
         "sql": query,

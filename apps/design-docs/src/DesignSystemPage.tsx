@@ -12,7 +12,7 @@ const SECTIONS = [
   { id: "question", name: "Question and answer", Section: QuestionSection },
   { id: "figures", name: "Figures", Section: FiguresSection },
   { id: "values", name: "Values", Section: ValuesSection },
-  { id: "tables", name: "Tables and SQL", Section: TablesSection },
+  { id: "tables", name: "Tables and code", Section: TablesSection },
   { id: "controls", name: "Controls", Section: ControlsSection },
   { id: "messages", name: "Messages", Section: MessagesSection },
   { id: "frame", name: "Frame", Section: FrameSection },
