@@ -1145,7 +1145,7 @@ describe('Overview', () => {
     })
 
     describe('keeps their place', () => {
-      const waiting = () => screen.queryAllByText('Asking your warehouse')
+      const waiting = () => screen.queryAllByText(/^(Asking your warehouse|Computing Engagement)$/)
       const theRest = async () => {
         await screen.findByRole('list', { name: 'What happened' })
         for (const name of [/^Behavior \d/, /^Conversion 60/, /^Retention 60%/]) await door(name)

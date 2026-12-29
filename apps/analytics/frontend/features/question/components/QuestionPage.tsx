@@ -4,6 +4,7 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import {
   Answer,
   Sentence,
+  Skeleton,
   type AnswerProps,
   type SqlWords,
   type View,
@@ -12,6 +13,7 @@ import { useAnalytics } from '@/lib/analytics'
 import { useAsk } from '../hooks/useAsk'
 import { useNothing } from '../hooks/useNothing'
 import { Failed } from './Failed'
+import { Progress } from './Progress'
 import { SqlView } from './SqlView'
 
 export interface QuestionPageProps {
@@ -86,13 +88,14 @@ export function QuestionPage({
             onView={(next) => ask({ words: { view: next === first ? null : next }, replace: true })}
             actions={actions}
             old={query.isPlaceholderData}
+            waiting={<Progress key={address.toString()} />}
           />
           {top && !isEmpty && <div className="mt-[22px] max-desk:mt-4">{top}</div>}
           <div className="relative mt-[22px] flex min-h-[460px] flex-1 flex-col *:min-h-0 *:flex-1 max-desk:mt-[18px] max-desk:block max-desk:min-h-0">
             {view === 'sql' && sql ? (
               <SqlView sql={sql} words={words} lit={lit} />
             ) : isEmpty ? null : !answer ? (
-              <div className="animate-pulse rounded-xl bg-muted max-desk:h-[420px]" />
+              <Skeleton className="rounded-xl max-desk:h-[420px]" />
             ) : view === 'table' ? (
               table
             ) : (

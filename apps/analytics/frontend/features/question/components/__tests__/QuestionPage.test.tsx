@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Word, type View } from '@stratif-io/design-system'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -61,6 +61,20 @@ describe('QuestionPage', () => {
     page()
     expect(screen.getByRole('heading', { name: 'Asking your warehouse' })).toBeInTheDocument()
     expect(screen.queryByText('The figure')).not.toBeInTheDocument()
+  })
+
+  it('says what is being computed, the first time and at each new question', async () => {
+    let send = (_: object) => {}
+    const { user } = page(() => new Promise<object>((resolve) => (send = resolve)))
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument()
+    act(() => send(total(12)))
+    expect(await screen.findByRole('heading', { name: '12 events' })).toBeVisible()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'everywhere' }))
+    expect(await screen.findByRole('progressbar')).toBeInTheDocument()
+    act(() => send(total(80)))
+    expect(await screen.findByRole('heading', { name: '80 events' })).toBeVisible()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   })
 
   it('says what went wrong, and asks again', async () => {

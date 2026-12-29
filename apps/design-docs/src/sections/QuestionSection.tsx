@@ -219,7 +219,7 @@ export function QuestionSection() {
       <ComponentRow label="Answer">
         <div className="w-full">
           <AnswerDemo />
-          <Answer title={null} />
+          <Answer title={null} waiting="Here, what goes on: see Computing" />
         </div>
       </ComponentRow>
 

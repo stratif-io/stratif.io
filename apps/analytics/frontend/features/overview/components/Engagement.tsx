@@ -102,9 +102,8 @@ const fading = (old: boolean) =>
 
 const Waiting = () => (
   <div>
-    <span className="sr-only">Asking your warehouse</span>
     <Skeleton className="h-[22px] w-2/3" />
-    <Skeleton className="mt-6 h-[300px]" />
+    <Skeleton className="mt-6 h-[300px]">Computing Engagement</Skeleton>
   </div>
 )
 
