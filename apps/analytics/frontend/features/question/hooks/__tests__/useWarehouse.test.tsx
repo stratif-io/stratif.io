@@ -58,8 +58,8 @@ describe('what we know of a warehouse', () => {
     expect(await said('--brand-orange')).toBeInTheDocument()
   })
 
-  it('knows its properties, and the names chosen for its filters', async () => {
-    openPage(<Probe of={useProperties} />, AUTUMN)
+  it('knows its properties, not those of a condition, and the names of its filters', async () => {
+    openPage(<Probe of={useProperties} />, `${AUTUMN}&f_team_size=12`)
     expect(JSON.parse((await said('"filter":1')).textContent!)).toEqual([
       { name: 'event_name', label: 'event', category: 'event' },
       { name: 'user_id', label: 'person', category: 'user' },

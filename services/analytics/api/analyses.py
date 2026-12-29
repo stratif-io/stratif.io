@@ -1,18 +1,17 @@
 """The standard analyses: what can be asked, and the answers."""
 
-import json
 import re
 from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any, Literal, NotRequired, TypedDict
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 
 from services.analytics.analyses import ANALYSES
 from services.analytics.analyses.analysis import Analysis
 from services.analytics.analyses.asked import Asked
 from services.analytics.analyses.words import Choice, Event, Property, Word
-from services.analytics.api.described import Sql, described
+from services.analytics.api.described import DescribedRouter, Sql, described
 from services.analytics.api.events_db import (
     EVENT,
     PROPERTY,
@@ -22,19 +21,15 @@ from services.analytics.api.events_db import (
     StartDate,
 )
 from services.analytics.core.auth import get_current_user
-from services.analytics.services.validators import interpolate_sql
+from services.analytics.services.validators import (
+    interpolate_sql,
+    one_of,
+    parse_filters,
+)
 
-router = APIRouter(prefix="/api", dependencies=[Depends(get_current_user)])
+router = DescribedRouter(prefix="/api", dependencies=[Depends(get_current_user)])
 
 UNITS = ("day", "week", "month", "quarter", "year")
-EVERY_QUESTION = {
-    "connection_id",
-    "people",
-    "start_date",
-    "end_date",
-    "filters",
-    "unit",
-}
 
 
 @described
@@ -76,7 +71,7 @@ class AnalysisAnswer(TypedDict):
     columns: NotRequired[list[Column]]
     """What each value of a row is."""
     rows: list[list[Any]]
-    """In each of them, a value for each column."""
+    """In each of them, a value for each column. People who leave are under zero."""
     has_rest: NotRequired[bool]
     """Whether the last row adds up what has no row of its own."""
     sql: Sql
@@ -109,20 +104,12 @@ def _answer_to(analysis: Analysis) -> Callable:
         end_date: EndDate = None,
         filters: Filters = None,
     ) -> dict:
-        # Sent with every question, by the interface.
-        unit = request.query_params.get("unit", "day")
-        if unit not in UNITS:
-            raise HTTPException(400, "A unit is day, week, month, quarter or year")
+        sent = request.query_params
+        unit = one_of("unit", sent.get("unit", "day"), UNITS)
         words = analysis.read(
-            {
-                name: value
-                for name, value in request.query_params.items()
-                if name not in EVERY_QUESTION
-            }
+            {name: sent[name] for name in analysis.words & sent.keys()}
         )
-        asked = Asked(
-            db, words, start_date, end_date, json.loads(filters or "{}"), unit
-        )
+        asked = Asked(db, words, start_date, end_date, parse_filters(filters), unit)
         query, values = asked.query(analysis.query(asked))
         rows = db.execute(query, values)
         # Without a row, nothing happened: there is nothing to say about it.
@@ -138,9 +125,10 @@ def _parameter(name: str, word: Word) -> dict:
         case Event():
             can_be, schema = "An event, by its name in `/api/events`", EVENT
         case Property():
-            can_be, schema = "A property, by its name in `/api/pivot/options`", PROPERTY
+            can_be = "A property, not a time, by its name in `/api/pivot/options`"
+            schema = PROPERTY
         case Choice():
-            can_be, schema = "Only this one", {"enum": [*word.options]}
+            can_be, schema = "One of these", {"enum": [*word.options]}
         case _:
             can_be, schema = "The unit", {"enum": [*UNITS], "default": "day"}
     either = getattr(word, "any", None)

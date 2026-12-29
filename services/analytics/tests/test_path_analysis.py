@@ -62,9 +62,8 @@ def test_a_property_is_compared_with_a_value(orders, properties, times):
     ],
 )
 def test_a_question_without_an_answer(orders, question):
-    answer = orders.get("/api/path-analysis", params=question).json()
-    assert answer["error"]
-    assert answer["data"] == []
+    answer = orders.get("/api/path-analysis", params=question)
+    assert (answer.status_code, [*answer.json()]) == (400, ["detail"])
 
 
 def test_paths_are_counted_as_they_are_read():

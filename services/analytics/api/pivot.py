@@ -1,13 +1,12 @@
 """Pivot API endpoints: figures by any dimension, in rows and in columns."""
 
-import json
 import re
 from datetime import datetime
 from typing import Any, NotRequired, TypedDict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import Depends, HTTPException, Query
 
-from services.analytics.api.described import Sql, described
+from services.analytics.api.described import DescribedRouter, Sql, described
 from services.analytics.api.events_db import (
     EVENT,
     EndDate,
@@ -18,9 +17,9 @@ from services.analytics.api.events_db import (
 from services.analytics.core.auth import get_current_user
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import date_trunc, extract_hour
-from services.analytics.services.validators import interpolate_sql
+from services.analytics.services.validators import interpolate_sql, parse_filters
 
-router = APIRouter(
+router = DescribedRouter(
     prefix="/api", tags=["Data"], dependencies=[Depends(get_current_user)]
 )
 
@@ -86,7 +85,8 @@ class Named(TypedDict):
 @described
 class PivotOptions(TypedDict):
     dimensions: list[Named]
-    """What a row or a column can be. The properties can also be in `filters`."""
+    """What a row or a column can be: the event, the person, the moments up to
+    `hour_bucket`, then the properties. `filters` and `by` take the properties."""
     measures: list[Named]
     """What can be counted."""
     numeric_dimensions: list[Named]
@@ -95,19 +95,18 @@ class PivotOptions(TypedDict):
 
 @described
 class Pivot(TypedDict):
-    error: NotRequired[str]
-    """Why there is no answer."""
-    sql: NotRequired[Sql]
-    dimensions: NotRequired[list[str]]
+    sql: Sql
+    dimensions: list[str]
     """What the rows are."""
     column_dimensions: NotRequired[list[str]]
     """What the columns are."""
     column_headers: NotRequired[list[dict[str, Any]]]
     """The values of each column, in their order."""
-    measures: NotRequired[list[str]]
+    measures: list[str]
     """What is counted."""
     data: list[dict[str, Any]]
-    """Each row, by the name of its dimensions and of its measures."""
+    """Each row, by the name of its dimensions and of its measures: `avg_price` for
+    `avg:price`, `Desktop_unique_users` when the columns are devices."""
     pivoted: NotRequired[bool]
     """Whether the values of `column_dimensions` have made columns."""
 
@@ -210,22 +209,12 @@ def get_pivot(
     measure_list = [m.strip() for m in measures.split(",") if m.strip()]
 
     if not measure_list:
-        return {"error": "At least one measure is required", "data": []}
+        raise HTTPException(400, "A pivot needs a measure")
 
     custom_props = db.get_custom_properties()
-
-    def is_known(dim: str) -> bool:
-        return dim in AVAILABLE_DIMENSIONS or db.has_property(dim)
-
-    invalid_row_dims = [d for d in row_dims if not is_known(d)]
-    invalid_col_dims = [d for d in col_dims if not is_known(d)]
-    if invalid_row_dims:
-        return {"error": f"Invalid row dimensions: {invalid_row_dims}", "data": []}
-    if invalid_col_dims:
-        return {
-            "error": f"Invalid column dimensions: {invalid_col_dims}",
-            "data": [],
-        }
+    for dimension in [*row_dims, *col_dims]:
+        if dimension not in AVAILABLE_DIMENSIONS and not db.has_property(dimension):
+            raise HTTPException(400, f"Unknown property: {dimension!r}")
 
     all_prop_names = set(AVAILABLE_DIMENSIONS.keys()) | {
         p["name"] for p in custom_props if p.get("name")
@@ -243,7 +232,6 @@ def get_pivot(
         return None
 
     valid_base_measures = {"count_events", "unique_users"}
-    invalid_measures = []
     for m in measure_list:
         parsed = parse_measure(m)
         if (
@@ -256,20 +244,15 @@ def get_pivot(
             and parsed[1] in numeric_prop_names
         ):
             continue
-        else:
-            invalid_measures.append(m)
-
-    if invalid_measures:
-        return {"error": f"Invalid measures: {invalid_measures}", "data": []}
+        raise HTTPException(400, f"Unknown measure: {m!r}")
 
     where_clauses, params = db.between(start_date, end_date)
     if event_filter:
         where_clauses.append("event_name = ?")
         params.append(event_filter)
-    if filters:
-        filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
-        where_clauses.extend(filter_clauses)
-        params.extend(filter_params)
+    filter_clauses, filter_params = db.build_filter_clauses(parse_filters(filters))
+    where_clauses.extend(filter_clauses)
+    params.extend(filter_params)
 
     where_clause = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
 

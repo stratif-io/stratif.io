@@ -1,15 +1,18 @@
 """Shared fixtures for API integration tests."""
 
-import json
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import patch
 
 import duckdb
 import pytest
-from fastapi import routing
+from fastapi import APIRouter, routing
+from fastapi.exceptions import EndpointContext
+from fastapi.routing import APIRoute
+from pydantic import TypeAdapter
 
 from services.analytics.backends.duckdb import DuckDBBackend
+from services.analytics.main import app
 from services.analytics.services.connection_executor import (
     AnalyticsDatabase,
 )
@@ -23,28 +26,38 @@ def _patch_lifespan():
         yield
 
 
+def _routes(router: APIRouter) -> Iterator[APIRoute]:
+    for route in router.routes:
+        if isinstance(route, APIRoute):
+            yield route
+        elif inside := getattr(route, "original_router", None):
+            yield from _routes(inside)
+
+
+def _where(function: EndpointContext) -> tuple[str, int]:
+    return function["file"], function["line"]
+
+
+# What each route says that it answers, by the place of its function.
+DESCRIBED = {
+    _where(routing._extract_endpoint_context(route.endpoint)): TypeAdapter(answer)
+    for route in _routes(app.router)
+    if (answer := route.responses.get(200, {}).get("model"))
+}
+
+
 @pytest.fixture(autouse=True)
-def _nothing_is_left_out(monkeypatch):
-    """A route only sends the fields that its type names: one could be forgotten there."""
+def _answers_are_what_they_say(monkeypatch):
+    """The reference is made from the types, and nothing else compares them."""
     serialize = routing.serialize_response
 
-    async def checked(*, response_content: Any, **how) -> Any:
-        sent = await serialize(response_content=response_content, **how)
-        received = json.loads(sent) if isinstance(sent, bytes) else sent
-        assert [*_left_out(response_content, received)] == []
+    async def compared(*, endpoint_ctx: EndpointContext, **how) -> Any:
+        sent = await serialize(endpoint_ctx=endpoint_ctx, **how)
+        if answer := DESCRIBED.get(_where(endpoint_ctx)):
+            answer.validate_json(sent, strict=True, extra="forbid")
         return sent
 
-    monkeypatch.setattr(routing, "serialize_response", checked)
-
-
-def _left_out(said: Any, received: Any, where: str = "") -> Iterator[str]:
-    if isinstance(said, dict) and isinstance(received, dict):
-        yield from (f"{where}.{name}" for name in said if str(name) not in received)
-        for name in said.keys() & received.keys():
-            yield from _left_out(said[name], received[name], f"{where}.{name}")
-    elif isinstance(said, list | tuple) and isinstance(received, list):
-        for one, its in zip(said, received, strict=True):
-            yield from _left_out(one, its, f"{where}[]")
+    monkeypatch.setattr(routing, "serialize_response", compared)
 
 
 def _make_test_db() -> AnalyticsDatabase:

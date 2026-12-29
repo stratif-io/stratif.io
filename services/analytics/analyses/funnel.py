@@ -297,7 +297,7 @@ def rates(steps: Sequence[str], everybody: Going, times: Sequence[int]) -> list[
     """Each step for everybody, with its share of the one before and of the first."""
 
     def share(part: int, whole: int) -> float:
-        return round(part / whole * 100, 2) if whole else 100.0
+        return round(part / whole * 100, 2) if whole else 0.0
 
     users, went_on = everybody
     data = []
@@ -310,7 +310,7 @@ def rates(steps: Sequence[str], everybody: Going, times: Sequence[int]) -> list[
             "users": people,
             "step_conversion_rate": share(people, before),
             "overall_conversion_rate": share(people, users[0]),
-            "dropoff_rate": round(100 - share(people, before), 2),
+            "dropoff_rate": round(100 - share(people, before), 2) if before else 0.0,
             "dropoff_users": before - people,
         }
         if at in everybody.aside:

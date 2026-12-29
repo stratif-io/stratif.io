@@ -1,11 +1,10 @@
 """Threads: from some people to a part of them, one click after the other."""
 
-import json
 from typing import Any, Literal, NotRequired, TypedDict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import Depends, Query
 
-from services.analytics.api.described import Sql, described
+from services.analytics.api.described import DescribedRouter, Sql, described
 from services.analytics.api.events_db import (
     PROPERTY,
     EndDate,
@@ -14,9 +13,10 @@ from services.analytics.api.events_db import (
     StartDate,
 )
 from services.analytics.core.auth import get_current_user
+from services.analytics.services.validators import parse_filters
 from services.analytics.threads import follow, read_stitches
 
-router = APIRouter(
+router = DescribedRouter(
     prefix="/api", tags=["People"], dependencies=[Depends(get_current_user)]
 )
 
@@ -30,7 +30,8 @@ class Row(TypedDict):
     others: int | None
     """How many of the people to compare with. `null` when they cannot be compared."""
     stands_out: bool
-    """It is much more often true of these people than of the others."""
+    """The row to look at: it is much more often true of these people than of the others,
+    or simply of most of them when there is nobody to compare them with."""
 
 
 @described
@@ -88,7 +89,7 @@ def get_thread(
     - `{"did": "signup"}`: they did it, after what the thread already has.
     - `{"is": "country", "value": "FR"}`: one of their events says so.
     - `{"from": "2026-11-01", "to": "2026-11-30"}`: they came in these days.
-    - `{"stopped": true}`: they did nothing else.
+    - `{"stopped": true}`: they did nothing after that.
     - `{"returned": true}`: they came on another day. `{"days": 7}`: on seven days or more.
     - `{"once": true}`: they did a single thing.
     - `{"analysis": "lifecycle", "count": "New", "row": "2026-11-02", "unit": "week"}`:
@@ -98,5 +99,5 @@ def get_thread(
     that goes on with its people.
     """
     stitches = read_stitches(thread)
-    conditions = json.loads(filters or "{}")
+    conditions = parse_filters(filters)
     return follow(db, stitches, start_date, end_date, conditions, look)

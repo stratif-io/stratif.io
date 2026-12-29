@@ -77,7 +77,7 @@ export interface PathAnalysisResponse {
   max_time_between_events: number | null
   time_unit: string
   group_by: string
-  date_range: [string, string] | null
+  date_range: [string | null, string | null] | null
   event_filters: Record<string, Record<string, unknown>> | null
   total_paths: number
   data: PathAnalysisData[]
@@ -145,7 +145,6 @@ export interface PivotResponse {
   measures: string[]
   data: Array<Record<string, unknown>>
   pivoted?: boolean
-  error?: string
 }
 
 // Connections
@@ -397,7 +396,8 @@ export interface MetricBreakdown {
 export interface MissionControlMetricResponse {
   sql?: string | string[]
   metric: string
-  current: number
+  /** Nothing when it needs a period, and has none. */
+  current: number | null
   previous: number | null
   breakdown?: MetricBreakdown
 }

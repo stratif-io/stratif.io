@@ -2,14 +2,24 @@
 
 from typing import Annotated
 
-from fastapi import Depends, Query
+from fastapi import Depends, HTTPException, Query, Request
+from fastapi.dependencies.utils import get_flat_params
+from fastapi.routing import APIRoute
 
 from services.analytics.services import get_analytics_db
 from services.analytics.services.analytics_db import AnalyticsDatabase
 from services.analytics.threads import keep_only
 
 
+def _words_of(route: APIRoute) -> set[str]:
+    """What this address reads, as the reference says it."""
+    others = (route.openapi_extra or {}).get("parameters", [])
+    read = {param.alias for param in get_flat_params(route.dependant)}
+    return read | {word["name"] for word in others}
+
+
 def _about(
+    request: Request,
     db: Annotated[AnalyticsDatabase, Depends(get_analytics_db)],
     people: str | None = Query(
         None,
@@ -18,6 +28,9 @@ def _about(
         '"thread": [{"did": "signup"}]}]`. `/api/thread` says what a thread can have',
     ),
 ) -> AnalyticsDatabase:
+    # `start` for `start_date` would be an answer about the whole history.
+    if unknown := request.query_params.keys() - _words_of(request.scope["route"]):
+        raise HTTPException(400, f"This question has no word {min(unknown)!r}")
     if people:
         keep_only(db, people)
     return db

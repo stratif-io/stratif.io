@@ -252,4 +252,12 @@ describe('Ending', () => {
     await user.click(word('Remove this condition'))
     expect(words().f_plan).toBeUndefined()
   })
+
+  it('takes away a condition on a property that the setup has lost', async () => {
+    const gone = () => Response.json({ detail: "Unknown property: 'team_size'" }, { status: 400 })
+    const { user, words } = page(`${AUTUMN}&f_team_size=12`, { '/api/pivot?team_size': gone })
+    await user.click(await screen.findByRole('button', { name: 'Team size: 12' }))
+    await user.click(word('Remove this condition'))
+    expect(words().f_team_size).toBeUndefined()
+  })
 })

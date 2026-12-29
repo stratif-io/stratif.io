@@ -614,3 +614,15 @@ class TestPeriodThatIsNotOver:
         trend = filterable_client.get("/api/mission-control/trend", params=params)
         assert metric.json()["current"] == resurrected
         assert trend.json()["data"] == [{"date": "2024-03-15", "value": resurrected}]
+
+
+@pytest.mark.parametrize(
+    "metric",
+    [
+        *("returning_users", "resurrected_users", "churned_users"),
+        *("retention_rate", "dau_mau_ratio"),
+    ],
+)
+def test_a_number_that_needs_days_is_not_zero_without_them(client, metric):
+    answer = client.get("/api/mission-control/metric", params={"metric": metric}).json()
+    assert (answer["current"], answer["previous"]) == (None, None)

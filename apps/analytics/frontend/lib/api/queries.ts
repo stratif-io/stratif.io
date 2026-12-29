@@ -299,7 +299,7 @@ export const fetchPivotOptions = (connection_id?: string, opts?: TaskOpts) =>
     opts
   )
 
-export const fetchPivot = async (
+export const fetchPivot = (
   params: Scoped & {
     row_dimensions: string[]
     column_dimensions?: string[]
@@ -309,12 +309,7 @@ export const fetchPivot = async (
     limit?: number
   },
   opts?: TaskOpts
-) => {
-  const answer = await fetchApi<PivotResponse>(addressOf('/api/pivot', params), undefined, opts)
-  // It answers 200 when the question is wrong: a property that is not there, for one.
-  if (answer.error) throw new Error(answer.error)
-  return answer
-}
+) => fetchApi<PivotResponse>(addressOf('/api/pivot', params), undefined, opts)
 
 // Connections
 

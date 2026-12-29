@@ -106,8 +106,9 @@ def times(
         monkeypatch.setattr(AnalyticsDatabase, "_ask", explain_and_ask)
         query_cache.invalidate(connection)
         page, words = QUESTIONS[name]
-        asked = {"connection_id": connection, "filters": '{"country": "US"}', **words}
-        answer = api.get(f"/api/{page}", params=asked)
+        if name != "first steps":  # They are about everything that people do.
+            words = {"filters": '{"country": "US"}', **words}
+        answer = api.get(f"/api/{page}", params={"connection_id": connection, **words})
         assert answer.status_code == 200, answer.text
         assert counted
         return sum(counted)

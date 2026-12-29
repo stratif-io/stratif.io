@@ -21,8 +21,6 @@ export interface Measure {
   isShare?: boolean
   /** It means nothing for less than that. */
   shortest?: 'day' | 'week'
-  /** It looks at the days before the period: it means nothing without a start. */
-  needsStart?: boolean
   /** It waits for those of the unit before: until this one is over, they all seem gone. */
   needsWhole?: boolean
   /** It is about everybody who came: they are the people behind a point of its curve. */
@@ -104,7 +102,6 @@ export const MEASURES: Measure[] = [
     says: (settings, span) => `Already here in the ${away(settings)} days before the ${span}.`,
     format: count,
     shortest: 'day',
-    needsStart: true,
   },
   {
     key: 'resurrected_users',
@@ -113,7 +110,6 @@ export const MEASURES: Measure[] = [
     says: (settings) => `Here again after more than ${away(settings)} days away.`,
     format: count,
     shortest: 'day',
-    needsStart: true,
   },
   {
     key: 'churned_users',
@@ -122,7 +118,6 @@ export const MEASURES: Measure[] = [
     says: (_, span) => `Here in the ${span} before, and not in this one.`,
     format: count,
     shortest: 'day',
-    needsStart: true,
     needsWhole: true,
   },
   {
@@ -150,7 +145,6 @@ export const MEASURES: Measure[] = [
     format: share,
     isShare: true,
     shortest: 'day',
-    needsStart: true,
     needsWhole: true,
   },
   {
@@ -161,6 +155,5 @@ export const MEASURES: Measure[] = [
     format: share,
     isShare: true,
     shortest: 'day',
-    needsStart: true,
   },
 ]

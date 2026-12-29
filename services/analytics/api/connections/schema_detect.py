@@ -4,11 +4,11 @@ import difflib
 import re
 from typing import Annotated, Literal, TypedDict
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import HTTPException, Query
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
-from services.analytics.api.described import described
+from services.analytics.api.described import DescribedRouter, described
 from services.analytics.backends._utils import validate_identifier
 from services.analytics.backends.base import SchemaInfo
 from services.analytics.product_db.deps import DBSession
@@ -19,7 +19,7 @@ from services.analytics.services.categories import infer_category
 from .browse import Columns
 from .warehouse import ConnectionId, explained, get_warehouse
 
-router = APIRouter()
+router = DescribedRouter()
 
 
 _KNOWN_USER_ID_COLS = ("user_id", "userid", "user", "account_id", "customer_id", "uid")

@@ -1,16 +1,16 @@
 """How often people came, and who is still here."""
 
-import json
 from typing import NotRequired, TypedDict
 
-from fastapi import APIRouter, Depends
+from fastapi import Depends
 
 from services.analytics.analyses.loyalty import loyalty
-from services.analytics.api.described import Queries, described
+from services.analytics.api.described import DescribedRouter, Queries, described
 from services.analytics.api.events_db import EndDate, EventsDb, Filters, StartDate
 from services.analytics.core.auth import get_current_user
+from services.analytics.services.validators import parse_filters
 
-router = APIRouter(
+router = DescribedRouter(
     prefix="/api", tags=["Retention"], dependencies=[Depends(get_current_user)]
 )
 
@@ -52,4 +52,4 @@ def get_loyalty(
     filters: Filters = None,
 ) -> dict:
     """On how many days people came, and since when they are away."""
-    return loyalty(db, start_date, end_date, json.loads(filters or "{}"))
+    return loyalty(db, start_date, end_date, parse_filters(filters))

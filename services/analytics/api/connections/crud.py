@@ -6,12 +6,12 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, TypedDict
 
 import anyio.to_thread
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
-from services.analytics.api.described import described
+from services.analytics.api.described import DescribedRouter, described
 from services.analytics.api.events_db import PROPERTY
 from services.analytics.backends import get_backend
 from services.analytics.backends.deps import BackendRegistryDep
@@ -44,7 +44,7 @@ from .models import (
 )
 from .warehouse import ConnectionId, WarehouseDep
 
-router = APIRouter()
+router = DescribedRouter()
 
 # The driver of Snowflake is slow to load the first time. A warehouse of Databricks that
 # was asleep needs a few seconds to answer, or minutes.
@@ -117,7 +117,7 @@ async def create_connection(body: ConnectionCreate, session: DBSession):
     - `databricks`: a `host`, an `http_path`, and a `token`, or a `client_id` with its
       `client_secret`.
     - `bigquery`: a `project`, a `dataset`, and the `service_account_key`, which is a JSON
-      in a text.
+      in a text. Without it, the server has the account of its machine.
     """
     read_credentials(get_backend(body.db_type), body.credentials)
     now = _now()
@@ -214,7 +214,10 @@ class Tested(TypedDict):
 async def test_connection(
     request: Request, response: Response, warehouse: WarehouseDep
 ) -> Tested:
-    """Whether its database answers. Ten times a minute at most."""
+    """Whether its database answers. Ten times a minute at most.
+
+    When it does not, it is 400 with what the database said, or 408 after some seconds.
+    """
     seconds = TEST_SECONDS.get(warehouse.db_type, 10)
     # Where every query is paid for, an engine has another way to know.
     hello = getattr(warehouse.backend, "say_hello", None)
@@ -465,7 +468,7 @@ class FieldOptions(TypedDict):
     field: str
     """The property."""
     values: list[str]
-    """Its values."""
+    """Its values in the first 50,000 events: the 200 most common, in alphabetical order."""
 
 
 @router.get("/{conn_id}/field-options", summary="The values of a property")

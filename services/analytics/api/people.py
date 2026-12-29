@@ -1,28 +1,27 @@
 """People API — user list endpoint."""
 
-import json
 from datetime import datetime
 from typing import TypedDict
 
 import structlog
-from fastapi import APIRouter, Depends, Query
+from fastapi import Depends, Query
 from structlog.stdlib import BoundLogger
 
-from services.analytics.api.described import Sql, described
+from services.analytics.api.described import DescribedRouter, Id, Sql, described
 from services.analytics.api.events_db import EndDate, EventsDb, Filters, StartDate
 from services.analytics.core.auth import get_current_user
-from services.analytics.services.validators import interpolate_sql
+from services.analytics.services.validators import interpolate_sql, parse_filters
 
 log: BoundLogger = structlog.get_logger(__name__)
 
-router = APIRouter(
+router = DescribedRouter(
     prefix="/api", tags=["People"], dependencies=[Depends(get_current_user)]
 )
 
 
 @described
 class Person(TypedDict):
-    user_id: str | None
+    user_id: Id | None
     """Their id."""
     event_count: int
     """How many things they did in the period."""
@@ -58,7 +57,7 @@ def list_users(
     """Who came, the last seen first, and how much they did."""
     where_clauses, params = db.between(start_date, end_date)
     if filters:
-        filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
+        filter_clauses, filter_params = db.build_filter_clauses(parse_filters(filters))
         where_clauses.extend(filter_clauses)
         params.extend(filter_params)
     if search:

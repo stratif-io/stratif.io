@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from services.analytics.analyses.asked import Asked
 from services.analytics.analyses.words import Choice, Unit, Word
+from services.analytics.services.validators import one_of
 
 
 @dataclass(frozen=True)
@@ -91,9 +92,6 @@ class Analysis:
             can_be_anything = isinstance(word, Unit) or getattr(word, "any", None)
             if name in needed and not words.get(name) and not can_be_anything:
                 raise HTTPException(400, f"This question needs its word {name!r}")
-            is_unknown = (
-                isinstance(word, Choice) and words.get(name) not in word.options
-            )
-            if words.get(name) and is_unknown:
-                raise HTTPException(400, f"The word {name!r} cannot be {words[name]!r}")
+            if isinstance(word, Choice) and words.get(name):
+                one_of(name, words[name], word.options)
         return {name: words.get(name) or None for name in self.words}

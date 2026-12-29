@@ -1,6 +1,7 @@
 """Analytics database wrapper for stratif.io Analytics."""
 
 import contextlib
+import json
 import re
 import textwrap
 from datetime import datetime
@@ -168,7 +169,16 @@ class AnalyticsDatabase:
         if self._is_lost(error):
             return not_there(error)
         log.error("query_refused", error=str(error))
-        return refused(error) if self._is_set_up else self._without_setup(error)
+        is_found = self._is_set_up or self._has_events()
+        return refused(error) if is_found else self._without_setup(error)
+
+    def _has_events(self) -> bool:
+        """Whether the table that is read without a setup is there."""
+        try:
+            names, _ = self.execute_with_columns("SELECT * FROM events LIMIT 0")
+        except Exception:
+            return False
+        return {"user_id", "timestamp", "event_name"} <= {one.lower() for one in names}
 
     def _without_setup(self, error: Exception) -> HTTPException:
         """Only a table with the names that we expect is read without one.
@@ -224,13 +234,18 @@ class AnalyticsDatabase:
         where_clauses: list[str] = []
         params: list = []
         for field, value in filters.items():
-            if not value:
+            if isinstance(value, dict | list):
+                raise HTTPException(
+                    400, f"Write the values of {field!r} as one text: US|FR"
+                )
+            # A program writes them in JSON: no is `false`, and zero is a value.
+            text = json.dumps(value) if isinstance(value, bool) else str(value)
+            values = [v for v in text.split("|") if v and value is not None]
+            if not values:
                 continue
-            expr = exprs.get(field)
-            if not expr:
-                continue
-            expr = self.comparable(expr)
-            values = [v for v in str(value).split("|") if v]
+            if field not in exprs:
+                raise HTTPException(400, f"Unknown property: {field!r}")
+            expr = self.comparable(exprs[field])
             if len(values) > 1:
                 placeholders = ", ".join("?" * len(values))
                 where_clauses.append(f"{expr} IN ({placeholders})")
@@ -383,7 +398,7 @@ class AnalyticsDatabase:
         """Return distinct values for a field, sampling up to 50k rows for speed."""
         expr = self._filter_exprs.get(field) or self._custom_prop_exprs.get(field)
         if not expr:
-            return []
+            raise HTTPException(400, f"Unknown property: {field!r}")
         expr = self.comparable(expr)
         try:
             # Use a sampled subquery so JSON extractions on huge SQLite tables don't stall

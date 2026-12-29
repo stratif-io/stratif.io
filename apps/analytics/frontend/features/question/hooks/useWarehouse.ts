@@ -4,7 +4,7 @@ import { colourAt, colourOf } from '@stratif-io/design-system'
 import { format, subDays } from 'date-fns'
 import { useFilterConfig, useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
 import { fetchPivot, fetchPivotOptions } from '@/lib/api'
-import { propertiesFrom, valueName, type Property } from '@/lib/conditions'
+import { lostIn, propertiesFrom, valueName, type Property } from '@/lib/conditions'
 import { QUERY_STALE_TIME } from '@/lib/constants'
 import { MOST_DAYS } from '@/lib/history'
 import { iconOf } from '@/lib/icons'
@@ -28,27 +28,29 @@ export function usePivotOptions() {
   })
 }
 
-/** What a condition can be about. */
+/** What a condition can be about, and what those of the page are about, even when it is gone. */
 export function useConditions() {
-  const { connection } = useScope()
+  const { connection, filters: asked } = useScope()
   const { data: options } = usePivotOptions()
   const { data: filters } = useFilterConfig(connection ?? '')
   const { data: schema } = useSchemaConfig(connection ?? '')
-  return useMemo(
-    () =>
-      propertiesFrom({
-        dimensions: options?.dimensions ?? [],
-        custom: schema?.custom_properties,
-        filters: filters?.filter_fields,
-      }),
-    [options, filters, schema]
-  )
+  return useMemo(() => {
+    const known = propertiesFrom({
+      dimensions: options?.dimensions ?? [],
+      custom: schema?.custom_properties,
+      filters: filters?.filter_fields,
+    })
+    return options && schema !== undefined ? [...known, ...lostIn(asked, known)] : known
+  }, [options, filters, schema, asked])
 }
 
 /** What a question can be about: who people are is only good for a condition, no page shows it. */
 export function useProperties() {
   const known = useConditions()
-  return useMemo(() => known.filter(({ name }) => !name.startsWith('$')), [known])
+  return useMemo(
+    () => known.filter(({ name, isLost }) => !isLost && !name.startsWith('$')),
+    [known]
+  )
 }
 
 export const EVENT: Property = { name: 'event_name', label: 'event', category: 'event' }

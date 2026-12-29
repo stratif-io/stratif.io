@@ -57,6 +57,16 @@ def test_each_one_says_what_comes_back(route):
     ), "it only says that it is an object"
 
 
+def test_each_field_says_what_it_is():
+    silent = [
+        f"{name}.{field}"
+        for name, schema in REFERENCE["components"]["schemas"].items()
+        for field, one in schema.get("properties", {}).items()
+        if "description" not in one
+    ]
+    assert silent == []
+
+
 def test_a_client_made_from_it_has_names_that_can_be_read():
     """Two types of the same name get the one of their module: services__analytics__…"""
     assert [name for name in REFERENCE["components"]["schemas"] if "__" in name] == []

@@ -43,8 +43,17 @@ def test_the_list_says_what_can_be_asked(client):
         ("happiness", 404, "There is no analysis named 'happiness'"),
         ("habits?evnt=Home", 400, "This question has no word 'evnt'"),
         ("signals", 400, "This question needs its word 'event'"),
-        ("hours?day=Someday", 400, "The word 'day' cannot be 'Someday'"),
-        ("habits?unit=hour", 400, "A unit is day, week, month, quarter or year"),
+        (
+            "hours?day=Someday",
+            400,
+            "day cannot be 'Someday': it is Monday, Tuesday, Wednesday, Thursday, "
+            "Friday, Saturday, Sunday",
+        ),
+        (
+            "habits?unit=hour",
+            400,
+            "unit cannot be 'hour': it is day, week, month, quarter, year",
+        ),
         ("habits?start_date=tomorrow", 400, None),
     ],
 )

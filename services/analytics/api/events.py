@@ -4,9 +4,15 @@ import json
 from datetime import datetime
 from typing import Any, TypedDict
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import Depends, Path, Query
 
-from services.analytics.api.described import Queries, Sql, described
+from services.analytics.api.described import (
+    DescribedRouter,
+    Id,
+    Queries,
+    Sql,
+    described,
+)
 from services.analytics.api.events_db import (
     EVENT,
     EndDate,
@@ -16,16 +22,20 @@ from services.analytics.api.events_db import (
 )
 from services.analytics.core.auth import get_current_user
 from services.analytics.services.connection_executor import AnalyticsDatabase
-from services.analytics.services.validators import interpolate_sql
+from services.analytics.services.validators import (
+    interpolate_sql,
+    one_of,
+    parse_filters,
+)
 
-router = APIRouter(prefix="/api", dependencies=[Depends(get_current_user)])
+router = DescribedRouter(prefix="/api", dependencies=[Depends(get_current_user)])
 
 
 @described
 class Event(TypedDict):
-    user_id: str | None
+    user_id: Id | None
     """Who did it."""
-    event_name: str | None
+    event_name: Id | None
     """What they did."""
     timestamp: str
     """When, with the clock of the database."""
@@ -36,13 +46,13 @@ class Event(TypedDict):
 @described
 class EventNames(TypedDict):
     sql: Sql
-    events: list[str | None]
+    events: list[Id | None]
     """Every name, in alphabetical order."""
 
 
 @described
 class CountedEvent(TypedDict):
-    name: str | None
+    name: Id | None
     """Its name."""
     count: int
     """How many times people did it."""
@@ -177,7 +187,7 @@ def get_top_events(
     """What people do the most, and how many times."""
     where_clauses, params = db.between(start_date, end_date)
     if filters:
-        filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
+        filter_clauses, filter_params = db.build_filter_clauses(parse_filters(filters))
         where_clauses.extend(filter_clauses)
         params.extend(filter_params)
 
@@ -243,17 +253,16 @@ def get_raw_events(
             where_clauses.append(f"user_id IN ({placeholders})")
             params.extend(user_ids)
         else:
-            where_clauses.append("user_id LIKE ?")
-            params.append(f"%{user_id}%")
+            where_clauses.append(db.contains("user_id"))
+            params.append(user_id)
     if filters:
-        filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
+        filter_clauses, filter_params = db.build_filter_clauses(parse_filters(filters))
         where_clauses.extend(filter_clauses)
         params.extend(filter_params)
 
     where_clause = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
-    if sort_field not in SORTS:
-        sort_field = "timestamp"
-    direction = "ASC" if sort_order.lower() == "asc" else "DESC"
+    sort_field = one_of("sort_field", sort_field, SORTS)
+    direction = one_of("sort_order", sort_order, ("asc", "desc")).upper()
 
     count_query = f"SELECT COUNT(*) FROM events {where_clause}"
     total = db.execute_now(count_query, params)[0][0]

@@ -1,5 +1,7 @@
 """Shared input validators for API endpoints."""
 
+import json
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
@@ -64,3 +66,27 @@ def parse_date(value: str | None) -> str | None:
         status_code=400,
         detail=f"Invalid date format: {value!r}. Expected YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS.",
     )
+
+
+def one_of(name: str, value: str, known: Iterable[str]) -> str:
+    """A word that has a few values. Another one is a mistake, not the usual one."""
+    if value not in (known := [*known]):
+        why = f"{name} cannot be {value!r}: it is {', '.join(known)}"
+        raise HTTPException(400, why)
+    return value
+
+
+def json_object(name: str, text: str | None, such_as: str) -> dict[str, Any]:
+    """What a program writes in JSON, or nothing."""
+    try:
+        said = json.loads(text or "{}")
+    except json.JSONDecodeError:
+        said = None
+    if not isinstance(said, dict):
+        raise HTTPException(400, f"{name} is a JSON object, such as {such_as}")
+    return said
+
+
+def parse_filters(text: str | None) -> dict[str, Any]:
+    """The conditions of a question."""
+    return json_object("filters", text, '{"country": "US"}')

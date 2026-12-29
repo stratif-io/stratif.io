@@ -82,7 +82,7 @@ describe('QuestionPage', () => {
   })
 
   it('says what went wrong, and asks again', async () => {
-    let answer: object = { error: 'The table is gone', data: [] }
+    let answer: object = Response.json({ detail: 'The table is gone' }, { status: 400 })
     const { user } = page(() => answer)
     expect(await screen.findByText('The table is gone')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Check the connection' })).not.toBeInTheDocument()

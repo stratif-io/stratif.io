@@ -7,12 +7,9 @@ import structlog
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
-from slowapi import _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from services.analytics.backends.base import TooMuchToRead
 from services.analytics.config import settings
 from services.analytics.core.auth import KEY_WHEN_ASKED
 from services.analytics.core.frontend import serve_frontend
@@ -57,6 +54,7 @@ from services.analytics.api import (  # noqa: E402
     thread_router,
 )
 from services.analytics.api.described import described  # noqa: E402
+from services.analytics.api.refusals import REFUSALS, refuse  # noqa: E402
 from services.analytics.product_db import (  # noqa: E402
     close_product_db,
     init_product_db,
@@ -81,17 +79,13 @@ app = FastAPI(
     redoc_url="/redoc" if settings.debug else None,
     openapi_url="/openapi.json",  # the page /reference is made from it
     dependencies=KEY_WHEN_ASKED,
+    responses=REFUSALS,
     lifespan=lifespan,
 )
 
 
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # ty: ignore[invalid-argument-type]
-
-
-@app.exception_handler(TooMuchToRead)
-async def too_much_to_read_handler(_: Request, stopped: TooMuchToRead) -> JSONResponse:
-    return JSONResponse(status_code=400, content={"detail": str(stopped)})
+refuse(app)
 
 
 @app.exception_handler(Exception)

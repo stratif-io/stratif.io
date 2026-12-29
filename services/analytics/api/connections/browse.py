@@ -7,14 +7,14 @@ slow to answer does not stop everyone else.
 from collections.abc import Generator
 from typing import Annotated, Literal, TypedDict
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import HTTPException, Query
 
-from services.analytics.api.described import described
+from services.analytics.api.described import DescribedRouter, described
 from services.analytics.backends._utils import validate_identifier
 
 from .warehouse import WarehouseDep, explained
 
-router = APIRouter()
+router = DescribedRouter()
 
 
 def _check(**identifiers: str | None) -> None:

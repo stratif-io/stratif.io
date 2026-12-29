@@ -1,13 +1,13 @@
 """Paths API endpoints."""
 
-import json
 import re
 from typing import Annotated, Any, NotRequired, TypedDict
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import Depends, HTTPException, Query
+from pydantic import Field
 
 from services.analytics.analyses.funnel import funnel
-from services.analytics.api.described import Queries, Sql, described
+from services.analytics.api.described import DescribedRouter, Queries, Sql, described
 from services.analytics.api.events_db import (
     EVENT,
     EVENTS,
@@ -21,9 +21,14 @@ from services.analytics.core.auth import get_current_user
 from services.analytics.services import generate_path_analysis_query
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.first_steps import first_steps
-from services.analytics.services.validators import interpolate_sql, parse_date
+from services.analytics.services.validators import (
+    interpolate_sql,
+    json_object,
+    one_of,
+    parse_filters,
+)
 
-router = APIRouter(prefix="/api", dependencies=[Depends(get_current_user)])
+router = DescribedRouter(prefix="/api", dependencies=[Depends(get_current_user)])
 
 
 @described
@@ -44,28 +49,26 @@ class Path(TypedDict):
 
 @described
 class Paths(TypedDict):
-    error: NotRequired[str]
-    """Why there is no answer."""
-    sql: NotRequired[Sql]
-    start_event: NotRequired[str | None]
+    sql: Sql
+    start_event: str | None
     """What they start with."""
-    end_event: NotRequired[str | None]
+    end_event: str | None
     """What they end with."""
-    min_path_length: NotRequired[int]
+    min_path_length: int
     """The fewest events in a path."""
-    max_path_length: NotRequired[int]
+    max_path_length: int
     """The most events in a path."""
-    max_time_between_events: NotRequired[int | None]
+    max_time_between_events: int | None
     """The longest time from an event to the next."""
-    time_unit: NotRequired[str]
+    time_unit: str
     """The unit of this time."""
-    group_by: NotRequired[str]
+    group_by: str
     """Whose events make a path: those of a person, or of a visit."""
-    date_range: NotRequired[tuple[str, str] | None]
+    date_range: tuple[str | None, str | None] | None
     """The period."""
-    event_filters: NotRequired[dict[str, dict[str, Any]] | None]
+    event_filters: dict[str, dict[str, Any]] | None
     """The events that are kept."""
-    total_paths: NotRequired[int]
+    total_paths: int
     """How many paths are here."""
     data: list[Path]
     """The most common one first."""
@@ -101,12 +104,16 @@ class Step(TypedDict):
     """How many of those who did it got to the next one."""
 
 
-@described
 class Going(TypedDict):
-    users: list[int]
-    """How many got to each step."""
-    went_on: NotRequired[list[int | None]]
-    """How many did a step that people can skip, then the next one."""
+    users: Annotated[list[int], Field(description="How many got to each step.")]
+    went_on: NotRequired[
+        Annotated[
+            list[int | None],
+            Field(
+                description="How many did a step that people can skip, then the next one."
+            ),
+        ]
+    ]
 
 
 @described
@@ -133,12 +140,10 @@ class Apart(TypedDict):
 
 @described
 class Funnel(TypedDict):
-    error: NotRequired[str]
-    """Why there is no answer."""
-    sql: NotRequired[Queries]
-    events: NotRequired[list[str]]
+    sql: Queries
+    events: list[str]
     """The steps."""
-    total_steps: NotRequired[int]
+    total_steps: int
     """How many steps there are."""
     data: list[Step]
     """The people of each step."""
@@ -247,38 +252,18 @@ def get_path_analysis(
 
     A path goes on from a visit to the next one, unless `group_by` is `session_id`.
     """
-    start_date = parse_date(start_date)
-    end_date = parse_date(end_date)
     if max_path_length < min_path_length:
-        return {"error": "max_path_length must be >= min_path_length", "data": []}
-    if group_by not in ("user_id", "session_id"):
-        return {"error": "group_by must be 'user_id' or 'session_id'", "data": []}
-    if time_unit not in ("seconds", "minutes", "hours", "days"):
-        return {
-            "error": "time_unit must be one of: seconds, minutes, hours, days",
-            "data": [],
-        }
+        raise HTTPException(400, "max_path_length cannot be less than min_path_length")
+    one_of("group_by", group_by, ("user_id", "session_id"))
+    one_of("time_unit", time_unit, ("seconds", "minutes", "hours", "days"))
 
-    date_range: tuple[str, str] | None = None
-    if start_date and end_date:
-        date_range = (start_date, end_date)
-    elif start_date:
-        date_range = (start_date, start_date)
-    elif end_date:
-        date_range = (end_date, end_date)
-
-    parsed_event_filters: dict[str, dict[str, Any]] | None = None
-    if event_filters:
-        try:
-            parsed_event_filters = json.loads(event_filters)
-        except json.JSONDecodeError:
-            return {"error": "Invalid JSON in event_filters parameter", "data": []}
-
-    conditions, params = db.between(*(date_range or (None, None)))
-    if filters:
-        clauses, values = db.build_filter_clauses(json.loads(filters))
-        conditions += clauses
-        params += values
+    parsed_event_filters = json_object(
+        "event_filters", event_filters, '{"purchase": {"price_gt": 100}}'
+    )
+    conditions, params = db.between(start_date, end_date)
+    clauses, values = db.build_filter_clauses(parse_filters(filters))
+    conditions += clauses
+    params += values
     if parsed_event_filters:
         clause, values = _event_filters_clause(parsed_event_filters, db)
         conditions.append(clause)
@@ -318,8 +303,8 @@ def get_path_analysis(
         "max_time_between_events": max_time_between_events,
         "time_unit": time_unit,
         "group_by": group_by,
-        "date_range": date_range,
-        "event_filters": parsed_event_filters,
+        "date_range": (start_date, end_date) if start_date or end_date else None,
+        "event_filters": parsed_event_filters or None,
         "total_paths": len(data),
         "data": data,
     }
@@ -381,8 +366,8 @@ def get_path_funnel(
     names = (name.replace(r"\,", ",") for name in BETWEEN_NAMES.split(events))
     event_list = [name.strip() for name in names if name.strip()]
     if len(event_list) < 2:
-        return {"error": "At least 2 events are required for a funnel", "data": []}
-    conditions = json.loads(filters or "{}")
+        raise HTTPException(400, "A funnel needs two events or more")
+    conditions = parse_filters(filters)
     return funnel(
         db,
         event_list,

@@ -1,24 +1,24 @@
 """The story of a period: what happened, and when."""
 
-import json
-from typing import Literal, NotRequired, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
 
-from fastapi import APIRouter, Depends
+from fastapi import Depends
+from pydantic import Field
 
-from services.analytics.api.described import Days, Queries, described
+from services.analytics.api.described import Days, DescribedRouter, Queries, described
 from services.analytics.api.events_db import EndDate, EventsDb, Filters, StartDate
 from services.analytics.core.auth import get_current_user
+from services.analytics.services.validators import parse_filters
 from services.analytics.threads import tell
 
-router = APIRouter(
+router = DescribedRouter(
     prefix="/api", tags=["Overview"], dependencies=[Depends(get_current_user)]
 )
 
 
 @described
 class CountedDays(Days):
-    people: int
-    """How many came in these days."""
+    people: Annotated[int, Field(description="How many came in these days.")]
 
 
 @described
@@ -86,7 +86,8 @@ class Story(TypedDict):
     unit: Literal["day", "week", "month"]
     """The parts that the period is cut in."""
     days: Days | None
-    """From the first event of the period to its last one."""
+    """The days that it tells: those of the period, from the first event and until today at
+    most."""
     people: int
     """How many came, each of them once."""
     moments: list[Moment]
@@ -108,4 +109,4 @@ def get_story(
     Give the days of a moment to `/api/thread`, as `[{"from": …, "to": …}]`, to know what
     sets its people apart.
     """
-    return tell(db, start_date, end_date, json.loads(filters or "{}"))
+    return tell(db, start_date, end_date, parse_filters(filters))

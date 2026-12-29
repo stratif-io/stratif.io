@@ -113,8 +113,6 @@ class TestRawEventsCustomProperties:
             {"sort_field": "event_name", "sort_order": "asc"},
             "event_name ASC, timestamp DESC, user_id",
         ),
-        # The events have three fields to be sorted by.
-        ({"sort_field": "price"}, "timestamp DESC, user_id, event_name"),
     ],
 )
 def test_the_order_of_the_events(client, asked, order):

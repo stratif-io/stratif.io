@@ -15,6 +15,10 @@ EVENTS = """
     CREATE TABLE events (user_id VARCHAR, timestamp TIMESTAMP, event_name VARCHAR);
     INSERT INTO events VALUES ('ann', '2026-01-05 10:00:00', 'signup')
 """
+EVENTS_OF_CODES = """
+    CREATE TABLE events (user_id UUID, timestamp TIMESTAMP, event_name VARCHAR);
+    INSERT INTO events VALUES (uuid(), '2026-01-05 10:00:00', 'signup')
+"""
 
 
 @pytest.fixture(autouse=True)
@@ -58,6 +62,20 @@ def test_events_that_nobody_showed_are_asked_for(ask, filled):
     assert status == 409
     assert "does not know where its events are" in answer["detail"]
     assert f"/api/connections/{orders}/discover" in answer["detail"]
+
+
+def test_events_that_are_found_are_not_asked_for(ask, filled):
+    """The table has the names that we expect: the question is what is wrong."""
+    events = filled("duckdb", EVENTS_OF_CODES)
+    status, answer = ask(events, "users/ann/events")
+    assert status == 400
+    assert "Your warehouse did not run this query" in answer["detail"]
+
+
+def test_the_values_of_a_property_that_does_not_exist(ask, filled):
+    events = filled("duckdb", EVENTS)
+    asked = ask(page=f"connections/{events}/field-options", field="contry")
+    assert asked == (400, {"detail": "Unknown property: 'contry'"})
 
 
 def test_a_program_goes_from_nothing_to_an_answer(api, ask, filled):

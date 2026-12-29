@@ -14,12 +14,11 @@ interface MeasureTabProps {
 export function MeasureTab({ measure, open, onOpen }: MeasureTabProps) {
   const settings = useSettings()
   const { query, figure } = useFigure(measure)
-  const isMissing = query.error || (figure?.days === null && measure.needsStart)
-  const { value, change } = isMissing
-    ? { value: '–', change: '' }
-    : figure
+  const isMissing = query.error || figure?.now === null
+  const { value, change } =
+    typeof figure?.now === 'number'
       ? sizeOf(measure, figure.now, figure.before)
-      : { value: null, change: '' }
+      : { value: isMissing ? '–' : null, change: '' }
   return (
     <NumberTab
       name={measure.name}

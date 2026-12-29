@@ -2,7 +2,7 @@
 
 import pytest
 
-from services.analytics.analyses.funnel import Going, Group, apart
+from services.analytics.analyses.funnel import Going, Group, apart, rates
 
 
 def told(*groups: tuple[str | None, list[int]]) -> list[tuple]:
@@ -97,3 +97,9 @@ def test_a_group_around_a_step_that_people_can_skip(phone, went_on, way):
     whole = [phone[0] + 600, phone[1] + 120, phone[2] + 576]
     first, *_ = apart(groups, Going(whole, [None, went_on + 96, None]))
     assert (first["group"], first["from_step"], first["to_step"]) == ("phone", *way)
+
+
+def test_nobody_goes_on_from_a_step_where_nobody_came():
+    [_, second, third] = rates(["Home", "Nope", "Buy"], Going([10, 0, 0]), [12, 0, 4])
+    assert (second["step_conversion_rate"], second["dropoff_rate"]) == (0, 100)
+    assert (third["step_conversion_rate"], third["dropoff_rate"]) == (0, 0)

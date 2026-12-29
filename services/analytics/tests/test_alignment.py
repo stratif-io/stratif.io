@@ -114,10 +114,3 @@ def test_funnel_step_conversion_rates(funnel_client):
     assert steps[1]["step_conversion_rate"] == pytest.approx(66.67, abs=0.1)  # 2/3
     assert steps[2]["step_conversion_rate"] == pytest.approx(50.0)  # 1/2
     assert steps[3]["step_conversion_rate"] == pytest.approx(100.0)  # 1/1
-
-
-def test_funnel_requires_at_least_two_events(funnel_client):
-    """Single-event funnel should return an error."""
-    response = funnel_client.get("/api/path-funnel", params={"events": "Home"})
-    assert response.status_code == 200
-    assert "error" in response.json()

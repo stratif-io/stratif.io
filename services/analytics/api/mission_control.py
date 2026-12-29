@@ -1,6 +1,5 @@
 """Mission Control API endpoints."""
 
-import json
 from collections import defaultdict
 from collections.abc import Callable, Iterator
 from datetime import date, datetime, time, timedelta
@@ -8,23 +7,25 @@ from inspect import cleandoc
 from statistics import mean
 from typing import Annotated, NamedTuple, NotRequired, TypedDict
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import Depends, HTTPException, Query
 
 from services.analytics.analyses.units import LATEST
-from services.analytics.api.described import Sql, described
+from services.analytics.api.described import DescribedRouter, Sql, described
 from services.analytics.api.events_db import EndDate, EventsDb, Filters, StartDate
 from services.analytics.core.auth import get_current_user
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import date_diff_days, date_trunc
 from services.analytics.services.validators import (
     interpolate_sql,
+    one_of,
     parse_date,
+    parse_filters,
     to_sql_datetime,
 )
 from services.analytics.services.views import session_ctes
 from services.analytics.services.visits import Visits, count_visits
 
-router = APIRouter(
+router = DescribedRouter(
     prefix="/api", tags=["Overview"], dependencies=[Depends(get_current_user)]
 )
 
@@ -63,33 +64,20 @@ class Period(NamedTuple):
             day += timedelta(days=1)
 
 
-def _parse_request_params(
-    start_date: str,
-    end_date: str,
-    filters: str | None,
-    db: AnalyticsDatabase,
-) -> tuple[Period, list[str], list]:
-    """Parse and validate common query params; raise HTTP 400 on invalid input."""
-    parse_date(start_date)
-    parse_date(end_date)
+def _period(start_date: str | None, end_date: str | None) -> Period | None:
+    """The days that are asked, or None for all of them."""
+    start, end = parse_date(start_date), parse_date(end_date)
+    if not start and not end:
+        return None
+    if not start or not end:
+        raise HTTPException(400, "start_date and end_date go together")
     period = Period(
-        datetime.fromisoformat(to_sql_datetime(start_date, "00:00:00")),
-        datetime.fromisoformat(to_sql_datetime(end_date, "23:59:59")),
+        datetime.fromisoformat(to_sql_datetime(start, "00:00:00")),
+        datetime.fromisoformat(to_sql_datetime(end, "23:59:59")),
     )
     if period.start > period.end:
-        raise HTTPException(status_code=400, detail="start_date must be <= end_date.")
-
-    filter_clauses: list[str] = []
-    filter_params: list = []
-    if filters:
-        try:
-            filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
-        except json.JSONDecodeError:
-            raise HTTPException(
-                status_code=400, detail="Invalid filters JSON."
-            ) from None
-
-    return period, filter_clauses, filter_params
+        raise HTTPException(400, "end_date cannot be before start_date")
+    return period
 
 
 def _fetch_single_metric(
@@ -297,7 +285,7 @@ def _fetch_single_metric_all_time(
     metric: str,
     filter_clauses: list[str],
     filter_params: list,
-) -> tuple[float, str | list[str]]:
+) -> tuple[float | None, str | list[str]]:
     """Run the metric query over all time (no date bounds); return (value, sql_string)."""
     ev_where_sql = ("WHERE " + " AND ".join(filter_clauses)) if filter_clauses else ""
 
@@ -320,12 +308,6 @@ def _fetch_single_metric_all_time(
         sql = f"SELECT COUNT(DISTINCT user_id) FROM events {ev_where_sql}"
         rows = db.execute(sql, filter_params)
         return (rows[0][0] if rows else 0), interpolate_sql(sql, filter_params)
-
-    if metric in ("returning_users", "resurrected_users"):
-        return 0, ""
-
-    if metric in ("churned_users", "retention_rate"):
-        return 0.0, ""  # not meaningful without a fixed period
 
     if metric == "wau":
         # All-time: use last 7 days of all available data
@@ -383,8 +365,8 @@ def _fetch_single_metric_all_time(
         rows = db.execute(sql, params)
         return (rows[0][0] if rows else 0), interpolate_sql(sql, params)
 
-    # dau_mau_ratio — not meaningful without a fixed period, return 0
-    return 0.0, ""
+    # The others compare some days with those before: zero would be an answer.
+    return None, ""
 
 
 SUPPORTED_METRICS = {
@@ -437,8 +419,8 @@ class Retained(TypedDict):
 class Number(TypedDict):
     metric: str
     """Which number it is."""
-    current: float
-    """The number, in this period."""
+    current: float | None
+    """The number, in this period. `null` when it needs a period, and has none."""
     previous: float | None
     """The same, in the period before, as long. `null` without a period."""
     sql: str | list[str]
@@ -461,7 +443,7 @@ class Curve(TypedDict):
     metric: str
     """Which number it is."""
     data: list[Point]
-    """The number of each unit, the oldest first."""
+    """The number of each unit, the oldest first. One without an event can be missing."""
 
 
 @router.get("/mission-control/metric", summary="A number")
@@ -490,26 +472,10 @@ def get_mission_control_metric(
 
     The setup of the connection can change the 30 days of a break, and the 4 days.
     """
-    if metric not in SUPPORTED_METRICS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported metric '{metric}'. Supported: {sorted(SUPPORTED_METRICS)}",
-        )
+    one_of("metric", metric, sorted(SUPPORTED_METRICS))
 
-    filter_clauses: list[str] = []
-    filter_params: list = []
-    if filters:
-        try:
-            filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
-        except json.JSONDecodeError:
-            raise HTTPException(
-                status_code=400, detail="Invalid filters JSON."
-            ) from None
-
-    if start_date and end_date:
-        period, filter_clauses, filter_params = _parse_request_params(
-            start_date, end_date, filters, db
-        )
+    filter_clauses, filter_params = db.build_filter_clauses(parse_filters(filters))
+    if period := _period(start_date, end_date):
         current_value, current_sql = _fetch_single_metric(
             db, metric, period, filter_clauses, filter_params
         )
@@ -525,7 +491,7 @@ def get_mission_control_metric(
 
     breakdown: dict | None = None
 
-    if metric == "retention_rate" and start_date and end_date:
+    if metric == "retention_rate" and period:
         previous = period.before()
 
         # Build current-period where clause for the retained subquery
@@ -574,7 +540,7 @@ def get_mission_control_metric(
 
     return {
         "metric": metric,
-        "current": float(current_value),
+        "current": float(current_value) if current_value is not None else None,
         "previous": float(previous_value) if previous_value is not None else None,
         "sql": all_sqls if len(all_sqls) > 1 else (all_sqls[0] if all_sqls else ""),
         **({"breakdown": breakdown} if breakdown is not None else {}),
@@ -873,36 +839,16 @@ def get_mission_control_trend(
     """One of the numbers of the Overview, for each day, week or month alone.
 
     `/api/mission-control/metric` says what each number is. `dau_mau_ratio` is the average
-    of its days.
+    of its days. Only the people, the events and the visits have hours: with `hour`, the
+    other numbers come by day.
     """
-    if metric not in SUPPORTED_METRICS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported metric '{metric}'. Supported: {sorted(SUPPORTED_METRICS)}",
-        )
-    if granularity not in SUPPORTED_GRANULARITIES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported granularity '{granularity}'. "
-            f"Supported: {', '.join(SUPPORTED_GRANULARITIES)}",
-        )
+    one_of("metric", metric, sorted(SUPPORTED_METRICS))
+    one_of("granularity", granularity, SUPPORTED_GRANULARITIES)
 
-    if start_date and end_date:
-        period, filter_clauses, filter_params = _parse_request_params(
-            start_date, end_date, filters, db
-        )
-    else:
+    filter_clauses, filter_params = db.build_filter_clauses(parse_filters(filters))
+    period = _period(start_date, end_date)
+    if not period:
         # All-time: derive date range from the data itself
-        filter_clauses, filter_params = [], []
-        if filters:
-            try:
-                filter_clauses, filter_params = db.build_filter_clauses(
-                    json.loads(filters)
-                )
-            except json.JSONDecodeError:
-                raise HTTPException(
-                    status_code=400, detail="Invalid filters JSON."
-                ) from None
         bounds_where = (
             ("WHERE " + " AND ".join(filter_clauses)) if filter_clauses else ""
         )

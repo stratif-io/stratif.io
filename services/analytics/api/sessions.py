@@ -1,24 +1,29 @@
 """Sessions API endpoints."""
 
-import json
 from typing import TypedDict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import Depends, Query
 
-from services.analytics.api.described import Queries, Sql, described
+from services.analytics.api.described import (
+    DescribedRouter,
+    Id,
+    Queries,
+    Sql,
+    described,
+)
 from services.analytics.api.events_db import EndDate, EventsDb, Filters, StartDate
 from services.analytics.core.auth import get_current_user
-from services.analytics.services.validators import interpolate_sql
+from services.analytics.services.validators import interpolate_sql, parse_filters
 from services.analytics.services.views import session_ctes
 
-router = APIRouter(prefix="/api", dependencies=[Depends(get_current_user)])
+router = DescribedRouter(prefix="/api", dependencies=[Depends(get_current_user)])
 
 
 @described
 class Visit(TypedDict):
     session_id: str
     """The id of the visit."""
-    user_id: str | None
+    user_id: Id | None
     """Who came."""
     start_time: str
     """When it started."""
@@ -108,7 +113,7 @@ def get_raw_sessions(
                 "start_time": row[2].isoformat()
                 if hasattr(row[2], "isoformat")
                 else str(row[2]),
-                "duration_sec": round(row[3] or 0, 2),
+                "duration_sec": round(float(row[3] or 0), 2),
                 "event_count": row[4] or 0,
             }
             for row in rows
@@ -123,11 +128,15 @@ def get_sessions_summary(
     end_date: EndDate = None,
     filters: Filters = None,
 ) -> Visits:
-    """How many visits, how long they last, and what is done in one."""
+    """How many visits, how long they last, and what is done in one.
+
+    `filters` keeps every visit of the people who have such an event in the period. For the
+    visits that have one, ask `/api/mission-control/metric` for `total_sessions`.
+    """
     event_where, params = db.between(start_date, end_date)
     filter_clauses: list[str] = []
     if filters:
-        filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
+        filter_clauses, filter_params = db.build_filter_clauses(parse_filters(filters))
         event_where.extend(filter_clauses)
         params.extend(filter_params)
 
@@ -162,8 +171,8 @@ def get_sessions_summary(
         "data": [
             {
                 "total_sessions": row[0] or 0,
-                "avg_duration_sec": round(row[1] or 0.0, 2),
-                "avg_events_per_session": round(row[2] or 0.0, 2),
+                "avg_duration_sec": round(float(row[1] or 0), 2),
+                "avg_events_per_session": round(float(row[2] or 0), 2),
             }
         ],
     }

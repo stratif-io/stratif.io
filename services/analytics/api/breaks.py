@@ -1,19 +1,20 @@
 """What goes wrong, without a question."""
 
-import json
 from datetime import date
-from typing import Literal, NotRequired, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
 
-from fastapi import APIRouter, Depends
+from fastapi import Depends
+from pydantic import Field
 
-from services.analytics.api.described import Days, Sql, described
+from services.analytics.api.described import Days, DescribedRouter, Sql, described
 from services.analytics.api.events_db import EndDate, EventsDb, Filters
 from services.analytics.api.waiting import IsWaitedFor
 from services.analytics.breaks import NOTHING, Found, find_breaks
 from services.analytics.core.auth import get_current_user
 from services.analytics.services import query_cache
+from services.analytics.services.validators import parse_filters
 
-router = APIRouter(
+router = DescribedRouter(
     prefix="/api", tags=["Overview"], dependencies=[Depends(get_current_user)]
 )
 
@@ -48,7 +49,10 @@ class Gained(TypedDict):
     """How many more come from there each week."""
 
 
-WeekStart = TypedDict("WeekStart", {"from": str})
+WeekStart = TypedDict(
+    "WeekStart",
+    {"from": Annotated[str, Field(description="Its first day, `2026-11-02`.")]},
+)
 
 
 @described
@@ -73,7 +77,7 @@ class Break(Days):
     group: dict[str, str]
     """The properties of those it touches. `{}` is everybody."""
     people: float
-    """How many tried, or came. For a `source`, how many it brought each week."""
+    """How many tried, or came. For a `source`, how many it brings each week since."""
     sql: Sql
     weeks: list[Week]
     """The same numbers, week after week."""
@@ -84,7 +88,7 @@ class Break(Days):
     share: NotRequired[float]
     """`step` and `return`: how often they get to the end since `from`, from 0 to 1."""
     before: NotRequired[float | None]
-    """The same, before."""
+    """The same, before. For a `source`, how many it brought each week."""
     elsewhere: NotRequired[float | None]
     """All the others, at the same time."""
     because: NotRequired[More]
@@ -127,10 +131,11 @@ def get_breaks(
     - `people`: those of a client, or of a country, are gone.
 
     With `filters`, nobody knows who is new, nor who left: it only looks at the steps and
-    at the sources. The first answer of a day can take a minute on a large database.
+    at the sources. With `people`, it looks for nothing: they were picked for what they did,
+    or no longer do. The first answer of a day can take a minute on a large database.
     """
     if db.people:
-        # They were picked for what they did, or no longer do: it would be found again.
+        # What they were picked for would be found again.
         return NOTHING
     asked = "breaks", date.today(), end_date, filters
     found = query_cache.get(db.connection_id, *asked)
@@ -146,7 +151,7 @@ def get_breaks(
         found, is_all = find_breaks(
             db,
             end_date,
-            json.loads(filters or "{}"),
+            parse_filters(filters),
             lambda: is_waited_for() or is_last(),
         )
         if is_last():

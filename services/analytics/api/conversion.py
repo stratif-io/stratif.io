@@ -2,14 +2,14 @@
 
 from typing import TypedDict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import Depends, Query
 
-from services.analytics.api.described import Sql, described
+from services.analytics.api.described import DescribedRouter, Sql, described
 from services.analytics.api.events_db import EVENT, EndDate, EventsDb, StartDate
 from services.analytics.core.auth import get_current_user
 from services.analytics.services.validators import interpolate_sql
 
-router = APIRouter(
+router = DescribedRouter(
     prefix="/api", tags=["Conversion"], dependencies=[Depends(get_current_user)]
 )
 

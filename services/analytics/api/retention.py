@@ -1,12 +1,11 @@
 """Retention API endpoints."""
 
-import json
 from datetime import date, timedelta
 from typing import TypedDict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import Depends, Query
 
-from services.analytics.api.described import Sql, described
+from services.analytics.api.described import DescribedRouter, Sql, described
 from services.analytics.api.events_db import EndDate, EventsDb, Filters, StartDate
 from services.analytics.core.auth import get_current_user
 from services.analytics.services.sql_builder import (
@@ -14,9 +13,14 @@ from services.analytics.services.sql_builder import (
     date_diff_months,
     date_trunc,
 )
-from services.analytics.services.validators import interpolate_sql, parse_date
+from services.analytics.services.validators import (
+    interpolate_sql,
+    one_of,
+    parse_date,
+    parse_filters,
+)
 
-router = APIRouter(
+router = DescribedRouter(
     prefix="/api", tags=["Retention"], dependencies=[Depends(get_current_user)]
 )
 
@@ -47,7 +51,8 @@ class Cohort(TypedDict):
     cohort_size: int
     """How many they are."""
     people_series: list[int | None]
-    """How many of them came in each unit. The first one is the unit of their arrival."""
+    """How many of them came in each unit. The first one is the unit of their arrival. It
+    goes on for 90 days, 12 weeks, 6 months, 4 quarters or 3 years."""
     retention_series: list[float | None]
     """The same, as a share of the cohort, from 0 to 100."""
 
@@ -68,7 +73,7 @@ def get_retention(
     db: EventsDb,
     start_date: StartDate = None,
     end_date: EndDate = None,
-    granularity: str | None = Query(
+    granularity: str = Query(
         "day",
         description="The unit. A cohort is the people who arrived in the same one",
         json_schema_extra={"enum": [*MAX_UNITS]},
@@ -84,7 +89,7 @@ def get_retention(
     start_date = parse_date(start_date)
     end_date = parse_date(end_date)
     dialect = db.get_dialect()
-    gran = granularity if granularity in MAX_UNITS else "day"
+    gran = one_of("granularity", granularity, MAX_UNITS)
 
     if gran in DAYS_IN_UNIT:
         distance = date_diff_days("s.cohort_date", "a.activity_date", dialect)
@@ -97,7 +102,7 @@ def get_retention(
     filter_clauses: list[str] = []
     filter_params: list = []
     if filters:
-        filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
+        filter_clauses, filter_params = db.build_filter_clauses(parse_filters(filters))
 
     filter_where = ("WHERE " + " AND ".join(filter_clauses)) if filter_clauses else ""
 

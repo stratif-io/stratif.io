@@ -14,11 +14,11 @@ import type { Measure } from './measures'
 import { cameIn } from './story'
 
 export interface Figures {
-  people: number
-  events?: number
-  visits?: number
+  people: number | null
+  events?: number | null
+  visits?: number | null
   /** Time of a visit, on average. */
-  seconds?: number
+  seconds?: number | null
 }
 
 /**
@@ -27,19 +27,17 @@ export interface Figures {
  * none: it says how long it is, once we know what days were `told`.
  */
 export function overviewOf(
-  now: Figures,
+  { people: came, events, visits, seconds }: Figures,
   before: number | null | undefined,
   days: number | null,
   told?: Days | null
 ) {
-  const { events, visits, seconds } = now
-  const isKnown = events !== undefined && visits !== undefined && seconds !== undefined
+  const now = came ?? 0
+  const isKnown = events != null && visits != null && seconds != null
   // A visit with a single event has no end: nobody knows how long it is.
   const long = seconds ? ` of ${duration(seconds)} on average` : ''
   return {
-    title: told
-      ? cameIn(now.people, told)
-      : people(now.people) + versus(changeOf(now.people, before), days ?? 0),
+    title: told ? cameIn(now, told) : people(now) + versus(changeOf(now, before), days ?? 0),
     detail: isKnown
       ? [
           `${counted(events, 'event')} in ${counted(visits, 'visit')}${long}.`,
