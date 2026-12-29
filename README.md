@@ -9,7 +9,7 @@
 
 **Open source and self-hosted.** stratif.io reads the events already in your tables, and answers in plain words, with a chart and its query. Nothing to send, nothing to copy.
 
-[**Live demo**](https://demo.stratif.io) &nbsp;·&nbsp; [Film, 50 seconds](https://stratif.io/#film) &nbsp;·&nbsp; [Documentation](https://docs.stratif.io) &nbsp;·&nbsp; [Website](https://stratif.io)
+[**Live demo**](https://demo.stratif.io) &nbsp;·&nbsp; [Film, one minute](https://stratif.io/#film) &nbsp;·&nbsp; [Documentation](https://docs.stratif.io) &nbsp;·&nbsp; [Website](https://stratif.io)
 
 <p>
   <a href="https://stratif.io/#film">
@@ -17,7 +17,7 @@
       <source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: no-preference)" type="image/avif" srcset="docs/demo-dark.avif" />
       <source media="(prefers-color-scheme: dark)" srcset="docs/demo-dark.webp" />
       <source media="(prefers-reduced-motion: no-preference)" type="image/avif" srcset="docs/demo-light.avif" />
-      <img src="docs/demo-light.webp" alt="stratif.io at work. A word of the question changes, from event to country, and the chart follows. A funnel shows where people stop. Then the query and the table come out from under the chart." width="100%" />
+      <img src="docs/demo-light.webp" alt="stratif.io at work. Of the people who signed up and did not create a project, 45% were on Mobile. A funnel in rings shows how far each device goes, then a hundred beads show who came back. Then the query and the table come out from under a chart." width="100%" />
     </picture>
   </a>
 </p>
@@ -46,7 +46,7 @@ Each page is [a question in plain words](https://docs.stratif.io/analytics/askin
 
 <p>
   <a href="https://docs.stratif.io/analytics/trends/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/trends-dark.webp" /><img src="docs/trends-light.webp" alt="What is growing? 308,677 events, 56% more than in the 13 weeks before: a curve for all of them, and a row of rings for each plan." width="406" /></picture></a>&emsp;
-  <a href="https://docs.stratif.io/analytics/funnel/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/funnel-dark.webp" /><img src="docs/funnel-light.webp" alt="Where do people stop? 2,521 of the 4,032 people who created a project never invited a teammate." width="406" /></picture></a>
+  <a href="https://docs.stratif.io/analytics/funnel/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/funnel-dark.webp" /><img src="docs/funnel-light.webp" alt="Where do people stop? 2,521 of the 4,032 people who created a project had not invited a teammate yet." width="406" /></picture></a>
 </p>
 
 <p>
