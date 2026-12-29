@@ -9,6 +9,8 @@ const MOMENT = 160; // as long as animate-leave, in index.css
  */
 export function useLeaving<Part extends { name: string }>(
   parts: Part[],
+  /** How long they take, in milliseconds: as long as their animation. */
+  moment = MOMENT,
 ): (Part & { isGone?: boolean })[] {
   const [gone, setGone] = useState<Part[]>([]);
   const names = JSON.stringify(parts.map(({ name }) => name));
@@ -30,9 +32,9 @@ export function useLeaving<Part extends { name: string }>(
 
   useEffect(() => {
     if (!gone.length) return;
-    const timer = setTimeout(() => setGone([]), MOMENT);
+    const timer = setTimeout(() => setGone([]), moment);
     return () => clearTimeout(timer);
-  }, [gone]);
+  }, [gone, moment]);
 
   const leaving = gone.filter(
     ({ name }) => !parts.some((part) => part.name === name),

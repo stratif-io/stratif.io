@@ -1,7 +1,19 @@
-import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Children,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { takeNext } from "../../lib/arrows";
+import { foldAway } from "../../lib/fold-away";
 import { count, percent } from "../../lib/format";
+import { goAlong } from "../../lib/go-along";
 import { AIM, HOLE, SEWN } from "../../lib/sew";
+import { useLeaving } from "../../lib/use-leaving";
+import { useRowNames } from "../../lib/use-row-names";
 import { staysStill } from "../../lib/use-tween";
 import { cn } from "../../lib/utils";
 import { Skeleton } from "../ui/skeleton";
@@ -9,17 +21,49 @@ import { ValueIcon, type IconName } from "../ui/value";
 import { Name } from "./Name";
 import { Seam } from "./Seam";
 
-const FOLDS = 400; // milliseconds, as the class below
-const FOLD = "duration-[400ms] ease-[cubic-bezier(.45,0,.2,1)]";
-/** Opens and closes what it contains, whatever its height. */
-const DRAWER = cn(
-  "grid transition-[grid-template-rows,opacity,visibility]",
-  FOLD,
-);
-const OPEN = "grid-rows-[1fr]";
-const SHUT = "invisible grid-rows-[0fr] opacity-0";
+const FOLDS = 400; // milliseconds, as the classes below and animate-fold
+const FOLD = "duration-[400ms] ease-(--ease-fold)";
+/** A drawer opens and closes, whatever its height. Its words are faint while they are cut. */
+const OPEN =
+  "grid grid-rows-[1fr] [transition:grid-template-rows_400ms_var(--ease-fold),opacity_400ms_ease-in] starting:grid-rows-[0fr] starting:opacity-0";
+const SHUT =
+  "pointer-events-none invisible grid grid-rows-[0fr] opacity-0 [transition:grid-template-rows_400ms_var(--ease-fold),opacity_400ms_var(--ease-out),visibility_400ms]";
+/** It is drawn once more, as it was: nothing in it may start again. */
+const GONE =
+  "pointer-events-none grid grid-rows-[1fr] animate-fold **:transition-none!";
 const LINK =
   "text-left text-[14px] font-medium text-muted-foreground underline decoration-mark decoration-[1.5px] underline-offset-[5px] transition-colors hover:text-foreground hover:decoration-foreground";
+
+/**
+ * What a line says for a while: it unfolds when it comes, and folds as it was when it goes.
+ * It has some room around it, for the line around a button that has the focus.
+ */
+function Drawer({
+  children,
+  room = "[--room:4px]",
+}: {
+  children: ReactNode;
+  room?: string;
+}) {
+  const isShut = !children;
+  const last = useRef(children);
+  if (!isShut) last.current = children;
+  const [isEmpty, setEmpty] = useState(isShut);
+  useEffect(() => {
+    if (!isShut) return setEmpty(false);
+    const timer = setTimeout(() => setEmpty(true), FOLDS);
+    return () => clearTimeout(timer);
+  }, [isShut]);
+  if (isShut && (isEmpty || staysStill())) return null;
+  return (
+    <div
+      aria-hidden={isShut}
+      className={cn("-m-(--room)", room, isShut ? SHUT : OPEN)}
+    >
+      <div className="min-h-0 overflow-hidden p-(--room)">{last.current}</div>
+    </div>
+  );
+}
 
 export interface ThreadProps {
   /** Some `ThreadLine`s: each one goes on with a part of the people of the one before. */
@@ -32,22 +76,19 @@ export function Thread({ children, className }: ThreadProps) {
   const lines = Children.count(children);
   const cloth = useRef<HTMLOListElement>(null);
   const known = useRef(lines);
+  const top = () => cloth.current!.getBoundingClientRect().top;
+  // What was seen: the title above the lines changes with them, and pushes them.
+  const seen = useRef({ top: 0, all: [] as Element[] });
+  if (lines !== known.current)
+    seen.current = { top: top(), all: [...cloth.current!.children] };
 
-  useEffect(() => {
-    const isMore = lines > known.current;
+  useLayoutEffect(() => {
+    if (lines === known.current) return;
     known.current = lines;
-    if (!isMore) return;
-    const calm = staysStill();
-    const show = () => {
-      const last = cloth.current?.lastElementChild;
-      const isTall = last && last.clientHeight > 0.8 * window.innerHeight;
-      last?.scrollIntoView?.({
-        behavior: calm ? "auto" : "smooth",
-        block: isTall ? "start" : "nearest",
-      });
-    };
-    const timer = setTimeout(show, calm ? 0 : FOLDS);
-    return () => clearTimeout(timer);
+    const list = cloth.current!;
+    const gone = seen.current.all.filter((line) => !line.isConnected);
+    foldAway(list, gone, FOLDS);
+    return goAlong(list.lastElementChild!, FOLDS, top() - seen.current.top);
   }, [lines]);
 
   return (
@@ -95,8 +136,11 @@ export interface ThreadLineProps {
   figure?: ReactNode;
   /** What has to be known to read the parts. */
   note?: string;
-  /** The part that the next line goes on with: these people, or everybody else. */
-  kept?: { id: string; value: number; isRest?: boolean };
+  /**
+   * The part that the next line goes on with: these people, or everybody else. Their number is
+   * `null` until it is known.
+   */
+  kept?: { id: string; value: number | null; isRest?: boolean };
   onKeep: (id: string, isRest: boolean) => void;
   /** Cuts the thread here. */
   onResume: () => void;
@@ -127,7 +171,7 @@ export function ThreadLine({
   return (
     <li
       className={cn(
-        "relative grid scroll-my-6 grid-cols-[minmax(0,1fr)] rounded-[14px] bg-cloth transition-[padding] max-desk:pl-[42px] max-desk:pr-4",
+        "relative grid grid-cols-[minmax(0,1fr)] rounded-[14px] bg-cloth transition-[padding] max-desk:pl-[42px] max-desk:pr-4",
         "desk:grid-cols-[minmax(0,212px)_72px_minmax(0,1fr)] desk:px-6",
         FOLD,
         isFolded ? "py-4" : "py-6 max-desk:py-5",
@@ -156,50 +200,59 @@ export function ThreadLine({
         <p className="mt-1.5 text-balance text-[15px] leading-snug text-muted-foreground">
           {said}
         </p>
-        {others && !isFolded && (
-          <button
-            type="button"
-            onClick={others.onSelect}
-            className={cn(LINK, "mt-2.5 max-desk:min-h-11 desk:text-right")}
-          >
-            {others.label}
-          </button>
-        )}
+        <Drawer>
+          {others && !isFolded && (
+            <button
+              type="button"
+              onClick={others.onSelect}
+              className={cn(LINK, "mt-2.5 max-desk:min-h-11 desk:text-right")}
+            >
+              {others.label}
+            </button>
+          )}
+        </Drawer>
       </div>
-      <div className="min-w-0 max-desk:mt-3 desk:col-start-3">
-        {!isFolded && (
-          <div className="-mt-1.5 mb-3 flex flex-wrap items-center gap-x-[18px] gap-y-1.5">
-            <Looks looks={looks} look={look} onLook={onLook} />
-            {more}
-          </div>
-        )}
-        {finding === null ? (
-          <>
-            <span className="sr-only">Asking your warehouse</span>
-            <Skeleton className="mb-3.5 mt-1 h-5 w-[min(420px,90%)] bg-selected" />
-          </>
-        ) : (
-          finding && (
-            <p
+      <div className="flex min-w-0 flex-col max-desk:mt-3 desk:col-start-3">
+        {/* They are 6 pixels higher than their line. */}
+        <Drawer room="[--room:10px]">
+          {!isFolded && (
+            <div
               className={cn(
-                "mb-2.5 text-balance text-[19px] font-[640] leading-tight [font-stretch:92%]",
-                fade,
+                "-mt-1.5 mb-3 flex min-h-9 flex-wrap items-center gap-x-[18px] gap-y-1.5 max-desk:min-h-11",
+                // On a phone, they will take two lines.
+                !looks.length && "max-tablet:min-h-[94px]",
               )}
             >
-              {finding}
-            </p>
-          )
-        )}
-        {figure && (
-          <div
-            aria-hidden={isFolded}
-            className={cn(DRAWER, isFolded ? SHUT : OPEN)}
-          >
-            <div className={cn("min-h-0 overflow-hidden", fade)}>{figure}</div>
-          </div>
-        )}
+              <Looks looks={looks} look={look} onLook={onLook} />
+              {more}
+            </div>
+          )}
+        </Drawer>
+        <Drawer>
+          {finding === null ? (
+            <>
+              <span className="sr-only">Asking your warehouse</span>
+              <Skeleton className="mb-2.5 h-6 w-[min(420px,90%)] bg-selected max-tablet:h-12" />
+            </>
+          ) : (
+            finding && (
+              <p
+                className={cn(
+                  "mb-2.5 text-balance text-[19px] font-[640] leading-tight [font-stretch:92%]",
+                  fade,
+                )}
+              >
+                {finding}
+              </p>
+            )
+          )}
+        </Drawer>
+        <Drawer>
+          {!isFolded && figure && <div className={fade}>{figure}</div>}
+        </Drawer>
         <Parts
           parts={parts}
+          of={`${look} ${said}`}
           all={value ?? 0}
           kept={kept}
           onKeep={onKeep}
@@ -207,9 +260,13 @@ export function ThreadLine({
           isDrawn={Boolean(figure)}
           className={fade}
         />
-        {note && !isFolded && (
-          <p className={cn("mt-2.5 text-[13.5px] text-faint", fade)}>{note}</p>
-        )}
+        <Drawer>
+          {note && !isFolded && (
+            <p className={cn("mt-2.5 text-[13.5px] text-faint", fade)}>
+              {note}
+            </p>
+          )}
+        </Drawer>
       </div>
     </li>
   );
@@ -251,9 +308,12 @@ function Looks({
 }
 
 const FIRST = 8; // rows, before the rest of a long list
+/** As many are on their way: the page does not go up and down while they come. */
+const COMING = Array.from({ length: FIRST }, (_, i) => String(i));
 
 function Parts({
   parts,
+  of,
   all,
   kept,
   onKeep,
@@ -261,49 +321,61 @@ function Parts({
   isDrawn,
   className,
 }: Pick<ThreadLineProps, "parts" | "kept" | "onKeep" | "onResume"> & {
+  /** Whose parts they are, and how they are looked at. */
+  of: string;
   /** How many people there are. */
   all: number;
   isDrawn: boolean;
   className?: string;
 }) {
-  const [isWhole, setWhole] = useState(false);
-  if (!parts)
-    return kept ? null : (
-      <div className="grid gap-1.5">
-        {[70, 45, 30].map((width) => (
-          <Skeleton
-            key={width}
-            className="h-10 bg-selected"
-            style={{ width: `${width}%` }}
-          />
-        ))}
-      </div>
-    );
-
+  const [whole, setWhole] = useState<string>();
+  const isWhole = whole === of;
   const isKept = ({ id }: ThreadPart) => id === kept?.id;
-  const always = parts.filter(({ isLast }) => isLast).length;
-  const shown = parts.filter(
+  const wasKept = useRef(kept?.id);
+  useEffect(() => {
+    wasKept.current = kept?.id;
+  }, [kept?.id]);
+  const always = parts?.filter(({ isLast }) => isLast).length ?? 0;
+  const shown = (parts ?? []).filter(
     (part, i) => isWhole || i < FIRST - always || part.isLast || isKept(part),
   );
   const most = Math.max(...shown.map(({ value }) => value));
+  const names = useRowNames(parts ? shown.map(({ id }) => id) : COMING);
+  // Those that nothing replaces fold under the others.
+  const rows = useLeaving(
+    names.map((name, i) => ({
+      name,
+      part: shown[i],
+      width: shown[i]?.value / most,
+    })),
+    FOLDS,
+  );
+  const left = (parts?.length ?? 0) - shown.length;
   return (
     <>
       <ul className={cn("-mt-1.5", className)}>
-        {shown.map((part) => {
-          const isShut = kept ? !isKept(part) : isDrawn;
+        {rows.map(({ name, part, width, isGone }) => {
+          const isShut =
+            isGone || (part && (kept ? !isKept(part) : isDrawn)) || false;
           return (
             <li
-              key={part.id}
-              aria-hidden={isShut}
-              className={cn(DRAWER, isShut ? SHUT : OPEN)}
+              key={name}
+              aria-hidden={isShut || !part}
+              className={isGone ? GONE : isShut ? SHUT : OPEN}
             >
               <div className="min-h-0 overflow-hidden">
-                {isKept(part) ? (
+                {!part ? (
+                  <div className="mt-1.5 flex gap-1.5">
+                    <Skeleton className={cn(ROW, "bg-background")} />
+                    <span className={SIDE} />
+                  </div>
+                ) : isKept(part) ? (
                   <Kept part={part} {...kept!} all={all} onResume={onResume} />
                 ) : (
                   <Part
                     part={part}
-                    width={part.value / most}
+                    width={width}
+                    from={part.id === wasKept.current ? 1 : 0}
                     all={all}
                     onKeep={(isRest) => onKeep(part.id, isRest)}
                   />
@@ -313,15 +385,17 @@ function Parts({
           );
         })}
       </ul>
-      {!kept && !isDrawn && shown.length < parts.length && (
-        <button
-          type="button"
-          onClick={() => setWhole(true)}
-          className={cn(LINK, "mt-2.5 max-desk:min-h-11")}
-        >
-          See {count(parts.length - shown.length)} more
-        </button>
-      )}
+      <Drawer>
+        {!kept && !isDrawn && left > 0 && (
+          <button
+            type="button"
+            onClick={() => setWhole(of)}
+            className={cn(LINK, "mt-2.5 max-desk:min-h-11")}
+          >
+            See {count(left)} more
+          </button>
+        )}
+      </Drawer>
     </>
   );
 }
@@ -338,11 +412,14 @@ const SIDE_BUTTON =
 function Part({
   part: { name, icon, value, rest, hot },
   width,
+  from,
   all,
   onKeep,
 }: {
   part: ThreadPart;
+  /** How much of the row is filled, and how much it is when it comes. */
   width: number;
+  from: number;
   all: number;
   onKeep: (isRest: boolean) => void;
 }) {
@@ -359,12 +436,17 @@ function Part({
         <i
           aria-hidden="true"
           className={cn(
-            "absolute inset-y-0 left-0 transition-colors duration-150",
+            "absolute inset-y-0 left-0 [transition:width_400ms_var(--ease-fold),background-color_150ms] starting:w-(--from)!",
             hot
               ? "bg-hot/20 group-hover/part:bg-hot/40"
               : "bg-data/15 group-hover/part:bg-data/35",
           )}
-          style={{ width: `${100 * width}%` }}
+          style={
+            {
+              width: `${100 * width}%`,
+              "--from": `${100 * from}%`,
+            } as CSSProperties
+          }
         />
         {icon && <ValueIcon name={icon} className="relative" />}
         <span className="relative min-w-0 grow font-[520]">
@@ -398,27 +480,42 @@ function Kept({
   onResume,
 }: {
   part: ThreadPart;
-  value: number;
+  value: number | null;
   isRest?: boolean;
   all: number;
   onResume: () => void;
 }) {
+  const share = value === null ? null : all ? value / all : 0;
+  const [from] = useState(share ?? 1);
   return (
     <div className="mt-1.5 flex gap-1.5">
-      <div {...SEWN} className={cn(ROW, "bg-data-solid text-white")}>
+      <div {...SEWN} className={cn(ROW, "bg-data/35 text-white")}>
+        <i
+          aria-hidden="true"
+          // The others are at the end of the row, where "without" is.
+          className={cn(
+            "absolute inset-y-0 w-full animate-fill bg-data-solid",
+            isRest ? "right-0" : "left-0",
+          )}
+          style={{ "--from": `${100 * from}%` } as CSSProperties}
+        />
         {icon && !isRest && (
-          <span className="grid size-5 shrink-0 place-items-center rounded-full bg-white">
+          <span className="relative grid size-5 shrink-0 place-items-center rounded-full bg-white">
             <ValueIcon
               name={icon}
               className="size-3.5 text-[#0a0b0d] dark:invert-0"
             />
           </span>
         )}
-        <span className="min-w-0 grow font-[520]">
+        <span className="relative min-w-0 grow font-[520]">
           <Name of={isRest ? rest : name} />
         </span>
-        <b className="font-[660]">{count(value)}</b>
-        <span className={SHARE}>{percent(all ? value / all : 0)}</span>
+        {value === null ? (
+          <Skeleton className="h-4 w-14 bg-white/25" />
+        ) : (
+          <b className="relative font-[660]">{count(value)}</b>
+        )}
+        <span className={SHARE}>{share !== null && percent(share)}</span>
       </div>
       <span className={SIDE}>
         <button

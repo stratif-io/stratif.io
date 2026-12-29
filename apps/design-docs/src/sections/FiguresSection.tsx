@@ -38,6 +38,7 @@ import {
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
 import { Painted } from "../components/Painted";
 import {
+  BY_DEVICE,
   BY_PLAN,
   COHORTS,
   CROWD,
@@ -244,23 +245,41 @@ function ZoomDemo() {
   );
 }
 
+const LOOKS = [
+  {
+    id: "plan",
+    name: "Plan",
+    finding: "45% had plan Team, more than any other plan",
+    parts: BY_PLAN,
+    said: ["had plan", "did not have plan"],
+  },
+  {
+    id: "device",
+    name: "Device",
+    finding: "62% were on Desktop, more than on any other device",
+    parts: BY_DEVICE,
+    said: ["were on", "were not on"],
+  },
+];
+
 function ThreadDemo() {
+  const [look, setLook] = useState("plan");
   const [kept, setKept] = useState<string>();
   const [isRest, setRest] = useState(false);
-  const all = sum(BY_PLAN.map(({ value }) => value));
-  const part = BY_PLAN.find(({ id }) => id === kept);
+  const { finding, parts, said } = LOOKS.find(({ id }) => id === look)!;
+  const all = sum(parts.map(({ value }) => value));
+  const part = parts.find(({ id }) => id === kept);
   const value = part && (isRest ? all - part.value : part.value);
-  const looks = [{ id: "plan", name: "Plan" }];
   return (
     <Thread className="w-full">
       <ThreadLine
         value={all}
         said="people came"
-        looks={looks}
-        look="plan"
-        onLook={() => {}}
-        finding={part ? "" : "45% had plan Team, more than any other plan"}
-        parts={BY_PLAN}
+        looks={LOOKS}
+        look={look}
+        onLook={setLook}
+        finding={part ? "" : finding}
+        parts={parts}
         kept={part && { id: part.id, value: value!, isRest }}
         onKeep={(id, isRest) => {
           setKept(id);
@@ -271,7 +290,7 @@ function ThreadDemo() {
       {part && (
         <ThreadLine
           value={value!}
-          said={`of them ${isRest ? "did not have" : "had"} plan ${part.name}`}
+          said={`of them ${said[isRest ? 1 : 0]} ${part.name}`}
           looks={[{ id: "next", name: "Next step" }]}
           look="next"
           onLook={() => {}}

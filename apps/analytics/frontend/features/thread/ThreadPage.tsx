@@ -1,7 +1,7 @@
 import { Thread } from '@stratif-io/design-system'
 import { Ending } from '@/features/question/components/Ending'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
-import { title, writeThread } from '@/lib/thread'
+import { title } from '@/lib/thread'
 import { Line } from './components/Line'
 import { SeeThem } from './components/SeeThem'
 import { ThreadTable } from './components/ThreadTable'
@@ -45,7 +45,7 @@ export function ThreadPage() {
     >
       <Thread>
         {[null, ...thread].map((_, length) => (
-          <Line key={writeThread(thread.slice(0, length)) ?? ''} length={length} />
+          <Line key={length} length={length} />
         ))}
       </Thread>
     </QuestionPage>

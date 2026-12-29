@@ -92,6 +92,26 @@ describe('Thread', () => {
     expect(await screen.findByText(/^20% did “demo”/)).toBeVisible()
   })
 
+  it('opens on lines that are folded already, whatever the time that their numbers take', async () => {
+    page([ICELAND], { '/api/thread': () => new Promise<object>(() => {}) })
+    expect(await screen.findByText('Iceland')).toBeVisible()
+    expect(screen.getAllByRole('tablist')).toHaveLength(1)
+  })
+
+  it('does not say the opposite of a line, while its number is on its way', async () => {
+    page([{ returned: true, not: true }], { '/api/thread': () => new Promise<object>(() => {}) })
+    expect(await screen.findByText('Came on a single day')).toBeVisible()
+    expect(screen.queryByText('Came back on another day')).toBeNull()
+  })
+
+  it('leaves its rows to a line, when what follows cannot be known', async () => {
+    const refused = () => Response.json({ detail: 'No such event' }, { status: 400 })
+    page([{ did: 'gone' }], {
+      '/api/thread': (asked) => (asked.get('thread') ? refused() : LINES['']),
+    })
+    expect(await button('demo: 200, 40%')).toBeVisible()
+  })
+
   it('looks, after an event, at all that they did afterwards', async () => {
     page([DEMO])
     expect(await screen.findByRole('tab', { name: 'Afterwards' })).toHaveAttribute(
@@ -106,6 +126,15 @@ describe('Thread', () => {
     expect(await title('150 of the 500 people were not in Iceland')).toBeVisible()
     await user.click(await button('The 350 others'))
     expect(JSON.parse(words().thread)).toEqual([ICELAND])
+  })
+
+  it('turns to the others in the same place', async () => {
+    const { user } = page([ICELAND])
+    const lineOf = async (people: string) =>
+      (await screen.findByText(people, { selector: 'strong' })).closest('li')
+    const place = await lineOf('350')
+    await user.click(await button('The 150 others'))
+    expect(await lineOf('150')).toBe(place)
   })
 
   it('cuts the thread at a line, that opens where it was', async () => {
