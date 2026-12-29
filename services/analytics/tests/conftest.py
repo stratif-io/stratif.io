@@ -1,11 +1,18 @@
 """Shared fixtures for API integration tests."""
 
+from collections.abc import Iterator
+from typing import Any
 from unittest.mock import patch
 
 import duckdb
 import pytest
+from fastapi import APIRouter, routing
+from fastapi.exceptions import EndpointContext
+from fastapi.routing import APIRoute
+from pydantic import TypeAdapter
 
 from services.analytics.backends.duckdb import DuckDBBackend
+from services.analytics.main import app
 from services.analytics.services.connection_executor import (
     AnalyticsDatabase,
 )
@@ -17,6 +24,40 @@ def _patch_lifespan():
     """Prevent lifespan from touching the real product DB during tests."""
     with patch("services.analytics.main.init_product_db"):
         yield
+
+
+def _routes(router: APIRouter) -> Iterator[APIRoute]:
+    for route in router.routes:
+        if isinstance(route, APIRoute):
+            yield route
+        elif inside := getattr(route, "original_router", None):
+            yield from _routes(inside)
+
+
+def _where(function: EndpointContext) -> tuple[str, int]:
+    return function["file"], function["line"]
+
+
+# What each route says that it answers, by the place of its function.
+DESCRIBED = {
+    _where(routing._extract_endpoint_context(route.endpoint)): TypeAdapter(answer)
+    for route in _routes(app.router)
+    if (answer := route.responses.get(200, {}).get("model"))
+}
+
+
+@pytest.fixture(autouse=True)
+def _answers_are_what_they_say(monkeypatch):
+    """The reference is made from the types, and nothing else compares them."""
+    serialize = routing.serialize_response
+
+    async def compared(*, endpoint_ctx: EndpointContext, **how) -> Any:
+        sent = await serialize(endpoint_ctx=endpoint_ctx, **how)
+        if answer := DESCRIBED.get(_where(endpoint_ctx)):
+            answer.validate_json(sent, strict=True, extra="forbid")
+        return sent
+
+    monkeypatch.setattr(routing, "serialize_response", compared)
 
 
 def _make_test_db() -> AnalyticsDatabase:

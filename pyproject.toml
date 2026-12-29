@@ -26,7 +26,6 @@ dependencies = [
     "clickhouse-connect>=0.14.1",
     # 5 needs a fakesnow that needs DuckDB 2.
     "snowflake-connector-python>=4,<5",
-    "scalar-fastapi>=1.8.1",
     "slowapi>=0.1.9",
     "sqlalchemy[asyncio]>=2.0.0",
     "aiosqlite>=0.20.0",

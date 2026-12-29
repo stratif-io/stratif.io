@@ -52,6 +52,11 @@ def test_the_sample_is_the_only_connection(demo):
     assert [c["name"] for c in connections] == ["Sample DuckDB"]
 
 
+def test_a_program_can_ask_without_a_key(demo):
+    """The code to copy sends one when the reference says that there is one."""
+    assert "securitySchemes" not in demo.get("/openapi.json").json()["components"]
+
+
 def test_the_last_week_has_data(demo):
     sql = "SELECT count(*) > 0 FROM events WHERE timestamp > now() - INTERVAL 7 DAY"
     assert ask(demo, sql)["rows"] == [[True]]

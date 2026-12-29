@@ -14,7 +14,7 @@ WRONG = {
     "postgresql": {"password": "wrong"},
     "mysql": {"password": "wrong"},
     "clickhouse": {"password": "wrong"},
-    "snowflake": {"user": None},  # the simulator accepts any password
+    "snowflake": {"password": "wrong"},
     "databricks": {"token": "wrong"},
     "bigquery": {"dataset": "nowhere"},  # the emulator accepts everybody
 }

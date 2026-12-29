@@ -24,6 +24,8 @@ export type QueryMeta = {
   querySnippet: string;
   /** Lookup/dimension-value queries — shown only when the "show auxiliary" toggle is on. */
   auxiliary?: boolean;
+  /** What the server was asked, for a program that asks the same. */
+  address?: string;
 };
 export type TaskOpts = {
   groupKey?: string;

@@ -1,5 +1,8 @@
 """Unit tests for path funnel API."""
 
+import pytest
+from fastapi import HTTPException
+
 from services.analytics.api.paths import get_path_funnel
 from services.analytics.backends.duckdb import DuckDBBackend
 from services.analytics.services.connection_executor import AnalyticsDatabase
@@ -48,17 +51,8 @@ class CapturingDB(AnalyticsDatabase):
 
 class TestPathFunnelAPI:
     def test_requires_at_least_two_events(self):
-        db = MockDB([])
-        result = get_path_funnel(
-            events="Home",
-            start_date=None,
-            end_date=None,
-            device_type=None,
-            filters=None,
-            db=db,
-        )
-        assert "error" in result
-        assert "At least 2 events" in result["error"]
+        with pytest.raises(HTTPException, match="two events or more"):
+            get_path_funnel(events="Home", db=MockDB([]))
 
     def test_first_step_has_full_conversion_rate(self):
         # Funnel CTE: step0=50, step1=30. Occurrences: Home=100, Search=60.

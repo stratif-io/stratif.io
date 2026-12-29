@@ -88,9 +88,9 @@ def test_a_pivot_groups_and_filters_by_the_properties(get):
     ids=["row", "column", "property", "aggregate"],
 )
 def test_a_pivot_refuses_other_words(get, question):
-    answer = get("pivot", **{"measures": "count_events", **question}).json()
-    assert answer["error"].startswith("Invalid ")
-    assert answer["data"] == []
+    answer = get("pivot", **{"measures": "count_events", **question})
+    assert answer.status_code == 400
+    assert answer.json()["detail"].startswith("Unknown ")
 
 
 def test_a_trend_refuses_an_unknown_unit(get):

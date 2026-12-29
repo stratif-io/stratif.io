@@ -108,17 +108,23 @@ class TestBuildFilterClauses:
         assert "IN (" in clauses[0]
         assert params == ["US", "UK", "DE"]
 
-    def test_unknown_field_skipped(self):
+    def test_unknown_field_refused(self):
         db = self._make_db({"country": '"country"'})
-        clauses, params = db.build_filter_clauses({"nonexistent": "foo"})
-        assert clauses == []
-        assert params == []
+        with pytest.raises(HTTPException, match="Unknown property: 'nonexistent'"):
+            db.build_filter_clauses({"nonexistent": "foo"})
 
-    def test_empty_value_skipped(self):
+    @pytest.mark.parametrize("nothing", ["", "|", None])
+    def test_empty_value_skipped(self, nothing):
         db = self._make_db({"country": '"country"'})
-        clauses, params = db.build_filter_clauses({"country": ""})
-        assert clauses == []
-        assert params == []
+        assert db.build_filter_clauses({"country": nothing}) == ([], [])
+
+    @pytest.mark.parametrize(
+        ("value", "text"), [(0, "0"), (1.5, "1.5"), (True, "true"), (False, "false")]
+    )
+    def test_no_and_zero_are_values(self, value, text):
+        """As a program writes them in JSON."""
+        db = self._make_db({"plan": '"plan"'})
+        assert db.build_filter_clauses({"plan": value})[1] == [text]
 
     def test_multiple_fields(self):
         db = self._make_db({"country": '"country"', "device": '"device"'})

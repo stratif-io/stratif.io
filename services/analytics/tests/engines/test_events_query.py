@@ -64,21 +64,21 @@ def test_the_setup_knows_every_column_of_the_query(api, connection):
 @pytest.mark.parametrize(
     ("path", "params"),
     [
-        ("events/top", {}),
+        ("events/top", {"start_date": "2024-01-01"}),
         ("retention", {"start_date": "2023-01-01"}),
-        ("conversion", {}),
-        ("path-analysis", {}),
+        ("conversion", {"start_date": "2024-01-01"}),
+        ("path-analysis", {"start_date": "2024-01-01"}),
         ("path-funnel", {"events": "page_view,purchase"}),
-        ("sessions/summary", {}),
-        ("raw/events", {}),
-        ("raw/sessions", {}),
-        ("users", {}),
+        ("sessions/summary", {"start_date": "2024-01-01"}),
+        ("raw/events", {"start_date": "2024-01-01"}),
+        ("raw/sessions", {"start_date": "2024-01-01"}),
+        ("users", {"start_date": "2024-01-01"}),
         ("users/user_001/events", {}),
         ("mission-control/trend", {"metric": "retention_rate"}),
     ],
 )
 def test_every_page_reads_the_query(ask, path, params):
-    answer = ask(path, **{"start_date": "2024-01-01", **params})
+    answer = ask(path, **params)
     assert answer["data"] != []
     assert "signup" not in json.dumps(answer["data"])
 

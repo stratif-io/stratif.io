@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight } from 'lucide-react'
-import { Input, Skeleton, cn, finder } from '@stratif-io/design-system'
+import { Chevron, Fold, Input, Skeleton, cn, finder } from '@stratif-io/design-system'
 import { useSchemaConfig } from '@/features/connections/hooks/useConnectionsData'
 import { useScope } from '@/features/question/hooks/useScope'
 import { fetchConnectionColumns, fetchConnectionTables, fetchEventColumns } from '@/lib/api'
@@ -129,32 +128,6 @@ function Level({ tables, by, isOpen, children }: LevelProps) {
   })
 }
 
-function Fold({
-  name,
-  startsOpen,
-  children,
-}: {
-  name: string
-  startsOpen: boolean
-  children: ReactNode
-}) {
-  const [isOpen, setOpen] = useState(startsOpen)
-  return (
-    <>
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        onClick={() => setOpen(!isOpen)}
-        className={cn(line, 'gap-1.5 text-muted-foreground hover:bg-accent')}
-      >
-        <Chevron isOpen={isOpen} />
-        <span className="truncate">{name}</span>
-      </button>
-      {isOpen && <div className="pl-3">{children}</div>}
-    </>
-  )
-}
-
 interface TableProps extends CatalogBrowserProps {
   table: TableEntry
 }
@@ -221,13 +194,4 @@ function Column({ name, sql = name, onColumn }: ColumnProps) {
 
 function Missing({ children }: { children: string }) {
   return <p className="px-2 py-1 font-sans text-sm text-muted-foreground">{children}</p>
-}
-
-function Chevron({ isOpen }: { isOpen: boolean }) {
-  return (
-    <ChevronRight
-      aria-hidden="true"
-      className={cn('size-3.5 shrink-0 transition-transform', isOpen && 'rotate-90')}
-    />
-  )
 }

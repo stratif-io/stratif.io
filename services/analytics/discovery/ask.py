@@ -1,22 +1,34 @@
 """The questions of a search. Each one has an answer before anybody gives one."""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class Option(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     value: str
+    """What to answer."""
     label: str
+    """What to show."""
     detail: str = ""
+    """What helps to choose."""
 
 
 class Question(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: str
+    """What the `answers` call it."""
     text: str
+    """What it asks."""
     options: list[Option]
+    """What it can be."""
     several: bool
-    # Whether nothing at all is an answer.
+    """Whether several of them can be right."""
     optional: bool = False
+    """Whether nothing at all is an answer."""
     answer: list[str]
+    """What was answered, or the first guess."""
 
 
 class Ask:

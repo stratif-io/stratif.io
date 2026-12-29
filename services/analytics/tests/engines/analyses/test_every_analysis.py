@@ -98,8 +98,8 @@ def test_a_thread_finds_the_people_behind_each_of_its_numbers(id, analyse, follo
 @pytest.mark.parametrize("id", ANALYSES)
 def test_the_other_pages_can_be_about_these_people(id, analyse, ask):
     words = words_of(id)
+    answer = analyse(id, **words)
     unit = words.pop("unit", "day")
-    answer = analyse(id, **words, unit=unit)
     [(name, _), *_] = ANALYSES[id].people.items()
     at = [column["name"] for column in answer["columns"]].index(name)
     row = max(answer["rows"], key=lambda row: row[at])

@@ -61,6 +61,7 @@ export default defineConfig({
                 { label: "Events", slug: "analytics/events" },
                 { label: "Pivot", slug: "analytics/pivot" },
                 { label: "SQL", slug: "analytics/sql" },
+                { label: "API", slug: "analytics/api" },
               ],
             },
           ],

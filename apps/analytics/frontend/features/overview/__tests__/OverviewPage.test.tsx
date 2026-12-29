@@ -163,6 +163,17 @@ describe('Overview', () => {
     ])
   })
 
+  it('gives no number when it would need a period, and has none', async () => {
+    page('/dashboard?period=all&per=month', {
+      '/api/mission-control/metric': (asked) => {
+        const metric = asked.get('metric')!
+        const [current] = metric === 'dau_mau_ratio' ? [null] : FIGURES[metric]
+        return { current, previous: null, sql: '' }
+      },
+    })
+    expect((await tabs()).slice(3)).toEqual(['Time per visit4m 47s', 'DAU / MAU–'])
+  })
+
   it('answers for a connection that has no settings yet', async () => {
     page(AUTUMN, { '/api/connections/one/schema': () => null })
     expect(await tabs()).toHaveLength(5)

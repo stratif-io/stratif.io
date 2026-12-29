@@ -3,7 +3,7 @@
 import uuid
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from services.analytics.backends.base import DatabaseBackend
 from services.analytics.discovery import by_hand, search
@@ -23,25 +23,37 @@ router = APIRouter()
 
 
 class DiscoverBody(BaseModel):
-    # {"website": ["…"]}, by the id of a question.
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     answers: dict[str, list[str]] = {}
-    # What somebody wrote, instead of a search.
+    """What to say to its `questions`, by their id: `{"website": ["…"]}`."""
     query: str = ""
+    """A query that gives the events, instead of a search."""
 
 
 class Discovery(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     tool: str | None
+    """The tool that made this database, when stratif.io knows it."""
     questions: list[Question]
-    # Ready for PUT /schema and PUT /filters.
+    """What it cannot know. Each question has a first answer."""
     settings: SchemaConfigBody
+    """Where the events are: send it to `PUT /schema`."""
     filters: list[FilterField]
+    """What to offer in every question: send it to `PUT /filters`."""
     preview: Preview
+    """What it finds with these settings."""
     notes: list[str]
+    """What is worth knowing before saving it."""
 
 
-@router.post("/{conn_id}/discover")
+@router.post("/{conn_id}/discover", summary="Find the events")
 def discover_events(warehouse: WarehouseDep, body: DiscoverBody) -> Discovery:
-    """Nothing is saved, and nothing is written in the warehouse."""
+    """Looks for the events in the tables, and writes the setup that reads them.
+
+    Nothing is saved, and nothing is written in the database.
+    """
     backend, connection = warehouse.backend, warehouse.connection_id
     # On a connection of its own: the pages do not wait for a long search.
     with explained("The search"), warehouse.connect_alone() as conn:

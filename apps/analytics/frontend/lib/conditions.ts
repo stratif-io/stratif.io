@@ -13,6 +13,8 @@ export interface Property {
   id?: string
   /** Its place among the filters chosen for this connection. */
   filter?: number
+  /** Only a condition of the page knows it: the setup does not have it, or no longer. */
+  isLost?: boolean
 }
 
 export interface Condition {
@@ -84,6 +86,12 @@ export const propertyNamed = (name: string, known: Property[]): Property =>
     label: name.replace(/_/g, ' '),
     category: 'other',
   }
+
+/** What the conditions of a page are about, and the warehouse does not have. */
+export const lostIn = (filters: Filters, known: Property[]): Property[] =>
+  Object.keys(filters)
+    .filter((name) => filters[name] && !known.some((one) => one.name === name || one.id === name))
+    .map((name) => ({ ...propertyNamed(name, known), isLost: true }))
 
 function plural(word: string): string {
   if (word === 'person') return 'people'

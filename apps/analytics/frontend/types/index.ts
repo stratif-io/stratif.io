@@ -77,7 +77,7 @@ export interface PathAnalysisResponse {
   max_time_between_events: number | null
   time_unit: string
   group_by: string
-  date_range: [string, string] | null
+  date_range: [string | null, string | null] | null
   event_filters: Record<string, Record<string, unknown>> | null
   total_paths: number
   data: PathAnalysisData[]
@@ -145,7 +145,6 @@ export interface PivotResponse {
   measures: string[]
   data: Array<Record<string, unknown>>
   pivoted?: boolean
-  error?: string
 }
 
 // Connections
@@ -397,7 +396,8 @@ export interface MetricBreakdown {
 export interface MissionControlMetricResponse {
   sql?: string | string[]
   metric: string
-  current: number
+  /** Nothing when it needs a period, and has none. */
+  current: number | null
   previous: number | null
   breakdown?: MetricBreakdown
 }
@@ -652,4 +652,54 @@ export interface ThreadLine {
   split: Stitch | null
   looks: ThreadLook[]
   sql: string
+}
+
+/** What the server says of a value, in the words of OpenAPI. */
+export interface Schema {
+  type?: string
+  /** What a text is the name of: an event, a property. */
+  format?: string
+  description?: string
+  enum?: string[]
+  minimum?: number
+  maximum?: number
+  default?: unknown
+  examples?: unknown[]
+  $ref?: string
+  anyOf?: Schema[]
+  items?: Schema
+  properties?: Record<string, Schema>
+  additionalProperties?: boolean | Schema
+}
+
+export interface ApiParameter {
+  name: string
+  in: 'query' | 'path'
+  required?: boolean
+  description?: string
+  schema: Schema
+}
+
+interface ApiContent {
+  content?: { 'application/json': { schema: Schema } }
+}
+
+/** One address of the server. */
+export interface ApiRoute {
+  tags: string[]
+  summary: string
+  description: string
+  parameters?: ApiParameter[]
+  requestBody?: ApiContent
+  responses: Record<string, ApiContent>
+  /** It wants a key. */
+  security?: object[]
+}
+
+/** What the server says of itself, at /openapi.json. */
+export interface Reference {
+  info: { description: string }
+  tags: { name: string; description: string }[]
+  paths: Record<string, Record<string, ApiRoute>>
+  components: { schemas: Record<string, Schema> }
 }

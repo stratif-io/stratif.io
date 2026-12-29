@@ -1,6 +1,11 @@
 import { useState } from "react";
 import {
+  CodeBlock,
+  CopyButton,
+  Fold,
   Follow,
+  JsonViewer,
+  Prose,
   SortHead,
   SqlViewer,
   Table,
@@ -80,6 +85,26 @@ function WideTableDemo() {
   );
 }
 
+const CALL = `curl -G 'http://localhost:6870/api/analyses/habits' \\
+  --data-urlencode 'unit=week' \\
+  --data-urlencode 'start_date=2026-12-01'`;
+
+const ANSWER = {
+  title: "Half of the people came in one week only",
+  columns: [{ name: "Weeks" }, { name: "People" }],
+  rows: [
+    ["1", 620],
+    ["2", 310],
+    ["3", 180],
+    ["4", 130],
+  ],
+};
+const NOTES: Record<string, string> = {
+  title: "The answer in one sentence.",
+  "columns.[].name": "Its name.",
+  rows: "In each of them, a value for each `column`.",
+};
+
 function PaginationDemo() {
   const [page, setPage] = useState(1);
   return (
@@ -95,7 +120,7 @@ function PaginationDemo() {
 
 export function TablesSection() {
   return (
-    <ComponentSection id="tables" title="Tables and SQL">
+    <ComponentSection id="tables" title="Tables and code">
       <ComponentRow label="Table, SortHead">
         <TableDemo />
       </ComponentRow>
@@ -124,6 +149,44 @@ export function TablesSection() {
           lit="Country"
           className="w-full"
         />
+      </ComponentRow>
+
+      <ComponentRow label="CodeBlock, code to copy">
+        <div className="w-full">
+          <CodeBlock label="A question in curl" code={CALL} />
+        </div>
+      </ComponentRow>
+
+      <ComponentRow label="JsonViewer, the first rows of its lists, with what each field is">
+        <JsonViewer
+          label="An answer"
+          value={ANSWER}
+          noteOf={(path) => NOTES[path.join(".")]}
+          className="w-full"
+        />
+      </ComponentRow>
+
+      <ComponentRow label="CopyButton">
+        <CopyButton text={CALL} />
+      </ComponentRow>
+
+      <ComponentRow label="Prose, what is written as in Markdown">
+        <Prose
+          text={
+            "A thread keeps a part of the people:\n\n- `did`: those who did an event.\n- `is`: those with a property."
+          }
+        />
+      </ComponentRow>
+
+      <ComponentRow label="Fold, a part of a list">
+        <div className="w-56 text-sm">
+          <Fold name="Audience" startsOpen>
+            <p className="px-2 py-1">Sources</p>
+          </Fold>
+          <Fold name="Behavior" startsOpen={false}>
+            <p className="px-2 py-1">Paths</p>
+          </Fold>
+        </div>
       </ComponentRow>
     </ComponentSection>
   );

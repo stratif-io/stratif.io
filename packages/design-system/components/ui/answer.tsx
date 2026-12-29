@@ -9,7 +9,7 @@ export type View = keyof typeof VIEWS;
 export interface AnswerProps {
   /** What the figure shows, in one sentence. `null` until it is known. */
   title: string | null;
-  detail?: string;
+  detail?: ReactNode;
   next?: NextQuestionProps;
   /** The ways to read it. */
   views?: readonly View[];

@@ -12,7 +12,16 @@ from services.analytics.main import app
 from services.analytics.services import query_cache
 
 NOTHING = {"breaks": [], "better": None}
-FOUND = {"breaks": [{"kind": "people"}], "better": {"kind": "step"}}
+FALL = {
+    "kind": "people",
+    "group": {"country": "FR"},
+    "people": 24,
+    "from": "2024-01-08",
+    "to": "2024-01-14",
+    "weeks": [],
+    "sql": "SELECT 1",
+}
+FOUND = {"breaks": [FALL], "better": FALL | {"kind": "step"}}
 
 
 def test_the_same_question_is_searched_once(client, monkeypatch):

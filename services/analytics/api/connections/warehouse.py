@@ -5,13 +5,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException
-from pydantic import BaseModel, ValidationError
+from fastapi import Depends, HTTPException, Path
+from pydantic import BaseModel
 
 from services.analytics.backends import get_backend
 from services.analytics.backends.base import DatabaseBackend
 from services.analytics.product_db.deps import DBSession
 from services.analytics.product_db.models import Connection
+from services.analytics.services.credentials import read_credentials
 from services.analytics.services.crypto import decrypt_credentials
 from services.analytics.services.pool import _pool_get
 
@@ -53,17 +54,20 @@ def explained(what: str) -> Generator[None]:
         raise HTTPException(400, f"{what} failed: {error}") from error
 
 
-async def get_warehouse(conn_id: str, session: DBSession) -> Warehouse:
+ConnectionId = Annotated[
+    str, Path(description="The connection, by its id in `/api/connections`")
+]
+
+
+async def get_warehouse(conn_id: ConnectionId, session: DBSession) -> Warehouse:
     connection = await session.get(Connection, conn_id)
     if not connection:
         raise HTTPException(404, "Connection not found")
     try:
         backend = get_backend(connection.db_type)
         raw = decrypt_credentials(connection.credentials_encrypted)
-        credentials = backend.parse_credentials(raw)
+        credentials = read_credentials(backend, raw)
         return Warehouse(conn_id, connection.db_type, backend, credentials)
-    except ValidationError:  # its message would repeat the credentials
-        raise HTTPException(400, "The credentials are incomplete") from None
     except ValueError as error:
         raise HTTPException(500, str(error)) from error
 

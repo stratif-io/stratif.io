@@ -142,7 +142,7 @@ function Query({ query }: { query: QueryHistoryEntry }) {
       {isOpen && (
         <div className="flex flex-col gap-5 pb-5 pl-[30px] pt-1 max-desk:pl-0">
           {parts.map((sql, i) => (
-            <SqlView key={i} sql={sql} />
+            <SqlView key={i} sql={sql} address={query.address} />
           ))}
         </div>
       )}

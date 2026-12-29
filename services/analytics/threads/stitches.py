@@ -146,4 +146,4 @@ def _read[T](kind: TypeAdapter[T], text: str) -> T:
     try:
         return kind.validate_json(text)
     except ValidationError as error:
-        raise HTTPException(400, "This is not a thread: see /api/reference") from error
+        raise HTTPException(400, "This is not a thread: see /reference") from error

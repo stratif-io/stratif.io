@@ -18,7 +18,11 @@ function Counter({ views = ['chart', 'sql'] }: { views?: View[] }) {
   const ask = useAsk()
   const query = useQuery({
     queryKey: ['counter', asked],
-    queryFn: () => fetchPivot({ row_dimensions: [], measures: ['count_events'], ...asked }),
+    queryFn: () =>
+      fetchPivot(
+        { row_dimensions: [], measures: ['count_events'], ...asked },
+        { meta: { cardName: 'Counter', querySnippet: 'events' } }
+      ),
     placeholderData: keepPreviousData,
   })
   const events = query.data?.data[0]?.count_events
@@ -78,7 +82,7 @@ describe('QuestionPage', () => {
   })
 
   it('says what went wrong, and asks again', async () => {
-    let answer: object = { error: 'The table is gone', data: [] }
+    let answer: object = Response.json({ detail: 'The table is gone' }, { status: 400 })
     const { user } = page(() => answer)
     expect(await screen.findByText('The table is gone')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Check the connection' })).not.toBeInTheDocument()
@@ -97,6 +101,18 @@ describe('QuestionPage', () => {
     expect(screen.getByText(detail)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Check the connection' }))
+    expect(path()).toBe('/connections/one')
+  })
+
+  it('leads to the setup of a connection that has none', async () => {
+    const detail = 'This connection does not know where its events are. Open its setup, or send…'
+    const { user, path } = page(() => Response.json({ detail }, { status: 409 }))
+    expect(
+      await screen.findByRole('heading', { name: 'This connection is not set up yet' })
+    ).toBeVisible()
+    expect(screen.getByText(/^stratif.io has to know where its events are/)).toBeVisible()
+    expect(screen.queryByText(detail)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Open its setup' }))
     expect(path()).toBe('/connections/one')
   })
 
@@ -130,6 +146,13 @@ describe('QuestionPage', () => {
     const { user, path } = page(total(12), `${ADDRESS}&view=sql`)
     await user.click(await screen.findByRole('button', { name: 'Open in SQL' }))
     expect([path(), useAppStore.getState().pendingQueryStudioSql]).toEqual(['/query-studio', SQL])
+  })
+
+  it('goes to the same question from a program', async () => {
+    const { user, path, words } = page(total(12), `${ADDRESS}&view=sql`)
+    await user.click(await screen.findByRole('button', { name: 'From a program' }))
+    expect(path()).toBe('/reference/api/pivot')
+    expect(words()).toMatchObject({ measures: 'count_events', f_country: 'France' })
   })
 
   describe('when nothing matches', () => {

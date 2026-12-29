@@ -1,30 +1,53 @@
 """Conversion API endpoints."""
 
-from fastapi import APIRouter, Depends, Query
+from typing import TypedDict
 
-from services.analytics.api.events_db import EventsDb
+from fastapi import Depends, Query
+
+from services.analytics.api.described import DescribedRouter, Sql, described
+from services.analytics.api.events_db import EVENT, EndDate, EventsDb, StartDate
 from services.analytics.core.auth import get_current_user
 from services.analytics.services.validators import interpolate_sql
 
-router = APIRouter(
-    prefix="/api", tags=["conversion"], dependencies=[Depends(get_current_user)]
+router = DescribedRouter(
+    prefix="/api", tags=["Conversion"], dependencies=[Depends(get_current_user)]
 )
 
 
-@router.get("/conversion")
+@described
+class Converted(TypedDict):
+    total_users: int
+    """How many did the first event."""
+    converted_users: int
+    """How many of them then did the other one."""
+    conversion_rate_percent: float
+    """Their share, from 0 to 100."""
+
+
+@described
+class Conversion(TypedDict):
+    sql: Sql
+    entry_event: str
+    """The first event."""
+    goal_event: str
+    """The other one."""
+    data: list[Converted]
+    """A single row, with the numbers."""
+
+
+@router.get("/conversion", summary="From one event to another")
 def get_conversion(
     db: EventsDb,
-    entry_event: str = Query("Home", description="Entry event name"),
-    goal_event: str = Query("Purchase", description="Goal/conversion event name"),
-    start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
-) -> dict:
-    """Calculate conversion rate from entry_event to goal_event.
-
-    Returns total unique users, converted users, and conversion rate percentage.
-    Uses standard ANSI SQL (EXISTS, correlated subqueries) compatible with
-    DuckDB, SQLite, PostgreSQL, MySQL, and most other engines.
-    """
+    entry_event: str = Query(
+        "Home", description="What people do first", json_schema_extra=EVENT
+    ),
+    goal_event: str = Query(
+        "Purchase", description="What they do then", json_schema_extra=EVENT
+    ),
+    start_date: StartDate = None,
+    end_date: EndDate = None,
+) -> Conversion:
+    """How many people do an event after another one, whatever they do in between."""
     date_clauses, date_params = db.between(start_date, end_date)
     date_filter = (" AND " + " AND ".join(date_clauses)) if date_clauses else ""
 

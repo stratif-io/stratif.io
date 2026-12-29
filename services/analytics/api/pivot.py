@@ -1,20 +1,26 @@
 """Pivot API endpoints: figures by any dimension, in rows and in columns."""
 
-import json
 import re
 from datetime import datetime
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import Depends, HTTPException, Query
 
-from services.analytics.api.events_db import EventsDb
+from services.analytics.api.described import DescribedRouter, Sql, described
+from services.analytics.api.events_db import (
+    EVENT,
+    EndDate,
+    EventsDb,
+    Filters,
+    StartDate,
+)
 from services.analytics.core.auth import get_current_user
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import date_trunc, extract_hour
-from services.analytics.services.validators import interpolate_sql
+from services.analytics.services.validators import interpolate_sql, parse_filters
 
-router = APIRouter(
-    prefix="/api", tags=["pivot"], dependencies=[Depends(get_current_user)]
+router = DescribedRouter(
+    prefix="/api", tags=["Data"], dependencies=[Depends(get_current_user)]
 )
 
 
@@ -66,10 +72,49 @@ def _get_dim_expr(field: str, db: AnalyticsDatabase) -> str:
             return db.get_property_expr(field)
 
 
-@router.get("/pivot/options")
+@described
+class Named(TypedDict):
+    value: str
+    """What to write in a question."""
+    label: str
+    """What to show."""
+    category: NotRequired[str | None]
+    """The kind of property: `geography`, `device`, `marketing`…"""
+
+
+@described
+class PivotOptions(TypedDict):
+    dimensions: list[Named]
+    """What a row or a column can be: the event, the person, the moments up to
+    `hour_bucket`, then the properties. `filters` and `by` take the properties."""
+    measures: list[Named]
+    """What can be counted."""
+    numeric_dimensions: list[Named]
+    """The properties that are numbers: `sum:price`, `avg:price`."""
+
+
+@described
+class Pivot(TypedDict):
+    sql: Sql
+    dimensions: list[str]
+    """What the rows are."""
+    column_dimensions: NotRequired[list[str]]
+    """What the columns are."""
+    column_headers: NotRequired[list[dict[str, Any]]]
+    """The values of each column, in their order."""
+    measures: list[str]
+    """What is counted."""
+    data: list[dict[str, Any]]
+    """Each row, by the name of its dimensions and of its measures: `avg_price` for
+    `avg:price`, `Desktop_unique_users` when the columns are devices."""
+    pivoted: NotRequired[bool]
+    """Whether the values of `column_dimensions` have made columns."""
+
+
+@router.get("/pivot/options", summary="What a pivot can have")
 def get_pivot_options(
     db: EventsDb,
-) -> dict:
+) -> PivotOptions:
     """What a question can be about: the dimensions, the measures and the numbers."""
     custom_props = db.get_custom_properties()
     custom_dimensions = {
@@ -106,7 +151,7 @@ def get_pivot_options(
                         numeric_names.add(p["name"])
         except Exception:
             pass
-    numeric_dimensions = [
+    numeric_dimensions: list[Named] = [
         {
             "value": p["name"],
             "label": p["name"].replace("_", " ").title(),
@@ -115,7 +160,7 @@ def get_pivot_options(
         for p in custom_props
         if p.get("name") in numeric_names
     ]
-    result = {
+    return {
         "dimensions": [
             {"value": k, "label": v, "category": category_map.get(k)}
             for k, v in dimensions.items()
@@ -126,56 +171,50 @@ def get_pivot_options(
         ],
         "numeric_dimensions": numeric_dimensions,
     }
-    return result
 
 
-@router.get("/pivot")
+@router.get("/pivot", summary="Any number, by anything", response_model=Pivot)
 def get_pivot(
     db: EventsDb,
     row_dimensions: str = Query(
-        "", description="Comma-separated list of row dimensions (optional)"
+        "", description="What the rows are: `country`, or `country,week`"
     ),
-    column_dimensions: str = Query(
-        "", description="Comma-separated list of column dimensions (optional)"
-    ),
+    column_dimensions: str = Query("", description="What the columns are"),
     measures: str = Query(
-        ..., description="Comma-separated list of measures (count_events, unique_users)"
+        ...,
+        description="What to count: `count_events`, `unique_users`, or both. A number of "
+        "the events can be `sum:price`, `avg:price`, `min:price` or `max:price`",
+        examples=["unique_users"],
     ),
-    start_date: str | None = Query(None, description="Start date (YYYY-MM-DD)"),
-    end_date: str | None = Query(None, description="End date (YYYY-MM-DD)"),
-    event_filter: str | None = Query(None, description="Filter by event name"),
-    filters: str | None = Query(
-        None, description="JSON dict of active dimension filters"
+    start_date: StartDate = None,
+    end_date: EndDate = None,
+    event_filter: str | None = Query(
+        None, description="Only this event", json_schema_extra=EVENT
     ),
+    filters: Filters = None,
     limit: int | None = Query(
         None,
         ge=1,
         le=10000,
-        description="Only the rows with the highest first measure. "
-        "Not used with column dimensions",
+        description="Only the rows with the highest first number. It does nothing when "
+        "there are columns",
     ),
 ) -> dict:
+    """The events or the people, counted by a property, a day, an hour, or several of them.
+
+    `/api/pivot/options` has every name that a row, a column and a measure can take.
+    """
     row_dims = [d.strip() for d in row_dimensions.split(",") if d.strip()]
     col_dims = [d.strip() for d in column_dimensions.split(",") if d.strip()]
     measure_list = [m.strip() for m in measures.split(",") if m.strip()]
 
     if not measure_list:
-        return {"error": "At least one measure is required", "data": []}
+        raise HTTPException(400, "A pivot needs a measure")
 
     custom_props = db.get_custom_properties()
-
-    def is_known(dim: str) -> bool:
-        return dim in AVAILABLE_DIMENSIONS or db.has_property(dim)
-
-    invalid_row_dims = [d for d in row_dims if not is_known(d)]
-    invalid_col_dims = [d for d in col_dims if not is_known(d)]
-    if invalid_row_dims:
-        return {"error": f"Invalid row dimensions: {invalid_row_dims}", "data": []}
-    if invalid_col_dims:
-        return {
-            "error": f"Invalid column dimensions: {invalid_col_dims}",
-            "data": [],
-        }
+    for dimension in [*row_dims, *col_dims]:
+        if dimension not in AVAILABLE_DIMENSIONS and not db.has_property(dimension):
+            raise HTTPException(400, f"Unknown property: {dimension!r}")
 
     all_prop_names = set(AVAILABLE_DIMENSIONS.keys()) | {
         p["name"] for p in custom_props if p.get("name")
@@ -193,7 +232,6 @@ def get_pivot(
         return None
 
     valid_base_measures = {"count_events", "unique_users"}
-    invalid_measures = []
     for m in measure_list:
         parsed = parse_measure(m)
         if (
@@ -206,20 +244,15 @@ def get_pivot(
             and parsed[1] in numeric_prop_names
         ):
             continue
-        else:
-            invalid_measures.append(m)
-
-    if invalid_measures:
-        return {"error": f"Invalid measures: {invalid_measures}", "data": []}
+        raise HTTPException(400, f"Unknown measure: {m!r}")
 
     where_clauses, params = db.between(start_date, end_date)
     if event_filter:
         where_clauses.append("event_name = ?")
         params.append(event_filter)
-    if filters:
-        filter_clauses, filter_params = db.build_filter_clauses(json.loads(filters))
-        where_clauses.extend(filter_clauses)
-        params.extend(filter_params)
+    filter_clauses, filter_params = db.build_filter_clauses(parse_filters(filters))
+    where_clauses.extend(filter_clauses)
+    params.extend(filter_params)
 
     where_clause = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
 

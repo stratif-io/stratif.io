@@ -19,6 +19,8 @@ const QUESTIONS = [
   '/query-studio',
   '/pivot',
 ]
+/** The same, with one page for each analysis, and for each address of the server. */
+const MANY = [analysisPath(''), '/reference']
 
 /**
  * Completes the address with what it does not say, and remembers it for the next page. The
@@ -33,7 +35,7 @@ export function useUrlSync(): boolean {
   const setActive = useAppStore((state) => state.setActiveConnectionId)
   const remember = useAppStore((state) => state.remember)
 
-  const asks = QUESTIONS.includes(pathname) || pathname.startsWith(analysisPath(''))
+  const asks = QUESTIONS.includes(pathname) || MANY.some((path) => pathname.startsWith(path))
   const wanted = address.get('conn')
   const previous = useRef(active)
 

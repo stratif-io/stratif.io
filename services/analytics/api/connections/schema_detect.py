@@ -2,11 +2,13 @@
 
 import difflib
 import re
+from typing import Annotated, Literal, TypedDict
 
-from fastapi import APIRouter, HTTPException
+from fastapi import HTTPException, Query
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
+from services.analytics.api.described import DescribedRouter, described
 from services.analytics.backends._utils import validate_identifier
 from services.analytics.backends.base import SchemaInfo
 from services.analytics.product_db.deps import DBSession
@@ -14,9 +16,10 @@ from services.analytics.product_db.models import ConnectionSchemaConfig
 from services.analytics.services.analytics_db import source_of_events
 from services.analytics.services.categories import infer_category
 
-from .warehouse import explained, get_warehouse
+from .browse import Columns
+from .warehouse import ConnectionId, explained, get_warehouse
 
-router = APIRouter()
+router = DescribedRouter()
 
 
 _KNOWN_USER_ID_COLS = ("user_id", "userid", "user", "account_id", "customer_id", "uid")
@@ -192,8 +195,8 @@ def assign_categories(proposed: list[dict]) -> list[dict]:
     return [{**p, "category": infer_category(p["name"])} for p in proposed]
 
 
-@router.get("/{conn_id}/schema/columns")
-async def list_event_columns(conn_id: str, session: DBSession) -> dict[str, list[str]]:
+@router.get("/{conn_id}/schema/columns", summary="The columns of the events")
+async def list_event_columns(conn_id: ConnectionId, session: DBSession) -> Columns:
     """Every column that a setup can use: those of its table, or of its query."""
     warehouse = await get_warehouse(conn_id, session)
     saved = await session.execute(
@@ -215,11 +218,56 @@ async def list_event_columns(conn_id: str, session: DBSession) -> dict[str, list
     return {"columns": await run_in_threadpool(read)}
 
 
-@router.get("/{conn_id}/schema/detect")
+@described
+class DetectedColumn(TypedDict):
+    name: str
+    """Its name."""
+    type: str
+    """Its type, in the words of the database."""
+
+
+@described
+class DetectedProperty(TypedDict):
+    name: str
+    """What to call it."""
+    path: str
+    """Where it is: a column, or a path inside a JSON."""
+    type: Literal["string", "number", "boolean", "timestamp"]
+    """What it holds."""
+    category: str
+    """What it is about: `geography`, `device`, `marketing`…"""
+
+
+@described
+class Detected(TypedDict):
+    tables: list[str]
+    """The tables that it sees."""
+    events_table: str | None
+    """The one that these columns are from."""
+    columns: list[DetectedColumn]
+    """The columns of this table."""
+    suggestions: dict[str, str]
+    """The columns that look right for the setup: `{"user_id_field": "user_id"}`."""
+    proposed_custom_properties: list[DetectedProperty]
+    """What else could be known of an event."""
+
+
+@router.get(
+    "/{conn_id}/schema/detect",
+    summary="The columns that look right",
+    response_model=Detected,
+)
 async def detect_schema(
-    conn_id: str, session: DBSession, events_table: str | None = None
+    conn_id: ConnectionId,
+    session: DBSession,
+    events_table: Annotated[
+        str | None, Query(description="The table of the events", examples=["events"])
+    ] = None,
 ):
-    """Detect columns from the target database and suggest field mappings."""
+    """Guesses who, when and what in the columns of one table.
+
+    `/discover` also looks in the others, and knows the tables of some tools.
+    """
     try:
         validate_identifier(events_table, label="events_table")
     except ValueError as exc:

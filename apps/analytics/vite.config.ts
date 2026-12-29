@@ -36,7 +36,9 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 5173,
-      proxy: { '/api': 'http://127.0.0.1:8000' },
+      proxy: Object.fromEntries(
+        ['/api', '/openapi.json'].map((path) => [path, 'http://127.0.0.1:8000'])
+      ),
       fs: {
         allow: [
           path.resolve(import.meta.dirname, '../..'), // monorepo root — allows root node_modules
