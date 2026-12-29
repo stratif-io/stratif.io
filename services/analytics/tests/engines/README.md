@@ -20,6 +20,8 @@ a single engine.
 - `test_api.py`: credentials, schema detection, every page without dates, and what
   a page can be asked: a search, a limit.
 - `test_scope.py`: the filters and the dates keep the same events on every page.
+- `test_reads.py`: how many times each question reads all the events, as the plan of the
+  engine says it. A change that makes it read them more often fails.
 - `test_accepted.py`: which properties, units and texts a question can have.
 - `test_mission_control.py`, `test_retention.py`: a period that is not over is
   compared with the same hours before, and a unit that is not over stays empty.
