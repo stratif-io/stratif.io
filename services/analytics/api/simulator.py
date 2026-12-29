@@ -4,10 +4,11 @@ from typing import Any
 
 import structlog
 import yaml
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
 from structlog.stdlib import BoundLogger
 
+from services.analytics.core.auth import get_current_user
 from services.event_simulator.simulator.preset import (
     PRESETS_DIR,
     list_presets,
@@ -17,7 +18,11 @@ from services.event_simulator.simulator.preset import (
 log: BoundLogger = structlog.get_logger(__name__)
 
 # For the editor of presets, not for the programs of the others.
-router = APIRouter(prefix="/api/simulator", include_in_schema=False)
+router = APIRouter(
+    prefix="/api/simulator",
+    include_in_schema=False,
+    dependencies=[Depends(get_current_user)],
+)
 
 
 @router.get("/presets")

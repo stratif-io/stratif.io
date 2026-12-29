@@ -34,12 +34,12 @@ If you change the encryption key, stratif.io cannot read the credentials it has 
 
 ## API
 
-| Variable                 | Default | Description                                                            |
-| ------------------------ | ------- | ---------------------------------------------------------------------- |
-| `STRATIFIO_AUTH_ENABLED` | `false` | Ask for the key below, in the `X-API-Key` header, on analytics queries |
-| `STRATIFIO_API_KEY`      | —       | The key                                                                |
-| `STRATIFIO_DEBUG`        | `false` | Serve `/docs` and `/redoc`, and show errors in full                    |
+| Variable                 | Default | Description                                         |
+| ------------------------ | ------- | --------------------------------------------------- |
+| `STRATIFIO_AUTH_ENABLED` | `false` | Ask for the key below, in the `X-API-Key` header    |
+| `STRATIFIO_API_KEY`      | —       | The key                                             |
+| `STRATIFIO_DEBUG`        | `false` | Serve `/docs` and `/redoc`, and show errors in full |
 
-The API key is for programs that call the API. It is not a login: the interface does not send it, so it stops showing data, and some routes do not ask for it. To protect stratif.io, put it [behind a proxy that authenticates](/analytics/installation/#open-it-to-others).
+Then every address of the API asks for the key, except `/api/health`. It is for programs, it is not a login: the interface does not send it, so it shows nothing any more, unless your proxy adds the header. To protect stratif.io, put it [behind a proxy that authenticates](/analytics/installation/#open-it-to-others).
 
 [API](/analytics/api/) says how a program asks a question.

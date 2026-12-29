@@ -8,11 +8,12 @@ from inspect import cleandoc
 from statistics import mean
 from typing import Annotated, NamedTuple, NotRequired, TypedDict
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from services.analytics.analyses.units import LATEST
 from services.analytics.api.described import Sql, described
 from services.analytics.api.events_db import EndDate, EventsDb, Filters, StartDate
+from services.analytics.core.auth import get_current_user
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import date_diff_days, date_trunc
 from services.analytics.services.validators import (
@@ -23,7 +24,9 @@ from services.analytics.services.validators import (
 from services.analytics.services.views import session_ctes
 from services.analytics.services.visits import Visits, count_visits
 
-router = APIRouter(prefix="/api", tags=["Overview"])
+router = APIRouter(
+    prefix="/api", tags=["Overview"], dependencies=[Depends(get_current_user)]
+)
 
 # The same query answers the three of them.
 ABOUT_VISITS: dict[str, Callable[[Visits], float]] = {

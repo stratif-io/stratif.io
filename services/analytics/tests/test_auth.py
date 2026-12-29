@@ -1,7 +1,12 @@
+import re
+
+import pytest
 from fastapi import Depends, FastAPI
 from starlette.testclient import TestClient
 
+from services.analytics.config import settings
 from services.analytics.core.auth import get_current_user
+from services.analytics.main import app as whole_app
 from services.analytics.product_db.deps import get_db
 
 
@@ -64,3 +69,20 @@ def test_request_id_header_present_in_response():
     import uuid
 
     uuid.UUID(resp.headers["X-Request-ID"])  # raises if invalid
+
+
+@pytest.mark.parametrize(
+    ("way", "path"),
+    [
+        (way, path)
+        for path, ways in whole_app.openapi()["paths"].items()
+        for way in ways
+        if path != "/api/health"  # it only says that the server is there
+    ]
+    + [("get", "/api/simulator/presets"), ("get", "/api/analyses/habits")],
+)
+def test_every_address_asks_for_the_key(monkeypatch, way, path):
+    monkeypatch.setattr(settings, "auth_enabled", True)
+    monkeypatch.setattr(settings, "api_key", "secret")
+    answer = TestClient(whole_app).request(way, re.sub(r"{\w+}", "one", path))
+    assert (answer.status_code, answer.json()) == (401, {"detail": "Invalid API key"})
