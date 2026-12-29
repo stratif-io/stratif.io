@@ -5,6 +5,7 @@ import { Ending } from '@/features/question/components/Ending'
 import { Failed } from '@/features/question/components/Failed'
 import { QuestionPage } from '@/features/question/components/QuestionPage'
 import { UnitWord } from '@/features/question/components/UnitWord'
+import { ItsTurn } from '@/features/question/hooks/useAnswer'
 import { useAsk } from '@/features/question/hooks/useAsk'
 import { useFollow } from '@/features/question/hooks/useFollow'
 import { useScope } from '@/features/question/hooks/useScope'
@@ -151,14 +152,16 @@ export function OverviewPage() {
         <div role="tabpanel" aria-label={open.name} className="flex min-h-[236px] flex-1 flex-col">
           <MeasureCurve {...drawn} moments={story.data?.moments} lit={lit} onLight={setLit} />
         </div>
-        <StoryOf query={story} lit={lit} onLight={setLit} />
-        {/* These answers are about everybody: an event has no source, nor a funnel. */}
-        {!filters.event_name && (
-          <>
-            <Engagement />
-            <Doors />
-          </>
-        )}
+        <ItsTurn.Provider value={!isPlaceholderData}>
+          <StoryOf query={story} lit={lit} onLight={setLit} />
+          {/* These answers are about everybody: an event has no source, nor a funnel. */}
+          {!filters.event_name && (
+            <>
+              <Engagement />
+              <Doors />
+            </>
+          )}
+        </ItsTurn.Provider>
       </div>
     </QuestionPage>
   )
