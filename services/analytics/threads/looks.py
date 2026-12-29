@@ -4,7 +4,7 @@ One query answers every look: the events are read once, whatever the number of l
 """
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from services.analytics.analyses.asked import Asked
@@ -96,8 +96,19 @@ def follow(
         looks = [_property(asked, alone)]
     else:
         looks = list(_looks(asked, line, stitches, period))
+    at = separates(stitches)
+    chosen = [] if at is None else stitches[at:]
+    kinds = {one["name"]: one.get("category") for one in db.get_custom_properties()}
+    fair = [_is_fair(look, chosen, kinds) for look in looks]
+    if line.split:
+        # A look that says nothing of the others does not read what they did.
+        looks = [
+            look if is_fair else replace(look, value=_of_the_kept(look.value))
+            for look, is_fair in zip(looks, fair, strict=True)
+        ]
     # The last look has everybody, once. It is not always shown, but always asked.
     looks.append(_returned(line))
+    fair.append(_is_fair(looks[-1], chosen, kinds))
     query, values = asked.query(_sql(line, looks))
     found: list[list[tuple]] = [[] for _ in looks]
     for number, *row in db.execute(query, values):
@@ -108,13 +119,10 @@ def follow(
     has_returned = any(isinstance(one, Returned | Often | Once) for one in stitches)
     if alone or period.days == 1 or has_returned:
         looks.pop()
-    at = separates(stitches)
-    chosen = [] if at is None else stitches[at:]
     split = chosen[0] if chosen else None
-    kinds = {one["name"]: one.get("category") for one in db.get_custom_properties()}
     shown = [
-        _shown(look, rows, people, others, chosen, kinds)
-        for look, rows in zip(looks, found, strict=False)
+        _shown(look, rows, people, others if is_fair else 0, split, kinds)
+        for look, rows, is_fair in zip(looks, found, fair, strict=False)
         if not look.property or any(value is not None for value, *_ in rows)
     ]
     _open_one(shown, stitches)
@@ -182,22 +190,38 @@ def _returned(line: Line) -> Look:
     )
 
 
+def _is_fair(
+    look: Look, chosen: Sequence[Stitch], kinds: Mapping[str, str | None]
+) -> bool:
+    """Whether the look can compare these people with the others."""
+    return not look.alone and can_compare(chosen, kinds, look.kind, look.property)
+
+
+def _of_the_kept(value: str) -> str:
+    return f"CASE WHEN line_kept = 1 THEN {value} END"
+
+
 def _sql(line: Line, looks: Sequence[Look]) -> str:
+    """First, what each person said, once: most people do the same things again."""
     numbers = " UNION ALL ".join(f"SELECT {n} AS line_look" for n in range(len(looks)))
+    said = ", ".join(f"{look.value} AS line_said_{n}" for n, look in enumerate(looks))
     values = " ".join(
-        f"WHEN line_look = {n} THEN {look.value}" for n, look in enumerate(looks)
+        f"WHEN line_look = {n} THEN line_said_{n}" for n in range(len(looks))
     )
     return f"""
         WITH {", ".join(line.steps)},
-        line_seen AS (
+        line_says AS (
             SELECT DISTINCT
                 line_person,
                 {"line_kept" if line.split else "1"} AS kept,
-                line_look AS look,
-                CASE {values} END AS value
+                {said}
             FROM {line.with_events}
-            CROSS JOIN ({numbers}) AS looks
             WHERE {line.within}
+        ),
+        line_seen AS (
+            SELECT DISTINCT line_person, kept, line_look AS look, CASE {values} END AS value
+            FROM line_says
+            CROSS JOIN ({numbers}) AS looks
         ),
         line_known AS (
             SELECT
@@ -238,14 +262,15 @@ def _shown(
     rows: Sequence[tuple],
     people: int,
     others: int,
-    chosen: Sequence[Stitch],
+    split: Stitch | None,
     kinds: Mapping[str, str | None],
 ) -> dict:
-    """The rows of a look, the one that stands out, and by how much it does."""
-    is_fair = not look.alone and can_compare(chosen, kinds, look.kind, look.property)
-    compared = others > 0 and is_fair
+    """The rows of a look, the one that stands out, and by how much it does.
+
+    There are no ``others`` when nothing can be said of them.
+    """
     told = [
-        Counted(value, int(count), int(rest) if compared else None, stitch == STOPPED)
+        Counted(value, int(count), int(rest) if others else None, stitch == STOPPED)
         for value, count, rest, _ in rows
         if int(count) and (stitch := look.stitch(value))
     ]
@@ -256,7 +281,7 @@ def _shown(
         told.sort(key=lambda row: str(row.value))
     else:
         told.sort(key=lambda row: (row.ends, -row.people, str(row.value)))
-    split, category = chosen[0] if chosen else None, kinds.get(look.property or "")
+    category = kinds.get(look.property or "")
     lead, best = best_of(told, people, others, split, look.kind, category)
     return {
         "kind": look.kind,

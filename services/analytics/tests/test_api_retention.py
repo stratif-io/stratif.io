@@ -1,5 +1,6 @@
 """Integration tests for /api/retention endpoint."""
 
+import re
 from contextlib import AbstractContextManager
 from datetime import date, timedelta
 
@@ -67,6 +68,12 @@ class TestRetentionEndpoint:
         assert response.status_code == 200
         body = response.json()
         assert "data" in body
+
+    def test_a_person_has_a_line_for_each_unit_and_not_for_each_day(self, client):
+        """Somebody who comes every day is thirty lines to join, for a single month."""
+        answer = client.get("/api/retention", params={"granularity": "month"})
+        units = re.findall(r"DATE_TRUNC\('(\w+)'", answer.json()["sql"])
+        assert units == ["month", "month"]
 
     def test_invalid_date_returns_400(self, client):
         response = client.get(

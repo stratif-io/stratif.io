@@ -2,7 +2,9 @@
 
 A line is a step of a query, with one row per person: who, and the moment from which
 "next" counts. It reads the line above and the events once, so that a long thread stays
-cheap even where a step is computed again each time that it is read.
+cheap even where a step is computed again each time that it is read. Above the first
+stitch there is everybody, who is in the events already: it is only a step when somebody
+asks for it.
 
 The last lines also have the people to compare with, those that a stitch did not keep:
 ``line_kept`` is 1 for the people of the thread and 0 for these others.
@@ -31,6 +33,8 @@ from services.analytics.threads.stitches import (
     Stopped,
 )
 
+_FIRST = "MIN(timestamp)"
+
 
 @dataclass(frozen=True)
 class Line:
@@ -47,7 +51,7 @@ class Line:
     path: tuple[str, ...] = ()
     # Has the column ``line_kept``.
     split: bool = False
-    # The SQL of this line, after those of the lines above.
+    # The SQL of this line, after those of the lines above. Everybody has none.
     steps: tuple[str, ...] = ()
 
     @property
@@ -74,6 +78,17 @@ class Line:
         """
         return f"{self.events} JOIN {self.name} ON user_id = line_person"
 
+    @property
+    def person(self) -> str:
+        """Who did an event, among those that ``read`` gives."""
+        return "line_person" if self.steps else "user_id"
+
+    def read(self, within: str) -> str:
+        """FROM and WHERE: the events of these people that are ``within``."""
+        if self.steps:
+            return f"FROM {self.with_events} WHERE {within}"
+        return f"FROM {self.events} WHERE {within} AND user_id IS NOT NULL"
+
     def then(self, sql: str) -> "Line":
         return replace(self, steps=(*self.steps, self.db.step(self.name, sql)))
 
@@ -89,19 +104,21 @@ def lines(
     """The last line of a thread."""
     within = f"{asked.in_period} AND {asked.fits}"
     line = Line(asked.db, within, within, events, word)
-    line = line.then(f"""
-            SELECT
-                user_id AS line_person,
-                MIN(timestamp) AS {line.since},
-                {_yes_or_no(_returned())} AS {line.returned}
-            FROM {events}
-            WHERE {within} AND user_id IS NOT NULL
-            GROUP BY user_id
-        """)
     at = separates(stitches) if compare else None
     for number, stitch in enumerate(stitches):
         line = _sew(asked, line, stitch, split=number == at)
-    return line
+    return line if line.steps else _everybody(line)
+
+
+def _everybody(line: Line) -> Line:
+    return line.then(f"""
+            SELECT
+                user_id AS line_person,
+                {_FIRST} AS {line.since},
+                {_yes_or_no(_returned())} AS {line.returned}
+            {line.read(line.within)}
+            GROUP BY user_id
+        """)
 
 
 def separates(stitches: Sequence[Stitch]) -> int | None:
@@ -119,13 +136,16 @@ def separates(stitches: Sequence[Stitch]) -> int | None:
 
 
 def _sew(asked: Asked, above: Line, stitch: Stitch, *, split: bool) -> Line:
+    if isinstance(stitch, Behind) and not above.steps:
+        above = _everybody(above)
     line = replace(above, number=above.number + 1, split=above.split or split)
     if isinstance(stitch, Came) and not stitch.no:
         line = replace(line, path=())
         return _in_these_days(asked, above, line, stitch, split=split)
     if isinstance(stitch, Behind):
         return _of_an_analysis(asked, above, line, stitch, split=split)
-    since, condition = above.since, _keeps(asked, above, stitch)
+    since = above.since if above.steps else _FIRST
+    condition = _keeps(asked, above, stitch)
     within, returned = above.within, _returned()
     if isinstance(stitch, Came) and above.within != above.page:
         # Not in some days: they are most often other days than those that count.
@@ -142,14 +162,15 @@ def _sew(asked: Asked, above: Line, stitch: Stitch, *, split: bool) -> Line:
         kept, having = f", CASE WHEN {condition} THEN 1 ELSE 0 END AS line_kept", ""
     elif above.split:
         kept, having = ", line_kept", f"HAVING line_kept = 0 OR {condition}"
+    known = [above.since] if above.steps else []
+    known += ["line_kept"] if above.split else []
     return line.then(f"""
             SELECT
-                line_person,
+                {above.person} AS line_person,
                 {since} AS {line.since},
                 {_yes_or_no(returned)} AS {line.returned}{kept}
-            FROM {above.with_events}
-            WHERE {within}
-            GROUP BY line_person, {above.since}{", line_kept" if above.split else ""}
+            {above.read(within)}
+            GROUP BY {", ".join([above.person, *known])}
             {having}
         """)
 
@@ -163,12 +184,11 @@ def _in_these_days(
         line = replace(line, within=f"{above.within} AND {inside}")
         return line.then(f"""
             SELECT
-                line_person,
-                MIN(timestamp) AS {line.since},
+                {above.person} AS line_person,
+                {_FIRST} AS {line.since},
                 {_yes_or_no(_returned())} AS {line.returned}
-            FROM {above.with_events}
-            WHERE {line.within}
-            GROUP BY line_person
+            {above.read(line.within)}
+            GROUP BY {above.person}
         """)
     side = f"CASE WHEN {inside} THEN 1 ELSE 0 END"
     line = replace(line, within=f"{above.within} AND {side} = line_kept")
@@ -179,9 +199,11 @@ def _in_these_days(
                 {_yes_or_no(_returned("line_moment"))} AS {line.returned},
                 line_kept
             FROM (
-                SELECT line_person, timestamp AS line_moment, {side} AS line_kept
-                FROM {above.with_events}
-                WHERE {above.within}
+                SELECT
+                    {above.person} AS line_person,
+                    timestamp AS line_moment,
+                    {side} AS line_kept
+                {above.read(above.within)}
             ) AS sides
             GROUP BY line_person, line_kept
         """)
@@ -306,7 +328,7 @@ def _yes_or_no(condition: str) -> str:
 
 def went_on(asked: Asked, line: Line) -> str:
     """SQL condition: the event is another one, that comes after those of the thread."""
-    return f"timestamp >= {line.since} AND {is_another(asked, line.path)}"
+    return _since(line, is_another(asked, line.path))
 
 
 def is_another(asked: Asked, events: Sequence[str]) -> str:
@@ -321,7 +343,14 @@ def _next(asked: Asked, line: Line, event: str) -> str:
     An event that is already in the thread has to come after it: once is not twice.
     """
     after = ">" if event in line.path else ">="
-    return f"timestamp {after} {line.since} AND event_name = {asked.value(event)}"
+    return _since(line, f"event_name = {asked.value(event)}", after)
+
+
+def _since(line: Line, condition: str, after: str = ">=") -> str:
+    """The condition, from the moment of the line on. Nobody did anything before theirs."""
+    return (
+        f"timestamp {after} {line.since} AND {condition}" if line.steps else condition
+    )
 
 
 def _times(condition: str) -> str:

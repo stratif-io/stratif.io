@@ -10,7 +10,7 @@ class MockDB(AnalyticsDatabase):
 
     The current get_path_funnel implementation issues:
       - 1 CTE-based funnel query  → one row with N columns (step0_users, step1_users, ...)
-      - N occurrence queries       → each returns [(count,)]
+      - 1 occurrence query         → one row with a count for each step
 
     Provide results in that order.
     """
@@ -62,7 +62,7 @@ class TestPathFunnelAPI:
 
     def test_first_step_has_full_conversion_rate(self):
         # Funnel CTE: step0=50, step1=30. Occurrences: Home=100, Search=60.
-        db = MockDB([[(50, 30)], [(100,)], [(60,)]])
+        db = MockDB([[(50, 30)], [(100, 60)]])
         result = get_path_funnel(
             events="Home,Search",
             start_date="2026-01-01",
@@ -78,7 +78,7 @@ class TestPathFunnelAPI:
 
     def test_step_conversion_rate_calculation(self):
         # Funnel CTE: step0=50, step1=30. Step conversion = 30/50 = 60%.
-        db = MockDB([[(50, 30)], [(100,)], [(60,)]])
+        db = MockDB([[(50, 30)], [(100, 60)]])
         result = get_path_funnel(
             events="Home,Search",
             start_date=None,
@@ -94,7 +94,7 @@ class TestPathFunnelAPI:
 
     def test_overall_conversion_rate(self):
         # Funnel CTE: step0=50, step1=30, step2=10.
-        db = MockDB([[(50, 30, 10)], [(200,)], [(100,)], [(40,)]])
+        db = MockDB([[(50, 30, 10)], [(200, 100, 40)]])
         result = get_path_funnel(
             events="A,B,C",
             start_date=None,
@@ -109,7 +109,7 @@ class TestPathFunnelAPI:
 
     def test_dropoff_calculation(self):
         # Funnel CTE: step0=100, step1=25. Dropoff = 75, dropoff_rate = 75%.
-        db = MockDB([[(100, 25)], [(200,)], [(50,)]])
+        db = MockDB([[(100, 25)], [(200, 50)]])
         result = get_path_funnel(
             events="Home,Purchase",
             start_date=None,
@@ -123,7 +123,7 @@ class TestPathFunnelAPI:
 
     def test_returns_event_list(self):
         # Funnel CTE: step0=10, step1=5, step2=2.
-        db = MockDB([[(10, 5, 2)], [(100,)], [(50,)], [(20,)]])
+        db = MockDB([[(10, 5, 2)], [(100, 50, 20)]])
         result = get_path_funnel(
             events="Home,Search,Purchase",
             start_date=None,
@@ -150,8 +150,7 @@ class TestPathFunnelJoinSQLStructure:
     def _funnel_query(self, events: str, start_date=None, end_date=None) -> str:
         """Return the first SQL query (the funnel CTE) generated for the given events."""
         n = len([e for e in events.split(",") if e.strip()])
-        # funnel query + n occurrence queries
-        db = CapturingDB([[(tuple(range(n)))]] + [[(10,)]] * n)
+        db = CapturingDB([[tuple(range(n))], [(10,) * n]])
         get_path_funnel(
             events=events,
             start_date=start_date,

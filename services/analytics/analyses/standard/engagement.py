@@ -50,39 +50,40 @@ def steps(asked: Asked) -> str:
 
     Many tools only give the source of a visit to its first event: with a condition on it,
     everybody would seem to have done a single thing.
+
+    Nothing puts the events in order: on millions of them, it would take most of the time.
     """
     value, day = asked.property_of("by"), asked.db.first_day("day", "timestamp")
     return f"""
         seen AS (
             SELECT
                 user_id,
+                timestamp,
+                {day} AS day,
                 {value} AS place,
-                CASE WHEN {asked.fits} THEN 1 ELSE 0 END AS fits,
-                ROW_NUMBER() OVER (
-                    PARTITION BY user_id
-                    ORDER BY
-                        CASE WHEN {asked.fits} THEN 0 ELSE 1 END,
-                        timestamp,
-                        CASE WHEN {value} IS NULL THEN 1 ELSE 0 END,
-                        {value}
-                ) AS turn,
-                COUNT(*) OVER (PARTITION BY user_id) AS times,
-                MIN({day}) OVER (PARTITION BY user_id) AS first_day,
-                MAX({day}) OVER (PARTITION BY user_id) AS last_day
+                CASE WHEN {asked.fits} THEN 1 ELSE 0 END AS fits
             FROM {asked.events}
             WHERE {asked.in_period} AND user_id IS NOT NULL
         ),
-        each_person AS (
+        counted AS (
             SELECT
                 user_id,
-                place,
+                MIN(CASE WHEN fits = 1 THEN timestamp END) AS arrival,
                 CASE
-                    WHEN times = 1 THEN 'once'
-                    WHEN last_day > first_day THEN 'back'
+                    WHEN COUNT(*) = 1 THEN 'once'
+                    WHEN MAX(day) > MIN(day) THEN 'back'
                     ELSE 'one day'
                 END AS did
             FROM seen
-            WHERE turn = 1 AND fits = 1
+            GROUP BY user_id
+        ),
+        each_person AS (
+            SELECT counted.user_id AS user_id, MIN(seen.place) AS place, counted.did AS did
+            FROM counted
+            JOIN seen
+                ON seen.user_id = counted.user_id AND seen.timestamp = counted.arrival
+            WHERE seen.fits = 1
+            GROUP BY counted.user_id, counted.did
         )
     """
 
