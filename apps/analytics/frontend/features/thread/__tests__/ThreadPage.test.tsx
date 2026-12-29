@@ -104,6 +104,13 @@ describe('Thread', () => {
     expect(screen.queryByText('Came back on another day')).toBeNull()
   })
 
+  it('can be cut at a line whose own question was refused', async () => {
+    const refused = () => Response.json({ detail: 'Too long' }, { status: 400 })
+    page([DEMO], { '/api/thread': (asked) => (asked.get('thread') ? LINES.demo : refused()) })
+    expect(await screen.findByText('Stopped there')).toBeVisible()
+    expect(await button('Reopen')).toBeVisible()
+  })
+
   it('leaves its rows to a line, when what follows cannot be known', async () => {
     const refused = () => Response.json({ detail: 'No such event' }, { status: 400 })
     page([{ did: 'gone' }], {

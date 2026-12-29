@@ -108,7 +108,7 @@ export function Line({ length }: { length: number }) {
       finding={
         query.error ? '' : shown && line ? finding(shown, line, about, stitches, next) : null
       }
-      parts={query.error ? [] : shown ? parts : kept ? parts : null}
+      parts={kept || shown ? parts : query.error ? [] : null}
       figure={
         query.error ? (
           <Failed query={query} />
