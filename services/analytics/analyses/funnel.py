@@ -82,15 +82,10 @@ def funnel(
     else:
         everybody, split = going(rows[0]), {}
 
-    did = [
-        asked.query(
-            f"SELECT COUNT(*) FROM events WHERE event_name = {asked.value(step)} AND {scope}"
-        )
-        for step in steps
-    ]
-    times = [int(db.execute(*query)[0][0]) for query in did]
+    did = asked.query(_times(asked, steps, scope))
+    times = [int(number or 0) for number in db.execute(*did)[0]]
     return {
-        "sql": [interpolate_sql(*people), interpolate_sql(*did[-1])],
+        "sql": [interpolate_sql(*people), interpolate_sql(*did)],
         "events": list(steps),
         "total_steps": len(steps),
         "data": rates(steps, everybody, times),
@@ -124,6 +119,17 @@ def apart(groups: Sequence[Group], everybody: Going) -> list[dict]:
             told = {"group": value, "from_step": start + 1, "to_step": end + 1}
             found.append((-certain, on_line / people, told))
     return [told for *_, told in sorted(found, key=lambda one: one[:2])]
+
+
+def _times(asked: Asked, steps: Sequence[str], scope: str) -> str:
+    """How many times each step was done, whoever did it."""
+    is_one = [f"event_name = {asked.value(step)}" for step in steps]
+    times = [f"SUM(CASE WHEN {one} THEN 1 ELSE 0 END)" for one in is_one]
+    return f"""
+        SELECT {", ".join(times)}
+        FROM events
+        WHERE ({" OR ".join(is_one)}) AND {scope}
+    """
 
 
 def _people(

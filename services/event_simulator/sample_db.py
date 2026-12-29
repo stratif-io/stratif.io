@@ -9,6 +9,7 @@ refresh, no background job to watch.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -45,16 +46,22 @@ FILTERS = [("country", "Country", "globe"), ("device_type", "Device", "monitor")
 def rolling_view(
     conn: duckdb.DuckDBPyConnection, now: str = "current_localtimestamp()"
 ) -> str:
-    """SQL of the ``events`` view, ending at ``now`` (a SQL expression)."""
+    """SQL of the ``events`` view, ending at ``now`` (a SQL expression).
+
+    DuckDB knows how many weeks to add before it reads anything. The first days, there
+    is none: a question reads the table itself, without the days that it leaves out.
+    """
     query = f"SELECT max(timestamp)::DATE - 1 FROM {RAW_TABLE}"
     (last_full_day,) = conn.execute(query).fetchone() or (None,)
     late = f"date_diff('day', DATE '{last_full_day}', CAST({now} AS DATE))"
     weeks = f"greatest(0, ceil({late} / 7.0))"
+    shift = f"to_days(CAST(7 * {weeks} AS INTEGER))"
+    moved = f"CASE WHEN {weeks} = 0 THEN timestamp ELSE timestamp + {shift} END"
     return f"""
         CREATE OR REPLACE VIEW events AS
-        SELECT {RAW_TABLE}.* REPLACE (timestamp + shift AS timestamp)
-        FROM {RAW_TABLE}, (SELECT to_days(CAST(7 * {weeks} AS INTEGER)) AS shift)
-        WHERE timestamp + shift <= {now}
+        SELECT * REPLACE ({moved} AS timestamp)
+        FROM {RAW_TABLE}
+        WHERE timestamp <= {now} - {shift}
     """
 
 
@@ -67,16 +74,39 @@ def build(path: Path, users: int, days: int) -> None:
     if path.exists():
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(f"{path.name}.partial")
-    partial.unlink(missing_ok=True)
+    seeded, partial = (
+        path.with_name(f"{path.name}.{step}") for step in ("seeded", "partial")
+    )
+    for half in (seeded, partial):
+        half.unlink(missing_ok=True)
 
     # One more week than asked: it is the week the view reveals day after day.
     config = SeedConfig(seed_users=users, seed_days=days + WEEK.days)
-    DuckDBSeeder(config, db_path=str(partial), table_name=RAW_TABLE).seed()
+    DuckDBSeeder(config, db_path=str(seeded), table_name=RAW_TABLE).seed()
     with duckdb.connect(str(partial)) as conn:
-        conn.execute(f"UPDATE {RAW_TABLE} SET timestamp = timestamp + ?", [WEEK])
+        conn.execute(_with_columns(seeded), [WEEK])
         conn.execute(rolling_view(conn))
+    seeded.unlink()
     os.replace(partial, path)
+
+
+def _with_columns(seeded: Path) -> str:
+    """SQL of the events, with each property in a column of its own.
+
+    In a JSON, reading it would take most of the time of every question.
+    """
+    file = str(seeded).replace("'", "''")
+    columns = ", ".join(f"context ->> '$.{name}' AS {name}" for name in PROPERTIES)
+    others = json.dumps(dict.fromkeys(PROPERTIES))  # null: without them
+    return f"""
+        ATTACH '{file}' AS seeded (READ_ONLY);
+        CREATE TABLE {RAW_TABLE} AS
+        SELECT
+            user_id, event_name, timestamp + ? AS timestamp, {columns},
+            properties, server, traits,
+            json_merge_patch(context, '{others}') AS context
+        FROM seeded.{RAW_TABLE}
+    """
 
 
 def ensure_sample(path: Path, users: int = USERS, days: int = DAYS) -> None:
@@ -114,7 +144,7 @@ async def _connect(path: Path) -> None:
         name: ConnectionCustomProperty(
             id=str(uuid.uuid4()),
             name=name,
-            path=f"context.{name}",
+            path=name,
             type="string",
             sort_order=order,
         )

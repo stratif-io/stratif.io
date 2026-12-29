@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
 import pytest
 
 from services.analytics.services import query_cache
@@ -75,3 +78,50 @@ class TestInvalidate:
     def test_invalidate_nonexistent_connection_is_noop(self):
         # Should not raise
         query_cache.invalidate("does-not-exist")
+
+
+class TestOnce:
+    """A page asks several questions at the same time, and some are the same."""
+
+    def test_those_who_ask_meanwhile_wait_for_the_answer(self):
+        started, may_end, found = Event(), Event(), []
+
+        def find() -> int:
+            started.set()
+            may_end.wait(timeout=5)
+            found.append("again" if found else "once")
+            return 42
+
+        with ThreadPoolExecutor() as people:
+            first = people.submit(query_cache.once, "conn-1", find, "visits")
+            started.wait(timeout=5)
+            others = [
+                people.submit(query_cache.once, "conn-1", find, "visits")
+                for _ in range(3)
+            ]
+            may_end.set()
+            assert [one.result(timeout=5) for one in (first, *others)] == [42] * 4
+        assert query_cache.once("conn-1", find, "visits") == 42
+        assert found == ["once"]
+
+    def test_another_question_does_not_wait(self):
+        def find_what_another_one_finds() -> int:
+            return query_cache.once("conn-1", lambda: 1, "people") + 1
+
+        assert query_cache.once("conn-1", find_what_another_one_finds, "visits") == 2
+
+    def test_an_error_is_not_kept(self):
+        def fail() -> int:
+            raise TimeoutError
+
+        with pytest.raises(TimeoutError):
+            query_cache.once("conn-1", fail, "visits")
+        assert query_cache.once("conn-1", lambda: 42, "visits") == 42
+
+    def test_an_answer_about_a_former_setup_is_not_kept(self):
+        def find_while_it_changes() -> str:
+            query_cache.invalidate("conn-1")
+            return "before"
+
+        assert query_cache.once("conn-1", find_while_it_changes, "visits") == "before"
+        assert query_cache.once("conn-1", lambda: "after", "visits") == "after"

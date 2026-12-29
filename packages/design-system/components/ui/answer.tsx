@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import { NextQuestion, type NextQuestionProps } from "./next-question";
 import { Segmented } from "./segmented";
-import { Skeleton } from "./skeleton";
 
 const VIEWS = { chart: "Chart", table: "Table", sql: "SQL" } as const;
 export type View = keyof typeof VIEWS;
@@ -20,6 +19,8 @@ export interface AnswerProps {
   actions?: ReactNode;
   /** It answers the question before: the new one is on its way. */
   old?: boolean;
+  /** What goes on until then, in place of the details. */
+  waiting?: ReactNode;
 }
 
 /** The answer to the question of the page. */
@@ -32,6 +33,7 @@ export function Answer({
   onView,
   actions,
   old = false,
+  waiting,
 }: AnswerProps) {
   const fade = cn("transition-opacity duration-200", old && "opacity-40");
   return (
@@ -42,10 +44,9 @@ export function Answer({
           className={cn("type-title min-w-0 wrap-anywhere", fade)}
         >
           {title ?? (
-            <>
-              <span className="sr-only">Asking your warehouse</span>
-              <Skeleton className="h-9 w-[min(560px,80vw)] max-desk:h-7" />
-            </>
+            <span className="animate-late text-faint">
+              Asking your warehouse
+            </span>
           )}
         </h1>
         {(views || actions) && (
@@ -63,22 +64,26 @@ export function Answer({
           </div>
         )}
       </div>
-      {title === null ? (
-        <Skeleton className="mt-2.5 h-4 w-[min(420px,60vw)]" />
-      ) : (
-        <p
-          className={cn(
-            // It has its line even when it says nothing: the figure does not jump.
-            "mt-[7px] text-pretty text-[15.5px] text-muted-foreground wrap-anywhere desk:min-h-[1lh] max-desk:mt-3 max-desk:text-[15px] max-desk:empty:hidden",
-            fade,
-          )}
-        >
-          {/* The space is here: a link that goes to the line starts at its edge. */}
-          {detail && <span className="mr-1.5 max-desk:mr-0">{detail}</span>}
-          {detail && next && " "}
-          {next && <NextQuestion {...next} />}
-        </p>
-      )}
+      {/* They have a line even when they say nothing: the figure does not jump. */}
+      <div className="mt-[7px] grid text-[15.5px] text-muted-foreground *:col-start-1 *:row-start-1 *:min-w-0 desk:min-h-[1lh] max-desk:mt-3 max-desk:text-[15px]">
+        {title !== null && (
+          <p
+            className={cn(
+              "text-pretty wrap-anywhere max-desk:empty:hidden",
+              fade,
+              old && waiting && "delay-[400ms] opacity-0",
+            )}
+          >
+            {/* The space is here: a link that goes to the line starts at its edge. */}
+            {detail && <span className="mr-1.5 max-desk:mr-0">{detail}</span>}
+            {detail && next && " "}
+            {next && <NextQuestion {...next} />}
+          </p>
+        )}
+        {(title === null || old) && waiting && (
+          <div className="animate-late">{waiting}</div>
+        )}
+      </div>
     </div>
   );
 }

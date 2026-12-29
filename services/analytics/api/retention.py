@@ -113,7 +113,7 @@ def get_retention(
         user_activity AS (
             SELECT DISTINCT
                 user_id,
-                {date_trunc("day", "timestamp", dialect)} AS activity_date
+                {date_trunc(gran, "timestamp", dialect)} AS activity_date
             FROM events
             {filter_where}
         ),
@@ -128,7 +128,7 @@ def get_retention(
         cohort_sizes AS (
             SELECT
                 cohort_date,
-                COUNT(DISTINCT user_id) AS cohort_size
+                COUNT(user_id) AS cohort_size
             FROM signups
             GROUP BY cohort_date
         ),
@@ -136,7 +136,7 @@ def get_retention(
             SELECT
                 ca.cohort_date,
                 ca.unit_since_signup,
-                COUNT(DISTINCT ca.user_id) AS returning_users
+                COUNT(ca.user_id) AS returning_users
             FROM cohort_activity ca
             GROUP BY ca.cohort_date, ca.unit_since_signup
         )

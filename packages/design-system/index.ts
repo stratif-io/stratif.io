@@ -12,6 +12,7 @@ export { Input } from "./components/ui/input";
 export { Label } from "./components/ui/label";
 export { Separator } from "./components/ui/separator";
 export { Skeleton } from "./components/ui/skeleton";
+export { Computing, type ComputingProps } from "./components/ui/computing";
 export { Spinner } from "./components/ui/spinner";
 export { Value, ValueIcon, type IconName } from "./components/ui/value";
 export {

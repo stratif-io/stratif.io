@@ -1,6 +1,7 @@
 """The sample dataset: seeded once, in place only when complete, never stale."""
 
 import asyncio
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -39,6 +40,15 @@ def events_between(path, today: datetime, days: int) -> int:
         return rows[0][0]
 
 
+def plan_of(question: str, path, now: str = "current_localtimestamp()") -> str:
+    """What DuckDB does to answer, when the clock says ``now``."""
+    with duckdb.connect(str(path)) as conn:
+        conn.execute(sample_db.rolling_view(conn, now=now))
+        rows = conn.execute(f"EXPLAIN (FORMAT JSON) {question}").fetchall()
+        conn.execute(sample_db.rolling_view(conn))
+        return rows[0][1]
+
+
 @pytest.mark.parametrize("age_in_days", [0, 1, 6, 7, 8, 400])
 def test_last_week_always_has_data(sample, age_in_days):
     today = datetime.now() + timedelta(days=age_in_days)
@@ -74,16 +84,42 @@ def test_weekdays_are_preserved(sample):
     assert shifted == original
 
 
+@pytest.mark.parametrize("age_in_days", [0, 50])
+def test_a_question_only_reads_the_events(sample, age_in_days):
+    """No join to know their dates: it would cost more than the question."""
+    now = f"current_localtimestamp() + INTERVAL {age_in_days} DAY"
+    plan = plan_of("SELECT count(*) FROM events", sample, now)
+    assert re.findall(r'"name": "(\w+(?:SCAN|JOIN))"', plan) == ["SEQ_SCAN"]
+
+
+def test_while_it_is_fresh_a_question_skips_the_days_that_it_does_not_ask_for(sample):
+    last_days = "timestamp >= current_localtimestamp() - INTERVAL 7 DAY"
+    plan = plan_of(f"SELECT count(*) FROM events WHERE {last_days}", sample)
+    assert '"Filters": "timestamp>=' in plan
+
+
 def test_people_sleep_at_night(sample):
     """In one country, six hours are nearly empty, whatever the clock of the machine."""
     with duckdb.connect(str(sample), read_only=True) as conn:
         query = """
             SELECT hour(timestamp), count(*) FROM events_seed
-            WHERE context ->> '$.country' = 'US' GROUP BY ALL
+            WHERE country = 'US' GROUP BY ALL
         """
         times = dict(conn.execute(query).fetchall())
     hours = sorted(times.get(hour, 0) for hour in range(24))
     assert sum(hours[:6]) < 0.2 * sum(hours[-6:])
+
+
+def test_a_property_is_a_column(sample):
+    """Every question would spend most of its time reading it in a JSON."""
+    with duckdb.connect(str(sample), read_only=True) as conn:
+        described = conn.execute("DESCRIBE events").fetchall()
+        [(others,)] = conn.execute(
+            "SELECT DISTINCT json_keys(context) FROM events"
+        ).fetchall()
+    types = {name: type for name, type, *_ in described if name in sample_db.PROPERTIES}
+    assert types == dict.fromkeys(sample_db.PROPERTIES, "VARCHAR")
+    assert others == ["timezone", "screen_resolution"]
 
 
 def test_an_existing_file_is_left_alone(tmp_path):
@@ -102,6 +138,13 @@ def test_an_interrupted_seed_leaves_no_sample_behind(tmp_path, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         sample_db.build(tmp_path / "sample.duckdb", users=5, days=2)
     assert not (tmp_path / "sample.duckdb").exists()
+
+
+def test_the_start_after_an_interrupted_seed_begins_again(tmp_path):
+    for step in ("seeded", "partial"):
+        (tmp_path / f"sample.duckdb.{step}").write_text("half a sample")
+    sample_db.build(tmp_path / "sample.duckdb", users=5, days=2)
+    assert [file.name for file in tmp_path.iterdir()] == ["sample.duckdb"]
 
 
 @pytest.fixture

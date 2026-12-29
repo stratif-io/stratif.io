@@ -1,4 +1,4 @@
-import { Compare } from '@stratif-io/design-system'
+import { Compare, Skeleton } from '@stratif-io/design-system'
 import { Failed } from '@/features/question/components/Failed'
 import { useFollow } from '@/features/question/hooks/useFollow'
 import { useZoom } from '@/features/question/hooks/useZoom'
@@ -21,6 +21,7 @@ interface Props<Moment extends Days> extends ReturnType<typeof useCurve> {
 /** How the number of the open tab moved, or why it cannot be drawn. */
 export function MeasureCurve<Moment extends Days>({
   query,
+  asked,
   shown,
   curve,
   names,
@@ -34,7 +35,9 @@ export function MeasureCurve<Moment extends Days>({
   if (query.error) return <Failed query={query} />
   if (!shown || !curve)
     return (
-      <div className="flex-1 animate-pulse rounded-xl bg-muted max-desk:h-[230px] max-desk:flex-none" />
+      <Skeleton className="flex-1 rounded-xl max-desk:h-[230px] max-desk:flex-none">
+        Computing {asked}
+      </Skeleton>
     )
 
   const { measure, unit, period } = shown

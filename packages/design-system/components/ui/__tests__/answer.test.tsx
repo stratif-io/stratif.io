@@ -56,7 +56,9 @@ describe("Answer", () => {
 
   it("keeps the line of the details when there are none: the figure under it stays there", () => {
     const { container } = render(<Answer title="7,520 people" />);
-    expect(container.querySelector("p")).toHaveClass("desk:min-h-[1lh]");
+    expect(container.querySelector("p")?.parentElement).toHaveClass(
+      "desk:min-h-[1lh]",
+    );
   });
 
   it("keeps its place until it is known", () => {
@@ -64,5 +66,18 @@ describe("Answer", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "Asking your warehouse",
     );
+  });
+
+  it("says what goes on until it is known", () => {
+    render(<Answer title={null} waiting="2 of 5 answers" />);
+    expect(screen.getByText("2 of 5 answers")).toBeInTheDocument();
+  });
+
+  it("says it too while it answers the question before, and not after", () => {
+    const answer = { title: "7,520 people", waiting: "2 of 5 answers" };
+    const { rerender } = render(<Answer {...answer} old />);
+    expect(screen.getByText("2 of 5 answers")).toBeInTheDocument();
+    rerender(<Answer {...answer} />);
+    expect(screen.queryByText("2 of 5 answers")).not.toBeInTheDocument();
   });
 });

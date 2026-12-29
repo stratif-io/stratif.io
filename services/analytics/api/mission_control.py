@@ -2,7 +2,7 @@
 
 import json
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date, datetime, time, timedelta
 from inspect import cleandoc
 from statistics import mean
@@ -12,7 +12,6 @@ from fastapi import APIRouter, HTTPException, Query
 
 from services.analytics.analyses.units import LATEST
 from services.analytics.api.events_db import EventsDb
-from services.analytics.services import query_cache
 from services.analytics.services.connection_executor import AnalyticsDatabase
 from services.analytics.services.sql_builder import date_diff_days, date_trunc
 from services.analytics.services.validators import (
@@ -21,8 +20,20 @@ from services.analytics.services.validators import (
     to_sql_datetime,
 )
 from services.analytics.services.views import session_ctes
+from services.analytics.services.visits import Visits, count_visits
 
 router = APIRouter(prefix="/api", tags=["mission-control"])
+
+# The same query answers the three of them.
+ABOUT_VISITS: dict[str, Callable[[Visits], float]] = {
+    "total_sessions": lambda visits: visits.number,
+    "avg_session_duration_sec": lambda visits: _each(visits.seconds, visits),
+    "avg_events_per_session": lambda visits: _each(visits.events, visits),
+}
+
+
+def _each(total: float, visits: Visits) -> float:
+    return round(total / visits.number, 2) if visits.number else 0.0
 
 
 class Period(NamedTuple):
@@ -103,39 +114,9 @@ def _fetch_single_metric(
         rows = db.execute(sql, ev_params)
         return (rows[0][0] if rows else 0), interpolate_sql(sql, ev_params)
 
-    if metric in (
-        "total_sessions",
-        "avg_session_duration_sec",
-        "avg_events_per_session",
-    ):
-        timeout = db.get_session_timeout_minutes()
-
-        # A session that is already open at the start does not start in the period.
-        since = db.moment(period.start - timedelta(minutes=timeout))
-        events_prefilter_where: list[str] = ["timestamp >= ?", "timestamp <= ?"]
-        events_prefilter_params: list = [since, pe]
-        events_prefilter_where.extend(filter_clauses)
-        events_prefilter_params.extend(filter_params)
-        events_prefilter_sql = "WHERE " + " AND ".join(events_prefilter_where)
-
-        sess_params: list = [*events_prefilter_params, ps, pe]
-
-        if metric == "total_sessions":
-            agg = "COUNT(*)"
-        elif metric == "avg_session_duration_sec":
-            agg = "AVG(ds.duration_sec)"
-        else:
-            agg = "AVG(ds.event_count)"
-
-        sql = f"""
-            WITH {session_ctes(timeout, db, events_prefilter=events_prefilter_sql)}
-            SELECT {agg} FROM derived_sessions ds
-            WHERE ds.start_time >= ? AND ds.start_time <= ?
-            """
-        rows = db.execute(sql, sess_params)
-        return (round(rows[0][0] or 0.0, 2) if rows else 0.0), interpolate_sql(
-            sql, sess_params
-        )
+    if metric in ABOUT_VISITS:
+        visits, sql = count_visits(db, filter_clauses, filter_params, period)
+        return ABOUT_VISITS[metric](visits), sql
 
     if metric == "new_users":
         # First event *within the filtered segment* falls in period: so new,
@@ -326,24 +307,9 @@ def _fetch_single_metric_all_time(
         rows = db.execute(sql, filter_params)
         return (rows[0][0] if rows else 0), interpolate_sql(sql, filter_params)
 
-    if metric in (
-        "total_sessions",
-        "avg_session_duration_sec",
-        "avg_events_per_session",
-    ):
-        timeout = db.get_session_timeout_minutes()
-        if metric == "total_sessions":
-            agg = "COUNT(*)"
-        elif metric == "avg_session_duration_sec":
-            agg = "AVG(ds.duration_sec)"
-        else:
-            agg = "AVG(ds.event_count)"
-        sessions = session_ctes(timeout, db, events_prefilter=ev_where_sql)
-        sql = f"WITH {sessions} SELECT {agg} FROM derived_sessions ds"
-        rows = db.execute(sql, filter_params)
-        return (round(rows[0][0] or 0.0, 2) if rows else 0.0), interpolate_sql(
-            sql, filter_params
-        )
+    if metric in ABOUT_VISITS:
+        visits, sql = count_visits(db, filter_clauses, filter_params)
+        return ABOUT_VISITS[metric](visits), sql
 
     if metric == "new_users":
         # All users are "new" in all-time context — return unique users
@@ -461,11 +427,6 @@ def get_mission_control_metric(
             detail=f"Unsupported metric '{metric}'. Supported: {sorted(SUPPORTED_METRICS)}",
         )
 
-    asked = "mc_metric", metric, db.people, start_date, end_date, filters
-    cached = query_cache.get(db.connection_id, *asked)
-    if cached is not None:
-        return cached
-
     filter_clauses: list[str] = []
     filter_params: list = []
     if filters:
@@ -542,15 +503,13 @@ def get_mission_control_metric(
         if s:
             all_sqls.append(s)
 
-    result = {
+    return {
         "metric": metric,
         "current": float(current_value),
         "previous": float(previous_value) if previous_value is not None else None,
         "sql": all_sqls if len(all_sqls) > 1 else (all_sqls[0] if all_sqls else ""),
         **({"breakdown": breakdown} if breakdown is not None else {}),
     }
-    query_cache.set(db.connection_id, result, *asked)
-    return result
 
 
 def _trunc_to_bucket(d: date, granularity: str) -> date:
@@ -854,19 +813,6 @@ def get_mission_control_trend(
             f"Supported: {', '.join(SUPPORTED_GRANULARITIES)}",
         )
 
-    asked = (
-        "mc_trend",
-        metric,
-        granularity,
-        db.people,
-        start_date,
-        end_date,
-        filters,
-    )
-    cached = query_cache.get(db.connection_id, *asked)
-    if cached is not None:
-        return cached
-
     if start_date and end_date:
         period, filter_clauses, filter_params = _parse_request_params(
             start_date, end_date, filters, db
@@ -925,10 +871,8 @@ def get_mission_control_trend(
             }
         figures = {unit: figures.get(unit, 0.0) for unit in days}
 
-    trend_result = {
+    return {
         "sql": interpolate_sql(cleandoc(query), params),
         "metric": metric,
         "data": [{"date": unit, "value": value} for unit, value in figures.items()],
     }
-    query_cache.set(db.connection_id, trend_result, *asked)
-    return trend_result

@@ -32,5 +32,5 @@ export function useCurve(measure: Measure) {
     curve?.before && shown?.period
       ? ['this period', `the ${span(shown.period.days)} before`]
       : undefined
-  return { query: now, shown, curve, names }
+  return { query: now, asked: `${measure.name} per ${unit}`, shown, curve, names }
 }

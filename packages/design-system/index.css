@@ -84,6 +84,35 @@
     }
   }
 
+  /* What is being computed: a light goes over its place, and its bead breathes */
+  --animate-shine: shine 2s ease-in-out infinite;
+  @keyframes shine {
+    from {
+      translate: -100%;
+    }
+    70%,
+    to {
+      translate: 100%;
+    }
+  }
+  --animate-breathe: breathe 900ms ease-in-out infinite alternate;
+  @keyframes breathe {
+    from {
+      opacity: 0.15;
+      scale: 0.7;
+    }
+    to {
+      opacity: 0.6;
+    }
+  }
+  /* Nobody has started to wait before that */
+  --animate-late: late 240ms ease-out 400ms both;
+  @keyframes late {
+    from {
+      opacity: 0;
+    }
+  }
+
   /* From this width up, things stand side by side */
   --breakpoint-tablet: 640px;
   /* From this width up, the menu stays beside the page */
@@ -342,6 +371,17 @@ html:not(.dark) {
   font-stretch: 88%;
   letter-spacing: -0.01em;
   line-height: 1.25;
+}
+
+/* A light in the middle, as wide as it can be in a small place. */
+@utility bg-light {
+  --half: min(170px, 50%);
+  background-image: linear-gradient(
+    90deg,
+    transparent calc(50% - var(--half)),
+    hsl(var(--data) / 0.14),
+    transparent calc(50% + var(--half))
+  );
 }
 
 /* What starts a thread: a needle, whose point is where a click goes. */

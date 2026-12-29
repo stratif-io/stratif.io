@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useAnalytics } from '@/lib/analytics'
 import { useScope, type Asked } from './useScope'
@@ -5,6 +6,9 @@ import { useEarlier } from './useWarehouse'
 
 /** The query behind an answer. When there are several, the last one gave the rows. */
 export const mainSql = (sql: string | string[] = []) => [sql].flat().at(-1)
+
+/** False around the bottom of a page, as long as its top waits: the warehouse has a queue. */
+export const ItsTurn = createContext(true)
 
 /**
  * Asks the server something about the scope of the page, or about another one. A question that
@@ -20,6 +24,7 @@ export function useAnswer<T>(
 ) {
   const scope = useScope()
   const { track } = useAnalytics()
+  const isItsTurn = useContext(ItsTurn)
   const about = asked === undefined ? scope.asked : asked
   return useQuery({
     queryKey: [chart, ...words, about],
@@ -29,7 +34,7 @@ export function useAnswer<T>(
       track('query_executed', { chart_type: chart, duration_ms: Date.now() - start })
       return answer
     },
-    enabled: isReady && Boolean(about?.connection_id),
+    enabled: isReady && isItsTurn && Boolean(about?.connection_id),
     placeholderData: keepPreviousData,
   })
 }

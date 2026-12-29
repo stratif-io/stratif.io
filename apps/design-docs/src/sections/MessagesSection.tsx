@@ -1,6 +1,7 @@
 import {
   Button,
   CardLoadingBar,
+  Computing,
   NoConnectionScreen,
   QueryError,
   SaveStatus,
@@ -9,6 +10,8 @@ import {
   toast,
 } from "@stratif-io/design-system";
 import { ComponentRow, ComponentSection } from "../components/ComponentSection";
+
+const NOW = Date.now();
 
 export function MessagesSection() {
   return (
@@ -19,11 +22,31 @@ export function MessagesSection() {
     >
       <ComponentRow label="Skeleton, Spinner, CardLoadingBar">
         <Skeleton className="h-16 w-64 rounded-xl" />
+        <Skeleton className="h-16 w-64 rounded-xl">
+          Computing People per month
+        </Skeleton>
         <Spinner />
         <div className="relative h-16 w-64 overflow-hidden rounded-xl border p-4 text-sm">
           The old numbers stay while the new ones come.
           <CardLoadingBar loading />
         </div>
+      </ComponentRow>
+
+      <ComponentRow label="Computing, with a bead for each answer of the page">
+        <Computing
+          asked={11}
+          answered={4}
+          running={3}
+          names={["Story", "Visits", "Time per visit"]}
+          since={NOW}
+        />
+        <Computing
+          asked={1}
+          answered={0}
+          running={1}
+          names={["Funnel"]}
+          since={NOW}
+        />
       </ComponentRow>
 
       <ComponentRow label="QueryError">

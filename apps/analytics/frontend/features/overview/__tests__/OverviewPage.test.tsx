@@ -566,6 +566,24 @@ describe('Overview', () => {
       await waitFor(() => expect(asked('/api/breaks')).toHaveLength(2))
     })
 
+    it('asks for the bottom of the page after its first number', async () => {
+      const numbers = { current: 7520, previous: 5059, sql: [] }
+      const waiting: (() => void)[] = []
+      const { asked, user } = page(AUTUMN, {
+        '/api/mission-control/metric': (asked) =>
+          asked.get('end_date')?.startsWith('2026-12-13')
+            ? numbers
+            : new Promise<object>((resolve) => waiting.push(() => resolve(numbers))),
+      })
+      await door(/^Retention 60%/)
+      const [before] = asked('/api/retention')
+      await lastThirtyDays(user)
+      await waitFor(() => expect(waiting).toHaveLength(5))
+      expect(asked('/api/retention')[0]).toEqual(before)
+      waiting.forEach((answer) => answer())
+      await waitFor(() => expect(asked('/api/retention')[0]).not.toEqual(before))
+    })
+
     it('says it once, with the names that people know', async () => {
       let answer = (_: object) => {}
       const slow = () => new Promise<object>((resolve) => (answer = resolve))
@@ -1145,7 +1163,7 @@ describe('Overview', () => {
     })
 
     describe('keeps their place', () => {
-      const waiting = () => screen.queryAllByText('Asking your warehouse')
+      const waiting = () => screen.queryAllByText(/^(Asking your warehouse|Computing Engagement)$/)
       const theRest = async () => {
         await screen.findByRole('list', { name: 'What happened' })
         for (const name of [/^Behavior \d/, /^Conversion 60/, /^Retention 60%/]) await door(name)
