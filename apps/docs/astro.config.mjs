@@ -8,6 +8,21 @@ export default defineConfig({
     "/analytics/global-filters": "/analytics/asking-a-question/",
     "/analytics/mission-control": "/analytics/overview/",
     "/analytics/sql-studio": "/analytics/sql/",
+    "/demo/sample-data": "/event-simulator/sample-data/",
+    "/features/events": "/analytics/events/",
+    "/features/funnel": "/analytics/funnel/",
+    "/features/global-filters": "/analytics/asking-a-question/",
+    "/features/mission-control": "/analytics/overview/",
+    "/features/paths": "/analytics/paths/",
+    "/features/people": "/analytics/people/",
+    "/features/pivot": "/analytics/pivot/",
+    "/features/retention": "/analytics/retention/",
+    "/features/sql-studio": "/analytics/sql/",
+    "/features/trends": "/analytics/trends/",
+    "/getting-started/configuration": "/analytics/configuration/",
+    "/getting-started/connecting-a-warehouse":
+      "/analytics/connecting-a-warehouse/",
+    "/getting-started/installation": "/analytics/installation/",
   },
   integrations: [
     starlight({
