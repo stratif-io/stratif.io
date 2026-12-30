@@ -189,6 +189,11 @@ export const BY_PLAN: ThreadPart[] = [
   { id: "trial", name: "Trial", rest: "Not Trial", value: 612 },
   { id: "education", name: "Education", rest: "Not Education", value: 242 },
 ];
+export const BY_DEVICE: ThreadPart[] = [
+  { id: "desktop", name: "Desktop", rest: "Not on Desktop", value: 3191 },
+  { id: "mobile", name: "Mobile", rest: "Not on Mobile", value: 1650 },
+  { id: "tablet", name: "Tablet", rest: "Not on Tablet", value: 307 },
+];
 export const nextOf = (people: number): ThreadPart[] => [
   { id: "project", name: "Created project", value: 0.31 * people },
   { id: "pricing", name: "Viewed pricing", value: 0.12 * people },

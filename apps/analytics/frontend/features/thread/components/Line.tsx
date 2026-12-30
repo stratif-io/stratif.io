@@ -39,11 +39,12 @@ const shortOf = (period: string) =>
   period.replace(/ (to|so) .*/, '').replace(/^([A-Z][a-z]{2})[a-z]+/, '$1')
 
 /** The row that the next line goes on with. An address can ask for one that is not there. */
-function keptOf(rows: ThreadRow[], next: Stitch, people: number) {
+function keptOf(rows: ThreadRow[], next: Stitch, people: number | null, about: About) {
   const has = (stitch: Stitch) => rows.some((row) => idOf(row.stitch) === idOf(stitch))
-  const isRest = Boolean(next.not) && !has(next)
+  // Those who did not come back have a row of their own.
+  const isRest = Boolean(next.not) && !has(next) && Boolean(restName(opposite(next), about))
   const stitch = isRest ? opposite(next) : next
-  const row = { stitch, people, others: null, stands_out: false }
+  const row = { stitch, people: people ?? 0, others: null, stands_out: false }
   return {
     rows: has(stitch) ? rows : [...rows, row],
     kept: { id: idOf(stitch), value: people, isRest },
@@ -67,10 +68,11 @@ export function Line({ length }: { length: number }) {
   // A property that is on its way has its place already.
   const isComing = propertyOf(wanted) !== null && !isAsked
   const shown = isComing || !line ? undefined : look
-  const { rows, kept } =
-    next && after.people !== null
-      ? keptOf(shown?.rows ?? [], next, after.people)
-      : { rows: shown?.rows ?? [], kept: undefined }
+  // It is folded before its number is there. When there is none, another row can be chosen.
+  const goesOn = next && (after.people !== null || !after.query.error)
+  const { rows, kept } = goesOn
+    ? keptOf(shown?.rows ?? [], next, after.people, about)
+    : { rows: shown?.rows ?? [], kept: undefined }
 
   const tabs = looks.map((one) => ({ id: lookId(one), name: lookName(one, about) }))
   if (isComing && line)
@@ -106,7 +108,7 @@ export function Line({ length }: { length: number }) {
       finding={
         query.error ? '' : shown && line ? finding(shown, line, about, stitches, next) : null
       }
-      parts={query.error ? [] : shown ? parts : kept ? parts : null}
+      parts={kept || shown ? parts : query.error ? [] : null}
       figure={
         query.error ? (
           <Failed query={query} />
